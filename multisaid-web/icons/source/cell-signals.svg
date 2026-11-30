@@ -1,0 +1,7 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" data-aliases="cell-cell-communication ligand-receptor cellphonedb">
+  <circle cx="6.5" cy="12" r="4.25" data-role="silhouette"/>
+  <circle cx="17.5" cy="12" r="4.25" data-role="silhouette"/>
+  <circle cx="6.5" cy="12" r="1.45" data-role="detail"/>
+  <circle cx="17.5" cy="12" r="1.45" data-role="detail"/>
+  <path d="M12.55 9.325a.85.85 0 0 1 1.2 0l2.075 2.075a.85.85 0 0 1 0 1.2l-2.075 2.075a.85.85 0 0 1-1.2-1.2l.625-.625H10.2a.85.85 0 0 1 0-1.7h2.975l-.625-.625a.85.85 0 0 1 0-1.2Z" data-role="detail"/>
+</svg>

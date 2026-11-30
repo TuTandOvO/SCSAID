@@ -1,0 +1,119 @@
+name: Deploy MultiSAID private preview
+
+on:
+  push:
+    branches: [multisaid-preview]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: multisaid-preview-deploy
+  cancel-in-progress: false
+
+jobs:
+  deploy:
+    if: github.repository == 'TuTandOvO/SCSAID' && github.event_name == 'push' && github.ref == 'refs/heads/multisaid-preview' && !github.event.deleted
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - name: Check out the pushed commit
+        uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
+        with:
+          ref: ${{ github.sha }}
+          persist-credentials: false
+
+      - name: Check source syntax
+        run: |
+          [[ "$GITHUB_REPOSITORY" == 'TuTandOvO/SCSAID' ]]
+          [[ "$GITHUB_REF" == 'refs/heads/multisaid-preview' ]]
+          [[ "$GITHUB_SHA" =~ ^[0-9a-f]{40}$ ]]
+          [[ "$(git rev-parse HEAD)" == "$GITHUB_SHA" ]]
+          PYTHONPYCACHEPREFIX="$RUNNER_TEMP/multisaid-pycache" python3 -m compileall -q multisaid-web
+          find multisaid-web -type f \( -name '*.js' -o -name '*.cjs' -o -name '*.mjs' \) \
+            -exec bash -e -c 'for source; do node --check "$source"; done' bash {} +
+
+      - name: Build the private preview
+        run: |
+          release="$RUNNER_TEMP/multisaid-preview-release"
+          mkdir -p "$release/runtime"
+          python3 multisaid-web/build_site.py "$release/web" \
+            --with-full-inventory --with-atac-review --with-spatial-review \
+            --with-mirna-review --with-mirna-targets --with-mirna-enrichment \
+            --with-chromatin-review --with-wgbs-review --defer-mirna-evidence
+          install -m 0644 multisaid-web/scrna_gateway.py "$release/runtime/scrna_gateway.py"
+
+      - name: Verify generated pages and assets
+        run: |
+          release="$RUNNER_TEMP/multisaid-preview-release"
+          expected=(
+            index.html releases/index.html
+            assays/{accessibility,spatial,methylation,mirna,chromatin}/index.html
+            review/{atac,spatial,wgbs,mirna,chromatin}/index.html
+            includes/multisaid-{scrna,download,help}-header.html
+            assets/{site,multisaid-header}.css
+            assets/{full-inventory,mirna-target-network,mirna-target-enrichment}.js
+          )
+          for path in "${expected[@]}"; do
+            if [[ ! -s "$release/web/$path" ]]; then
+              printf 'Missing generated file: %s\n' "$path" >&2
+              exit 1
+            fi
+          done
+          printf '%s\n' 'User-agent: *' 'Disallow: /' | cmp - "$release/web/robots.txt"
+          grep -Fq 'id="mirna-target-evidence"' "$release/web/review/mirna/index.html"
+          grep -Fq 'id="mirna-target-enrichment"' "$release/web/review/mirna/index.html"
+          if [[ -n "$(find "$release" \( -name target-evidence-v4.json -o -name target-enrichment-v98.json \) -print -quit)" ]]; then
+            printf '%s\n' 'The bundle contains a server-managed microRNA evidence file.' >&2
+            exit 1
+          fi
+
+      - name: Package and checksum the preview
+        run: |
+          cd "$RUNNER_TEMP/multisaid-preview-release"
+          python3 - <<'PY'
+          from pathlib import Path
+          import tarfile
+
+          root = Path.cwd()
+          web = root / "web"
+          gateway = root / "runtime/scrna_gateway.py"
+          files = [path for path in web.rglob("*") if not path.is_dir()]
+          with tarfile.open("multisaid-preview.tar.gz", "w:gz", format=tarfile.USTAR_FORMAT) as archive:
+              for path in sorted([*files, gateway]):
+                  if not path.is_file() or path.is_symlink():
+                      raise SystemExit(f"Unexpected archive member: {path.relative_to(root)}")
+                  archive.add(path, arcname=path.relative_to(root).as_posix(), recursive=False)
+          PY
+          sha256sum multisaid-preview.tar.gz > SHA256SUMS
+
+      - name: Deploy to the private preview
+        env:
+          MULTISAID_PREVIEW_SSH_KEY: ${{ secrets.MULTISAID_PREVIEW_SSH_KEY }}
+        run: |
+          [[ -n "$MULTISAID_PREVIEW_SSH_KEY" ]]
+          head_ref=$(git ls-remote --exit-code https://github.com/TuTandOvO/SCSAID refs/heads/multisaid-preview)
+          [[ "${head_ref%%$'\t'*}" == "$GITHUB_SHA" ]]
+          cd "$RUNNER_TEMP/multisaid-preview-release"
+          sha256sum --check --strict SHA256SUMS
+          read -r archive_sha archive_name < SHA256SUMS
+          [[ "$archive_sha" =~ ^[0-9a-f]{64}$ ]]
+          [[ "$archive_name" == 'multisaid-preview.tar.gz' ]]
+
+          umask 077
+          ssh_dir="$(mktemp -d "$RUNNER_TEMP/multisaid-preview-ssh.XXXXXX")"
+          trap 'rm -rf -- "$ssh_dir"' EXIT
+          printf '%s\n' "$MULTISAID_PREVIEW_SSH_KEY" > "$ssh_dir/key"
+          unset MULTISAID_PREVIEW_SSH_KEY
+          printf '%s\n' '121.199.48.173 ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIMymTbfuSDBfJt4O3EKbPaHy8AoCE5X0bZLZ48N3P3dN' > "$ssh_dir/known_hosts"
+
+          ssh -F /dev/null -T -p 22 -i "$ssh_dir/key" \
+            -o BatchMode=yes -o IdentitiesOnly=yes -o IdentityAgent=none \
+            -o StrictHostKeyChecking=yes -o HostKeyAlgorithms=ssh-ed25519 \
+            -o GlobalKnownHostsFile=/dev/null -o UserKnownHostsFile="$ssh_dir/known_hosts" \
+            -o ClearAllForwardings=yes -o ConnectTimeout=15 \
+            multisaid-preview-ci@121.199.48.173 "deploy $GITHUB_SHA $archive_sha" \
+            < multisaid-preview.tar.gz

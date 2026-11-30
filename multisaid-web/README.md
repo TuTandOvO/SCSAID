@@ -1,0 +1,552 @@
+# Standalone MultiSAID website
+
+MultiSAID has its own source tree, navigation, hostname and web root. Its
+links to scSAID identify the reference atlas. Cell-level annotations use
+the native `Gross_Map` and `Fine_Map` hierarchy where the transfer has
+been validated.
+
+## Build and deployment
+
+Run `python3 multisaid-web/build_site.py /absolute/path/to/new-directory`
+from the workspace. The output contains the overview, five assay workflow
+pages, release status and shared CSS. The build requires Python’s standard
+library. The browser test takes a loopback URL and a screenshot directory.
+It runs with Puppeteer by default. Set `PLAYWRIGHT_PATH` to the installed
+`playwright-core` directory and `PLAYWRIGHT_ENGINE` to select Chromium,
+Firefox or WebKit. An explicit `CHROME_PATH` selects the executable.
+
+### Public website
+
+The public dataset build serves the 1,563 retained catalog records and the
+five focused analysis interfaces. The document root is
+`/srv/multisaid/public/current`. Build release `20261125-data-v1` with:
+
+```sh
+python3 multisaid-web/build_site.py /absolute/path/to/new-directory \
+  --public-data --release-manifest /data/20261125-chromatin-v1/release-manifest.json
+```
+
+Copy the R 0.1.1 source package and Python 0.1.0 wheel from `packages/dist`
+into `packages/` in the generated document root. `--public` builds the
+informational site that was deployed as `20261125-atlas-v2`.
+
+The .com registry delegates `skin-multisaid.com` to `ns1.alidns.com` and
+`ns2.alidns.com`. Both authorities return `121.199.48.173` for the apex
+and `www`. The configuration in `deploy/skin-multisaid-https.conf`
+serves the public site at [skin-multisaid.com](https://skin-multisaid.com/)
+and redirects HTTP and the `www` hostname to the HTTPS apex. Both names
+use one separate Let's Encrypt certificate. Certbot renews it through
+`/var/www/multisaid-acme` and uses the executable
+`deploy/reload-multisaid-nginx` script, installed in
+`/etc/letsencrypt/renewal-hooks/deploy/`, to check and reload nginx.
+
+The public HTTPS server routes specific read-only endpoints to six loopback
+services. Install `deploy/skin-multisaid-public-zones.conf` in
+`/etc/nginx/conf.d/`. Install `skin-multisaid-public-routes.inc` and
+`skin-multisaid-public-api-proxy.inc` in `/etc/nginx/snippets/` with `.conf`
+suffixes. The frozen chromatin artifacts have their own versioned route
+under `/data/20261125-chromatin-v1/`. The public miRNA catalog returns the
+count of excluded runs.
+
+### Private preview
+
+The private preview uses the frozen 1,563-record inventory across ATAC,
+spatial transcriptomics, WGBS, microRNA, and chromatin.
+Build it with `--with-full-inventory --with-atac-review --with-spatial-review
+--with-mirna-review --with-mirna-targets --with-mirna-enrichment
+--with-chromatin-review --with-wgbs-review`.
+The nginx configuration accepts
+`skin-multisaid.com` and `www.skin-multisaid.com` on `127.0.0.1:9189`. It
+returns 421 for other hostnames. The preview disables indexing and serves
+its static assets, reviewer APIs, and the scoped scRNA-seq gateway over loopback.
+
+#### Automated preview deployment
+
+Push to `multisaid-preview` in `TuTandOvO/SCSAID` to run
+`.github/workflows/multisaid-preview.yml`. The job verifies the commit, builds
+the private site and sends a checksummed archive over SSH. The existing scSAID
+deployment uses its own branch and workflow.
+
+The `MULTISAID_PREVIEW_SSH_KEY` repository secret authenticates the dedicated
+`multisaid-preview-ci` account. On the host, root installs `deploy/preview-ssh.sh`
+as `/usr/local/libexec/multisaid-preview-ssh` and `deploy/receive-preview.py`
+as `/usr/local/libexec/multisaid-preview-receive`. The authorized key is restricted
+to the bridge, and the account’s sudo rule permits only the receiver with no
+arguments. Receiver updates are installed by a server administrator.
+
+The build uses `--defer-mirna-evidence`. The receiver adds the two verified
+miRNA JSON inputs from `/srv/multisaid/evidence/preview-web/` on the host.
+After a successful deployment, `/preview-release.txt` on the private preview
+returns the deployed Git SHA. A failed smoke test restores the previous release.
+
+The five assay pages show the analysis tools and scientific evidence
+available for each dataset.
+The current nginx preview routes the full inventory API and all five
+focused reviewers on loopback.
+
+The private header has a **Multi-omics** menu for Spatial Transcriptomics,
+Epigenomics (WGBS, ATAC-seq and Histone ChIP/CUT), and microRNA. The catalog
+route has a current-page link, and a focused reviewer identifies its
+parent assay. The mobile drawer and the desktop menu share destinations.
+Both the header and Home open scRNA-seq on the MultiSAID origin. The native
+Navigate tools and About still need their own MultiSAID routes.
+
+```sh
+node multisaid-web/verify_multiomics_navigation.cjs http://127.0.0.1:8797
+```
+
+### scRNA-seq preview
+
+The shared header and Home link to `/browse.jsp` on the MultiSAID origin.
+The private preview uses `scrna_gateway.py` on port 9196 for the native
+scSAID Browse and Details pages. The gateway requests the existing
+scSAID virtual host over verified loopback HTTPS, adds the MultiSAID
+header, and serves the original analysis controls and scripts.
+Cell Proportion, Cell Clustering, DEG Results, Gene Set Scoring,
+Cell–Cell Communication, Enrichment Analysis, Regulatory Network, and
+AI Interpretation use their scSAID services through the MultiSAID origin.
+The Browse selection opens the Integrated UMAP viewer on that origin.
+AI Interpretation uses the preview's own session cookie and requires
+the user to choose a provider, supply their API key, and give consent.
+The deployed scSAID enrichment servlet serves sample GSEA and ORA.
+It requires a dataset accession and returns HTTP 400 for the Details
+page's comparison-job GSEA requests on both origins.
+
+Install the gateway unit and the scRNA preview snippet referenced by
+`deploy/skin-multisaid-preview.conf` on the private website host. The
+generated header fragment is under `includes/` in the active release.
+Verify same-origin navigation, native analysis controls, and the
+representative UMAP annotation selector through the private loopback listener:
+
+```sh
+node multisaid-web/verify_scrna.cjs http://127.0.0.1:9189 --private-inventory
+```
+
+### scRNA-seq Download Center
+
+The private header opens `/download.jsp` on the MultiSAID origin. The
+gateway reads the live scSAID download cards and styles over verified
+loopback HTTPS. The human and mouse integrated atlases link to their
+original Zenodo records. The private `/download-file` route exposes the
+native size and availability manifest and the four named sources
+`browse`, `all`, `integrate` and `csv`. The files retain the original
+attachment names, content types and bytes.
+
+The Download Center and attachment routes are GET/HEAD only. A confirmed
+unavailable file disables its card link. When the manifest cannot be
+read, the individual downloads remain available to try. The tests verify
+all four file hashes and a real Chromium download from the Browse Data card.
+
+```sh
+node multisaid-web/verify_download_center.cjs http://127.0.0.1:8797
+```
+
+### scRNA-seq Help Center
+
+The private header opens FAQ, Methods, Markers, Pipeline, and Usage through
+`/help?topic=…`. Both `/help` and `/help.jsp` default to FAQ. The gateway
+reads the native Help template, stylesheet, Markdown, and three PDF figures
+over verified loopback HTTPS. Section links support direct URLs, keyboard
+activation, and browser history. The mobile layout shows all five topics.
+
+Usage opens Browse and Download on the MultiSAID origin. Its links to Gene
+Search, DEG Search, Feature Plot, Compare, and PsoSpotter identify scSAID and
+open the original tools there. The browser test checks all topics, source
+file hashes, keyboard navigation, and recovery after a document load fails.
+
+```sh
+node multisaid-web/verify_help_center.cjs http://127.0.0.1:8797
+```
+
+### Spatial Atlas Explorer
+
+In Spatial Transcriptomics Browse, choose **Tissue viewer → Viewer
+available** to find registered slides within the current search and facets.
+The catalog matches species, study, and sample against the registered
+viewer catalog before paginating. Eligible rows link to their exact
+slide. The viewer's return link restores the filtered Browse and dataset
+Details. The current release has 406 Spatial records and 10 registered
+Visium slides.
+
+```sh
+node multisaid-web/verify_spatial_atlas.cjs http://127.0.0.1:8797
+```
+
+### Spatial Region Explorer
+
+Open a registered Visium slide from its Spatial Transcriptomics dataset page.
+Draw a rectangle over the map or enter four coordinates in registered image
+pixels. The selected region stays in place when the gene, histology, or fit
+changes. A region includes retained spots whose centers fall inside it.
+Region statistics distinguish measured zeros from off-panel features. CSV
+export includes spot barcodes, image coordinates, QC, and gene measurements.
+The region tool uses the ten registered GSE312129 slides from the existing
+reviewer.
+
+```sh
+node multisaid-web/verify_spatial_region.cjs http://127.0.0.1:8797
+```
+
+### Spatial Molecular Patterns
+
+Choose a comparison slide in the Visium viewer to inspect the displayed
+feature on two registered sections. Both maps start at zero and use the
+largest retained spot value across the pair as their shared color scale.
+The plotted value is log(1 + UMI per 10,000 panel UMIs). Eligible slides
+share the study, species, platform, and probe panel. Each map reports its own
+retained-spots denominator, detected count, and gene UMIs. The viewer URL
+can specify the comparison with `compare=SSC10`.
+
+```sh
+node multisaid-web/verify_spatial_patterns.cjs http://127.0.0.1:8797
+```
+
+### Spatial Co-detection
+
+Choose a second feature in the Visium viewer and compare with the displayed
+gene on a whole slide or within a Region Explorer rectangle. Detection means
+at least one raw UMI for a panel-targeted feature. The map classifies each
+assessed spot by which gene was detected. The adjacent-pair summary counts
+unordered pairs with both centers in scope and center-to-center distance of
+at most twice the registered spot diameter. On these ten sections this
+threshold separates the first and second distance rings. The A/B total
+counts each qualifying pair once when one spot detects A and the other B.
+These summaries describe observed RNA at the resolution of capture spots.
+
+```sh
+node multisaid-web/verify_spatial_pair.cjs http://127.0.0.1:8797
+```
+
+### Spatial Tissue Architecture
+
+The Visium **Map layer** control switches between molecular expression,
+the registered H&E image, and a stain coverage overlay. Coverage is the
+registered stained fraction of each retained capture spot. The Tissue
+Architecture panel shows the deposited in-tissue denominator, retained
+count, and stain coverage distribution. The distribution uses the whole
+slide or the current Region Explorer rectangle. The same 50%–100% coverage
+bins apply to all ten registered GSE312129 slides.
+The viewer URL carries the current slide and tissue layer for sharing.
+
+```sh
+node multisaid-web/verify_spatial_tissue.cjs http://127.0.0.1:8797
+```
+
+### WGBS mask sensitivity
+
+The WGBS locus reviewer shows methylation, depth and qualifying CpG counts
+for the displayed interval or an individual 10 kb bin. Select a bin in
+either chart track or choose it from **Inspect scope**. Both tracks
+highlight the selected interval. In **Shared across profiles** mode the
+inspector reports methylation changes in percentage points and mean-depth
+ratios against the unmasked baseline. Profile-specific support reports its
+own CpG denominator and measurements. A locus address stores the requested
+zero-based, half-open interval, support mode and optional bin separately
+from the displayed whole-bin bounds. The focused comparison covers three
+archived GSE231658 mouse libraries on GRCm38.
+
+```sh
+node multisaid-web/verify_wgbs_sensitivity.cjs http://127.0.0.1:8797
+```
+
+### ATAC cCRE inspector
+
+Choose a regulatory element from either accessibility track, the cCRE
+picker, or the table. The inspector shows the full GRCh38 coordinates,
+SCREEN annotation, whole-element fragment endpoints and each library's
+assigned cCRE insertion denominator. Gray track marks represent measured
+zero counts. Tracks share a scale for the current page of the
+queried locus. A locus link can restore the comparison library, displayed
+page and exact selected element. The focused reviewer uses the shared
+ENCODE SCREEN v3 cCRE registry in 22 human libraries.
+
+```sh
+node multisaid-web/verify_atac_element.cjs http://127.0.0.1:8797
+```
+
+### Preview builds
+
+For a fresh private build containing all five reviewer frontends, pass
+`--with-atac-review --with-spatial-review --with-mirna-review
+--with-chromatin-review --with-wgbs-review`. Each reviewer also requires
+its own candidate index and loopback service. Build with only the flags
+for which those prerequisites are present on the destination.
+
+### Dataset browser
+
+Each data-enabled assay page fetches the full processed inventory through
+`/api/inventory/`. Search, filters and pagination use bounded requests.
+The Browse header opens search for the current catalog and links to the
+other assays through Navigate.
+Dataset details show provenance, quality evidence and indexed native
+measurements. A study link is available for recognized GEO, ArrayExpress
+and BioImage Archive accessions. The detail view groups indexed analyses
+and supporting evidence separately and fetches results when a tool is
+opened. A focused reviewer's link passes its exact dataset selection.
+Returning from it restores the originating record, filters and page.
+The informational build serves assay descriptions and release status.
+
+The ATAC, WGBS and chromatin reviewers support bounded locus pan and zoom.
+WGBS movement uses the displayed bin width. Each control preserves the
+selected dataset and reference. Verify a full-inventory preview from the
+website host or through an authorized loopback tunnel:
+
+```sh
+node multisaid-web/verify_dataset_browser.cjs http://127.0.0.1:9189 --private-inventory
+```
+
+The test supplies the MultiSAID hostname to the loopback nginx listener.
+It covers exact sample selection and restoration of catalog filters and
+pagination. Use `--public-data` for the public inventory, `--public`
+for the informational build, or omit the flag for focused candidate
+catalog and locus checks.
+
+The desktop demo informed the catalog, detail panes and genome navigation.
+The site serves only evidence available from the candidate APIs. ATAC
+embeddings and matrices, additional spatial platforms, WGBS differential
+methylation, and microRNA contrasts and target analyses require their own
+validated serving evidence.
+
+## Private ATAC reviewer
+
+The preview route `/review/atac/` selects one or two libraries from the
+frozen 22-library human GRCh38 candidate. It shows fragment endpoint
+counts and counts per million assigned cCRE insertions. Intervals use
+zero-based, half-open coordinates with a 500,000 bp window limit and
+80-element pages. Paired label summaries use the verified native scSAID
+annotation where available. The feature matrix covers 123,317 nuclei and
+1,059,763 shared regulatory elements.
+
+The processing cluster built the 159,047,680-byte read-only SQLite index from
+the frozen count aggregate and coordinate table. The builder verifies
+the candidate artifact checksums, ordered feature axis and insertion totals
+before committing the index. At startup, the reviewer service verifies the
+index digest. `multisaid-atac-review.service` uses a dynamic user, a 256 MiB
+memory ceiling, and half a CPU. Nginx connects to its loopback listener on
+port 9190. The index and its inspection evidence are stored outside the
+web root at `/srv/multisaid/review/atac/`.
+
+API verification reconciled four independently extracted source rows,
+normalization, interval boundaries, pagination and rejected inputs.
+Chrome exercised a two-library comparison and paging at 1440, 390 and
+320 pixels. A 60-request loopback run through nginx with four concurrent
+clients completed all requests. Median and 95th-percentile latency were
+3.25 ms and 79.26 ms. The largest response was 12,450 bytes and the
+reviewer service peaked at 20.4 MiB of memory. The scSAID origin returned
+200 for its homepage and 404 for the MultiSAID reviewer endpoint.
+
+## Private Visium reviewer
+
+Build the spatial workflow with `--with-spatial-review`. Combine it with
+`--with-atac-review` to include both reviewers. The default build omits
+both reviewers. The route `/review/spatial/` supports slide selection, gene
+symbol or feature-ID search, a registered tissue overlay, and spot
+inspection. Gene expression uses targeted counts per 10,000 panel UMIs
+with `log1p` normalization. Off-panel features display their panel status.
+
+The processing cluster built and verified the read-only SQLite index for
+ten GSE312129 sections and 6,209 retained spots. The preview unit uses port
+9191 on loopback, a dynamic user, a 256 MiB memory ceiling and half a CPU.
+Its deployment directory is `/srv/multisaid/review/spatial/`, outside the
+web root. The website server verified all ten histology images and 60
+expression vectors after the private deployment. The scientific release
+still holds these slides from public use.
+
+## Private mature microRNA reviewer
+
+The route `/review/mirna/` serves 2,763 mature sequence clusters across
+18 GSE36236 libraries. Search by mature miRNA name, MIMAT accession or
+cluster ID, and inspect exact counts and counts per million exact-canonical
+reads. The library filter uses the existing mature-assignment review
+threshold, with yield and half-depth stability shown for each library.
+The index serves candidate evidence and the harmonized public-use gate
+remains on hold.
+
+The unit uses a dynamic user, a 128 MiB memory ceiling, and half a CPU.
+The index is outside the site root at `/srv/multisaid/review/mirna/`.
+Nginx proxies miRNA requests to the loopback service on port 9192.
+
+### Matched-specimen Expression Results
+
+The GSE36236 viewer plots each library on the same feature-specific CPM
+scale. The specimen-set and yield filters change which libraries are
+displayed. Select a library in the chart or table to inspect its raw
+cluster count, exact-canonical denominator, CPM and specimen metadata.
+A zero mark indicates no reads assigned to that sequence cluster within
+the measured library. Matched sets follow the original specimen metadata
+and display each library separately.
+
+Private GSE36236 dataset details offer the exact-canonical viewer when the
+focused catalog resolves their GEO specimen to a unique run. The archive
+lookup retains its native normalization. A review link restores the sequence
+cluster, specimen set, yield filter and inspected library, and preserves
+the originating catalog detail where applicable.
+
+```sh
+node multisaid-web/verify_mirna_expression.cjs http://127.0.0.1:8797
+```
+
+### Regulatory Network
+
+Add `--with-mirna-targets` alongside `--with-mirna-review` to include the
+private target network. It joins each mature alias in the current cluster
+to the same exact human mature name in miRVerified v4. Select an alias to
+see the reported targets for that accession, grouped by Ensembl gene ID.
+Each target keeps its individual reporter sites, cell models, regulation
+direction, seed pattern and linked publications. The diagram paginates
+targets and the selector includes the full set. GSE36236 expression and
+QC settings apply to Expression Results.
+
+The index retains 1,898 of 1,913 source rows. It flags ten mature-name and
+RNAcentral conflicts, one gene symbol and identifier conflict, two source
+orientation warnings, and two malformed site coordinates. Reported target
+labels remain available at site level. MultiSAID groups site rows into
+gene edges and omits the flagged records. The dataset is miRVerified v4 by
+Haddon, Mahal and Jabbari, available under CC BY 4.0.
+[Dataset and license](https://doi.org/10.5281/zenodo.19744622) · [Data descriptor](https://doi.org/10.1038/s41597-026-07392-z)
+
+```sh
+python3 multisaid-web/mirna/build_target_index.py miRVerified_2026_v4.csv /absolute/path/to/target-evidence-v4.json
+node multisaid-web/verify_mirna_targets.cjs http://127.0.0.1:8797 --source-csv miRVerified_2026_v4.csv
+```
+
+### Target Enrichment Analysis
+
+Add `--with-mirna-enrichment` to the private regulatory-network build to
+show the Reactome over-representation results. The analysis uses the
+distinct retained miRVerified v4 genes for one exact mature name. The
+background contains 697 of the 808 retained target genes with at least
+one human Reactome v98 annotation. The tested family comprises 852
+pathways with 5–200 genes in that background. Of the indexed mature
+names, 89 meet the five-mapped-target minimum.
+
+The offline builder tests the upper hypergeometric tail and applies
+Benjamini–Hochberg across all 852 eligible pathways for each mature name,
+including zero-overlap pathways. The chart shows nonzero overlaps ranked
+by adjusted FDR and raw p-value. Top and FDR filters use the precomputed
+values. The inspector reports the pathway size in the background,
+the mapped target count and the overlapping genes. Enrichment applies to
+published target evidence. The GSE36236 counts and QC controls apply to
+Expression Results.
+[Reactome v98](https://doi.org/10.5281/zenodo.24067822) · [Reactome data license](https://reactome.org/license) · [miRVerified v4](https://doi.org/10.5281/zenodo.19744622)
+
+```sh
+python3 multisaid-web/mirna/build_enrichment_index.py Ensembl2Reactome_All_Levels.txt ReactomePathways.txt \
+  multisaid-web/mirna/data/target-evidence-v4.json /absolute/path/to/target-enrichment-v98.json
+node multisaid-web/verify_mirna_enrichment.cjs http://127.0.0.1:8797
+```
+
+## Private chromatin reviewer
+
+The route `/review/chromatin/` provides species, assay, target and accession
+filters for 324 ChIP-seq, CUT&Tag and CUT&RUN experiments. Each experiment
+uses its native GRCh38 or GRCm38 assembly. Reviewers can inspect archived
+broad and narrow peaks in zero-based, half-open intervals up to 500,000 bp.
+The table preserves caller scores, native signal values and distinct summits
+for peaks that share the same span. The public release gate remains on hold
+while matched controls are assessed.
+
+The service uses the 648 existing compressed peak and index files after
+verifying their SHA-256 values against the processing audit. A 344 KiB
+catalog pins the verified set. The service runs as a dynamic user with
+read access to the existing archive, a 128 MiB memory ceiling and half a
+CPU. Nginx connects on loopback port 9193. The service peaked at 23.4 MiB
+during deployment verification. The loopback API matched the first native
+peak at a one-base boundary in all 324 experiments and passed pagination
+and route isolation checks. Headless Chrome exercised the reviewer on the
+deployed preview at 1440, 390 and 320 pixels.
+
+The private `20261124-chromatin-review-v3` deployment offers archive and
+matched-input peak sets for six GSE111009 libraries across Nutlin3A and
+DMSO. Changing the Peak set selector keeps the current GRCh38 interval and
+shows the matched input accession and selected peak count. Each optional
+`--matched-input BUNDLE MANIFEST_SHA256` argument checks one frozen bundle's
+reference, library and every served file before enabling those calls.
+Bundles live outside the document root. The loopback deployment serves
+only bounded locus results. The public-use hold remains active.
+
+The current private build supports four same-library comparison profiles for
+each of four mouse CUT&Tag libraries and one CUT&RUN library. The
+`--control-comparison BUNDLE MANIFEST_SHA256` service option pins the
+reviewed bundle and validates the target, reference, peak files and indexes
+before adding the profiles. The browser preserves the locus while switching
+duplicate policy or control arm. It reports the source control accession
+and covered-base Jaccard. For CUT&RUN, the archive option identifies the
+pooled experiment, and each comparison option identifies its target
+library. Chrome, Edge and Firefox verified the deployed website. The
+processing-cluster API was also verified independently.
+
+### Peak-set overlap
+
+Choose a same-library control profile in **Peak set**, then use **Compare
+with** to change either the control arm or duplicate policy. Compatible
+pairs come from the checked mouse comparison bundles. The plot aligns the
+two peak sets and their shared bases at the selected assembly interval.
+It reports numbers of native peak rows, covered bases, bases unique to
+each set, and the shared and union bases used for the locus Jaccard index.
+Spans are clipped to the half-open interval and merged within each set.
+The table shows native peak records with their full coordinates and
+caller values. Jaccard is unavailable when both sets cover zero bases.
+
+The overlap calculation requires both complete peak sets within the
+locus. The reviewer retrieves at most 240 peak rows per profile and asks
+for a shorter interval if either set has further pages. The native table
+stays available. A locus link restores the primary and comparison peak
+sets, interval and native-table page.
+
+```sh
+node multisaid-web/verify_chromatin_overlap.cjs http://127.0.0.1:8797
+```
+
+## Private WGBS reviewer
+
+The route `/review/wgbs/` compares seven processing profiles within
+three GSE231658 mouse libraries. It displays methylated and unmethylated
+call counts, the methylation fraction and mean coverage in 10 kb bins.
+The default view requires five calls per CpG position across every
+shown profile. Each query reads up to 100 bins from an immutable SQLite
+index. The service runs as a dynamic user on loopback port 9194 and
+keeps the data outside the website root. The public-use gate remains on hold.
+
+The independent cluster validation reconciled 28 profile-bin results to
+the native Bismark files. A four-client loopback test through nginx
+completed all 60 requests with a 95th-percentile latency of 84.17 ms.
+Headless Chrome passed the WGBS and existing ATAC, microRNA and
+chromatin workflows at 1440, 390 and 320 pixels.
+
+## Capacity and analysis placement
+
+Prepare expensive assays and scientific analyses on the processing cluster.
+Serve compact, versioned, read-only indexes or tiles from each assay’s admitted
+release. Measure representative query latency, memory and storage before
+enabling public requests on the shared host.
+
+| Assay | Offline preparation | Bounded web workflow |
+| --- | --- | --- |
+| ATAC-seq | Fragments, common-feature counts, accessibility tracks, calibrated cell labels | Browse library metadata and inspect intervals or supported cell summaries |
+| Spatial | Eligibility masks, image tiles, expression matrices and validated labels or compositions | Inspect a gene or label within a viewport |
+| WGBS | Bias-reviewed calls, coverage tiles and qualified region comparisons | Browse methylomes and query CpG coverage and methylation at a locus |
+| MicroRNA | Reviewed mature-cluster counts, sample normalization and qualified target results | Search a cluster and inspect its sample profile |
+| ChIP, CUT&Tag and CUT&RUN | Target and control QC, peaks, annotations and replicate summaries | Browse experiments and query an indexed interval |
+
+The R and Python packages will use the static, versioned scientific release
+manifest. The website provides bounded analysis views. Walkthrough videos
+will use working assay views once reviewed examples are available for recording.
+
+## Verification
+
+The deployment verified the archive and individual asset SHA-256 values.
+The preview overview, five assay routes, release page and stylesheet
+returned HTTP 200. Missing paths and an unconfigured API path returned 404.
+The scSAID HTTPS origin returned 200 after nginx reloaded, and its virtual
+host configuration matched its pre-deploy checksum.
+
+Local Chrome tests covered keyboard skip navigation and all seven pages at
+1440, 390 and 320 pixels. A mixed test through the private nginx preview
+verified all four active reviewers across 144 requests from six clients.
+Run `python3 multisaid-web/verify_preview.py` on that website host to repeat
+the check. The public TLS origin reconciled 65 catalog pages with 1,563
+unique dataset records, checked representative dataset tools and read back
+all ten Visium images. Python 0.1.0 and R 0.1.1 each listed the 2,667 public
+chromatin artifacts and verified downloads of a peak file, a Tabix index
+and a CPM signal track.

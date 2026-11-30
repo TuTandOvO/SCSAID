@@ -1,0 +1,10 @@
+Package: multisaid
+Type: Package
+Title: Download Versioned MultiSAID Data
+Version: 0.1.1
+Authors@R: person("MultiSAID", "Project", role = c("aut", "cre"), email = "multisaid@invalid.example")
+Description: Enumerate versioned MultiSAID data artifacts and verify their size
+    and SHA-256 digest before saving a local copy.
+License: MIT + file LICENSE
+Encoding: UTF-8
+Imports: curl, digest, jsonlite

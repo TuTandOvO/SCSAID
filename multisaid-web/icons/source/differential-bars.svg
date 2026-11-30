@@ -1,0 +1,6 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" data-aliases="deg-results differential-expression">
+  <rect x="2.5" y="11.25" width="19" height="1.5" rx=".75" data-role="silhouette"/>
+  <path d="M4 7.75A1.25 1.25 0 0 1 5.25 6.5h1.5A1.25 1.25 0 0 1 8 7.75V12H4Z" data-role="detail"/>
+  <path d="M10 12h4v7.75A1.25 1.25 0 0 1 12.75 21h-1.5A1.25 1.25 0 0 1 10 19.75Z" data-role="silhouette"/>
+  <path d="M16 4.25A1.25 1.25 0 0 1 17.25 3h1.5A1.25 1.25 0 0 1 20 4.25V12h-4Z" data-role="detail"/>
+</svg>

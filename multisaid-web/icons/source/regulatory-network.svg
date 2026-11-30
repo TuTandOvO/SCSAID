@@ -1,0 +1,6 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" data-aliases="regulon regulatory-network mirna-target-network scorpion">
+  <path d="M11 7.75h2V11h3.25A2.75 2.75 0 0 1 19 13.75v3.75h-2v-3.75a.75.75 0 0 0-.75-.75h-8.5a.75.75 0 0 0-.75.75v3.75H5v-3.75A2.75 2.75 0 0 1 7.75 11H11Z" data-role="silhouette"/>
+  <circle cx="12" cy="5.75" r="3.25" data-role="detail"/>
+  <circle cx="6" cy="18" r="3.15" data-role="detail"/>
+  <circle cx="18" cy="18" r="3.15" data-role="detail"/>
+</svg>

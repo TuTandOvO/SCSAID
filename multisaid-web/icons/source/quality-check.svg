@@ -1,0 +1,4 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" data-aliases="quality check,verified,quality control,qc">
+  <path data-role="silhouette" d="M12 2.75c2.7 1.55 5.15 2.35 7.5 2.6a1.6 1.6 0 0 1 1.4 1.61v4.68c0 4.43-3.55 7.94-8.9 9.61-5.35-1.67-8.9-5.18-8.9-9.61V6.96a1.6 1.6 0 0 1 1.4-1.61c2.35-.25 4.8-1.05 7.5-2.6Z"/>
+  <path data-role="detail" d="M15.82 8.52a1.15 1.15 0 0 1 1.63 1.62l-5.31 5.31a1.15 1.15 0 0 1-1.63 0l-3.05-3.05a1.15 1.15 0 0 1 1.63-1.62l2.23 2.23Z"/>
+</svg>

@@ -1,0 +1,9 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" data-aliases="gene-set-scoring module-score">
+  <rect x="4.25" y="3" width="15.5" height="18" rx="3" data-role="silhouette"/>
+  <rect x="10.5" y="7.25" width="5.75" height="1.75" rx=".875" data-role="detail"/>
+  <rect x="10.5" y="11.25" width="3.75" height="1.75" rx=".875" data-role="detail"/>
+  <rect x="10.5" y="15.25" width="6.25" height="1.75" rx=".875" data-role="detail"/>
+  <circle cx="7.75" cy="8.125" r="1" data-role="detail"/>
+  <circle cx="7.75" cy="12.125" r="1" data-role="detail"/>
+  <circle cx="7.75" cy="16.125" r="1" data-role="detail"/>
+</svg>

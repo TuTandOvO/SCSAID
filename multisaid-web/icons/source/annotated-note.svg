@@ -1,0 +1,6 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" data-aliases="llm-interpretation ai-interpretation">
+  <path d="M7 3.25h4.5a7.5 7.5 0 0 0 7.75 9v5.5A3 3 0 0 1 16.25 21H7a3 3 0 0 1-3-3V6.25a3 3 0 0 1 3-3Z" data-role="silhouette"/>
+  <rect x="7.25" y="12" width="5.25" height="1.75" rx=".875" data-role="detail"/>
+  <rect x="7.25" y="16" width="8.5" height="1.75" rx=".875" data-role="detail"/>
+  <path d="M17.75 2.5c.5 2.5 1.75 3.75 4.25 4.25-2.5.5-3.75 1.75-4.25 4.25-.5-2.5-1.75-3.75-4.25-4.25 2.5-.5 3.75-1.75 4.25-4.25Z" data-role="detail"/>
+</svg>

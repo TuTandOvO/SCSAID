@@ -1,0 +1,57 @@
+@font-face {
+    font-family: Nunito;
+    src: url("/assets/nunito.ttf") format("truetype");
+    font-style: normal;
+    font-weight: 200 1000;
+    font-display: swap;
+}
+
+body.help-preview-page:has(> .inventory-topbar--multiomics) {
+    padding-top: 0;
+}
+
+.help-preview-page > .skip-link {
+    position: fixed;
+    top: 6px;
+    left: 12px;
+    z-index: 101;
+    padding: 8px 12px;
+    border-radius: 4px;
+    background: #fff;
+    color: #23527c;
+    transform: translateY(-150%);
+}
+
+.help-preview-page > .skip-link:focus {
+    transform: none;
+}
+
+.help-preview-page .help-content :is(h1, h3, h4, h5, h6)[id] {
+    scroll-margin-top: calc(var(--header-height) + 1.5rem);
+}
+
+.help-preview-page .help-content .help-pdf {
+    margin: 1.25rem 0;
+}
+
+.help-preview-page .help-page[data-help-topic="pipeline"] .help-pdf {
+    margin-block: 1.5rem;
+}
+
+.help-preview-page .help-pdf figcaption {
+    margin-top: .5rem;
+    color: #5a6473;
+    font-size: .85rem;
+}
+
+@media (max-width: 900px) {
+    .help-preview-page .help-sidebar {
+        flex: none;
+    }
+
+    .help-preview-page .help-sidebar__topic {
+        display: flex;
+        align-items: center;
+        min-height: 44px;
+    }
+}

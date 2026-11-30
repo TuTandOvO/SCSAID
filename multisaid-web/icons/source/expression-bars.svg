@@ -1,0 +1,5 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" data-aliases="expression bars,microrna abundance,barchart">
+  <rect data-role="silhouette" x="3.5" y="11" width="4.5" height="9" rx="1.5"/>
+  <rect data-role="silhouette" x="16" y="7.5" width="4.5" height="12.5" rx="1.5"/>
+  <rect data-role="detail" x="9.75" y="4" width="4.5" height="16" rx="1.5"/>
+</svg>

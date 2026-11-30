@@ -1,0 +1,8 @@
+.DS_Store
+__pycache__/
+*.py[cod]
+node_modules/
+/outputs/
+/site-audit/
+/multisaid-web/mirna/data/target-evidence-v4.json
+/multisaid-web/mirna/data/target-enrichment-v98.json

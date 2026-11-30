@@ -1,0 +1,8 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" data-aliases="atac-seq chromatin-accessibility">
+  <rect data-role="silhouette" x="1.75" y="10.75" width="20.5" height="2.5" rx="1.25"/>
+  <circle data-role="silhouette" cx="5.5" cy="12" r="4.25"/>
+  <circle data-role="silhouette" cx="18.5" cy="12" r="4.25"/>
+  <rect data-role="detail" x="8.7" y="10.75" width="6.6" height="2.5" rx="1.25"/>
+  <path data-role="detail" d="M12.6 4.3L10.8 7.2C10.5 7.7 10.9 8.2 11.4 7.9L14.7 6.2C15.2 6 15.3 5.5 14.9 5.2L13.6 4.2C13.3 3.9 12.8 4 12.6 4.3Z"/>
+  <path data-role="detail" d="M11.4 19.7L13.2 16.8C13.5 16.3 13.1 15.8 12.6 16.1L9.3 17.8C8.8 18 8.7 18.5 9.1 18.8L10.4 19.8C10.7 20.1 11.2 20 11.4 19.7Z"/>
+</svg>

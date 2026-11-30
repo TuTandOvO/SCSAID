@@ -1,0 +1,30 @@
+[Unit]
+Description=MultiSAID private native chromatin peak archive reviewer
+After=network.target
+
+[Service]
+Type=simple
+DynamicUser=yes
+SupplementaryGroups=scsaid-epigenomics-read
+WorkingDirectory=/srv/multisaid/review/chromatin/current
+ExecStart=/usr/bin/python3 /srv/multisaid/review/chromatin/current/review_api.py /srv/scsaid-epigenomics/releases/chip-cut-v1.0.0-20260919 /srv/multisaid/review/chromatin/verified-archive-20261124/registry.json /srv/multisaid/review/chromatin/verified-archive-20261124/receipt.json /srv/multisaid/review/chromatin/runtimes/noble-tabix1.19/usr/bin/tabix
+Environment=PYTHONDONTWRITEBYTECODE=1
+Environment=LD_LIBRARY_PATH=/srv/multisaid/review/chromatin/runtimes/noble-tabix1.19/usr/lib/x86_64-linux-gnu
+NoNewPrivileges=yes
+PrivateTmp=yes
+ProtectSystem=strict
+ProtectHome=yes
+ProtectKernelTunables=yes
+ProtectKernelModules=yes
+ProtectControlGroups=yes
+RestrictAddressFamilies=AF_INET AF_UNIX
+CapabilityBoundingSet=
+UMask=0077
+MemoryMax=128M
+CPUQuota=50%
+LimitFSIZE=5M
+TasksMax=16
+Restart=on-failure
+
+[Install]
+WantedBy=multi-user.target

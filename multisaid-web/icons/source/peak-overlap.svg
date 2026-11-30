@@ -1,0 +1,5 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" data-aliases="peak overlap,shared peaks,genomic overlap">
+  <path data-role="silhouette" d="M3 7a2 2 0 0 1 2-2h8.5a2 2 0 0 1 0 4H5a2 2 0 0 1-2-2ZM8.5 17a2 2 0 0 1 2-2H19a2 2 0 0 1 0 4h-8.5a2 2 0 0 1-2-2Z"/>
+  <rect data-role="silhouette" x="8.5" y="9" width="7" height="6"/>
+  <path data-role="detail" d="M8.5 5h5a2 2 0 0 1 0 4h-5ZM10.5 15h5v4h-5a2 2 0 0 1 0-4Z"/>
+</svg>

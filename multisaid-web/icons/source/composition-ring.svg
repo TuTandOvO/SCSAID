@@ -1,0 +1,5 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" data-aliases="cell-proportion cell-composition">
+  <path d="M11.25 2.5v8.75H2.5a9.5 9.5 0 0 1 8.75-8.75Z" data-role="silhouette"/>
+  <path d="M2.5 12.75h8.75l6.175 6.175A9.5 9.5 0 0 1 2.5 12.75Z" data-role="silhouette"/>
+  <path d="M12.75 2.5a9.5 9.5 0 0 1 5.75 15.35l-5.75-5.725Z" data-role="detail"/>
+</svg>

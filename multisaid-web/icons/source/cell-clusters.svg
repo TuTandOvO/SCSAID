@@ -1,0 +1,8 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" data-aliases="cell-clustering umap-clusters">
+  <path d="M3 8c0-3 2.2-5.5 5.25-5.5 2.9 0 5 1.9 5 4.75 0 3-2.25 5.25-5.5 5.25C5.1 12.5 3 10.65 3 8Z" data-role="silhouette"/>
+  <path d="M11 16.75c0-3 2.5-5.25 5.5-5.25 2.8 0 5 2.2 5 5.1 0 2.8-2.1 5-5.15 5-3 0-5.35-1.95-5.35-4.85Z" data-role="silhouette"/>
+  <circle cx="6.25" cy="8.5" r="1.35" data-role="detail"/>
+  <circle cx="9.75" cy="6.25" r="1.1" data-role="detail"/>
+  <circle cx="15" cy="15.5" r="1.25" data-role="detail"/>
+  <circle cx="18.25" cy="17.75" r="1.35" data-role="detail"/>
+</svg>

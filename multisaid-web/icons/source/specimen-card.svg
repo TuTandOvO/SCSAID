@@ -1,0 +1,6 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" data-aliases="overview experiment-information dataset-information">
+  <rect x="2.5" y="5.5" width="19" height="13" rx="3" data-role="silhouette"/>
+  <path d="M8 8.5a3.5 3.5 0 1 1 0 7 3.5 3.5 0 0 1 0-7Zm0 2a1.5 1.5 0 1 0 0 3 1.5 1.5 0 0 0 0-3Z" data-role="detail"/>
+  <rect x="13.25" y="9.25" width="5.75" height="1.75" rx=".875" data-role="detail"/>
+  <rect x="13.25" y="13" width="4.25" height="1.75" rx=".875" data-role="detail"/>
+</svg>

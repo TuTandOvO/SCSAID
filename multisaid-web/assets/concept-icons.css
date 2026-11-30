@@ -1,0 +1,27 @@
+.concept-icon {
+    display: inline-block;
+    flex: none;
+    margin-inline-end: .35em;
+    vertical-align: -.2em;
+    overflow: visible;
+}
+
+.assay-icon .concept-icon { margin: 0; }
+[data-assay="scrna"] { --mark: #2d6b97; --tile: #e7f1f7; }
+[data-assay="accessibility"] { --mark: #2a6ea3; --tile: #eaf3fb; }
+[data-assay="spatial"] { --mark: #117982; --tile: #e5f4f3; }
+[data-assay="methylation"] { --mark: #5262a7; --tile: #edeffa; }
+[data-assay="mirna"] { --mark: #805092; --tile: #f4ebf8; }
+[data-assay="chromatin"] { --mark: #8d5a27; --tile: #f8efe3; }
+.inventory-assay-options [data-assay] .concept-icon,
+.assay-navigation .concept-icon,
+.assay-heading .concept-icon,
+.inventory-nav-browse .concept-icon { color: var(--mark); }
+.inventory-topbar .inventory-primary-nav > .inventory-nav-browse:has(.concept-icon)::before { content: none; }
+.inventory-topbar a .concept-icon,
+.ruled .concept-icon { margin: 0; }
+.inventory-detail-nav .concept-icon { margin: 0; }
+.review-page h1 .concept-icon { color: var(--accent); vertical-align: .08em; }
+.review-page :is(h2, h3, summary) .concept-icon,
+.inventory-panel summary .concept-icon { color: var(--primary-hover); }
+.primary .concept-icon { color: inherit; }

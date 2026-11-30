@@ -1,0 +1,5 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" data-aliases="library stack,libraries,library inventory">
+  <rect data-role="silhouette" x="5.5" y="3.5" width="16" height="7" rx="2"/>
+  <rect data-role="silhouette" x="2.5" y="13.5" width="16" height="7" rx="2"/>
+  <path data-role="detail" d="M5.5 5.5a2 2 0 0 1 2-2h3v7h-3a2 2 0 0 1-2-2ZM2.5 15.5a2 2 0 0 1 2-2h3v7h-3a2 2 0 0 1-2-2Z"/>
+</svg>

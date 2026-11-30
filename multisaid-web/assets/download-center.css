@@ -1,0 +1,27 @@
+@font-face {
+    font-family: Nunito;
+    src: url("/assets/nunito.ttf") format("truetype");
+    font-style: normal;
+    font-weight: 200 1000;
+    font-display: swap;
+}
+
+body.download-preview-page:has(> .inventory-topbar--multiomics) {
+    padding-top: 0;
+}
+
+.download-preview-page > .skip-link {
+    position: fixed;
+    top: 6px;
+    left: 12px;
+    z-index: 101;
+    padding: 8px 12px;
+    border-radius: 4px;
+    background: #fff;
+    color: #23527c;
+    transform: translateY(-150%);
+}
+
+.download-preview-page > .skip-link:focus {
+    transform: none;
+}

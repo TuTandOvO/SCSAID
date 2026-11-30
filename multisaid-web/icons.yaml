@@ -1,0 +1,23 @@
+{
+  "product": "MultiSAID, a multi-omics atlas of skin and its appendages",
+  "personality": ["scientific", "precise", "approachable"],
+  "sizes": [16, 18, 20, 24],
+  "dir": "icons",
+  "avoid": ["letters inside icons", "species-specific silhouettes for shared assays"],
+  "dna": {
+    "style": "duotone",
+    "stroke": 1.5,
+    "duotoneOpacity": 0.4,
+    "grid": 24,
+    "padding": 1,
+    "keylines": {"circle": 20, "square": 18, "portrait": [16, 20], "landscape": [20, 16]},
+    "corners": {"family": "circular", "radius": {"large": 2.5, "small": 1}, "largeThreshold": 8},
+    "caps": "round",
+    "joins": "round",
+    "angles": [0, 45, 90],
+    "detail": "low",
+    "minGap": 1.25,
+    "badge": {"position": "bottom-right", "size": 8, "gap": 1.25},
+    "signature": "Vellum renders silhouettes as translucent fills and details as opaque fills, with no strokes."
+  }
+}

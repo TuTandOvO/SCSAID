@@ -1,0 +1,5 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" data-aliases="enrichment-analysis target-enrichment gsea ora">
+  <path d="M3 5a.875.875 0 0 1 1.75 0v12.5c0 1.1.65 1.75 1.75 1.75h13.375a.875.875 0 0 1 0 1.75H6.5C4.425 21 3 19.575 3 17.5Z" data-role="silhouette"/>
+  <path d="M6.5 16.15l4.5-4.5h3l6.5-6.5v12.475H6.5Z" data-role="silhouette"/>
+  <path d="M5.9 15.55l4.25-4.25a1.5 1.5 0 0 1 1.06-.44h2.229l6.461-6.46a.875.875 0 1 1 1.238 1.237l-6.533 6.533a1.5 1.5 0 0 1-1.06.44h-2.23L7.138 16.787A.875.875 0 0 1 5.9 15.55Z" data-role="detail"/>
+</svg>
