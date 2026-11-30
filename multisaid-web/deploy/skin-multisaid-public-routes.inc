@@ -49,6 +49,20 @@ location ~ ^/api/review/wgbs/(catalog|bins)$ {
 location = /data { return 404; }
 location /data/ { return 404; }
 
+# The public build writes these checksum-pinned, licensed reference documents
+# to the active document root when built with --public-mirna-evidence.
+location = /data/mirna-targets/target-evidence-v4.json {
+    limit_except GET { deny all; }
+    default_type application/json;
+    try_files $uri =404;
+}
+
+location = /data/mirna-enrichment/target-enrichment-v98.json {
+    limit_except GET { deny all; }
+    default_type application/json;
+    try_files $uri =404;
+}
+
 location = /data/20261125-chromatin-v1/release-manifest.json {
     root /srv/multisaid/public;
     limit_except GET { deny all; }

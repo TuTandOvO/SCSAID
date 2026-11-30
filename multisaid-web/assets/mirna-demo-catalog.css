@@ -175,9 +175,23 @@
 [data-mirna-catalog] .filter-group {
     display: flex;
     flex-direction: column;
+    position: relative;
     gap: 0.4rem;
     flex: 1 1 10rem;
     min-width: 0;
+}
+
+[data-mirna-catalog] .filter-group:not(.catalog-search)::after {
+    content: "";
+    position: absolute;
+    right: calc(0.7rem + 3px);
+    bottom: calc(0.45rem + 7px);
+    width: 6px;
+    height: 6px;
+    border: solid #8b95a5;
+    border-width: 0 1.25px 1.25px 0;
+    transform: rotate(45deg);
+    pointer-events: none;
 }
 
 [data-mirna-catalog] .filter-group__label {
@@ -195,7 +209,7 @@
     font-family: var(--font-body);
     font-size: 0.9rem;
     color: #555;
-    background: var(--bg-surface) url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='14' height='14' viewBox='0 0 24 24' fill='none' stroke='%238b95a5' stroke-width='2'%3E%3Cpath d='M6 9l6 6 6-6'/%3E%3C/svg%3E") no-repeat right 0.7rem center;
+    background: var(--bg-surface);
     border: 1px solid var(--input-border);
     border-radius: var(--radius-sm);
     box-shadow: var(--input-shadow);
@@ -556,7 +570,6 @@
 [data-mirna-catalog] .page-hero__inner { max-width:1100px; }
 [data-mirna-catalog] .pagination { padding-block: 16px; }
 [data-mirna-catalog] .pagination__btn:disabled { opacity: .5; cursor: not-allowed; }
-[data-mirna-catalog] .catalog-search input { background-image: none; }
 [data-mirna-catalog] .catalog-status:not(.visually-hidden) { padding: 16px 32px; }
 [data-mirna-catalog] .visually-hidden {
     position: absolute; width: 1px; height: 1px; margin: -1px; padding: 0; border: 0;

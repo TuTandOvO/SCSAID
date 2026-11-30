@@ -2,6 +2,7 @@
 """Build the standalone MultiSAID site with a shared assay navigation."""
 
 import argparse
+from hashlib import sha256
 from html import escape
 from pathlib import Path
 import re
@@ -12,6 +13,11 @@ from concept_icons import ASSAY_ICONS, icon, write_sprite
 
 
 ROOT = Path(__file__).resolve().parent
+# Frozen reference-only JSON indexes (schema 1) produced by the two miRNA builders.
+MIRNA_REFERENCES = {
+    "target-evidence-v4.json": ("mirna-targets", "1b10e900acab95a056720e87e8e6ee58bfcdf78033fb1923dbbbd2e4cec7c63f"),
+    "target-enrichment-v98.json": ("mirna-enrichment", "08660dcd05bdc18b221bb2946da8b1bbbe1a55d6d13dc6b5ab5f72d9418fdcee"),
+}
 HEADER_VERSION = "20261130-native-navigation"
 HEADER_SCRIPT_VERSION = "20261129-native-analyses"
 LOGO_URL = "/assets/multisaid-logo.svg"
@@ -313,7 +319,7 @@ def mirna_sample_page(*, public_data, targets, enrichment):
     </div>
     {"".join(templates)}
     <noscript>Enable JavaScript to browse microRNA samples and read their measurements.</noscript>""",
-                 catalog=True, public_data=public_data, asset_version="20261130-mirna-html-2",
+                 catalog=True, public_data=public_data, asset_version="20261130-mirna-html-3",
                  styles=("mirna-demo-catalog.css", "mirna-samples.css", "mirna-demo-panels.css"),
                  extra_scripts=tuple(f"/assets/{name}.js" for name in scripts))
 
@@ -786,7 +792,8 @@ def mirna_enrichment_panel():
                     <p>The background is the set of distinct miRVerified v4 target genes annotated in any human Reactome v98 pathway. Each test uses the unique annotated targets for one mature accession. A pathway is tested when it contains 5–200 background genes and the accession has at least 5 mapped targets.</p>
                     <p>The one-sided hypergeometric test measures overlap. Benjamini–Hochberg adjustment includes every eligible pathway, with p = 1 for zero overlap. The plot shows pathways with one or more overlapping genes.</p>
                 </details>
-                <p class="mirna-enrich-source muted">Pathway release <a href="https://doi.org/10.5281/zenodo.24067822">Reactome v98</a> · <a href="https://reactome.org/license">CC0 data</a>.
+                <p class="mirna-enrich-source muted">Reactome pathway data · <a href="https://reactome.org/license">CC0</a>.
+                    <a href="https://doi.org/10.5281/zenodo.24067822">Version 98 archive</a> by Adam Wright and Joel Weiser · <a href="https://creativecommons.org/licenses/by/4.0/">CC BY 4.0</a>.
                     Target evidence <a href="https://doi.org/10.5281/zenodo.19744622">miRVerified v4</a> by Haddon, Mahal and Jabbari · <a href="https://creativecommons.org/licenses/by/4.0/">CC BY 4.0</a>.
                     MultiSAID joins genes by Ensembl ID and computes enrichment offline.</p>
             </section>"""
@@ -1030,13 +1037,30 @@ def wgbs_review_page(*, public_data=False):
                  asset_version="20261129-wgbs-sensitivity", extra_scripts=("/assets/wgbs-bin-inspector.js",))
 
 
+def copy_mirna_references(source, site):
+    for name, (folder, expected) in MIRNA_REFERENCES.items():
+        try:
+            content = (source / name).read_bytes()
+        except OSError as error:
+            raise ValueError(f"Cannot read microRNA reference {name}: {error}") from error
+        if sha256(content).hexdigest() != expected:
+            raise ValueError(f"MicroRNA reference checksum mismatch for {name}")
+        destination = site / "data" / folder
+        destination.mkdir(parents=True, exist_ok=True)
+        (destination / name).write_bytes(content)
+
+
 def build(output, *, review=False, spatial_review=False, mirna_review=False, chromatin_review=False,
           wgbs_review=False, public=False, full_inventory=False, public_data=False, release_manifest=None,
-          mirna_targets=False, mirna_enrichment=False, defer_mirna_evidence=False):
+          mirna_targets=False, mirna_enrichment=False, defer_mirna_evidence=False, public_mirna_evidence=None):
     if mirna_enrichment and not mirna_targets:
         raise ValueError("MicroRNA target enrichment requires the private regulatory network.")
     if mirna_targets and (not mirna_review or public or public_data):
         raise ValueError("MicroRNA target evidence requires the private microRNA reviewer.")
+    if public_mirna_evidence is not None:
+        if not public_data or defer_mirna_evidence:
+            raise ValueError("Public microRNA references require --public-data and verified inputs at build time.")
+        mirna_targets = mirna_enrichment = True
     if public and any((review, spatial_review, mirna_review, chromatin_review, wgbs_review, full_inventory, public_data)):
         raise ValueError("Public builds cannot include private reviewers.")
     if release_manifest is not None:
@@ -1108,14 +1132,16 @@ def build(output, *, review=False, spatial_review=False, mirna_review=False, chr
             excluded.append("spatial-atlas.js")
         shutil.copytree(ROOT / "assets", staging / "assets", ignore=shutil.ignore_patterns(*excluded))
         write_sprite(ROOT, staging / "assets/vellum-icons.svg")
-        if mirna_targets and not defer_mirna_evidence:
+        if public_mirna_evidence is not None:
+            copy_mirna_references(public_mirna_evidence, staging)
+        elif mirna_targets and not defer_mirna_evidence:
             data = staging / "data/mirna-targets"
             data.mkdir(parents=True)
             shutil.copyfile(ROOT / "mirna/data/target-evidence-v4.json", data / "target-evidence-v4.json")
-        if mirna_enrichment and not defer_mirna_evidence:
-            data = staging / "data/mirna-enrichment"
-            data.mkdir(parents=True)
-            shutil.copyfile(ROOT / "mirna/data/target-enrichment-v98.json", data / "target-enrichment-v98.json")
+            if mirna_enrichment:
+                data = staging / "data/mirna-enrichment"
+                data.mkdir(parents=True)
+                shutil.copyfile(ROOT / "mirna/data/target-enrichment-v98.json", data / "target-enrichment-v98.json")
         source_styles = (ROOT / "assets/site.css").read_text(encoding="utf-8")
         header_styles = source_styles.split("/* Shared header start */", 1)[1].split("/* Shared header end */", 1)[0]
         icon_styles = (ROOT / "assets/concept-icons.css").read_text(encoding="utf-8")
@@ -1133,6 +1159,8 @@ if __name__ == "__main__":
     modes.add_argument("--public", action="store_true", help="Build the public informational site")
     modes.add_argument("--public-data", action="store_true", help="Build the public dataset catalog and assay analyses")
     parser.add_argument("--release-manifest", help="Public manifest path relative to the site root")
+    parser.add_argument("--public-mirna-evidence", type=Path, metavar="DIR",
+                        help="Include the pinned, licensed miRNA target and enrichment indexes in a public data build")
     parser.add_argument("--with-atac-review", action="store_true")
     parser.add_argument("--with-spatial-review", action="store_true")
     parser.add_argument("--with-mirna-review", action="store_true")
@@ -1152,6 +1180,7 @@ if __name__ == "__main__":
               mirna_review=args.with_mirna_review, chromatin_review=args.with_chromatin_review, wgbs_review=args.with_wgbs_review,
               public=args.public, full_inventory=args.with_full_inventory, public_data=args.public_data,
               release_manifest=args.release_manifest, mirna_targets=args.with_mirna_targets,
-              mirna_enrichment=args.with_mirna_enrichment, defer_mirna_evidence=args.defer_mirna_evidence)
+              mirna_enrichment=args.with_mirna_enrichment, defer_mirna_evidence=args.defer_mirna_evidence,
+              public_mirna_evidence=args.public_mirna_evidence)
     except ValueError as error:
         parser.error(str(error))

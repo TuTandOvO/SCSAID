@@ -5,7 +5,8 @@ const {chromium} = require(process.env.PLAYWRIGHT_PATH || 'playwright-core');
 
 async function verify() {
     const origin = new URL(process.argv[2] || 'http://127.0.0.1:8789');
-    assert.equal(origin.hostname, '127.0.0.1', 'Use the loopback preview.');
+    assert.ok(origin.hostname === '127.0.0.1' || origin.origin === 'https://skin-multisaid.com',
+        'Use the loopback preview or the public MultiSAID origin.');
     const browser = await chromium.launch({executablePath: process.env.CHROME_PATH || undefined});
     try {
         const page = await browser.newPage({locale: 'en-US'});
@@ -57,6 +58,9 @@ async function verify() {
         await expression.locator('.mp-facts').getByText('hsa-miR-21-5p', {exact: true}).waitFor();
         const withTargets = await expression.evaluate(el => el.hasAttribute('data-mirna-targets'));
         const withEnrichment = await expression.evaluate(el => el.hasAttribute('data-mirna-enrichment'));
+        if (process.argv.includes('--require-evidence')) {
+            assert.ok(withTargets && withEnrichment, 'Expected the curated target and enrichment panels.');
+        }
         if (withTargets) {
             await page.locator('#network [data-mirna-target-gene]').first().waitFor();
             assert.match(await page.locator('#mirna-target-summary').innerText(), /24 target genes · 28 evidence records/);

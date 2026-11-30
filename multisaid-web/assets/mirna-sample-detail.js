@@ -27,8 +27,8 @@
         return a;
     }
     async function addExactCanonicalLink(record, container) {
-        if (document.body.dataset.release === 'public-data' ||
-            record.study !== 'GSE36236' || record.species !== 'human') return;
+        if (record.study !== 'GSE36236' || record.species !== 'human') return;
+        if (document.body.dataset.release === 'public-data' && !host.querySelector('[data-mirna-targets]')) return;
         try {
             const response = await fetch('/api/review/mirna/catalog', {signal, headers: {Accept: 'application/json'}});
             if (!response.ok) return;

@@ -64,6 +64,19 @@ python3 multisaid-web/build_site.py /absolute/path/to/new-directory \
   --public-data --release-manifest /data/20261125-chromatin-v1/release-manifest.json
 ```
 
+To publish the reference panels shown in the microRNA sample browser, add
+`--public-mirna-evidence /srv/multisaid/evidence/preview-web` to this command.
+The build verifies the SHA-256 hashes of two schema-1 JSON documents and
+copies them into the new release. The public nginx routes serve those two
+exact filenames. The network uses published reporter interactions from
+Haddon, Mahal and Jabbari's [miRVerified v4](https://zenodo.org/records/19744622)
+under CC BY 4.0. The enrichment uses [Reactome pathway data](https://reactome.org/license)
+under CC0, with release provenance credited to Wright and Weiser's
+[v98 archive](https://zenodo.org/records/24067822), deposited under CC BY 4.0.
+Both pages include attribution and the MultiSAID processing details.
+Eligible sample views match the GSE36236 specimen to one retained library
+and its measured mature sequence cluster. Archived QC statuses stay visible.
+
 Copy the R 0.1.1 source package and Python 0.1.0 wheel from `packages/dist`
 into `packages/` in the generated document root. `--public` builds the
 informational site that was deployed as `20261125-atlas-v2`.
@@ -435,7 +448,7 @@ A zero mark indicates no reads assigned to that sequence cluster within
 the measured library. Matched sets follow the original specimen metadata
 and display each library separately.
 
-Private GSE36236 dataset details offer the exact-canonical viewer when the
+GSE36236 dataset details in the preview and the public reference build offer the exact-canonical viewer when the
 focused catalog resolves their GEO specimen to a unique run. The archive
 lookup retains its native normalization. A review link restores the sequence
 cluster, specimen set, yield filter and inspected library, and preserves

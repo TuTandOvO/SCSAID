@@ -3,7 +3,6 @@
 
 import argparse
 from functools import partial
-from hashlib import sha256
 from http.client import HTTPException, HTTPSConnection
 from http.server import SimpleHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
@@ -12,7 +11,7 @@ from tempfile import TemporaryDirectory
 from threading import BoundedSemaphore
 from urllib.parse import urlsplit
 
-from build_site import build
+from build_site import build, copy_mirna_references
 from full_catalog.inventory_api import Inventory, application
 
 
@@ -33,12 +32,6 @@ PUBLIC_ROUTES = {
     f"/api/review/{assay}/{route}"
     for assay, routes in REVIEW_ROUTES.items() for route in routes
 } | {"/site-search", MANIFEST, "/api/inventory/mirna/expression-profile"}
-
-# The same frozen scientific artifacts checked by the private preview receiver.
-MIRNA_EVIDENCE = {
-    "target-evidence-v4.json": ("mirna-targets", "1b10e900acab95a056720e87e8e6ee58bfcdf78033fb1923dbbbd2e4cec7c63f"),
-    "target-enrichment-v98.json": ("mirna-enrichment", "08660dcd05bdc18b221bb2946da8b1bbbe1a55d6d13dc6b5ab5f72d9418fdcee"),
-}
 
 MAX_RESPONSE = 8 * 1024 * 1024
 PUBLIC_CONNECTIONS = BoundedSemaphore(6)
@@ -128,13 +121,10 @@ def main():
             build(site, full_inventory=True, review=True, spatial_review=True, chromatin_review=True,
                   wgbs_review=True, mirna_review=True, mirna_targets=True, mirna_enrichment=True,
                   defer_mirna_evidence=True)
-            for name, (folder, digest) in MIRNA_EVIDENCE.items():
-                content = (args.mirna_evidence / name).read_bytes()
-                if sha256(content).hexdigest() != digest:
-                    parser.error(f"Private release checksum mismatch for {name}")
-                destination = site / "data" / folder
-                destination.mkdir(parents=True, exist_ok=True)
-                (destination / name).write_bytes(content)
+            try:
+                copy_mirna_references(args.mirna_evidence, site)
+            except ValueError as error:
+                parser.error(str(error))
         else:
             build(site, public_data=True, release_manifest=MANIFEST)
         packages = Path(__file__).resolve().parents[1] / "packages" / "dist"
