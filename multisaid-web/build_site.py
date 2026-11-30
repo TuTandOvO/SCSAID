@@ -264,6 +264,28 @@ def overview(*, public=False, public_data=False, review=False, spatial_review=Fa
                 <span class="assay-unit">{escape(unit)}</span></span>
             <span class="assay-arrow" aria-hidden="true">↗</span>
         </a>""")
+    omics_names = (
+        ("scrna", "Single-Cell Transcriptomics"),
+        ("spatial", "Spatial Transcriptomics"),
+        ("mirna", "MicroRNA-Omics"),
+        ("methylation", "DNA Methylation"),
+        ("chromatin", "Histone Modifications"),
+        ("accessibility", "Chromatin Accessibility"),
+    )
+    assay_urls = {slug: href for slug, _, _, _, href in entries}
+    omics_image = ('<img src="/assets/home-omics.png" alt="" width="3600" height="1359" '
+                  'loading="lazy" decoding="async" fetchpriority="low">')
+    omics_links = "\n".join(
+        f"""<li class="home-omics-item home-omics-item--{slug}">
+            <a class="home-omics-link" data-assay="{slug}" href="{assay_urls[slug]}">
+                <span class="home-omics-mark">
+                    <span class="home-omics-icon home-omics-sprite">{omics_image}</span>
+                    <span class="home-omics-name home-omics-sprite">{omics_image}<span>{escape(name)}</span></span>
+                </span>
+            </a>
+        </li>"""
+        for slug, name in omics_names
+    )
     spatial_href = "/review/spatial/?dataset=SSC1" if spatial_review else "/assays/spatial/"
     spatial_label = "Open section in the atlas" if spatial_review else "Explore spatial transcriptomics"
     release_label = "Public datasets" if public_data else "Scientific review" if public else "Staging preview"
@@ -346,6 +368,17 @@ def overview(*, public=False, public_data=False, review=False, spatial_review=Fa
     </section>"""
     return frame("Skin multi-omics atlas", "Overview", f"""
     {hero}
+    <section class="home-omics" aria-labelledby="home-omics-title">
+        <div class="home-omics-frame">
+            <h2 class="home-omics-heading home-omics-sprite" id="home-omics-title">
+                {omics_image}<span>Standardized Processing</span>
+            </h2>
+            <ul class="home-omics-list" role="list">{omics_links}</ul>
+            <div class="home-omics-footer home-omics-sprite" aria-hidden="true">
+                {omics_image}<span>multiSAID</span>
+            </div>
+        </div>
+    </section>
     {assay_catalog}
     {tissue_story}
     {render_home_evidence(public_data=public_data)}
@@ -361,8 +394,8 @@ def overview(*, public=False, public_data=False, review=False, spatial_review=Fa
     </section>""", script="/assets/home.js",
                  extra_scripts=("/assets/home-atac.js", "/assets/home-discovery.js"),
                  extra_styles=("/assets/home.css", "/assets/home-evidence.css", "/assets/home-atac.css",
-                               "/assets/home-discovery.css"),
-                 asset_version="20261130-home-motion",
+                               "/assets/home-discovery.css", "/assets/home-omics.css"),
+                 asset_version="20261130-home-omics-wide",
                  public=public, public_data=public_data)
 
 

@@ -265,7 +265,7 @@ async function checkViewport(browser, origin, width, height) {
         await openPage(page, origin, '/');
         await assertLayout(page, width);
         await checkMultiomics(page, width);
-        const card = page.getByRole('main').locator('a[data-assay="scrna"]');
+        const card = page.locator('#assays .home-scrna-entry');
         assert.equal(await card.getAttribute('href'), '/browse.jsp');
         const menu = await openScrnaMenu(page, width);
         await openPage(page, origin, '/browse.jsp', menu.getByRole('link', {name: 'Browse', exact: true}));

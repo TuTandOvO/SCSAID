@@ -106,7 +106,7 @@ async function directRoute(page, origin, relative) {
 async function verifyDesktop(page, origin, width) {
     await directRoute(page, origin, '/');
     let view = await headerReady(page, width, '/');
-    const card = page.getByRole('main').locator('a[href="/browse.jsp"]');
+    const card = page.locator('#assays .home-scrna-entry');
     await card.waitFor();
     await linkFor(view.desktop, 'scRNA-seq').waitFor();
     assert.equal(await linkFor(view.desktop, 'scRNA-seq').getAttribute('href'), '/browse.jsp');

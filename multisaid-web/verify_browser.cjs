@@ -50,6 +50,10 @@ async function verify() {
             assert.equal(status.status(), 200);
             assert.deepEqual(await page.$$eval('main .assay', links => links.map(link => new URL(link.href).pathname)),
                 ['/browse.jsp', ...routes]);
+            const assayDestinations = selector => page.$$eval(selector, links =>
+                links.map(link => [link.dataset.assay, link.getAttribute('href')]).sort());
+            assert.deepEqual(await assayDestinations('.home-omics a[data-assay]'),
+                await assayDestinations('#assays a[data-assay]'));
             await page.keyboard.press('Tab');
             assert.equal(await page.evaluate(() => document.activeElement.textContent), 'Skip to main content');
             await page.keyboard.press('Enter');
