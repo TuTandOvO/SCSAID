@@ -5,6 +5,19 @@ links to scSAID identify the reference atlas. Cell-level annotations use
 the native `Gross_Map` and `Fine_Map` hierarchy where the transfer has
 been validated.
 
+## Local multi-omics preview
+
+From the repository root run `python3 multisaid-web/local_preview.py` with
+Python 3.9 or newer. Open <http://127.0.0.1:8789/assays/mirna/> for the
+microRNA sample browser or <http://127.0.0.1:8789/> for this branch's home
+page. Use `--port 8790` to choose another port. Press Ctrl+C and rerun the
+command after editing source files to rebuild the pages and assets.
+
+The preview builds into a temporary directory and listens on loopback. The
+assay catalogs and reviewers read the published multiSAID APIs over HTTPS,
+so sample lookup and expression profiles require an internet connection.
+The separate scRNA-seq application runs on the website server.
+
 ## Build and deployment
 
 Run `python3 multisaid-web/build_site.py /absolute/path/to/new-directory`
