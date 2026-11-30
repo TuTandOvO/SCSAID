@@ -21,6 +21,7 @@
         'dataset-quality': {label: 'Processing and QC', icon: 'quality-check'},
         'dataset-analyses': {label: 'Analyses', icon: 'expression-bars'},
         'dataset-evidence': {label: 'Evidence', icon: 'evidence-file'},
+        'sample-comparison': {label: 'Compare samples', icon: 'expression-bars'},
     };
     const toolIcons = new Map([
         ['features', 'expression-bars'],
@@ -31,6 +32,7 @@
         ['source_libraries', 'library-stack'],
         ['control_profiles', 'peak-overlap'],
     ]);
+    const mirnaSectionLabels = {'dataset-analyses': 'Expression explorer', 'dataset-evidence': 'Run QC'};
     const number = new Intl.NumberFormat('en-US', {maximumFractionDigits: 6});
     const facetDefaults = {species: 'All Species', study: 'All Studies', platform: 'All Platforms'};
     const pageSize = 25;
@@ -270,7 +272,13 @@
                 if (active !== request || !block.isConnected) return;
                 results.replaceChildren();
                 notice.textContent = data.rows.length ? '' : 'No indexed results match this query.';
-                if (data.rows.length) results.append(table(data.columns, data.rows), pagination(data, toolPageSize, load));
+                if (data.rows.length) {
+                    const resultTable = table(data.columns, data.rows);
+                    if (assay === 'mirna' && tool.id === 'mature_expression') {
+                        addComparisonActions(resultTable, data);
+                    }
+                    results.append(resultTable, pagination(data, toolPageSize, load));
+                }
             } catch (error) {
                 if (request.signal.aborted || !block.isConnected) return;
                 results.replaceChildren();
@@ -315,13 +323,37 @@
         return {section, heading};
     }
 
+    function addComparisonActions(wrapper, data) {
+        const clusterColumn = data.columns.indexOf('Cluster');
+        const comparison = detail.querySelector('.mirna-comparison');
+        if (clusterColumn < 0 || !comparison) return;
+        const grid = wrapper.querySelector('table');
+        const header = node('th', 'Compare');
+        header.scope = 'col';
+        grid.tHead.rows[0].append(header);
+        for (const [i, row] of data.rows.entries()) {
+            const cluster = row[clusterColumn];
+            const action = button('Compare', 'button', 'mirna-compare-link');
+            action.setAttribute('aria-label', `Compare ${cluster} with another sample`);
+            action.addEventListener('click', () => {
+                const feature = comparison.querySelector('[name="feature"]');
+                feature.value = cluster;
+                feature.dispatchEvent(new Event('input', {bubbles: true}));
+                comparison.querySelector('[name="sample"]').focus();
+            });
+            const cell = grid.tBodies[0].rows[i].insertCell();
+            cell.dataset.label = 'Compare';
+            cell.append(action);
+        }
+    }
+
     function detailNavigation(headings) {
         const nav = node('nav', undefined, 'inventory-detail-nav');
         nav.setAttribute('aria-label', 'Dataset detail sections');
         nav.append(node('p', 'Dataset sections', 'inventory-detail-nav-title'));
         for (const heading of headings) {
             const {label, icon} = detailSections[heading.id];
-            const link = node('a', label);
+            const link = node('a', assay === 'mirna' ? mirnaSectionLabels[heading.id] ?? label : label);
             link.prepend(conceptIcon(icon));
             link.href = `#${heading.id}`;
             if (heading === headings[0]) link.setAttribute('aria-current', 'location');
@@ -329,6 +361,10 @@
                 event.preventDefault();
                 nav.querySelector('[aria-current]')?.removeAttribute('aria-current');
                 link.setAttribute('aria-current', 'location');
+                if (assay === 'mirna') {
+                    const toolPanel = heading.parentElement.querySelector('.inventory-panel');
+                    if (toolPanel) toolPanel.open = true;
+                }
                 heading.focus();
             });
             nav.append(link);
@@ -395,7 +431,7 @@
     search.value = (initial.get('q') || '').slice(0, search.maxLength);
     const searchField = field('Search datasets', search, 'inventory-search');
     searchField.classList.add('dataset-search');
-    searchField.hidden = !search.value;
+    searchField.hidden = assay !== 'mirna' && !search.value;
     filter.append(searchField);
     const selects = {};
     for (const [key, label] of [['species', 'Species'], ['study', 'Study'], ['platform', 'Platform']]) {
@@ -460,7 +496,7 @@
         const heading = node('h1', title);
         heading.id = 'inventory-detail-heading';
         heading.tabIndex = -1;
-        if (record) identity.append(node('p', 'Dataset details', 'inventory-detail-eyebrow'));
+        if (record && assay !== 'mirna') identity.append(node('p', 'Dataset details', 'inventory-detail-eyebrow'));
         identity.append(heading);
         if (record && record.sample !== title) identity.append(node('p', record.sample, 'inventory-detail-sample'));
         const close = button('Close details', 'button', 'inventory-close-details');
@@ -514,6 +550,15 @@
             group.section.append(analysisPanel(record.id, tool, signal));
         }
         const sections = [analysis, evidence].filter(group => group.section.childElementCount > 1);
+        if (assay === 'mirna' && record.tools.some(tool => tool.id === 'mature_expression')) {
+            const section = window.createMirnaSampleComparison(record, signal);
+            const heading = section.querySelector('h3');
+            heading.id = 'sample-comparison';
+            heading.tabIndex = -1;
+            section.setAttribute('aria-labelledby', heading.id);
+            section.classList.add('inventory-detail-section');
+            sections.splice(sections.indexOf(analysis) + 1, 0, {section, heading});
+        }
         const nav = detailNavigation([identity.firstElementChild, quality.firstElementChild, ...sections.map(group => group.heading)]);
         const content = node('div', undefined, 'inventory-detail-content');
         content.append(info, ...sections.map(group => group.section));
@@ -645,7 +690,7 @@
     filter.addEventListener('reset', event => {
         event.preventDefault();
         search.value = '';
-        searchField.hidden = true;
+        searchField.hidden = assay !== 'mirna';
         for (const select of Object.values(selects)) select.value = '';
         if (viewer) viewer.value = '';
         applyFilters();
