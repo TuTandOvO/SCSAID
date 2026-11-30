@@ -1,0 +1,375 @@
+{
+  "study": "GSE312129",
+  "figure": "1F",
+  "paper": "https://doi.org/10.1172/jci.insight.198954",
+  "gene": "COL1A2",
+  "ensembl": "ENSG00000164692",
+  "reference": "GRCh38, GENCODE v50",
+  "tss0": 94394359,
+  "window": [
+    "chr7",
+    94394190,
+    94394994
+  ],
+  "coordinates": "0-based, right-exclusive. Using either 94394190 or 94394191 as the left boundary selects identical native features in every library.",
+  "authorTable": {
+    "url": "https://df6sxcketz7bb.cloudfront.net/manuscripts/198000/198954/jci.insight.198954.sdval.xlsx",
+    "sha256": "e5d2c09e25b265afb0e67a2a64bd6532dc7e123dc8a0d6dcec8cdf933b3eb60c",
+    "sheet": "TableS2_All_DA_peaks",
+    "excelRows": [
+      72730,
+      72732
+    ],
+    "query_region": "chr7-94394191-94394994",
+    "cluster": "Fibroblasts",
+    "pct.1": 0.19,
+    "pct.2": 0.026
+  },
+  "readout": "Fraction of retained, exact-barcode-paired candidate gross-labeled nuclei with any positive native peak count at an overlapping feature.",
+  "libraries": [
+    {
+      "sample": "GSM9338143",
+      "sourceSha256": "fc26936fb64787895b27cc25005d239278c907fee7576b9b254d9858b20b3b8f",
+      "embeddingSha256": "9d22e8d4ee74550d6662f6c9ef155a046d17f9e20a2a8173fa3f099c6afe7de0",
+      "pairedLabelSha256": "cb4e7ad681c87d2957aa3c50c3703e4ce711da2d370f4687389d576164f50d1a",
+      "retained": 5299,
+      "pairedRNA": 5299,
+      "embeddingMatched": 5299,
+      "excludedUnassigned": 1513,
+      "nativePeaks": [
+        "chr7:94394117-94395102"
+      ],
+      "candidateFibroblast": {
+        "assigned": 917,
+        "detected": 114,
+        "assessed": 917,
+        "fraction": 0.12431842966194111
+      },
+      "otherAssigned": {
+        "assigned": 2869,
+        "detected": 68,
+        "assessed": 2869,
+        "fraction": 0.023701638201463926
+      }
+    },
+    {
+      "sample": "GSM9338145",
+      "sourceSha256": "1b3f9db3ca77c3b21cf49741c159cdc2cc702f5d74beb913f6fa3d7ac99d7f3c",
+      "embeddingSha256": "611a1a089801985a883e71c7f21069e61d9eb0f35ad943f0c2861ed53452bd15",
+      "pairedLabelSha256": "e174ec8177756b35c383b3b75ceaa44dbaa96018026fff81e5d0c73d84d353ac",
+      "retained": 3608,
+      "pairedRNA": 3608,
+      "embeddingMatched": 3608,
+      "excludedUnassigned": 1164,
+      "nativePeaks": [
+        "chr7:94394183-94395043"
+      ],
+      "candidateFibroblast": {
+        "assigned": 235,
+        "detected": 40,
+        "assessed": 235,
+        "fraction": 0.1702127659574468
+      },
+      "otherAssigned": {
+        "assigned": 2209,
+        "detected": 49,
+        "assessed": 2209,
+        "fraction": 0.022181982797645994
+      }
+    },
+    {
+      "sample": "GSM9338147",
+      "sourceSha256": "09ac58d1c8e3ab4b1771ffeb3259acd73d588d8d05087172b9c72ba7b697e783",
+      "embeddingSha256": "58f5f64cb66f10609c3ab3ccf84718cb3d1ae247027530c7984d2f4988d73070",
+      "pairedLabelSha256": "c6b7e1458352652f13ab5443078d0d77199cd74d2c36d42d1a8bb110c7fcfc87",
+      "retained": 2054,
+      "pairedRNA": 2054,
+      "embeddingMatched": 2054,
+      "excludedUnassigned": 555,
+      "nativePeaks": [],
+      "candidateFibroblast": {
+        "assigned": 143,
+        "assessed": 0,
+        "detected": null,
+        "fraction": null
+      },
+      "otherAssigned": {
+        "assigned": 1356,
+        "assessed": 0,
+        "detected": null,
+        "fraction": null
+      }
+    },
+    {
+      "sample": "GSM9338149",
+      "sourceSha256": "3ef6efb4cb5b8608c75fdd567616f8744ea3bc8b0089143b8ef80c61fc97bd9b",
+      "embeddingSha256": "bde045d99b7ad5fb13fd4793f9c0aaf6b796fba88d5098dcb9e1dbbb6d382d32",
+      "pairedLabelSha256": "e7d4d78495b60c30d540f0891bee00894706327a71aa7e89725e12c9d130f6c8",
+      "retained": 3720,
+      "pairedRNA": 3720,
+      "embeddingMatched": 3720,
+      "excludedUnassigned": 2605,
+      "nativePeaks": [],
+      "candidateFibroblast": {
+        "assigned": 3,
+        "assessed": 0,
+        "detected": null,
+        "fraction": null
+      },
+      "otherAssigned": {
+        "assigned": 1112,
+        "assessed": 0,
+        "detected": null,
+        "fraction": null
+      }
+    },
+    {
+      "sample": "GSM9338151",
+      "sourceSha256": "1fb192d086181f6f4f634ec3617e69526501005036b4370ecfc13c989e5421bc",
+      "embeddingSha256": "1663742c1409af2aafbe26b34a8efb2b4d7d28bb82dee3fd2426888871b11378",
+      "pairedLabelSha256": "ad7b631a41a85d8ad03632e376a80124c696bdee24df9acfff2febe843ca9a19",
+      "retained": 5147,
+      "pairedRNA": 5147,
+      "embeddingMatched": 5147,
+      "excludedUnassigned": 1934,
+      "nativePeaks": [
+        "chr7:94394186-94395077"
+      ],
+      "candidateFibroblast": {
+        "assigned": 482,
+        "detected": 90,
+        "assessed": 482,
+        "fraction": 0.18672199170124482
+      },
+      "otherAssigned": {
+        "assigned": 2731,
+        "detected": 51,
+        "assessed": 2731,
+        "fraction": 0.01867447821310875
+      }
+    },
+    {
+      "sample": "GSM9338153",
+      "sourceSha256": "8014399cb0ef1f292b3ea5991adf6564c9ca34dbdbeb753a1ed03cb7277e99fe",
+      "embeddingSha256": "fdb5cb32fa371c78c4e52fe73203b9037f09fc397ed795f12be9e662f18d1de2",
+      "pairedLabelSha256": "ce0129bf78eb802394cb7f15ab93cdb4fd16e75e8f8a4e581261d2741ff9af14",
+      "retained": 1697,
+      "pairedRNA": 1697,
+      "embeddingMatched": 1697,
+      "excludedUnassigned": 380,
+      "nativePeaks": [],
+      "candidateFibroblast": {
+        "assigned": 9,
+        "assessed": 0,
+        "detected": null,
+        "fraction": null
+      },
+      "otherAssigned": {
+        "assigned": 1308,
+        "assessed": 0,
+        "detected": null,
+        "fraction": null
+      }
+    },
+    {
+      "sample": "GSM9338155",
+      "sourceSha256": "ef6cb1103480bbe33cde15fcf82689ef7460bef9b3c5c890339090578d3e10ce",
+      "embeddingSha256": "0eb83f465a0ab1e844bbcb3c4df79a48703d7465641d0d125fb5fac22af22107",
+      "pairedLabelSha256": "529756049ffe8ef9da9a40c747e325b6082f8d5451a8d8be6a6ba0749d6004d4",
+      "retained": 283,
+      "pairedRNA": 283,
+      "embeddingMatched": 283,
+      "excludedUnassigned": 92,
+      "nativePeaks": [
+        "chr7:94394199-94395004"
+      ],
+      "candidateFibroblast": {
+        "assigned": 63,
+        "detected": 12,
+        "assessed": 63,
+        "fraction": 0.19047619047619047
+      },
+      "otherAssigned": {
+        "assigned": 128,
+        "detected": 4,
+        "assessed": 128,
+        "fraction": 0.03125
+      }
+    },
+    {
+      "sample": "GSM9338157",
+      "sourceSha256": "8e0459cf573dd8d6e71f7c6546e312f8b1ef98701ba65f9f17c96bfe9bf0f4bf",
+      "embeddingSha256": "39c72ca2c7a59432bb7a4c75ad248390c7d99c4245836a6a5f5e41ef0205dd90",
+      "pairedLabelSha256": "c6da94c0e0a856dc8e57cbe0a747641583556d08bb0a8f3ffca4b7098e7325c8",
+      "retained": 3048,
+      "pairedRNA": 3048,
+      "embeddingMatched": 3048,
+      "excludedUnassigned": 1182,
+      "nativePeaks": [
+        "chr7:94394142-94395005"
+      ],
+      "candidateFibroblast": {
+        "assigned": 121,
+        "detected": 37,
+        "assessed": 121,
+        "fraction": 0.30578512396694213
+      },
+      "otherAssigned": {
+        "assigned": 1745,
+        "detected": 59,
+        "assessed": 1745,
+        "fraction": 0.033810888252149
+      }
+    },
+    {
+      "sample": "GSM9338159",
+      "sourceSha256": "7b88bf5923df1046ab83fb8b2342fb1de0893cbab460f32d26160114b2722a14",
+      "embeddingSha256": "fa154136f433aabf9b5472431dd1c7c63ee70cc911ea8bb975389ef5a45090fb",
+      "pairedLabelSha256": "5530b12e9447547ecfe7d837778b4398dd9fb85a199cfd157e96391a9e67102b",
+      "retained": 5810,
+      "pairedRNA": 5810,
+      "embeddingMatched": 5810,
+      "excludedUnassigned": 584,
+      "nativePeaks": [
+        "chr7:94394242-94395125"
+      ],
+      "candidateFibroblast": {
+        "assigned": 270,
+        "detected": 44,
+        "assessed": 270,
+        "fraction": 0.16296296296296298
+      },
+      "otherAssigned": {
+        "assigned": 4956,
+        "detected": 67,
+        "assessed": 4956,
+        "fraction": 0.013518966908797418
+      }
+    },
+    {
+      "sample": "GSM9338161",
+      "sourceSha256": "8c0c3d831f9f07b78556339addc99e74a81c666e30e69c0db3bdc29126d5433d",
+      "embeddingSha256": "18ab114548111bb252dbdda304c49eff158ade9b764dd760da78fdf3e6eda4d2",
+      "pairedLabelSha256": "21e437e2b97cded72e62c834f2134ab35e8ffd7002c77324365982e1c7cbe584",
+      "retained": 5365,
+      "pairedRNA": 5365,
+      "embeddingMatched": 5365,
+      "excludedUnassigned": 1649,
+      "nativePeaks": [
+        "chr7:94394216-94395067"
+      ],
+      "candidateFibroblast": {
+        "assigned": 217,
+        "detected": 70,
+        "assessed": 217,
+        "fraction": 0.3225806451612903
+      },
+      "otherAssigned": {
+        "assigned": 3499,
+        "detected": 103,
+        "assessed": 3499,
+        "fraction": 0.029436981994855674
+      }
+    },
+    {
+      "sample": "GSM9338163",
+      "sourceSha256": "a18477538baef7ae50905a50c2e836f6e9c55ac31c85d58b92caeb0b881d11fd",
+      "embeddingSha256": "89ede35238458fa063f1346296204d460bf94f041c1a8fce3912048d93e9ef93",
+      "pairedLabelSha256": "9ba85eb4cf8dda883ac70d6419b68c72243a4721a803fce618fe78da993dfb00",
+      "retained": 5440,
+      "pairedRNA": 5440,
+      "embeddingMatched": 5440,
+      "excludedUnassigned": 935,
+      "nativePeaks": [
+        "chr7:94394224-94395061"
+      ],
+      "candidateFibroblast": {
+        "assigned": 3199,
+        "detected": 268,
+        "assessed": 3199,
+        "fraction": 0.08377618005626758
+      },
+      "otherAssigned": {
+        "assigned": 1306,
+        "detected": 59,
+        "assessed": 1306,
+        "fraction": 0.0451761102603369
+      }
+    },
+    {
+      "sample": "GSM9338165",
+      "sourceSha256": "e20acc872d5c9e5c524573522fe053a0d1b8337f9349a8e081443ce318db6e82",
+      "embeddingSha256": "bdf7a4552277916a61cc837768e3d2e7f4ff6769ba82ec5484699342772cddec",
+      "pairedLabelSha256": "ffb0180b7c0fb0bad2ef10b8da1daea20bb23171c69aab8dca058cbe508df979",
+      "retained": 3944,
+      "pairedRNA": 3944,
+      "embeddingMatched": 3944,
+      "excludedUnassigned": 641,
+      "nativePeaks": [
+        "chr7:94394208-94395060"
+      ],
+      "candidateFibroblast": {
+        "assigned": 1729,
+        "detected": 206,
+        "assessed": 1729,
+        "fraction": 0.11914401388085599
+      },
+      "otherAssigned": {
+        "assigned": 1574,
+        "detected": 49,
+        "assessed": 1574,
+        "fraction": 0.031130876747141042
+      }
+    },
+    {
+      "sample": "GSM9338167",
+      "sourceSha256": "b6b9aa8c954815b8ebca8f642079659f180ec4078dbec98c3c7a2ffa81e8fde9",
+      "embeddingSha256": "4062ce96b98d515e9763bf2440a0d5e9a431f21cbc77d7583653b30e34975015",
+      "pairedLabelSha256": "a75f477c8a6d41c854bea42a84f93a7df9930777159c5d497daebfc1c873c1dc",
+      "retained": 5397,
+      "pairedRNA": 5397,
+      "embeddingMatched": 5382,
+      "excludedUnassigned": 1680,
+      "nativePeaks": [
+        "chr7:94394217-94395064"
+      ],
+      "candidateFibroblast": {
+        "assigned": 1061,
+        "detected": 88,
+        "assessed": 1061,
+        "fraction": 0.08294062205466542
+      },
+      "otherAssigned": {
+        "assigned": 2656,
+        "detected": 30,
+        "assessed": 2656,
+        "fraction": 0.011295180722891566
+      }
+    },
+    {
+      "sample": "GSM9338169",
+      "sourceSha256": "d7cf1a296cda1300b72f5c600079e810d5666e7e37ffacce3c5ef78ea06366dd",
+      "embeddingSha256": "d3227040889272941053226a959d965626d0ab9a2e58ca20955a34a95795d0d6",
+      "pairedLabelSha256": "09d220117d10cad865b7c4700d05c5b7d20d7384788ef4d4c75cfef5163bb641",
+      "retained": 6041,
+      "pairedRNA": 6041,
+      "embeddingMatched": 6041,
+      "excludedUnassigned": 2708,
+      "nativePeaks": [
+        "chr7:94394228-94395117"
+      ],
+      "candidateFibroblast": {
+        "assigned": 927,
+        "detected": 104,
+        "assessed": 927,
+        "fraction": 0.1121898597626753
+      },
+      "otherAssigned": {
+        "assigned": 2406,
+        "detected": 34,
+        "assessed": 2406,
+        "fraction": 0.014131338320864505
+      }
+    }
+  ]
+}
