@@ -334,6 +334,16 @@ def atac_sample_page(*, public_data, matrices=False):
                  extra_scripts=("/assets/mirna-demo-catalog.js", "/assets/atac-analysis.js", "/assets/atac-samples.js"))
 
 
+def wgbs_sample_page(*, public_data):
+    return frame("Browse DNA Methylation Datasets", "methylation", """
+    <div data-wgbs-browser></div>
+    <noscript>Enable JavaScript to browse WGBS libraries and CpG methylation.</noscript>""",
+                 catalog=True, public_data=public_data, asset_version="20261201-wgbs-samples",
+                 styles=("mirna-demo-catalog.css", "mirna-samples.css", "wgbs-samples.css", "wgbs-qc.css"),
+                 extra_scripts=("/assets/mirna-demo-catalog.js", "/assets/wgbs-source-check.js", "/assets/wgbs-qc.js",
+                                "/assets/wgbs-analysis.js", "/assets/wgbs-samples.js"))
+
+
 def chromatin_sample_page(*, public_data, matrices=False, annotations=False):
     flags = (" data-chip-matrices" if matrices else "") + (" data-chip-annotations" if annotations else "")
     return frame("Browse Histone ChIP/CUT Datasets", "chromatin", f"""
@@ -1074,7 +1084,9 @@ def copy_mirna_references(source, site):
 def build(output, *, review=False, spatial_review=False, mirna_review=False, chromatin_review=False,
           wgbs_review=False, public=False, full_inventory=False, public_data=False, release_manifest=None,
           mirna_targets=False, mirna_enrichment=False, defer_mirna_evidence=False, public_mirna_evidence=None,
-          chip_matrices=False, chip_annotations=False, atac_matrices=False):
+          chip_matrices=False, chip_annotations=False, atac_matrices=False, wgbs_sample_review=False):
+    if wgbs_sample_review and not (public_data or (full_inventory and wgbs_review)):
+        raise ValueError("WGBS sample review needs the full inventory and the WGBS reviewer.")
     if atac_matrices and not (public_data or (full_inventory and review)):
         raise ValueError("ATAC matrix queries require the full catalog and ATAC reviewer.")
     if (chip_matrices or chip_annotations) and not (public_data or (full_inventory and chromatin_review)):
@@ -1115,6 +1127,8 @@ def build(output, *, review=False, spatial_review=False, mirna_review=False, chr
         full_inventory=full_inventory, public_data=public_data) for assay in ASSAYS})
     if full_inventory and review:
         pages[Path("assays/accessibility/index.html")] = atac_sample_page(public_data=public_data, matrices=atac_matrices)
+    if wgbs_sample_review:
+        pages[Path("assays/methylation/index.html")] = wgbs_sample_page(public_data=public_data)
     if full_inventory and chromatin_review:
         pages[Path("assays/chromatin/index.html")] = chromatin_sample_page(
             public_data=public_data, matrices=chip_matrices, annotations=chip_annotations)
@@ -1163,10 +1177,15 @@ def build(output, *, review=False, spatial_review=False, mirna_review=False, chr
             excluded.append("chip-*")
         if not (full_inventory and review):
             excluded.extend(("atac-samples.*","atac-analysis.*","atac-studies.json","atac-evidence","atac-embeddings"))
+        if not wgbs_sample_review:
+            excluded.extend(("wgbs-samples.*", "wgbs-analysis.js", "wgbs-qc.*", "wgbs-studies.json", "wgbs-evidence",
+                             "wgbs-source-check.js"))
         if not (full_inventory and spatial_review):
             excluded.append("spatial-atlas.js")
         shutil.copytree(ROOT / "assets", staging / "assets", ignore=shutil.ignore_patterns(*excluded))
-        if full_inventory and review and not chromatin_review:
+        if wgbs_sample_review:
+            shutil.copyfile(ROOT / "wgbs/paper_checks/measurements.json", staging / "assets/wgbs-paper-checks.json")
+        if full_inventory and (review or wgbs_sample_review) and not chromatin_review:
             reference = staging / "assets/chip-evidence"
             reference.mkdir()
             for assembly in ("GRCh38", "GRCm38"):

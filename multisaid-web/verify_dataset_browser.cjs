@@ -3,6 +3,7 @@
 const assert = require('node:assert/strict');
 const {parseArgs} = require('node:util');
 const {verifyAtacCatalog} = require('./verify_atac_samples.cjs');
+const {verifyWgbsCatalog} = require('./verify_wgbs_samples.cjs');
 
 const assays = {
     atac: {
@@ -557,7 +558,7 @@ async function verify() {
     const {positionals, values} = parseArgs({
         allowPositionals: true,
         options: {assay: {type: 'string', multiple: true}, public: {type: 'boolean'},
-            'public-data': {type: 'boolean'}, 'private-inventory': {type: 'boolean'}},
+            'public-data': {type: 'boolean'}, 'private-inventory': {type: 'boolean'}, 'wgbs-sample-review': {type:'boolean'}},
     });
     assert.equal(positionals.length, 1,
         'Usage: verify_dataset_browser.cjs URL [--public | --public-data | --private-inventory] [--assay NAME …]');
@@ -565,6 +566,7 @@ async function verify() {
     const publicData = Boolean(values['public-data']);
     const privateInventory = Boolean(values['private-inventory']);
     const fullInventory = publicData || privateInventory;
+    if (values['wgbs-sample-review']) assert.ok(fullInventory && origin.hostname === '127.0.0.1');
     assert.ok(origin.hostname === '127.0.0.1' || (publicData && origin.origin === 'https://skin-multisaid.com'),
         'Browser testing requires loopback or the public MultiSAID origin');
     assert.ok(!values.public || !values.assay, '--public cannot be combined with --assay');
@@ -606,6 +608,9 @@ async function verify() {
                 if (fullInventory && assay === 'atac') {
                     await verifyAtacCatalog(page, origin, width);
                     console.log(`${width}px · ATAC catalog, quality evidence, locus and reviewer handoff passed`);
+                } else if (values['wgbs-sample-review'] && assay === 'wgbs') {
+                    await verifyWgbsCatalog(page, origin, width);
+                    console.log(`${width}px · WGBS sample catalog and measured methylation detail passed`);
                 } else if (fullInventory && assay === 'mirna') {
                     await verifyMirnaBrowse(page, origin, width);
                     console.log(`${width}px · microRNA catalog, sample metadata filters, selection and detail sections passed`);

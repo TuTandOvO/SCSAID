@@ -136,6 +136,7 @@ def main():
     evidence.add_argument("--public-mirna-evidence", type=Path, help="Verified reference files for the public microRNA build")
     evidence.add_argument("--mirna-evidence", type=Path, help="Private preview directory with the two pinned evidence files")
     parser.add_argument("--atac-matrix-port", type=int, help="Loopback port of the ATAC count matrix service")
+    parser.add_argument("--wgbs-sample-review", action="store_true", help="Preview the WGBS library QC explorer on localhost")
     parser.add_argument("--chip-matrix-port", type=int, help="Loopback port of the chromatin matrix service")
     parser.add_argument("--chip-annotation-port", type=int, help="Loopback port of the annotated peak service")
     args = parser.parse_args()
@@ -144,7 +145,8 @@ def main():
     if len(set(services.values())) != len(services) or any(
             not 1 <= port <= 65535 or port == args.port for port in services.values()):
         parser.error("Use a distinct valid loopback port for the data service.")
-    features = {"atac_matrices": bool(args.atac_matrix_port), "chip_matrices": bool(args.chip_matrix_port),
+    features = {"wgbs_sample_review": args.wgbs_sample_review,
+                "atac_matrices": bool(args.atac_matrix_port), "chip_matrices": bool(args.chip_matrix_port),
                 "chip_annotations": bool(args.chip_annotation_port)}
     with TemporaryDirectory(prefix="multisaid-preview-") as temporary:
         site = Path(temporary) / "site"
@@ -164,7 +166,10 @@ def main():
         with ThreadingHTTPServer(("127.0.0.1", args.port), handler) as server:
             server.data_ports = services
             server.mirna_api = application(Inventory(args.mirna_inventory, ("mirna",))) if args.mirna_inventory else None
-            assay = "accessibility" if args.atac_matrix_port else "chromatin" if services else "mirna"
+            if args.wgbs_sample_review:
+                assay = "methylation"
+            else:
+                assay = "accessibility" if args.atac_matrix_port else "chromatin" if services else "mirna"
             print(f"http://127.0.0.1:{server.server_port}/assays/{assay}/", flush=True)
             try:
                 server.serve_forever()

@@ -1,0 +1,36 @@
+.wg-detail {--mi-header:50px;color:#303940;font-family:Nunito,system-ui,sans-serif}
+.wg-detail .mi-index {overflow-y:auto}
+.wg-detail .mi-hero,.wg-panel {scroll-margin-top:72px}
+.wg-panel {margin-bottom:40px;min-width:0}
+.wg-panel:last-child {min-height:60vh}
+.wg-panel > h2 {font-size:24px;font-weight:500;margin:0 0 16px}
+.wg-card {padding:24px;margin-bottom:16px;border:1px solid #d8dfe2;border-radius:5px;max-width:100%;min-width:0}
+.wg-card h3 {font-size:17px;color:#344651;margin:0 0 14px}
+.wg-card h4 {font-size:15px;margin:14px 0 8px}
+.wg-status,.wg-note {line-height:1.5;color:#50616b;font-size:14px;margin:8px 0}
+.wg-controls {display:flex;flex-wrap:wrap;gap:8px 12px;align-items:end;margin:12px 0}
+.wg-controls label {display:grid;gap:4px;color:#475b68;font-size:14px}
+.wg-detail :is(input,select,button) {font:inherit;max-width:100%;box-sizing:border-box;border:1px solid #abbac2;background:white;color:#264d67;border-radius:4px;padding:6px 10px}
+.wg-detail input {width:230px}
+.wg-detail button,.wg-detail summary {cursor:pointer}
+.wg-detail button:disabled {opacity:.5;cursor:default}
+.wg-scroll {max-height:390px;overflow:auto;margin:8px 0 16px}
+.wg-scroll table {width:100%;border-collapse:collapse;font-size:14px;font-variant-numeric:tabular-nums}
+.wg-scroll th,.wg-scroll td {padding:6px 10px;white-space:nowrap;text-align:left;border-bottom:1px solid #dde3e6}
+.wg-scroll th {position:sticky;top:0;background:#f4f7f8;color:#405361}
+.wg-chart {width:100%;height:auto;display:block;background:#f8fafb}
+.wg-chart text {font:12px sans-serif;fill:#43545f}
+.wg-pair {display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:16px}
+.wg-block {display:block;border-radius:3px;text-align:center;padding:3px 6px}
+.wg-detail :is(code,dd,h1) {overflow-wrap:anywhere}
+.wg-detail .mi-qc details {margin-top:14px}
+.wg-legend {display:flex;gap:8px;align-items:center;flex-wrap:wrap;font-size:13px;color:#4d5f6b}
+.wg-legend i {width:16px;height:9px;background:#9dbfce;box-shadow:16px 0 #578ca6,32px 0 #286088;margin-right:32px}
+.wg-matrix {border-spacing:0}
+.wg-detail .wg-saved {display:flex;align-items:center;gap:12px;flex-wrap:wrap;margin:8px 0}
+@media(max-width:1199px){.wg-detail .mi-index{overflow:visible}.wg-detail .mi-hero,.wg-panel{scroll-margin-top:124px}.wg-detail .mi-index nav {min-width:0}}
+@media(max-width:760px){.wg-pair {grid-template-columns:minmax(0,1fr)}.wg-card{padding:16px}.wg-controls label{max-width:100%}.wg-detail .mi-inner h1{font-size:30px}}
+
+.wg-chart {touch-action:pan-y}
+.wg-detail [hidden] { display:none !important; }
+.wg-panel > details { margin-bottom:16px; }
