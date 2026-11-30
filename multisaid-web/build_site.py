@@ -12,7 +12,7 @@ from concept_icons import ASSAY_ICONS, icon, write_sprite
 
 
 ROOT = Path(__file__).resolve().parent
-HEADER_VERSION = "20261128-shared-header"
+HEADER_VERSION = "20261130-native-navigation"
 HEADER_SCRIPT_VERSION = "20261129-native-analyses"
 LOGO_URL = "/assets/multisaid-logo.svg"
 REVIEW_ROUTES = {
@@ -95,7 +95,7 @@ ASSAYS = (
 )
 
 
-def site_header(active, *, catalog_search=False, multiomics=False, parent_assay=None):
+def site_header(active, *, catalog_search=False, multiomics=False, parent_assay=None, native_scrna=False):
     def current(page):
         if active == page:
             return ' aria-current="page"'
@@ -120,6 +120,27 @@ def site_header(active, *, catalog_search=False, multiomics=False, parent_assay=
         dropdown = '<summary aria-label="Navigate multi-omics assays">Navigate</summary>'
     download_link = (f'<a class="inventory-nav-download" href="/download.jsp"{current("download")}>Download</a>'
                      if multiomics else "")
+    scrna_icon = icon(ASSAY_ICONS["scrna"])
+    scrna_link = (f'<a class="inventory-nav-browse" href="/browse.jsp" data-assay="scrna"'
+                  f'{current("scrna")}>{scrna_icon}scRNA-seq</a>')
+    about_menu = ""
+    if native_scrna:
+        navigate_links = "".join(f'<a href="{path}">{label}</a>' for path, label in (
+            ("/gene-search.jsp", "Search Marker"), ("/deg-search.jsp", "Search DEG"),
+            ("/compare.jsp", "Compare conditions"), ("/featureplot.jsp", "Expression"),
+            ("/psospotter.jsp", "psoSpotter"),
+        ))
+        scrna_link = (f'<details class="inventory-assay-menu inventory-scrna-menu">'
+                      f'<summary data-assay="scrna">{scrna_icon}scRNA-seq</summary>'
+                      f'<div class="inventory-assay-options"><a href="/browse.jsp"{current("scrna")}>Browse</a>'
+                      f'<div class="inventory-omics-group" role="group" aria-label="Navigate">'
+                      f'<span class="inventory-omics-label" aria-hidden="true">Navigate</span>{navigate_links}</div></div></details>')
+        about_links = "".join(f'<a href="{path}">{label}</a>' for path, label in (
+            ("/cite.jsp", "How to Cite"), ("/whats-new.jsp", "What’s New"),
+            ("/feedback", "Feedback"), ("/subscribe", "Subscribe to updates"),
+        ))
+        about_menu = (f'<details class="inventory-assay-menu inventory-about-menu"><summary>About</summary>'
+                      f'<div class="inventory-assay-options">{about_links}</div></details>')
     help_menu = ""
     if multiomics:
         topics = (("faq", "FAQ"), ("methods", "Methods"), ("markers", "Markers"),
@@ -129,13 +150,14 @@ def site_header(active, *, catalog_search=False, multiomics=False, parent_assay=
                      f'<div class="inventory-assay-options">{topic_links}</div></details>')
     links = f"""
             <a class="inventory-nav-home" href="/"{current('Overview')}>Home</a>
-            <a class="inventory-nav-browse" href="/browse.jsp" data-assay="scrna"{current('scrna')}>{icon(ASSAY_ICONS['scrna'])}scRNA-seq</a>
+            {scrna_link}
             <details class="inventory-assay-menu">
                 {dropdown}
                 <div class="inventory-assay-options">{options}</div>
             </details>
             {download_link}
             {help_menu}
+            {about_menu}
             <a class="inventory-nav-releases" href="/releases/"{current('Releases')}>Releases</a>"""
     search_dialog = "" if catalog_search else """
         <dialog class="header-search-dialog" id="header-search-dialog" aria-labelledby="header-search-title">
@@ -195,7 +217,8 @@ def frame(title, active, body, *, script=None, public=False, public_data=False, 
     robots_tag = '' if public or public_data else '<meta name="robots" content="noindex, nofollow">'
     preview_label = '' if public or public_data else '<span>Staging preview</span>'
     release_attribute = ' data-release="public-data"' if public_data else ''
-    header = site_header(active, catalog_search=catalog, multiomics=not public, parent_assay=parent_assay)
+    header = site_header(active, catalog_search=catalog, multiomics=not public,
+                         parent_assay=parent_assay, native_scrna=public_data)
     body_class = ' class="inventory-page"' if catalog else ''
     return f"""<!doctype html>
 <html lang="en">
@@ -205,7 +228,7 @@ def frame(title, active, body, *, script=None, public=False, public_data=False, 
     {robots_tag}
     <title>{escape(title)} | MultiSAID</title>
     <link rel="icon" type="image/svg+xml" sizes="any" href="{LOGO_URL}">
-    <link rel="stylesheet" href="/assets/site.css?v={asset_version or HEADER_VERSION}-vellum-home-hero">
+    <link rel="stylesheet" href="/assets/site.css?v={HEADER_VERSION}{f'-{asset_version}' if asset_version else ''}-vellum-home-hero">
     <link rel="stylesheet" href="/assets/concept-icons.css">
     <script defer src="/assets/site-header.js?v={HEADER_SCRIPT_VERSION}"></script>
     {script_tags}
@@ -988,12 +1011,15 @@ def build(output, *, review=False, spatial_review=False, mirna_review=False, chr
     if output.exists() or output.is_symlink():
         raise FileExistsError(output)
     pages = {Path("index.html"): overview(public=public, public_data=public_data),
-             Path("includes/multisaid-scrna-header.html"): site_header("scrna", multiomics=not public),
+             Path("includes/multisaid-scrna-header.html"): site_header("scrna", multiomics=not public, native_scrna=public_data),
              Path("releases/index.html"): release_page(public=public, public_data=public_data,
                                                      release_manifest=release_manifest)}
     if not public:
-        pages[Path("includes/multisaid-download-header.html")] = site_header("download", multiomics=True)
-        pages[Path("includes/multisaid-help-header.html")] = site_header("help", multiomics=True)
+        pages[Path("includes/multisaid-download-header.html")] = site_header("download", multiomics=True, native_scrna=public_data)
+        pages[Path("includes/multisaid-help-header.html")] = site_header("help", multiomics=True, native_scrna=public_data)
+    if public_data:
+        pages[Path("includes/multisaid-navigate-header.html")] = site_header("navigate", multiomics=True, native_scrna=True)
+        pages[Path("includes/multisaid-about-header.html")] = site_header("about", multiomics=True, native_scrna=True)
     pages.update({Path(f"assays/{assay[0]}/index.html"): assay_page(
         assay, review=review, spatial_review=spatial_review, mirna_review=mirna_review,
         chromatin_review=chromatin_review, wgbs_review=wgbs_review, public=public,

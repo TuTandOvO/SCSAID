@@ -56,8 +56,12 @@ async function checkHeader(page, origin, mobile, follow = false) {
     }
     const navigation = page.getByRole('navigation', {name: 'Main navigation', exact: true});
     await navigation.waitFor();
-    const module = navigation.getByRole('link', {name: 'scRNA-seq', exact: true});
-    const navigate = navigation.locator('summary').filter({hasText: /^\s*Navigate\s*$/});
+    const scrnaMenu = navigation.locator('.inventory-scrna-menu');
+    const grouped = await scrnaMenu.count() === 1;
+    const module = grouped ? scrnaMenu.getByRole('link', {name: 'Browse', exact: true})
+        : navigation.getByRole('link', {name: 'scRNA-seq', exact: true});
+    const navigate = grouped ? scrnaMenu.locator(':scope > summary')
+        : navigation.locator('summary').filter({hasText: /^\s*Navigate\s*$/});
     const openedNavigate = !await module.isVisible();
     if (openedNavigate) await navigate.click();
     await module.waitFor();

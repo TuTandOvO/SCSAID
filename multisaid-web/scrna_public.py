@@ -1,137 +1,70 @@
-"""Serve the public, read-only scRNA-seq catalog and resources."""
+"""Serve the public scRNA-seq workflows on the MultiSAID origin."""
 
 import argparse
+from collections import OrderedDict
 from functools import partial
 from hashlib import sha256
-from html import escape
 from http.server import ThreadingHTTPServer
 import json
 from pathlib import Path
 import re
+from threading import BoundedSemaphore, Lock
+from time import monotonic
 from urllib.parse import urlencode, urlsplit
 
+from scrna_about import ABOUT_ASSETS, ABOUT_POSTS, ABOUT_ROUTES, AboutCatalog, validate_feedback_request
 from scrna_gateway import (
-    BROWSE_CSS, BROWSE_PARAMS, BROWSE_START, Catalog, DETAIL_HERO, DOWNLOAD_CSS,
-    DOWNLOAD_FILES, FAVICON, HEADER_CSS, HELP_ASSETS, HELP_ROUTES, Handler,
-    JAVASCRIPT, JSON_TYPES, RequestError, Response, SOURCE_HOST, parameters,
+    BROWSE_PARAMS, DASH, DASH_ASSET, DETAIL_PARAMS, DOWNLOAD_FILES, DOWNLOAD_ROUTES,
+    HELP_ASSETS, HELP_ROUTES, JSON_POSTS, JSON_QUERIES, JSON_TYPES, MAX_REQUEST,
+    STATIC_TYPES, Catalog, Handler, RequestError, Response, cookie_value, parameters,
+)
+from scrna_navigate import (
+    NAVIGATE_GET_ROUTES, NAVIGATE_JSON_MAX, NAVIGATE_POST_ROUTES, NAVIGATE_SESSION_PATHS,
+    PSOSPOTTER_POST, PSOSPOTTER_SESSION, NavigateCatalogMixin, navigate_upload_body,
 )
 
 
-ORIGINAL = f"https://{SOURCE_HOST}"
-DETAIL_CSS = ("/CSS/design-system.css", "/CSS/details.css", "/CSS/buttons.css")
-BROWSE_JS = ("/JS/micro-interactions.js", "/JS/site-preferences.js")
-PUBLIC_ASSETS = {
-    **dict.fromkeys(BROWSE_CSS + DETAIL_CSS + DOWNLOAD_CSS, {"text/css"}),
-    **dict.fromkeys(BROWSE_JS, JAVASCRIPT),
-    **{path: mime for path, (mime, _) in HELP_ASSETS.items()},
-}
-PUBLIC_ROUTES = frozenset({
-    "/browse.jsp", "/details.jsp", "/site-search", "/download.jsp", "/download-file",
-    *HELP_ROUTES, *PUBLIC_ASSETS,
+PUBLIC_ORIGIN = "https://skin-multisaid.com"
+ANALYSIS_SESSION_PATHS = {"/details.jsp", "/ai-interpretation"}
+AI_KEY_HEADER = "X-scSAID-Provider-Key"
+SPECIMEN_MAX_AGE = 300
+SPECIMEN_CACHE_SIZE = 256
+PUBLIC_GET_ROUTES = frozenset({
+    "/browse.jsp", "/details.jsp", "/cpdb-api", "/ai-interpretation", "/umap_png", "/umap_pdf",
+    DASH, f"{DASH}_favicon.ico", *JSON_QUERIES, *DOWNLOAD_ROUTES, *HELP_ROUTES,
+    *STATIC_TYPES, *HELP_ASSETS, *NAVIGATE_GET_ROUTES, *ABOUT_ROUTES, *ABOUT_ASSETS,
 })
+PUBLIC_GET_ASSET_PATTERN = DASH_ASSET
+ANALYSIS_POST_ROUTES = frozenset({*JSON_POSTS, "/cpdb-api"})
+PUBLIC_POST_ROUTES = ANALYSIS_POST_ROUTES | NAVIGATE_POST_ROUTES | ABOUT_POSTS
 SORT_FIELDS = {"said", "gse", "gsm", "species", "n_cells", "condition", "tissue"}
 ACCESSION = re.compile(r"(?:SAID[0-9]{1,3}|GSE[0-9]{1,12}|GSM[0-9]{1,12})")
 SAID = re.compile(r"SAID[0-9]{3}")
-STUDY_BRIEF = re.compile(r'<section class="study-brief" aria-label="Experimental design">.*?</section>', re.S)
-ACTIVE_MARKUP = re.compile(r"<\s*(?:script|iframe|object|embed|base)\b", re.I)
-LEGACY_UMAP = re.compile(r'<div id="umap-result-container"[^>]*>\s*<div[^>]*></div>\s*<img\b[^>]*>\s*</div>')
+ASSET_VERSION = re.compile(r"[A-Za-z0-9._-]{1,40}")
+DEG_START = re.compile(r"(?m)^[ \t]*loadCompareOptions\(\);\s*initGroupOptions\(\);\s*loadDEG\(\);")
+DEG_ON_VIEW = """
+                const degPanel = document.getElementById('DEGResults');
+                function startDegPanel() {
+                    loadCompareOptions();
+                    initGroupOptions();
+                    loadDEG();
+                }
+                if (degPanel && typeof IntersectionObserver === 'function') {
+                    const observer = new IntersectionObserver(entries => {
+                        if (!entries.some(entry => entry.isIntersecting)) return;
+                        observer.disconnect();
+                        startDegPanel();
+                    });
+                    observer.observe(degPanel);
+                } else {
+                    startDegPanel();
+                }"""
 APPROVED_FILES = {
     "browse": (25772, "35f87e53ed2caa33331b2e4d980ab9eeab15a9f6e137cd000f1056ffab9bd7ac"),
     "all": (59299, "d72193a9ec2061859b9a0a7c1746fd1b720948f04b9dfc9c91aa263e375eb361"),
     "integrate": (65029, "6d4f68a080825aad0502ae392d734d07d1557d76f7c82c6eeff543ccc9532a36"),
     "csv": (507505, "33a254f636f72572574b1a05bf4e348ca17a9b6ad29f0243a60eebad16dd7a0f"),
 }
-
-BROWSE_SELECTION = """
-<script>
-(() => {
-    const target = document.getElementById('integrate-button');
-    const selectAll = document.getElementById('select-all');
-    const table = selectAll?.closest('table');
-    if (!target || !table) return;
-
-    const badge = document.getElementById('selection-badge');
-    const clear = document.getElementById('clear-selection-btn');
-    const key = 'multisaid-scrna-umap-selection';
-    const rows = [...table.querySelectorAll('input[name="dataset_checkbox"]')]
-        .filter(input => /^SAID[0-9]{3}$/.test(input.value));
-    const selected = new Set();
-
-    function restore() {
-        try {
-            const saved = JSON.parse(sessionStorage.getItem(key));
-            selected.clear();
-            if (Array.isArray(saved)) {
-                for (const said of saved) if (/^SAID[0-9]{3}$/.test(said)) selected.add(said);
-            }
-        } catch {}
-    }
-
-    function render() {
-        for (const row of rows) {
-            row.checked = selected.has(row.value);
-            row.closest('tr').classList.toggle('selected-row', row.checked);
-        }
-        const visible = rows.filter(row => row.checked).length;
-        selectAll.checked = visible > 0 && visible === rows.length;
-        selectAll.indeterminate = visible > 0 && visible < rows.length;
-        selectAll.disabled = !rows.length;
-        badge.hidden = clear.hidden = !selected.size;
-        badge.textContent = selected.size ? `${selected.size} selected` : '';
-        target.disabled = !selected.size;
-        try {
-            sessionStorage.setItem(key, JSON.stringify([...selected]));
-        } catch {}
-    }
-
-    function choose(row, checked) {
-        if (checked) selected.add(row.value);
-        else selected.delete(row.value);
-    }
-
-    table.addEventListener('change', event => {
-        const input = event.target;
-        if (input === selectAll) rows.forEach(row => choose(row, input.checked));
-        else if (rows.includes(input)) choose(input, input.checked);
-        else return;
-        render();
-    });
-    clear.addEventListener('click', () => {
-        selected.clear();
-        render();
-        rows[0]?.focus();
-    });
-    target.addEventListener('click', () => {
-        if (selected.size) window.open(target.dataset.viewer + [...selected].join(','), '_blank', 'noopener');
-    });
-
-    const species = document.getElementById('filter-species');
-    const filters = document.getElementById('clear-filters');
-    const preferences = window.ScsaidPreferences;
-    if (species && preferences) {
-        const params = new URLSearchParams(location.search);
-        const saved = preferences.get('species', '');
-        if (!params.has('species') && ['human', 'mouse'].includes(saved)) {
-            params.set('species', saved === 'human' ? 'Human' : 'Mouse');
-            location.replace('/browse.jsp?' + params.toString());
-            return;
-        }
-        species.addEventListener('change', () => {
-            if (species.value) preferences.set('species', species.value.toLowerCase());
-            else preferences.remove('species');
-        });
-        filters?.addEventListener('click', () => preferences.remove('species'));
-    }
-    window.addEventListener('pageshow', event => {
-        if (!event.persisted) return;
-        restore();
-        render();
-    });
-    restore();
-    render();
-})();
-</script>
-"""
 
 
 def browse_query(params):
@@ -164,110 +97,58 @@ def accession_result(item):
     }
 
 
-class PublicCatalog(Catalog):
-    def read(self, path, query, kinds, *, timeout=8):
-        response = super().read(path, query, kinds, timeout=timeout)
-        response.headers.pop("Set-Cookie", None)
-        return response
+class PublicCatalog(NavigateCatalogMixin, AboutCatalog, Catalog):
+    session_cookie = "__Host-MULTISAID_PUBLIC_SCRNA_SESSION"
+    native_help_links = True
+
+    def __init__(self, port, header):
+        super().__init__(port, header)
+        self.specimen_cache = OrderedDict()
+        self.specimen_cache_lock = Lock()
 
     @staticmethod
-    def secure_document(response, html):
-        return Catalog.secure_document(response, html.replace('<meta name="robots" content="noindex, nofollow">\n', "", 1))
-
-    def document(self, response, title, main, styles, scripts=()):
-        css = "".join(f'<link rel="stylesheet" href="{style}">\n' for style in styles)
-        js = "".join(f'<script src="{script}"></script>\n' for script in scripts)
-        header = self.header.read_text(encoding="utf-8")
-        html = f"""<!doctype html>
-<html lang="en">
-<head>
-<meta charset="utf-8">
-<meta name="viewport" content="width=device-width, initial-scale=1">
-<title>{escape(title)} | MultiSAID</title>
-{FAVICON}
-{css}{HEADER_CSS}
-<link rel="stylesheet" href="/assets/scrna.css?v=20261129-vellum-icons">
-{js}<script defer src="/assets/site-header.js?v=20261129-native-analyses"></script>
-<script defer src="/assets/scrna.js?v=20261129-vellum-icons"></script>
-</head>
-<body class="scrna-page">
-<a class="skip-link" href="#main-content">Skip to main content</a>
-{header}
-{main}
-<footer class="scrna-footer">MultiSAID · Skin and appendages multi-omics</footer>
-</body>
-</html>"""
-        return self.secure_document(response, html)
+    def secure_document(response, html, *, dash=False):
+        html = html.replace('<meta name="robots" content="noindex, nofollow">\n', "", 1)
+        html = html.replace("window.open(url, '_blank');", "window.open(url, '_blank', 'noopener');")
+        # The native Details page starts a DEG job on every visit. Wait until the panel is shown.
+        if 'id="DEGResults"' in html:
+            html = DEG_START.sub(DEG_ON_VIEW, html, count=1)
+        return Catalog.secure_document(response, html, dash=dash)
 
     def browse(self, params):
-        response = self.read("/browse.jsp", browse_query(params), {"text/html"})
-        if response.status != 200:
-            raise RequestError(response.status, "The scRNA-seq catalog is unavailable.")
-        source = response.body.decode("utf-8")
-        start = BROWSE_START.search(source)
-        end = source.find("</main>", start.end()) if start else -1
-        if end == -1:
-            raise RequestError(502, "The scRNA-seq Browse layout is temporarily unavailable.")
-        main = source[start.start():end + len("</main>")]
-        if ACTIVE_MARKUP.search(main):
-            raise RequestError(502, "The scRNA-seq Browse layout is temporarily unavailable.")
-        main = LEGACY_UMAP.sub("", main)
-        main = main.replace(' onchange="this.form.submit()"', "")
-        main = main.replace('id="integrate-button"', f'id="integrate-button" type="button" disabled data-viewer="{ORIGINAL}/integrated_umap/?saids="', 1)
-        main = main.replace("Generate Integrated UMAP", "Open Integrated UMAP on scSAID", 1)
-        button_end = main.find("</button>", main.find('id="integrate-button"'))
-        if button_end != -1:
-            following = button_end + len("</button>")
-            main = (
-                main[:following]
-                + '<span id="selection-badge" role="status" hidden></span>'
-                + '<button id="clear-selection-btn" class="btn btn--outline" type="button" hidden>Clear selection</button>'
-                + main[following:]
-                + BROWSE_SELECTION
-            )
-        return self.document(response, "scRNA-seq Browse", main, BROWSE_CSS, BROWSE_JS)
+        return self.browse_or_details("/browse.jsp", browse_query(params), {})
 
-    def details(self, params):
-        if params.keys() - {"said"}:
-            raise RequestError(400, "Open Dataset Details with a single SAID accession.")
+    def details(self, params, headers):
+        if params.keys() - DETAIL_PARAMS:
+            raise RequestError(400, "Choose valid scRNA-seq Dataset Details parameters.")
         said = params.get("said", "")
         if not SAID.fullmatch(said):
             raise RequestError(404, "This scRNA-seq dataset is unavailable.")
-        response = self.read("/details.jsp", urlencode({"said": said}), {"text/html"})
-        if response.status != 200:
-            raise RequestError(response.status, "This scRNA-seq dataset is unavailable.")
-        source = response.body.decode("utf-8")
-        self.specimen(source, said)
-        hero = DETAIL_HERO.search(source).group()
-        brief = STUDY_BRIEF.search(source)
-        study = brief.group() if brief else ""
-        if ACTIVE_MARKUP.search(hero + study):
-            raise RequestError(502, "The scRNA-seq Dataset Details layout is temporarily unavailable.")
-        main = f"""<main class="details-box" id="main-content" tabindex="-1">
-    {hero}
-    <aside class="sidebar">
-        <nav class="sidebar__nav" aria-label="Dataset navigation">
-            <a class="nav-item active" href="#ExperimentInformation" aria-current="location">Overview</a>
-            <a class="nav-item" href="#scsaid-analysis">scSAID analysis</a>
-        </nav>
-    </aside>
-    <div class="basic">
-        {study}
-        <section id="scsaid-analysis" class="study-brief" aria-label="scSAID analysis">
-            <div class="study-brief__item">
-                <span class="study-brief__label">Explore this dataset</span>
-                <div class="study-brief__value">
-                    <a href="{ORIGINAL}/details.jsp?said={said}">Open full analysis on scSAID</a>
-                </div>
-                <div class="study-brief__value">
-                    <a href="{ORIGINAL}/integrated_umap/?saids={said}">Open Integrated UMAP on scSAID</a>
-                </div>
-                <div class="study-brief__value"><a href="/browse.jsp">Browse scRNA-seq</a></div>
-            </div>
-        </section>
-    </div>
-</main>"""
-        return self.document(response, f"{said} — scRNA-seq Dataset Details", main, DETAIL_CSS)
+        if params.keys() == {"said"}:
+            return self.browse_or_details("/details.jsp", urlencode(params), headers, said=said)
+        return self.proportion(said, params, headers)
+
+    def specimen(self, source, said):
+        specimen = super().specimen(source, said)
+        with self.specimen_cache_lock:
+            self.specimen_cache.pop(said, None)
+            if self.valid_proportion_specimen(*specimen):
+                self.specimen_cache[said] = specimen, monotonic() + SPECIMEN_MAX_AGE
+                if len(self.specimen_cache) > SPECIMEN_CACHE_SIZE:
+                    self.specimen_cache.popitem(last=False)
+        return specimen
+
+    def proportion(self, said, params, headers):
+        specimen = None
+        with self.specimen_cache_lock:
+            cached = self.specimen_cache.get(said)
+            if cached is not None:
+                candidate, expires = cached
+                if expires > monotonic():
+                    specimen = candidate
+                else:
+                    self.specimen_cache.pop(said)
+        return super().proportion(said, params, headers, specimen=specimen)
 
     def search(self, params):
         query = params.get("q", "").strip().upper()
@@ -314,41 +195,120 @@ class PublicCatalog(Catalog):
                 }
         return Response(200, "application/json", json.dumps({"files": list(approved.values())}, ensure_ascii=False).encode())
 
-    def get(self, path, query, params):
+    def get(self, path, query, params, headers):
         if path == "/browse.jsp":
             return self.browse(params)
         if path == "/details.jsp":
-            return self.details(params)
+            return self.details(params, headers)
         if path == "/site-search":
             return self.search(params)
-        if path == "/download.jsp" and not query:
-            return self.download_page()
-        if path == "/download.jsp":
-            raise RequestError(400, "Open the scRNA-seq Download Center without parameters.")
-        if path == "/download-file":
-            return self.download_file(params)
-        if path in HELP_ROUTES:
-            return self.help_page(params)
-        if path in HELP_ASSETS:
-            return self.help_asset(path, query, params)
-        if path in PUBLIC_ASSETS and not query:
-            return self.read(path, "", PUBLIC_ASSETS[path])
-        if path in PUBLIC_ASSETS:
-            raise RequestError(400, "Unexpected scRNA-seq resource parameters.")
-        raise RequestError(404, "This scRNA-seq route is unavailable.")
+        if path in ABOUT_ROUTES:
+            return self.about_page(path, query)
+        if path in ABOUT_ASSETS:
+            return self.about_asset(path, query, params)
+        if path in STATIC_TYPES:
+            if query and (params.keys() != {"v"} or not ASSET_VERSION.fullmatch(params["v"])):
+                raise RequestError(400, "Unexpected scRNA-seq resource parameters.")
+            return self.read(path, "", STATIC_TYPES[path])
+        if path in NAVIGATE_GET_ROUTES:
+            return self.navigate_get(path, params, headers)
+        if path == "/cpdb-api" and params.get("action") not in {"cell-types", "status", "results"}:
+            raise RequestError(400, "Choose an available cell analysis action.")
+        if path == "/ai-interpretation" and params.get("action") not in {"context", "status", "result"}:
+            raise RequestError(400, "Choose an available interpretation action.")
+        return super().get(path, urlencode(params), params, headers)
+
+    def post(self, path, query, params, headers, body):
+        if path in NAVIGATE_POST_ROUTES:
+            return self.navigate_post(path, query, params, headers, body)
+        if path == "/cpdb-api":
+            if params.keys() != {"action"} or params["action"] not in {"run-analysis", "geneset-score"}:
+                raise RequestError(400, "Choose an available cell analysis action.")
+        elif query:
+            raise RequestError(400, "Unexpected scRNA-seq analysis parameters.")
+        return super().post(path, urlencode(params), params, headers, body)
 
 
 class PublicHandler(Handler):
+    upload_slots = BoundedSemaphore(1)
+
+    def request_slots(self):
+        if self.command == "POST" and self.path.partition("?")[0] == PSOSPOTTER_POST:
+            return self.upload_slots, self.slots
+        return super().request_slots()
+
     def route(self):
         url = urlsplit(self.path)
         if url.scheme or url.netloc or url.fragment or not url.path.startswith("/"):
             raise RequestError(400, "Invalid request path.")
-        if url.path not in PUBLIC_ROUTES:
+        path = url.path
+        read = path in PUBLIC_GET_ROUTES or (
+            PUBLIC_GET_ASSET_PATTERN.fullmatch(path) and not {".", ".."}.intersection(path.split("/"))
+        )
+        post = path in PUBLIC_POST_ROUTES
+        if not read and not post:
             raise RequestError(404, "This scRNA-seq route is unavailable.")
-        return self.catalog.get(url.path, url.query, parameters(url.query))
+        if self.command in {"GET", "HEAD"} and read:
+            return self.catalog.get(path, url.query, parameters(url.query), self.session_headers(path))
+        if self.command == "POST" and post:
+            return self.post_request(path, url.query, parameters(url.query))
+        allowed = ["GET", "HEAD"] if read else []
+        if post:
+            allowed.append("POST")
+        return Response(405, "application/json", b'{"error":"Method unavailable for this route."}',
+                        {"Allow": ", ".join(allowed)})
 
-    def do_POST(self):
-        self.respond(Response(405, "application/json", b'{"error":"Use GET or HEAD."}', {"Allow": "GET, HEAD"}))
+    def session_headers(self, path):
+        if path in ANALYSIS_SESSION_PATHS:
+            name = self.catalog.session_cookie
+        elif path in NAVIGATE_SESSION_PATHS:
+            name = PSOSPOTTER_SESSION
+        else:
+            return {}
+        session = cookie_value(self.headers.get("Cookie", ""), name)
+        return {"Cookie": f"JSESSIONID={session}"} if session else {}
+
+    def post_request(self, path, query, params):
+        if self.headers.get("Transfer-Encoding") or any(
+            len(self.headers.get_all(name, [])) > 1
+            for name in ("Content-Length", "Content-Type", "Origin", "Sec-Fetch-Site", AI_KEY_HEADER)
+        ):
+            raise RequestError(400, "Invalid analysis request headers.")
+        if (self.headers.get("Origin") != PUBLIC_ORIGIN or
+                self.headers.get("Sec-Fetch-Site", "") not in {"", "same-origin"}):
+            raise RequestError(403, "Analysis requests must come from MultiSAID.")
+        if path in ABOUT_POSTS:
+            length = validate_feedback_request(path, query, self.headers)
+            return self.catalog.about_post(path, query, self.headers, self.read_body(length))
+
+        content_type = self.headers.get("Content-Type", "")
+        if len(content_type) > 160 or not all(32 <= ord(char) <= 126 for char in content_type):
+            raise RequestError(400, "Invalid analysis request format header.")
+        headers = self.session_headers(path)
+        headers["Content-Type"] = content_type
+        length = self.headers.get("Content-Length", "")
+        if path == PSOSPOTTER_POST:
+            body = navigate_upload_body(self.headers, self.rfile)
+            headers["Content-Length"] = length
+        else:
+            max_request = NAVIGATE_JSON_MAX if path in NAVIGATE_POST_ROUTES else MAX_REQUEST
+            if not re.fullmatch(r"[0-9]{1,8}", length) or not 0 < int(length) <= max_request:
+                raise RequestError(413, "The analysis request body is missing or too large.")
+            if path == "/ai-interpretation":
+                key = self.headers.get(AI_KEY_HEADER, "")
+                if not 0 < len(key) <= 4096 or not all(33 <= ord(char) <= 126 for char in key):
+                    raise RequestError(400, "Enter a valid interpretation provider key.")
+                headers[AI_KEY_HEADER] = key
+            body = self.read_body(int(length))
+        return self.catalog.post(path, query, params, headers, body)
+
+    def read_body(self, length):
+        body = self.rfile.read(length)
+        if len(body) != length:
+            raise RequestError(400, "The analysis request ended before the declared length.")
+        return body
+
+    do_OPTIONS = do_PUT = do_PATCH = do_DELETE = do_TRACE = Handler.serve
 
 
 if __name__ == "__main__":

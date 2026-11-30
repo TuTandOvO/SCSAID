@@ -48,19 +48,24 @@ suffixes. The frozen chromatin artifacts have their own versioned route
 under `/data/20261125-chromatin-v1/`. The public miRNA catalog returns the
 count of excluded runs.
 
-The public scRNA-seq Browse, dataset metadata, accession search, Help and
-Download pages stay on the MultiSAID origin. Dataset Details links to
-scSAID for the full analyses and interactive Integrated UMAP. Install
-`scrna_public.py` and `scrna_gateway.py` together under
-`/srv/multisaid/scrna-public/`, and enable `multisaid-scrna-public.service`.
+Public scRNA-seq Browse, full Dataset Details, Integrated UMAP, Navigate,
+Help, Download and About run on the MultiSAID origin. The scRNA-seq menu
+contains Browse and the five Navigate tools. The independent gateway
+requests the existing scSAID services over loopback in production.
+Install `scrna_public.py`, `scrna_gateway.py`, `scrna_navigate.py` and
+`scrna_about.py` together under `/srv/multisaid/scrna-public/` and enable
+`multisaid-scrna-public.service`.
 Install `skin-multisaid-scrna-public.inc` as
 `/etc/nginx/snippets/skin-multisaid-scrna-public.conf` for the public vhost.
-The service exposes a read-only allowlist, with approved download hashes
-pinned in source. Public releases activate independently of the preview
-workflow.
+The gateway limits analysis submissions to the named same-origin routes
+and isolates analysis and psoSpotter cookies. Approved download hashes
+are pinned in source. Public releases activate independently of the preview
+workflow. The original Feedback widget must authorize the MultiSAID
+hostname in Cloudflare Turnstile before visitors can submit feedback.
 
 ```sh
 node multisaid-web/verify_public_scRNA.cjs https://skin-multisaid.com
+node multisaid-web/verify_scrna.cjs https://skin-multisaid.com
 node multisaid-web/verify_dataset_browser.cjs https://skin-multisaid.com --public-data
 ```
 

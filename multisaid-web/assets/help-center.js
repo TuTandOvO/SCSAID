@@ -14,8 +14,10 @@
         'td', 'tfoot', 'th', 'thead', 'tr', 'ul',
     ]);
     const original = 'https://skin-scsaid.com';
+    const nativeLinks = main.hasAttribute('data-native-links');
     const tools = new Set(['/gene-search.jsp', '/deg-search.jsp', '/featureplot.jsp', '/compare.jsp', '/psospotter.jsp']);
     const localPages = new Set(['/browse.jsp', '/download.jsp']);
+    const nativePages = new Set(['/', '/index.jsp', '/cite.jsp', '/whats-new.jsp', '/feedback', '/feedback.jsp', '/contact.jsp', '/subscribe']);
     const pdfs = new Map([
         ['/help/pdf/dotplot_DE_Human_Gross_Map_top3.pdf', 'Human broad cell-type markers'],
         ['/help/pdf/dotplot_DE_Mouse_Gross_Map_top3.pdf', 'Mouse broad cell-type markers'],
@@ -34,12 +36,22 @@
         } catch {
             return null;
         }
-        if (url.username || url.password || url.search || url.hash) return null;
+        if (url.username || url.password) return null;
         const {origin, pathname} = url;
         if (origin === location.origin || origin === original) {
+            if (pathname === '/help' || pathname === '/help.jsp') {
+                const args = [...url.searchParams];
+                if (args.length > 1 || (args.length && (args[0][0] !== 'topic' || !topics.has(args[0][1]))) ||
+                    (url.hash && !slugPattern.test(url.hash.slice(1)))) return null;
+                return {href: '/help' + url.search + url.hash};
+            }
+            if (url.search || url.hash) return null;
             if (localPages.has(pathname)) return {href: pathname};
             if (pdfs.has(pathname)) return {href: pathname, newTab: true, label: `Open the PDF for ${pdfs.get(pathname)}`};
-            if (tools.has(pathname)) return {href: original + pathname, newTab: true, sourceLabel: true};
+            if (nativeLinks && nativePages.has(pathname)) return {href: pathname === '/index.jsp' ? '/' : pathname};
+            if (tools.has(pathname)) {
+                return nativeLinks ? {href: pathname} : {href: original + pathname, newTab: true, sourceLabel: true};
+            }
         }
         if (origin === original && pathname === '/') return {href: original + '/', newTab: true};
         return null;

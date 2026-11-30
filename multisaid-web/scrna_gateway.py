@@ -17,7 +17,7 @@ from urllib.parse import parse_qsl, urlencode, urlsplit
 
 SOURCE_HOST = "skin-scsaid.com"
 FAVICON = '<link rel="icon" type="image/svg+xml" href="/assets/multisaid-logo.svg">'
-HEADER_CSS = '<link rel="stylesheet" href="/assets/multisaid-header.css?v=20261129-logo">'
+HEADER_CSS = '<link rel="stylesheet" href="/assets/multisaid-header.css?v=20261130-native-navigation">'
 SESSION_COOKIE = "MULTISAID_SCRNA_SESSION"
 SESSION_VALUE = re.compile(r"[a-zA-Z0-9_.-]{1,128}")
 PREVIEW_ORIGINS = {
@@ -159,11 +159,14 @@ class LoopbackHTTPS(HTTPSConnection):
 
 
 class Catalog:
+    session_cookie = SESSION_COOKIE
+    native_help_links = False
+
     def __init__(self, port, header):
         self.port = port
         self.header = header
 
-    def read(self, path, query, kinds, *, method="GET", body=None, headers=None, timeout=18):
+    def read(self, path, query, kinds, *, method="GET", body=None, headers=None, timeout=18, session_cookie=None):
         target = path + ("?" + query if query else "")
         connection = LoopbackHTTPS(SOURCE_HOST, self.port, timeout=timeout)
         # The source analytics filter excludes machine reads that explicitly request JSON.
@@ -186,12 +189,16 @@ class Catalog:
                 value = response.getheader(name)
                 if value and "\n" not in value and "\r" not in value:
                     forwarded[name] = value
-            if path in ("/details.jsp", "/ai-interpretation"):
+            scoped_cookie = session_cookie if response.status == 200 else None
+            if session_cookie is None and path in ("/details.jsp", "/ai-interpretation"):
+                scoped_cookie = self.session_cookie, "/"
+            if scoped_cookie:
+                name, cookie_path = scoped_cookie
                 for value in response.headers.get_all("Set-Cookie", []):
                     session = cookie_value(value, "JSESSIONID")
                     if session:
                         forwarded["Set-Cookie"] = (
-                            f"{SESSION_COOKIE}={session}; Path=/; HttpOnly; Secure; SameSite=Lax"
+                            f"{name}={session}; Path={cookie_path}; HttpOnly; Secure; SameSite=Lax"
                         )
                         break
             return Response(response.status, kind, payload, forwarded)
@@ -305,7 +312,8 @@ class Catalog:
         active_topic = f'href="help?topic={topic}" class="help-sidebar__topic help-sidebar__topic--active"'
         if main is None or active_topic not in main.group() or re.search(r"<script\b", main.group(), re.I):
             raise RequestError(502, "The scRNA-seq Help Center layout is temporarily unavailable.")
-        content = main.group().replace(HELP_OPEN, f'{HELP_OPEN[:-1]} data-help-topic="{topic}">', 1)
+        native_links = " data-native-links" if self.native_help_links else ""
+        content = main.group().replace(HELP_OPEN, f'{HELP_OPEN[:-1]} data-help-topic="{topic}"{native_links}>', 1)
         content = content.replace(active_topic, f'{active_topic} aria-current="page"', 1)
         try:
             header = self.header.with_name("multisaid-help-header.html").read_text(encoding="utf-8")
@@ -327,7 +335,7 @@ class Catalog:
 <link rel="stylesheet" href="/assets/help-center.css?v=20261129-help-center">
 <script defer src="/lib/marked.min.js?v=20260701"></script>
 <script defer src="/assets/site-header.js?v=20261129-help-center"></script>
-<script defer src="/assets/help-center.js?v=20261129-help-center"></script>
+<script defer src="/assets/help-center.js?v=20261130-native-links"></script>
 </head>
 <body class="help-preview-page">
 <a class="skip-link" href="#main-content">Skip to main content</a>
@@ -363,15 +371,21 @@ class Catalog:
         values = {key: unescape(value).strip() for key, value in META.findall(hero.group())}
         return values.get("GSE", ""), values.get("GSM", ""), values.get("Species", "").lower()
 
-    def proportion(self, said, params, headers):
+    @staticmethod
+    def valid_proportion_specimen(gse, gsm, species):
+        return re.fullmatch(r"GSE\d+", gse) and re.fullmatch(r"GSM\d+", gsm) and species in {"human", "mouse"}
+
+    def proportion(self, said, params, headers, *, specimen=None):
         level = params.get("map_type")
         if params.get("action") != "cell_proportion" or level not in {"Gross_Map", "Fine_Map"}:
             raise RequestError(400, "Unsupported scRNA-seq dataset request.")
-        source = self.read("/details.jsp", urlencode({"said": said}), {"text/html"}, headers=headers)
-        if source.status != 200:
-            return source
-        gse, gsm, species = self.specimen(source.body.decode("utf-8"), said)
-        if not (re.fullmatch(r"GSE\d+", gse) and re.fullmatch(r"GSM\d+", gsm) and species in {"human", "mouse"}):
+        if specimen is None:
+            source = self.read("/details.jsp", urlencode({"said": said}), {"text/html"}, headers=headers)
+            if source.status != 200:
+                return source
+            specimen = self.specimen(source.body.decode("utf-8"), said)
+        gse, gsm, species = specimen
+        if not self.valid_proportion_specimen(gse, gsm, species):
             raise RequestError(404, "Cell-proportion data is unavailable for this dataset.")
         return self.read("/details.jsp", urlencode({
             "action": "cell_proportion", "said": said, "gse": gse, "gsm": gsm,
@@ -494,13 +508,15 @@ class Handler(BaseHTTPRequestHandler):
                 headers["X-scSAID-Provider-Key"] = key
         return self.catalog.post(url.path, url.query, params, headers, self.rfile.read(int(length)))
 
-    def serve(self):
-        slots = [self.slots]
+    def request_slots(self):
         if self.command == "POST" or self.path.startswith(("/umap_png?", "/umap_pdf?")):
-            slots.insert(0, self.heavy_slots)
+            return self.heavy_slots, self.slots
+        return (self.slots,)
+
+    def serve(self):
         acquired = []
         try:
-            for slot in slots:
+            for slot in self.request_slots():
                 if not slot.acquire(blocking=False):
                     raise RequestError(503, "The scRNA-seq service is busy. Please retry shortly.")
                 acquired.append(slot)

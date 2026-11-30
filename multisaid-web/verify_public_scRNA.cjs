@@ -4,7 +4,6 @@ const assert = require('node:assert/strict');
 const {createHash} = require('node:crypto');
 
 const publicOrigin = 'https://skin-multisaid.com';
-const scsaidOrigin = 'https://skin-scsaid.com';
 const specimen = ['SAID001', 'GSE269455', 'GSM8316001'];
 const detailPath = '/details.jsp?said=SAID001';
 const searchDetailPath = `${detailPath}#ExperimentInformation`;
@@ -14,6 +13,19 @@ const assayLinks = [
     ['ATAC-seq', '/assays/accessibility/'],
     ['Histone ChIP/CUT', '/assays/chromatin/'],
     ['microRNA', '/assays/mirna/'],
+];
+const navigateLinks = [
+    ['Search Marker', '/gene-search.jsp', /Search markers across all datasets/i, '#gene-query'],
+    ['Search DEG', '/deg-search.jsp', /Search disease and perturbation DEGs/i, '#gene-query'],
+    ['Compare conditions', '/compare.jsp', /Condition comparison/i, '#conditionA'],
+    ['Expression', '/featureplot.jsp', /\bExpression\b/i, '#geneInput'],
+    ['psoSpotter', '/psospotter.jsp', /^psoSpotter\b/i, '#psospotterForm'],
+];
+const aboutLinks = [
+    ['How to Cite', '/cite.jsp', /^How to Cite\b/i],
+    ['What’s New', '/whats-new.jsp', /^What’s New$/i],
+    ['Feedback', '/feedback', /^Feedback$/i],
+    ['Subscribe to updates', '/subscribe', /^Subscribe for updates$/i],
 ];
 const helpTopics = [
     ['faq', 'FAQ', 'What is scSAID?'],
@@ -36,9 +48,7 @@ const downloadFiles = [
 const privateRoutes = [
     '/preview-release.txt', '/data/mirna-targets/target-evidence-v4.json',
     '/data/mirna-enrichment/target-enrichment-v98.json', '/assets/mirna-target-network.js',
-    '/assets/mirna-target-enrichment.js', '/ai-interpretation?action=context',
-    '/deg-per-celltype/status', '/deg-compare/status', '/cpdb-api?action=cell-types',
-    '/integrated_umap/', '/umap_png', '/umap_pdf',
+    '/assets/mirna-target-enrichment.js',
 ];
 const helpPath = topic => `/help?topic=${topic}`;
 const filePath = key => `/download-file?file=${key}`;
@@ -49,7 +59,11 @@ async function assertDocument(response, href) {
     assert.equal(response.url(), href);
     const headers = await response.allHeaders();
     assert.doesNotMatch(headers['x-robots-tag'] || '', /noindex/i, href);
-    assert.equal(headers['set-cookie'], undefined, href);
+    if (headers['set-cookie'] && new URL(href).pathname === '/details.jsp') {
+        assert.match(headers['set-cookie'], /^__Host-MULTISAID_PUBLIC_SCRNA_SESSION=[\w.-]+; Path=\/; HttpOnly; Secure; SameSite=Lax$/, href);
+    } else {
+        assert.equal(headers['set-cookie'], undefined, href);
+    }
     assert.equal(headers['x-content-type-options'], 'nosniff', href);
     assert.match(headers['content-security-policy'] || '', /frame-ancestors 'none'/, href);
 }
@@ -68,10 +82,19 @@ async function openPage(page, origin, path, link) {
             link.click(),
         ]);
         await assertDocument(response, requested);
-        await page.waitForURL(href, {waitUntil: 'domcontentloaded'});
+        await page.waitForURL(href, {waitUntil: 'commit'});
+        await page.locator('#main-content').waitFor({state: 'attached'});
     }
     assert.equal(page.url(), href);
     assert.equal(await page.locator('meta[name="robots"][content*="noindex" i]').count(), 0, href);
+    await assertNativeLinks(page);
+}
+
+async function assertNativeLinks(page) {
+    const outbound = await page.locator('a[href], form[action], iframe[src]').evaluateAll(elements => elements.map(element => (
+        element.href || element.action || element.src
+    )).filter(value => /^https?:\/\/(?:www\.)?skin-scsaid\.com(?:[/:?#]|$)/i.test(value)));
+    assert.deepEqual(outbound, [], `${page.url()} links back to the scSAID origin`);
 }
 
 async function assertLayout(page, width) {
@@ -92,9 +115,8 @@ async function navigation(page, width) {
 
 async function checkMultiomics(page, width) {
     const nav = await navigation(page, width);
-    const menu = nav.locator('details.inventory-assay-menu:not(.inventory-help-menu)');
-    const toggle = menu.locator(':scope > summary');
-    assert.equal((await toggle.innerText()).trim(), 'Multi-omics');
+    const toggle = nav.locator('summary').filter({hasText: /^Multi-omics$/});
+    const menu = toggle.locator('..');
     await toggle.click();
     await menu.getByRole('group', {name: 'Epigenomics', exact: true}).waitFor();
     assert.deepEqual(await menu.locator('a').evaluateAll(links => links.map(link =>
@@ -109,14 +131,9 @@ async function checkDetails(page, width) {
     await hero.getByRole('heading', {level: 1}).waitFor();
     for (const value of specimen) await hero.getByText(value, {exact: true}).waitFor();
     await page.locator('#ExperimentInformation').waitFor();
-    const fullAnalysis = page.getByRole('link', {name: 'Open full analysis on scSAID', exact: true});
-    await fullAnalysis.waitFor();
-    assert.equal(await fullAnalysis.evaluate(element => element.href), `${scsaidOrigin}${detailPath}`);
-    const umap = page.getByRole('link', {name: 'Open Integrated UMAP on scSAID', exact: true});
-    await umap.waitFor();
-    assert.equal(await umap.evaluate(element => element.href), `${scsaidOrigin}/integrated_umap/?saids=${specimen[0]}`);
-    const privateControls = '#aiInterpretRun, #aiProviderKey, #degRunCompareBtn, #gssRunBtn, #runCpdbAnalysisBtn';
-    assert.equal(await page.locator(privateControls).count(), 0, 'Public Details contains preview analysis controls');
+    for (const id of ['CellProportion', 'DEGResults', 'GeneSetScoring']) {
+        assert.equal(await page.locator(`#${id}`).count(), 1, `Missing native Details section ${id}`);
+    }
     await assertLayout(page, width);
 }
 
@@ -152,6 +169,60 @@ async function checkHelp(page, origin, width) {
         await main.getByRole('heading', {name: title, level: 1, exact: true}).waitFor();
         await main.locator('#help-content[data-help-state="ready"]')
             .getByRole('heading', {name: example, level: 2, exact: true}).waitFor();
+        await assertNativeLinks(page);
+        await assertLayout(page, width);
+    }
+    const usage = page.locator('#help-content');
+    for (const [label, path] of navigateLinks) {
+        const link = usage.getByRole('link', {name: label, exact: true});
+        await link.waitFor();
+        assert.equal(await link.evaluate(element => element.href), new URL(path, origin).href);
+        assert.equal(await link.getAttribute('target'), null);
+    }
+}
+
+async function menuLinks(menu) {
+    return menu.locator('a').evaluateAll(links => links.map(link => [link.textContent.trim(), link.getAttribute('href')]));
+}
+
+async function openScrnaMenu(page, width) {
+    const nav = await navigation(page, width);
+    const menu = nav.locator('.inventory-scrna-menu');
+    await menu.locator(':scope > summary').click();
+    const group = menu.getByRole('group', {name: 'Navigate', exact: true});
+    await group.waitFor();
+    assert.deepEqual(await menuLinks(group), navigateLinks.map(([label, path]) => [label, path]));
+    assert.deepEqual(await menuLinks(menu), [['Browse', '/browse.jsp'], ...navigateLinks.map(([label, path]) => [label, path])]);
+    return menu;
+}
+
+async function checkNavigate(page, origin, width) {
+    for (const [label, path, title, control] of navigateLinks) {
+        const menu = await openScrnaMenu(page, width);
+        await openPage(page, origin, path, menu.getByRole('link', {name: label, exact: true}));
+        const main = page.getByRole('main');
+        await main.locator('h1').filter({hasText: title}).waitFor();
+        await main.locator(control).waitFor();
+        await assertLayout(page, width);
+        if (path === '/compare.jsp') {
+            await main.locator('#conditionB option[value="Healthy"]').waitFor({state: 'attached'});
+        }
+        if (path === '/psospotter.jsp') {
+            await page.waitForLoadState('domcontentloaded');
+            await main.locator('#quickstartBtn').click();
+            assert.match(await main.locator('#geneList').inputValue(), /KRT14/);
+        }
+    }
+}
+
+async function checkAbout(page, origin, width) {
+    for (const [label, path, title] of aboutLinks) {
+        const nav = await navigation(page, width);
+        const menu = nav.locator('.inventory-about-menu');
+        await menu.locator(':scope > summary').click();
+        assert.deepEqual(await menuLinks(menu), aboutLinks.map(([name, href]) => [name, href]));
+        await openPage(page, origin, path, menu.getByRole('link', {name: label, exact: true}));
+        await page.getByRole('main').getByRole('heading', {name: title, level: 1}).waitFor();
         await assertLayout(page, width);
     }
 }
@@ -180,30 +251,36 @@ async function checkViewport(browser, origin, width, height) {
             const request = route.request();
             const url = new URL(request.url());
             if (url.origin === origin.origin && ['GET', 'HEAD'].includes(request.method())) return route.continue();
+            // Details starts a per-cell-type job during initialization. Keep the smoke run read-only.
+            if (url.href === `${origin.origin}/deg-per-celltype` && request.method() === 'POST') return route.abort();
+            if (request.method() === 'GET' && (url.origin === 'https://challenges.cloudflare.com' ||
+                url.origin === 'https://docs.google.com' && url.pathname.startsWith('/forms/'))) return route.abort();
             blocked.push(`${request.method()} ${url.href}`);
             return route.abort();
         });
         const page = await context.newPage();
-        page.setDefaultTimeout(20000);
+        page.setDefaultTimeout(35000);
         const errors = [];
         page.on('pageerror', error => errors.push(error.message));
         await openPage(page, origin, '/');
         await assertLayout(page, width);
         await checkMultiomics(page, width);
         const card = page.getByRole('main').locator('a[data-assay="scrna"]');
-        await openPage(page, origin, '/browse.jsp', card);
+        assert.equal(await card.getAttribute('href'), '/browse.jsp');
+        const menu = await openScrnaMenu(page, width);
+        await openPage(page, origin, '/browse.jsp', menu.getByRole('link', {name: 'Browse', exact: true}));
         const table = page.locator('.browse-table');
         const row = table.locator('tbody tr').filter({has: page.getByText(specimen[0], {exact: true})});
         for (const id of specimen) await row.getByText(id, {exact: true}).waitFor();
         assert.ok(await table.locator('tbody tr').count() > 1);
         const integrate = page.locator('#integrate-button');
         await integrate.waitFor();
-        assert.match(await integrate.innerText(), /Open Integrated UMAP on scSAID/i);
-        assert.equal(await integrate.getAttribute('data-viewer'), `${scsaidOrigin}/integrated_umap/?saids=`);
-        assert.equal(await integrate.isEnabled(), false);
+        assert.match(await integrate.innerText(), /Generate Integrated UMAP/i);
+        const badge = page.locator('#selection-badge');
+        await badge.waitFor({state: 'attached'});
         const selection = row.locator('input[name="dataset_checkbox"]');
         await selection.check();
-        assert.equal(await page.locator('#selection-badge').innerText(), '1 selected');
+        await badge.filter({hasText: /^1 selected$/}).waitFor();
         assert.equal(await integrate.isEnabled(), true);
         await selection.uncheck();
         await assertLayout(page, width);
@@ -212,11 +289,13 @@ async function checkViewport(browser, origin, width, height) {
 
         await openPage(page, origin, '/');
         await checkSearch(page, origin, width);
+        await checkNavigate(page, origin, width);
         await checkHelp(page, origin, width);
+        await checkAbout(page, origin, width);
         await checkDownload(page, origin, width);
         assert.deepEqual(errors, [], 'Public page JavaScript errors');
         assert.deepEqual(blocked, [], 'Unexpected off-origin or non-read browser requests');
-        console.log(`${width}px · Multi-omics menu, scRNA-seq Browse and Details, search, Help and Download passed`);
+        console.log(`${width}px · Multi-omics, scRNA-seq Browse and Navigate, Details, search, Help, About and Download passed`);
     } finally {
         await context.unrouteAll({behavior: 'ignoreErrors'});
         await context.close();
@@ -253,10 +332,16 @@ async function checkPublicEndpoints(request, origin) {
         await get(`/site-search?${query}`, 400);
     }
     await get(`${detailPath}&action=cell_proportion`, 400);
+    const genes = await (await get('/integrated_umap/api/genes?species=human')).json();
+    assert.ok(Array.isArray(genes.genes) && genes.genes.includes('KRT14'));
+    await get('/integrated_umap/api/genes?species=human&extra=1', 400);
+    await get('/gene-search?q=KRT14&q=IL1B', 400);
+    await get('/condition-compare/status?jobId=invalid', 400);
+    await get('/psospotter/status?jobId=invalid', 400);
     for (const path of privateRoutes) await get(path, 404);
     const rejected = await request.post(new URL('/site-search?q=SAID001', origin).href, {maxRedirects: 0});
     assert.ok([403, 405, 501].includes(rejected.status()), `POST /site-search returned ${rejected.status()}`);
-    console.log('Public search validation, Help PDFs, verified Download bytes and preview route isolation passed');
+    console.log('Public search and Navigate validation, Help PDFs, verified Download bytes and preview route isolation passed');
 }
 
 async function main() {

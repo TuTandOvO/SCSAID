@@ -293,6 +293,11 @@ h3 { margin-bottom: 8px; font-size: 1.1rem; line-height: 1.3; }
     content: "?"; display: grid; place-items: center; border: 1px solid currentColor; background: transparent;
     font-size: 10px; font-weight: 750; line-height: 1;
 }
+.inventory-topbar .inventory-primary-nav > .inventory-scrna-menu > summary::before { display: none; }
+.inventory-topbar .inventory-primary-nav > .inventory-about-menu > summary::before {
+    content: "i"; display: grid; place-items: center; border: 1px solid currentColor; background: transparent;
+    font-size: 10px; font-weight: 750; line-height: 1;
+}
 .inventory-topbar :is(.inventory-assay-menu, .inventory-mobile-menu) { position: relative; }
 .inventory-topbar summary { cursor: pointer; list-style: none; }
 .inventory-topbar summary::-webkit-details-marker { display: none; }
