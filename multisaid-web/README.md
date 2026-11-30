@@ -389,7 +389,7 @@ python3 multisaid-web/atac/matrix_api.py "$ATAC_RELEASE" --port 8795
 python3 multisaid-web/local_preview.py --port 8794 --atac-matrix-port 8795
 ```
 
-Open `http://127.0.0.1:8794/assays/accessibility/`. A hosted build needs its own same-origin forwarding rule for `/api/atac/matrix` before enabling the full matrix. The default static view includes a source-verified count preview.
+Open `http://127.0.0.1:8794/assays/accessibility/`. The production build uses `--with-atac-matrices`. Its exact same-origin route `/api/atac/matrix` forwards bounded read-only queries to `multisaid-atac-matrix.service` on loopback port 9208. Install the service and verify a matrix query before activating the page. The default static view includes a source-verified count preview.
 
 ## Private ATAC reviewer
 

@@ -25,6 +25,11 @@ location ~ ^/api/review/atac/(catalog|interval)$ {
     proxy_pass http://127.0.0.1:9190;
 }
 
+location = /api/atac/matrix {
+    include /etc/nginx/snippets/skin-multisaid-public-api-proxy.conf;
+    proxy_pass http://127.0.0.1:9208;
+}
+
 location ~ ^/api/review/spatial/(catalog|slide|histology|search|expression)$ {
     include /etc/nginx/snippets/skin-multisaid-public-api-proxy.conf;
     proxy_pass http://127.0.0.1:9191;
