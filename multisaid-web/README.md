@@ -91,7 +91,7 @@ use one separate Let's Encrypt certificate. Certbot renews it through
 `deploy/reload-multisaid-nginx` script, installed in
 `/etc/letsencrypt/renewal-hooks/deploy/`, to check and reload nginx.
 
-The public HTTPS server routes specific read-only endpoints to six loopback
+The public HTTPS server routes specific read-only endpoints to loopback
 services. Install `deploy/skin-multisaid-public-zones.conf` in
 `/etc/nginx/conf.d/`. Install `skin-multisaid-public-routes.inc` and
 `skin-multisaid-public-api-proxy.inc` in `/etc/nginx/snippets/` with `.conf`
@@ -571,6 +571,8 @@ python3 multisaid-web/local_preview.py --port 8791 --chip-matrix-port 8792 --chi
 ```
 
 Open `http://127.0.0.1:8791/assays/chromatin/`. Matrix queries return up to 50 native rows per page for the selected experiment. Peak queries return up to 80 annotations per page in the selected genomic window. A hosted build can enable these queries with `--with-chip-matrices` and `--with-chip-annotations` when its web server forwards the exact paths `/api/chromatin/matrix` and `/api/chromatin/annotations` to their respective services.
+
+The production ChIP/CUT page uses both build flags. Its two exact API routes are in `deploy/skin-multisaid-public-routes.inc`. The `multisaid-chromatin-matrix.service` unit binds to loopback port 9206 and reads the checksum-pinned regional and gene Parquet files. The `multisaid-chromatin-annotations.service` unit binds to loopback port 9207 and reads the indexed native annotations. Both unit files live under `deploy/`. The existing chromatin reviewer continues to serve the peak track on port 9193.
 
 ### Peak-set overlap
 

@@ -40,6 +40,16 @@ location ~ ^/api/review/chromatin/(catalog|interval)$ {
     proxy_pass http://127.0.0.1:9193;
 }
 
+location = /api/chromatin/matrix {
+    include /etc/nginx/snippets/skin-multisaid-public-api-proxy.conf;
+    proxy_pass http://127.0.0.1:9206;
+}
+
+location = /api/chromatin/annotations {
+    include /etc/nginx/snippets/skin-multisaid-public-api-proxy.conf;
+    proxy_pass http://127.0.0.1:9207;
+}
+
 location ~ ^/api/review/wgbs/(catalog|bins)$ {
     include /etc/nginx/snippets/skin-multisaid-public-api-proxy.conf;
     proxy_pass http://127.0.0.1:9194;
