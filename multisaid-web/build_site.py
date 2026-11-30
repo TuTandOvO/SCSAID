@@ -195,7 +195,7 @@ def frame(title, active, body, *, script=None, public=False, public_data=False, 
     robots_tag = '' if public or public_data else '<meta name="robots" content="noindex, nofollow">'
     preview_label = '' if public or public_data else '<span>Staging preview</span>'
     release_attribute = ' data-release="public-data"' if public_data else ''
-    header = site_header(active, catalog_search=catalog, multiomics=not (public or public_data), parent_assay=parent_assay)
+    header = site_header(active, catalog_search=catalog, multiomics=not public, parent_assay=parent_assay)
     body_class = ' class="inventory-page"' if catalog else ''
     return f"""<!doctype html>
 <html lang="en">
@@ -988,10 +988,10 @@ def build(output, *, review=False, spatial_review=False, mirna_review=False, chr
     if output.exists() or output.is_symlink():
         raise FileExistsError(output)
     pages = {Path("index.html"): overview(public=public, public_data=public_data),
-             Path("includes/multisaid-scrna-header.html"): site_header("scrna", multiomics=not (public or public_data)),
+             Path("includes/multisaid-scrna-header.html"): site_header("scrna", multiomics=not public),
              Path("releases/index.html"): release_page(public=public, public_data=public_data,
                                                      release_manifest=release_manifest)}
-    if not (public or public_data):
+    if not public:
         pages[Path("includes/multisaid-download-header.html")] = site_header("download", multiomics=True)
         pages[Path("includes/multisaid-help-header.html")] = site_header("help", multiomics=True)
     pages.update({Path(f"assays/{assay[0]}/index.html"): assay_page(
@@ -1030,7 +1030,7 @@ def build(output, *, review=False, spatial_review=False, mirna_review=False, chr
             excluded.append("catalog-return.js")
         if public_data or not reviewers_enabled:
             excluded.append("dataset-browser.js")
-        if public or public_data:
+        if public:
             excluded.extend(("download-center.js", "download-center.css", "help-center.js", "help-center.css"))
         if not any((review, chromatin_review, wgbs_review)):
             excluded.append("genome-navigation.js")

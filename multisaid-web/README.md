@@ -19,7 +19,7 @@ Firefox or WebKit. An explicit `CHROME_PATH` selects the executable.
 
 The public dataset build serves the 1,563 retained catalog records and the
 five focused analysis interfaces. The document root is
-`/srv/multisaid/public/current`. Build release `20261125-data-v1` with:
+`/srv/multisaid/public/current`. Build the public release with:
 
 ```sh
 python3 multisaid-web/build_site.py /absolute/path/to/new-directory \
@@ -47,6 +47,22 @@ services. Install `deploy/skin-multisaid-public-zones.conf` in
 suffixes. The frozen chromatin artifacts have their own versioned route
 under `/data/20261125-chromatin-v1/`. The public miRNA catalog returns the
 count of excluded runs.
+
+The public scRNA-seq Browse, dataset metadata, accession search, Help and
+Download pages stay on the MultiSAID origin. Dataset Details links to
+scSAID for the full analyses and interactive Integrated UMAP. Install
+`scrna_public.py` and `scrna_gateway.py` together under
+`/srv/multisaid/scrna-public/`, and enable `multisaid-scrna-public.service`.
+Install `skin-multisaid-scrna-public.inc` as
+`/etc/nginx/snippets/skin-multisaid-scrna-public.conf` for the public vhost.
+The service exposes a read-only allowlist, with approved download hashes
+pinned in source. Public releases activate independently of the preview
+workflow.
+
+```sh
+node multisaid-web/verify_public_scRNA.cjs https://skin-multisaid.com
+node multisaid-web/verify_dataset_browser.cjs https://skin-multisaid.com --public-data
+```
 
 ### Private preview
 
