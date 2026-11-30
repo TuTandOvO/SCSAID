@@ -1,4 +1,4 @@
-"""Match published ATAC records to depositor-provided GEO sample and series metadata."""
+"""Match frozen multiSAID records to depositor-provided GEO sample and series metadata."""
 import argparse
 from collections import defaultdict
 from concurrent.futures import ThreadPoolExecutor
@@ -11,7 +11,7 @@ from urllib.error import URLError
 from urllib.request import Request, urlopen
 
 GEO = 'https://www.ncbi.nlm.nih.gov/geo/query/acc.cgi?acc='
-INVENTORY = 'https://skin-multisaid.com/api/inventory/atac/datasets'
+RELEASES = {'atac': 'unified_release_20261123_v8', 'wgbs': 'strict_release_20261120'}
 
 
 def retrieve(url):
@@ -54,12 +54,13 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('output', type=Path)
     parser.add_argument('cache', type=Path)
+    parser.add_argument('--assay', choices=RELEASES, default='atac')
     args = parser.parse_args()
     args.cache.mkdir(parents=True, exist_ok=True)
     rows = []
     offset = 0
     while offset is not None:
-        data = json.loads(retrieve(INVENTORY + '?offset=' + str(offset)))
+        data = json.loads(retrieve(f'https://skin-multisaid.com/api/inventory/{args.assay}/datasets?offset={offset}'))
         rows.extend(data['rows'])
         offset = data['next_offset']
     if not (len({r['id'] for r in rows}) == len(rows) == data['total']):
@@ -69,7 +70,7 @@ def main():
     accessions = studies + sorted({m[1] for m in samples.values() if m})
     with ThreadPoolExecutor(max_workers=2) as workers:
         soft = dict(zip(accessions, workers.map(lambda acc: geo_record(acc,args.cache), accessions)))
-    metadata = {'release':'unified_release_20261123_v8','studies':{},'samples':{}}
+    metadata = {'release':RELEASES[args.assay],'studies':{},'samples':{}}
     for acc in studies:
         f, digest = soft[acc]
         title, = f['!Series_title']
@@ -87,8 +88,11 @@ def main():
             raise ValueError('Unverified study/sample association for '+gsm)
         chars = f['!Sample_characteristics_ch1']
         title, = f['!Sample_title']
+        tissue_keys = {'tissue','tissue type','tissue source','organ'}
+        if args.assay == 'wgbs':
+            tissue_keys.add('tissue_type')
         metadata['samples'][r['id']] = {'gsm':gsm,'title':title,'source':' / '.join(f['!Sample_source_name_ch1']),
-            'tissue':source_value(chars,{'tissue','tissue type','tissue source','organ'}),
+            'tissue':source_value(chars,tissue_keys),
             'condition':source_value(chars,{'condition','disease','disease state','treatment','disease status'}),
             'characteristics':chars,'url':GEO+gsm,'softSha256':digest}
     args.output.write_text(json.dumps(metadata,ensure_ascii=False,indent=2)+'\n')
