@@ -556,6 +556,22 @@ The study-specific files under `assets/chip-evidence/` include archived counts, 
 
 A pinned GMOD bigWig reader loads byte ranges from the published artifact manifest. Rebuild the checked-in bundle from `chromatin/track-reader/` with `pnpm install --frozen-lockfile` and `pnpm run build`. The distribution includes `assets/chip-bigwig-licenses.txt`. The private nginx preview needs the two published track locations in `deploy/skin-multisaid-preview.conf` and the current archive receiver for the static evidence files.
 
+For full matrix and peak-annotation browsing, run the two read-only services alongside the site. Set `CHIP_ANALYSIS` to a local copy of `cjh/CHIP_CUT/analysis_results_20261008` containing its output manifest, experiment and group-sample tables, and both Parquet matrix directories. Set `CHIP_RELEASE` to a local copy of `ChIP_CUT/web_release/chip-cut-v1.0.0-20260919` containing its file catalog and native annotated peaks. Set `CHIP_INDEX` to a new local directory for the SQLite indexes. The matrix service uses Python with `duckdb==1.4.3`. The annotation service uses the Python standard library.
+
+```sh
+python3 multisaid-web/chromatin/annotation_api.py build "$CHIP_RELEASE" "$CHIP_INDEX"
+```
+
+Run each of the following in its own terminal from the repository root.
+
+```sh
+python3 multisaid-web/chromatin/matrix_api.py "$CHIP_ANALYSIS" --port 8792
+python3 multisaid-web/chromatin/annotation_api.py serve "$CHIP_RELEASE" "$CHIP_INDEX" --port 8793
+python3 multisaid-web/local_preview.py --port 8791 --chip-matrix-port 8792 --chip-annotation-port 8793
+```
+
+Open `http://127.0.0.1:8791/assays/chromatin/`. Matrix queries return up to 50 native rows per page for the selected experiment. Peak queries return up to 80 annotations per page in the selected genomic window. A hosted build can enable these queries with `--with-chip-matrices` and `--with-chip-annotations` when its web server forwards the exact paths `/api/chromatin/matrix` and `/api/chromatin/annotations` to their respective services.
+
 ### Peak-set overlap
 
 Choose a same-library control profile in **Peak set**, then use **Compare

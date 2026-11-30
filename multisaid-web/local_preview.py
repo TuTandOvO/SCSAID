@@ -132,7 +132,9 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--port", type=int, default=8789, help="Loopback port (default 8789)")
     parser.add_argument("--mirna-inventory", type=Path, help="Inventory root containing the validated mirna/ index")
-    parser.add_argument("--mirna-evidence", type=Path, help="Private preview directory with the two pinned evidence files")
+    evidence = parser.add_mutually_exclusive_group()
+    evidence.add_argument("--public-mirna-evidence", type=Path, help="Verified reference files for the public microRNA build")
+    evidence.add_argument("--mirna-evidence", type=Path, help="Private preview directory with the two pinned evidence files")
     parser.add_argument("--chip-matrix-port", type=int, help="Loopback port of the chromatin matrix service")
     parser.add_argument("--chip-annotation-port", type=int, help="Loopback port of the annotated peak service")
     args = parser.parse_args()
@@ -152,7 +154,7 @@ def main():
             except ValueError as error:
                 parser.error(str(error))
         else:
-            build(site, public_data=True, release_manifest=MANIFEST, **chip)
+            build(site, public_data=True, release_manifest=MANIFEST, public_mirna_evidence=args.public_mirna_evidence, **chip)
         packages = Path(__file__).resolve().parents[1] / "packages" / "dist"
         shutil.copytree(packages, site / "packages")
         handler = partial(PreviewHandler, directory=str(site))

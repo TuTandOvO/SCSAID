@@ -75,6 +75,18 @@ async function verify() {
             const fig=page.locator('#landscape article').filter({has:page.getByRole('heading',{name:'TSS-centered signal profile',exact:true})});
             await fig.screenshot({path:path.join(screenshots,'chromatin-tss.png')});
         }
+        if (await page.locator('[data-chip-browser][data-chip-annotations]').count()) {
+            await page.getByText('Browse all annotations in this interval',{exact:true}).click();
+            const a=page.getByRole('table',{name:'Complete peak annotations in interval',exact:true});
+            await a.waitFor();
+            const first=await readRow(a.locator('tbody tr').first());
+            assert.deepEqual(first.slice(1,4),['826,683','827,573','827,114']);
+            assert.deepEqual(first.slice(5,9),['LINC00115','ENSG00000225880','-','874']);
+            const search=page.getByLabel('Find annotated peak',{exact:true});
+            await search.fill('NONEXISTENT-GENE-TEST');
+            await page.getByRole('button',{name:'Search annotations',exact:true}).click();
+            await page.getByRole('status').filter({hasText:'No matching annotated peak in this interval.'}).waitFor();
+        }
         if (await page.locator('[data-chip-browser][data-chip-matrices]').count()) {
             await page.getByText('Browse all quantified regions',{exact:true}).click();
             const all=page.getByRole('table',{name:'Complete consensus-region matrix',exact:true});

@@ -142,6 +142,75 @@
         return result.bins;
     }
 
+    function nativeAnnotations(ctx) {
+        const card=block(ctx.sections.regions,'Complete peak annotations');
+        const disclosure=el('details',null,'chip-details');
+        disclosure.append(el('summary','Browse all annotations in this interval'));
+        card.append(disclosure);
+        const fieldInput=el('input');
+        fieldInput.type='search';
+        fieldInput.maxLength=128;
+        fieldInput.placeholder='Gene symbol, Ensembl ID or peak ID';
+        const action=el('button','Search annotations','chip-button');
+        action.type='submit';
+        const form=el('form',null,'chip-controls');
+        const locationNote=note('');
+        form.append(field('Find annotated peak',fieldInput),action);
+        const body=el('div');
+        disclosure.append(locationNote,form,body);
+        let locus=null,request,q='';
+        function update(region) {
+            locus=region;
+            locationNote.textContent=ctx.experiment.assembly+' · '+locusName(locus)+' · change the interval in Genome Browser';
+            if (disclosure.open) load(0);
+        }
+        async function load(offset) {
+            request?.abort();
+            if (!locus) {
+                body.replaceChildren(state('Select a valid genomic interval before opening annotations.'));return;
+            }
+            const task=request=subrequest(ctx.signal);
+            const params=new URLSearchParams({experiment:ctx.experiment.id,...locus,offset});
+            if (q) params.set('q',q);
+            body.replaceChildren(state('Reading archived peak annotations…'));
+            try {
+                const res=await fetch('/api/chromatin/annotations?'+params,{signal:task.signal});
+                const data=await res.json();
+                if (!res.ok) throw new Error(data.error || 'The archived annotations are unavailable.');
+                if (task.signal.aborted) return;
+                if (data.experiment!==ctx.experiment.id || data.assembly!==ctx.experiment.assembly || data.chrom!==locus.chrom ||
+                    data.start!==locus.start || data.end!==locus.end || data.offset!==offset || !Array.isArray(data.rows)) {
+                    throw new Error('Returned annotations differ from the selected interval.');
+                }
+                if (!data.rows.length) {
+                    body.replaceChildren(state('No matching annotated peak in this interval.'));return;
+                }
+                const prev=button('Previous annotations',()=>load(Math.max(0,offset-80)));
+                const next=button('Next annotations',()=>load(data.next_offset));
+                prev.disabled=offset===0;
+                next.disabled=data.next_offset===null;
+                const pager=el('div',null,'chip-actions');
+                pager.append(prev,next);
+                body.replaceChildren(note(fmt.format(offset+1)+'–'+fmt.format(offset+data.rows.length)+' of '+fmt.format(data.total)+' matching peak records'),
+                    table('Complete peak annotations in interval',['Peak ID','Start','End','Summit','Annotation','Nearest gene','Ensembl ID','Strand','Signed distance to TSS (bp)'],
+                        data.rows.map(r=>{
+                            const id=el('span',r.name || r.peakId);
+                            id.title=r.peakId;
+                            return [id,metric(r.start),metric(r.end),metric(r.summit),r.category || '—',r.gene || '—',
+                                r.geneId || '—',r.strand || '—',metric(r.distance)];
+                        })),pager);
+            } catch (error) {
+                if (!task.signal.aborted) body.replaceChildren(state(error.message),button('Retry annotations',()=>load(offset)));
+            }
+        }
+        form.addEventListener('submit',event=>{event.preventDefault();q=fieldInput.value.trim();load(0);});
+        disclosure.addEventListener('toggle',()=>{
+            if (disclosure.open) load(0);
+            else request?.abort();
+        });
+        return update;
+    }
+
     function genomeBrowser(ctx) {
         const {sections, experiment: exp, signal, chromosomes} = ctx;
         const regionCard = block(sections.genome, 'Signal & annotation tracks');
@@ -161,6 +230,7 @@
         const pagePane = el('div');
         peaks.append(pagePane);
         let locus = {chrom:exp.example.chrom, start:exp.example.start0, end:exp.example.end0};
+        const updateAnnotations=document.querySelector('[data-chip-browser][data-chip-annotations]') ? nativeAnnotations(ctx) : null;
         let peakRequest, trackRequest, hasLoaded = false;
         function fits(region) {
             return Object.hasOwn(chromosomes || {},region.chrom) && Number.isSafeInteger(region.start) && Number.isSafeInteger(region.end) &&
@@ -248,6 +318,7 @@
             bookmark.hidden=false;
             validShare=true;
             syncLocus(share);
+            updateAnnotations?.(locus);
             loadPeaks(0);
             loadTrack();
         }
@@ -334,6 +405,7 @@
         if (validShare) {
             locusControl.value = locus.chrom+':'+locus.start+'-'+locus.end;
             syncLocus(false);
+            updateAnnotations?.(locus);
         }
         const view = new IntersectionObserver(entries=>{
             if (entries.some(entry=>entry.isIntersecting)) {
@@ -688,8 +760,7 @@
                 const pager=el('div',null,'chip-actions');
                 pager.append(prev,forward);
                 current.replaceChildren(note(fmt.format(offset+1)+'–'+fmt.format(offset+rows.length)+' of '+fmt.format(total)+' quantified '+kind),
-                    regions ? note('Consensus region counts and CPM by source library. Coordinates use '+exp.assembly+', 0-based, half-open.') :
-                        note('Maximum promoter peak signal and distance-weighted score for this experiment.'),
+                    note(data.units),
                     table(regions?'Complete consensus-region matrix':'Complete gene matrix',columns,cells),pager);
             } catch (error) {
                 if (!request.signal.aborted) current.replaceChildren(state(error.message),button('Retry matrix query',()=>load(offset)));
