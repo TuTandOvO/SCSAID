@@ -48,7 +48,8 @@ async function verify() {
             await page.setViewport({width, height, deviceScaleFactor: 1});
             const status = await page.goto(origin.href);
             assert.equal(status.status(), 200);
-            assert.deepEqual(await page.$$eval('.assay', links => links.map(link => new URL(link.href).pathname)), routes);
+            assert.deepEqual(await page.$$eval('main .assay', links => links.map(link => new URL(link.href).pathname)),
+                ['/browse.jsp', ...routes]);
             await page.keyboard.press('Tab');
             assert.equal(await page.evaluate(() => document.activeElement.textContent), 'Skip to main content');
             await page.keyboard.press('Enter');

@@ -9,12 +9,16 @@ import shutil
 from tempfile import TemporaryDirectory
 
 from concept_icons import ASSAY_ICONS, icon, write_sprite
+from home_atac import render_home_atac
+from home_discovery import PUBLIC_GENE_SEARCH_URL, render_home_discovery
+from home_evidence import render_home_evidence
 
 
 ROOT = Path(__file__).resolve().parent
 HEADER_VERSION = "20261130-native-navigation"
 HEADER_SCRIPT_VERSION = "20261129-native-analyses"
-LOGO_URL = "/assets/multisaid-logo.svg"
+FAVICON_URL = "/assets/multisaid-logo.svg"
+WORDMARK_URL = "/assets/multisaid-wordmark.svg"
 REVIEW_ROUTES = {
     "accessibility": ("atac", "Open ATAC reviewer"),
     "spatial": ("spatial", "Open Visium reviewer"),
@@ -187,7 +191,7 @@ def site_header(active, *, catalog_search=False, multiomics=False, parent_assay=
                 if multiomics else '')
     return f"""<header class="topbar inventory-topbar{header_class}">
         <div class="header-inner">
-            <a class="brand" href="/" aria-label="MultiSAID home"><img class="brand-logo" src="{LOGO_URL}" width="76" height="44" alt=""></a>
+            <a class="brand" href="/" aria-label="MultiSAID home"><img class="brand-logo" src="{WORDMARK_URL}" width="108" height="38" alt=""></a>
             <nav class="inventory-primary-nav" aria-label="Main navigation">{links}
             </nav>
             <button id="inventory-find-dataset" class="inventory-quick-search" type="button"{dialog_attributes}>Search datasets</button>
@@ -202,7 +206,7 @@ def site_header(active, *, catalog_search=False, multiomics=False, parent_assay=
 
 
 def frame(title, active, body, *, script=None, public=False, public_data=False, locus_navigation=False,
-          catalog=False, asset_version=None, extra_scripts=(), parent_assay=None):
+          catalog=False, asset_version=None, extra_scripts=(), extra_styles=(), parent_assay=None):
     scripts = ["/assets/catalog-return.js"] if active == "review" else []
     if locus_navigation:
         scripts.append("/assets/genome-navigation.js")
@@ -214,6 +218,8 @@ def frame(title, active, body, *, script=None, public=False, public_data=False, 
         f'<script defer src="{escape(path, quote=True)}?v={asset_version or script_version}'
         f'{"-vellum" if path in {"/assets/full-inventory.js", "/assets/dataset-browser.js"} else ""}"></script>'
         for path in scripts)
+    style_tags = "\n    ".join(f'<link rel="stylesheet" href="{escape(path, quote=True)}?v={asset_version or HEADER_VERSION}">'
+                              for path in extra_styles)
     robots_tag = '' if public or public_data else '<meta name="robots" content="noindex, nofollow">'
     preview_label = '' if public or public_data else '<span>Staging preview</span>'
     release_attribute = ' data-release="public-data"' if public_data else ''
@@ -227,9 +233,10 @@ def frame(title, active, body, *, script=None, public=False, public_data=False, 
     <meta name="viewport" content="width=device-width, initial-scale=1">
     {robots_tag}
     <title>{escape(title)} | MultiSAID</title>
-    <link rel="icon" type="image/svg+xml" sizes="any" href="{LOGO_URL}">
+    <link rel="icon" type="image/svg+xml" sizes="any" href="{FAVICON_URL}">
     <link rel="stylesheet" href="/assets/site.css?v={HEADER_VERSION}{f'-{asset_version}' if asset_version else ''}-vellum-home-hero">
     <link rel="stylesheet" href="/assets/concept-icons.css">
+    {style_tags}
     <script defer src="/assets/site-header.js?v={HEADER_SCRIPT_VERSION}"></script>
     {script_tags}
 </head>
@@ -243,40 +250,120 @@ def frame(title, active, body, *, script=None, public=False, public_data=False, 
 """
 
 
-def overview(*, public=False, public_data=False):
+def overview(*, public=False, public_data=False, review=False, spatial_review=False):
+    entries = [("scrna", "Single-cell RNA sequencing", "scRNA-seq",
+                "Gene expression and cell annotations", "/browse.jsp")]
+    entries += [(slug, name, method, unit, f"/assays/{slug}/")
+                for slug, name, method, unit, *_ in ASSAYS]
     cards = []
-    for slug, name, method, unit, *_ in ASSAYS:
-        cards.append(f"""<a class="assay" data-assay="{slug}" href="/assays/{slug}/">
-            <span class="assay-icon" aria-hidden="true">{icon(ASSAY_ICONS[slug], 24)}</span>
-            <span><strong>{escape(name)}</strong><small>{escape(method)}</small></span>
-            <span class="assay-unit">{escape(unit)}</span>
-            <span class="assay-arrow" aria-hidden="true">→</span>
+    for slug, name, method, unit, href in entries:
+        scrna_class = " home-scrna-entry" if slug == "scrna" else ""
+        cards.append(f"""<a class="assay home-assay{scrna_class}" data-assay="{slug}" href="{href}">
+            <span class="assay-icon" aria-hidden="true">{icon(ASSAY_ICONS[slug], 22)}</span>
+            <span class="home-assay-copy"><small>{escape(method)}</small><strong>{escape(name)}</strong>
+                <span class="assay-unit">{escape(unit)}</span></span>
+            <span class="assay-arrow" aria-hidden="true">↗</span>
         </a>""")
-    audience = "Human and mouse skin · Data release in scientific review" if public else "Human and mouse skin · Private review"
-    if public_data:
-        audience = "Human and mouse skin · Public datasets"
-    return frame("Skin multi-omics atlas", "Overview", f"""
-    <section class="hero">
-        <div class="wrap hero-inner">
-            <p class="eyebrow">{audience}</p>
-            <img class="hero-logo" src="{LOGO_URL}" width="80" height="80" alt="MultiSAID">
-            <h1>Skin Multi-Omics Atlas</h1>
-            <p class="lead">Explore the assays that map gene expression, chromatin and DNA methylation in skin and its appendages. Validated cell labels follow the scSAID hierarchy.</p>
-            <div class="hero-actions">
-                <a class="primary" href="#assays">Browse assays <span aria-hidden="true">↓</span></a>
-                <a class="secondary" href="/releases/">Release status</a>
+    spatial_href = "/review/spatial/?dataset=SSC1" if spatial_review else "/assays/spatial/"
+    spatial_label = "Open section in the atlas" if spatial_review else "Explore spatial transcriptomics"
+    release_label = "Public datasets" if public_data else "Scientific review" if public else "Staging preview"
+    cross_link = (f'<a class="home-text-link" href="{PUBLIC_GENE_SEARCH_URL}">Cross-omics search <span aria-hidden="true">↗</span></a>'
+                  if public_data else '')
+    assay_catalog = f"""
+    <section class="wrap home-index" id="assays" aria-labelledby="assay-title">
+        <div class="home-index-head">
+            <h2 id="assay-title">Explore by assay</h2>
+            <div>
+                <p>Browse studies, inspect measurements and find cell annotations mapped to scSAID where validated.</p>
+                {cross_link}
             </div>
         </div>
-    </section>
-    <section class="wrap assay-section" id="assays" aria-labelledby="assay-title">
-        <div class="section-head"><h2 id="assay-title">Explore by assay</h2></div>
-        <a class="assay home-scrna-entry" data-assay="scrna" href="/browse.jsp">
-            <span class="assay-icon" aria-hidden="true">{icon(ASSAY_ICONS['scrna'], 24)}</span>
-            <span><strong>Single-cell RNA sequencing</strong><small>Browse scRNA-seq studies and inspect gene expression and cell annotations.</small></span>
-            <span class="assay-arrow" aria-hidden="true">→</span>
-        </a>
-        <div class="assays">{''.join(cards)}</div>
-    </section>""", public=public, public_data=public_data)
+        <div class="home-assays">{''.join(cards)}</div>
+    </section>"""
+    hero = f"""
+    <section class="home-hero" data-home-hero aria-labelledby="home-title">
+        <div class="home-hero-field" aria-hidden="true"></div>
+        <div class="wrap home-hero-layout">
+            <div class="home-hero-copy">
+                <p class="home-kicker">Skin Multi-Omics Atlas</p>
+                <h1 id="home-title">Skin at<br>every scale.</h1>
+                <p class="home-hero-lead">Explore human and mouse skin and its appendages, from tissue architecture to gene expression and regulation.</p>
+                <div class="home-hero-actions">
+                    <a class="primary" href="#assays">Browse assays <span aria-hidden="true">↗</span></a>
+                    <a class="secondary" href="#atlas-story">Explore a tissue section <span aria-hidden="true">↗</span></a>
+                </div>
+            </div>
+            <figure class="home-hero-visual">
+                <div class="home-hero-reticle" aria-hidden="true"></div>
+                <img class="home-hero-specimen" src="/assets/home-skin-cutaway.webp" alt="" fetchpriority="high" width="1200" height="800">
+                <figcaption>Skin cross-section · Illustration</figcaption>
+            </figure>
+        </div>
+        <div class="wrap home-hero-meta">
+            <span>Human &amp; mouse</span>
+            <span>{len(entries)} assay types</span>
+        </div>
+    </section>"""
+    tissue_story = f"""
+    <section class="home-story" id="atlas-story" aria-labelledby="home-story-title">
+        <div class="home-atlas-stage">
+            <div class="wrap home-atlas-layout">
+                <header class="home-atlas-copy">
+                    <p class="home-kicker">Spatial transcriptomics · Visium</p>
+                    <h2 id="home-story-title">See where genes are expressed.</h2>
+                    <p>Follow a registered skin section from H&amp;E to its measured KRT14 expression. Both views share the same tissue coordinates.</p>
+                    <p class="home-story-scale"><span aria-hidden="true"></span>Log1p(UMIs per 10,000 panel UMIs), low to high</p>
+                    <a class="home-text-link" href="{spatial_href}">{spatial_label} <span aria-hidden="true">↗</span></a>
+                </header>
+                <figure class="home-atlas-figure">
+                    <div class="home-atlas-board">
+                        <figure class="home-atlas-plate home-atlas-lead">
+                            <div class="home-atlas-image">
+                                <img src="/assets/home-ssc1-histology.webp" alt="Registered H&amp;E image of SSC1" loading="lazy" width="960" height="938">
+                                <img class="home-atlas-overlay" src="/assets/home-ssc1-krt14.webp" alt="" loading="lazy" width="960" height="938">
+                            </div>
+                            <figcaption>Registered H&amp;E</figcaption>
+                        </figure>
+                        <figure class="home-atlas-plate home-atlas-result">
+                            <div class="home-atlas-image">
+                                <img src="/assets/home-ssc1-krt14.webp" alt="KRT14 expression at retained locations over the registered tissue" loading="lazy" width="960" height="938">
+                            </div>
+                            <figcaption>KRT14 expression</figcaption>
+                        </figure>
+                        <div class="home-atlas-metric home-atlas-result">
+                            <strong>737</strong>
+                            <span>Retained Visium spots</span>
+                        </div>
+                        <div class="home-atlas-metric home-atlas-result">
+                            <strong>364</strong>
+                            <span>Spots with detected KRT14</span>
+                        </div>
+                    </div>
+                    <figcaption class="home-atlas-caption"><span>GSE312129 · SSC1</span><span data-home-atlas-caption>Registered tissue and expression</span></figcaption>
+                </figure>
+            </div>
+        </div>
+    </section>"""
+    return frame("Skin multi-omics atlas", "Overview", f"""
+    {hero}
+    {assay_catalog}
+    {tissue_story}
+    {render_home_evidence(public_data=public_data)}
+    {render_home_atac(review=review)}
+    {render_home_discovery(public=public, public_data=public_data)}
+    <section class="wrap home-release" aria-labelledby="home-release-title">
+        <div>
+            <p class="home-kicker">{release_label}</p>
+            <h2 id="home-release-title">Data releases</h2>
+            <p>Check release scope and how MultiSAID applies the scSAID annotation hierarchy.</p>
+        </div>
+        <a class="secondary" href="/releases/">Release status <span aria-hidden="true">↗</span></a>
+    </section>""", script="/assets/home.js",
+                 extra_scripts=("/assets/home-atac.js", "/assets/home-discovery.js"),
+                 extra_styles=("/assets/home.css", "/assets/home-evidence.css", "/assets/home-atac.css",
+                               "/assets/home-discovery.css"),
+                 asset_version="20261130-home-motion",
+                 public=public, public_data=public_data)
 
 
 def assay_page(assay, *, review=False, spatial_review=False, mirna_review=False, chromatin_review=False,
@@ -409,13 +496,13 @@ def release_page(*, public=False, public_data=False, release_manifest=None):
         <p class="eyebrow">Scientific release</p>
         <h1>Release status</h1>
         <p class="lead">{lead}</p>
-        <div class="workflow"><h2>{icon('evidence-file', 20)}Scientific evidence</h2>
+        <div class="workflow" id="scientific-evidence"><h2>{icon('evidence-file', 20)}Scientific evidence</h2>
             <p>{evidence}</p>
         </div>
-        <div class="workflow"><h2>{icon('library-stack', 20)}{download_heading}</h2>
+        <div class="workflow" id="programmatic-access"><h2>{icon('library-stack', 20)}{download_heading}</h2>
             <p>{access}</p>{manifest}
         </div>
-        <div class="workflow"><h2>{icon('cell-clusters', 20)}Cell type annotations</h2>
+        <div class="workflow" id="cell-annotations"><h2>{icon('cell-clusters', 20)}Cell type annotations</h2>
             <p>Cell labels inherit scSAID’s <code>Gross_Map</code> and <code>Fine_Map</code> hierarchy. The release records label provenance and retains unresolved assignments.</p>
         </div>
         <a href="/#assays">Explore assay workflows <span aria-hidden="true">↗</span></a>
@@ -1010,7 +1097,7 @@ def build(output, *, review=False, spatial_review=False, mirna_review=False, chr
         review = spatial_review = mirna_review = chromatin_review = wgbs_review = full_inventory = True
     if output.exists() or output.is_symlink():
         raise FileExistsError(output)
-    pages = {Path("index.html"): overview(public=public, public_data=public_data),
+    pages = {Path("index.html"): overview(public=public, public_data=public_data, review=review, spatial_review=spatial_review),
              Path("includes/multisaid-scrna-header.html"): site_header("scrna", multiomics=not public, native_scrna=public_data),
              Path("releases/index.html"): release_page(public=public, public_data=public_data,
                                                      release_manifest=release_manifest)}
