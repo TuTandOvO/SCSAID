@@ -44,6 +44,8 @@ RELEASE_TARGET = re.compile(r"releases/[A-Za-z0-9][A-Za-z0-9_.-]{0,126}")
 ASSET = re.compile(r"web/assets/[A-Za-z0-9][A-Za-z0-9_-]{0,100}\.(?:css|js|svg|ttf|txt|webp|png|jpe?g|avif|ico|woff2?)")
 CHIP_ASSET = re.compile(r"web/assets/(?:chip-study-publications\.json|chip-evidence/(?:"
                         r"(?:catalog|GSE[0-9]+)\.json|(?:GRCh38|GRCm38)-genes\.tsv\.gz))")
+ATAC_ASSET = re.compile(r"web/assets/(?:atac-studies\.json|atac-embeddings/(?:index|GSM[0-9]+)\.json|"
+                        r"atac-evidence/(?:(?:catalog|chromosomes|promoters|[0-9a-f]{20})\.json|GRCm39-genes\.tsv\.gz))")
 PAGE_MEMBERS = {
     "web/index.html",
     "web/robots.txt",
@@ -149,7 +151,7 @@ def extract(archive, staging):
             if (member.type != tarfile.REGTYPE or member.linkname or name in seen
                     or len(seen) >= 256
                     or not (name in PAGE_MEMBERS or name == RUNTIME_MEMBER or ASSET.fullmatch(name)
-                            or CHIP_ASSET.fullmatch(name))):
+                            or CHIP_ASSET.fullmatch(name) or ATAC_ASSET.fullmatch(name))):
                 raise DeploymentError("Archive contains a disallowed or duplicate member")
             limit = GATEWAY_LIMIT if name == RUNTIME_MEMBER else FILE_LIMIT
             if not 0 < member.size <= limit:

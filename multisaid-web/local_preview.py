@@ -70,8 +70,8 @@ class PreviewHandler(SimpleHTTPRequestHandler):
                 except (BrokenPipeError, ConnectionResetError):
                     pass
             return
-        if target.path in self.server.chip_ports:
-            return self.serve_public_response(head_only, local_port=self.server.chip_ports[target.path])
+        if target.path in self.server.data_ports:
+            return self.serve_public_response(head_only, local_port=self.server.data_ports[target.path])
         if BIGWIG.fullmatch(target.path) and not target.query:
             requested = self.headers.get("Range", "")
             match = re.fullmatch(r"bytes=([0-9]{1,15})-([0-9]{1,15})", requested)
@@ -135,33 +135,36 @@ def main():
     evidence = parser.add_mutually_exclusive_group()
     evidence.add_argument("--public-mirna-evidence", type=Path, help="Verified reference files for the public microRNA build")
     evidence.add_argument("--mirna-evidence", type=Path, help="Private preview directory with the two pinned evidence files")
+    parser.add_argument("--atac-matrix-port", type=int, help="Loopback port of the ATAC count matrix service")
     parser.add_argument("--chip-matrix-port", type=int, help="Loopback port of the chromatin matrix service")
     parser.add_argument("--chip-annotation-port", type=int, help="Loopback port of the annotated peak service")
     args = parser.parse_args()
-    services = {route: port for route, port in (("/api/chromatin/matrix", args.chip_matrix_port),
+    services = {route: port for route, port in (("/api/atac/matrix", args.atac_matrix_port), ("/api/chromatin/matrix", args.chip_matrix_port),
                 ("/api/chromatin/annotations", args.chip_annotation_port)) if port is not None}
-    if any(not 1 <= port <= 65535 or port == args.port for port in services.values()):
+    if len(set(services.values())) != len(services) or any(
+            not 1 <= port <= 65535 or port == args.port for port in services.values()):
         parser.error("Use a distinct valid loopback port for the data service.")
-    chip = {"chip_matrices": bool(args.chip_matrix_port), "chip_annotations": bool(args.chip_annotation_port)}
+    features = {"atac_matrices": bool(args.atac_matrix_port), "chip_matrices": bool(args.chip_matrix_port),
+                "chip_annotations": bool(args.chip_annotation_port)}
     with TemporaryDirectory(prefix="multisaid-preview-") as temporary:
         site = Path(temporary) / "site"
         if args.mirna_evidence:
             build(site, full_inventory=True, review=True, spatial_review=True, chromatin_review=True,
                   wgbs_review=True, mirna_review=True, mirna_targets=True, mirna_enrichment=True,
-                  defer_mirna_evidence=True, **chip)
+                  defer_mirna_evidence=True, **features)
             try:
                 copy_mirna_references(args.mirna_evidence, site)
             except ValueError as error:
                 parser.error(str(error))
         else:
-            build(site, public_data=True, release_manifest=MANIFEST, public_mirna_evidence=args.public_mirna_evidence, **chip)
+            build(site, public_data=True, release_manifest=MANIFEST, public_mirna_evidence=args.public_mirna_evidence, **features)
         packages = Path(__file__).resolve().parents[1] / "packages" / "dist"
         shutil.copytree(packages, site / "packages")
         handler = partial(PreviewHandler, directory=str(site))
         with ThreadingHTTPServer(("127.0.0.1", args.port), handler) as server:
-            server.chip_ports = services
+            server.data_ports = services
             server.mirna_api = application(Inventory(args.mirna_inventory, ("mirna",))) if args.mirna_inventory else None
-            assay = "chromatin" if services else "mirna"
+            assay = "accessibility" if args.atac_matrix_port else "chromatin" if services else "mirna"
             print(f"http://127.0.0.1:{server.server_port}/assays/{assay}/", flush=True)
             try:
                 server.serve_forever()

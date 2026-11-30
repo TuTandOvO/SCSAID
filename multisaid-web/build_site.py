@@ -324,6 +324,16 @@ def mirna_sample_page(*, public_data, targets, enrichment):
                  extra_scripts=tuple(f"/assets/{name}.js" for name in scripts))
 
 
+def atac_sample_page(*, public_data, matrices=False):
+    flag = " data-atac-matrices" if matrices else ""
+    return frame("Browse Chromatin Accessibility Datasets", "accessibility", f"""
+    <div data-atac-browser{flag}></div>
+    <noscript>Enable JavaScript to browse ATAC-seq samples and chromatin accessibility.</noscript>""",
+                 catalog=True, public_data=public_data, asset_version="20261130-atac-explorer",
+                 styles=("mirna-demo-catalog.css", "mirna-samples.css", "atac-samples.css"),
+                 extra_scripts=("/assets/mirna-demo-catalog.js", "/assets/atac-analysis.js", "/assets/atac-samples.js"))
+
+
 def chromatin_sample_page(*, public_data, matrices=False, annotations=False):
     flags = (" data-chip-matrices" if matrices else "") + (" data-chip-annotations" if annotations else "")
     return frame("Browse Histone ChIP/CUT Datasets", "chromatin", f"""
@@ -1064,7 +1074,9 @@ def copy_mirna_references(source, site):
 def build(output, *, review=False, spatial_review=False, mirna_review=False, chromatin_review=False,
           wgbs_review=False, public=False, full_inventory=False, public_data=False, release_manifest=None,
           mirna_targets=False, mirna_enrichment=False, defer_mirna_evidence=False, public_mirna_evidence=None,
-          chip_matrices=False, chip_annotations=False):
+          chip_matrices=False, chip_annotations=False, atac_matrices=False):
+    if atac_matrices and not (public_data or (full_inventory and review)):
+        raise ValueError("ATAC matrix queries require the full catalog and ATAC reviewer.")
     if (chip_matrices or chip_annotations) and not (public_data or (full_inventory and chromatin_review)):
         raise ValueError("Chromatin data services require the full catalog and chromatin reviewer.")
     if mirna_enrichment and not mirna_targets:
@@ -1101,6 +1113,8 @@ def build(output, *, review=False, spatial_review=False, mirna_review=False, chr
         assay, review=review, spatial_review=spatial_review, mirna_review=mirna_review,
         chromatin_review=chromatin_review, wgbs_review=wgbs_review, public=public,
         full_inventory=full_inventory, public_data=public_data) for assay in ASSAYS})
+    if full_inventory and review:
+        pages[Path("assays/accessibility/index.html")] = atac_sample_page(public_data=public_data, matrices=atac_matrices)
     if full_inventory and chromatin_review:
         pages[Path("assays/chromatin/index.html")] = chromatin_sample_page(
             public_data=public_data, matrices=chip_matrices, annotations=chip_annotations)
@@ -1147,9 +1161,17 @@ def build(output, *, review=False, spatial_review=False, mirna_review=False, chr
             excluded.extend(("full-inventory.js", "mirna-demo-*", "mirna-sample-*", "mirna-samples.css"))
         if not (full_inventory and chromatin_review):
             excluded.append("chip-*")
+        if not (full_inventory and review):
+            excluded.extend(("atac-samples.*","atac-analysis.*","atac-studies.json","atac-evidence","atac-embeddings"))
         if not (full_inventory and spatial_review):
             excluded.append("spatial-atlas.js")
         shutil.copytree(ROOT / "assets", staging / "assets", ignore=shutil.ignore_patterns(*excluded))
+        if full_inventory and review and not chromatin_review:
+            reference = staging / "assets/chip-evidence"
+            reference.mkdir()
+            for assembly in ("GRCh38", "GRCm38"):
+                name = f"{assembly}-genes.tsv.gz"
+                shutil.copyfile(ROOT / "assets/chip-evidence" / name, reference / name)
         write_sprite(ROOT, staging / "assets/vellum-icons.svg")
         if public_mirna_evidence is not None:
             copy_mirna_references(public_mirna_evidence, staging)
@@ -1188,6 +1210,7 @@ if __name__ == "__main__":
     parser.add_argument("--defer-mirna-evidence", action="store_true",
                         help="Let the private deployment receiver install the two microRNA evidence files")
     parser.add_argument("--with-chromatin-review", action="store_true")
+    parser.add_argument("--with-atac-matrices", action="store_true", help="Enable the native ATAC count matrix service")
     parser.add_argument("--with-chip-matrices", action="store_true", help="Enable the verified full-matrix service")
     parser.add_argument("--with-chip-annotations", action="store_true", help="Enable the full native peak annotation service")
     parser.add_argument("--with-wgbs-review", action="store_true")
@@ -1203,6 +1226,7 @@ if __name__ == "__main__":
               release_manifest=args.release_manifest, mirna_targets=args.with_mirna_targets,
               mirna_enrichment=args.with_mirna_enrichment, defer_mirna_evidence=args.defer_mirna_evidence,
               public_mirna_evidence=args.public_mirna_evidence,
-              chip_matrices=args.with_chip_matrices, chip_annotations=args.with_chip_annotations)
+              chip_matrices=args.with_chip_matrices, chip_annotations=args.with_chip_annotations,
+              atac_matrices=args.with_atac_matrices)
     except ValueError as error:
         parser.error(str(error))

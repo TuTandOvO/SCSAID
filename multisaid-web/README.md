@@ -374,10 +374,22 @@ for the informational build, or omit the flag for focused candidate
 catalog and locus checks.
 
 The desktop demo informed the catalog, detail panes and genome navigation.
-The site serves only evidence available from the candidate APIs. ATAC
-embeddings and matrices, additional spatial platforms, WGBS differential
-methylation, and microRNA contrasts and target analyses require their own
-validated serving evidence.
+Each detail page reports the scope, source and availability of its analyses.
+
+### ATAC sample browser
+
+The ATAC browser links the 66 objects in `unified_release_20261123_v8` to their native peak and QC summaries. It reports 394,945 retained nuclei across 14 studies. From a sample, users can look up a locus, inspect a native peak, inspect per-cell QC distributions or query the peak-by-cell count matrix. Gene searches respect the sample assembly. The promoter ranking sums counts in native peaks overlapping a strand-aware window from 2 kb upstream to 500 bp downstream of the reference TSS. Each row identifies the peak count, library denominator and reference. The focused cCRE comparison serves the 22 covered human libraries.
+
+The historical study atlas provides 144,606 matched UMAP coordinates across 32 of the current libraries. The study, originating library and barcode identify each point. A plot preserves its study's historical coordinates. Only GSE312129 supplies reconciled paired-RNA candidate scSAID gross and fine labels for coloring. Unassigned cells remain visible. For GSE287431, the historical UMAP used peaks lifted to the mm10 cCRE reference, while native peak and gene queries use GRCm39. Each sample retains the source eligibility status. The accompanying [paper checks](atac/paper_checks/README.md) document the research comparisons and their limits.
+
+The site builder includes the frozen browser projections with `--public-data` or with `--with-full-inventory --with-atac-review`. Enable the full matrix browser with `--with-atac-matrices` when its read-only endpoint is available. The matrix service needs `manifest.tsv` and the referenced `data/` tree from ATAC v8. It verifies SHA-256 on startup and streams bounded windows from the native sparse matrices. The local verification environment used h5py 3.15.1, NumPy 2.3.5 and hdf5plugin 6.0.0. With `ATAC_RELEASE` set to the local v8 directory, run these commands in separate terminals from the repository root.
+
+```sh
+python3 multisaid-web/atac/matrix_api.py "$ATAC_RELEASE" --port 8795
+python3 multisaid-web/local_preview.py --port 8794 --atac-matrix-port 8795
+```
+
+Open `http://127.0.0.1:8794/assays/accessibility/`. A hosted build needs its own same-origin forwarding rule for `/api/atac/matrix` before enabling the full matrix. The default static view includes a source-verified count preview.
 
 ## Private ATAC reviewer
 

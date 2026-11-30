@@ -146,6 +146,7 @@ def verify(preview_port, public_port):
         page = preview(path)
         marker, script = {
             "mirna": (b"data-mirna-catalog", b"/assets/mirna-demo-catalog.js"),
+            "atac": (b"data-atac-browser", b"/assets/atac-samples.js"),
             "chromatin": (b"data-chip-browser", b"/assets/chip-samples.js"),
         }.get(assay, (f'data-full-inventory="{assay}"'.encode(), PRIVATE_ASSET.encode()))
         assert marker in page and script in page, path

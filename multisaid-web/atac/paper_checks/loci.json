@@ -1,0 +1,585 @@
+{
+  "GSE140203": {
+    "paper": "https://pmc.ncbi.nlm.nih.gov/articles/PMC7669735/",
+    "figure": "4D–E",
+    "assembly": "GRCm38",
+    "windowSource": "GENCODE vM25 TSS ±1 kb",
+    "libraries": [
+      {
+        "id": "mouse:GSE140203:GSM4156597_skin.late.anagen.counts.txt_processed",
+        "sample": "GSM4156597_skin.late.anagen.counts.txt_processed",
+        "retained": 27985,
+        "nucleiBeforeQC": 34774,
+        "sha256": "edfe001b4e9ed203a5be939f60a811e5f16359d56f041d0177e0876299faea28",
+        "windows": [
+          {
+            "gene": "Wnt3",
+            "chrom": "chr11",
+            "start": 103773149,
+            "end": 103775150,
+            "nativePeaks": [
+              [
+                "chr11",
+                103773301,
+                103773601,
+                169,
+                171
+              ],
+              [
+                "chr11",
+                103773897,
+                103774197,
+                765,
+                789
+              ],
+              [
+                "chr11",
+                103774421,
+                103774721,
+                92,
+                93
+              ],
+              [
+                "chr11",
+                103775135,
+                103775435,
+                67,
+                67
+              ]
+            ]
+          }
+        ]
+      }
+    ]
+  },
+  "GSE178758": {
+    "paper": "https://pmc.ncbi.nlm.nih.gov/articles/PMC8521719/",
+    "figure": "2G and supplement",
+    "assembly": "GRCm38",
+    "windowSource": "GENCODE vM25 TSS ±1 kb",
+    "libraries": [
+      {
+        "id": "mouse:GSE178758:GSM5397134_POD2-I_matrix.mtx_processed",
+        "sample": "GSM5397134_POD2-I_matrix.mtx_processed",
+        "retained": 337,
+        "nucleiBeforeQC": 568,
+        "sha256": "4cd823f76073c508c3ac8e2b9809abd3ae9db31334be6147c365e8aff97ac7ae",
+        "windows": [
+          {
+            "gene": "Col1a1",
+            "chrom": "chr11",
+            "start": 94935223,
+            "end": 94937224,
+            "nativePeaks": [
+              [
+                "chr11",
+                94936299,
+                94936301,
+                2,
+                2
+              ],
+              [
+                "chr11",
+                94937007,
+                94937330,
+                36,
+                61
+              ]
+            ]
+          },
+          {
+            "gene": "Acta2",
+            "chrom": "chr19",
+            "start": 34254589,
+            "end": 34256590,
+            "nativePeaks": []
+          },
+          {
+            "gene": "Pdgfra",
+            "chrom": "chr5",
+            "start": 75151291,
+            "end": 75153292,
+            "nativePeaks": []
+          }
+        ]
+      },
+      {
+        "id": "mouse:GSE178758:GSM5397135_POD2-O_matrix.mtx_processed",
+        "sample": "GSM5397135_POD2-O_matrix.mtx_processed",
+        "retained": 452,
+        "nucleiBeforeQC": 584,
+        "sha256": "0253efa9aa7f51fd1e70761ca3a701eefecbed5c16c47570cb28889c553e008a",
+        "windows": [
+          {
+            "gene": "Col1a1",
+            "chrom": "chr11",
+            "start": 94935223,
+            "end": 94937224,
+            "nativePeaks": [
+              [
+                "chr11",
+                94935986,
+                94938115,
+                77,
+                185
+              ]
+            ]
+          },
+          {
+            "gene": "Acta2",
+            "chrom": "chr19",
+            "start": 34254589,
+            "end": 34256590,
+            "nativePeaks": [
+              [
+                "chr19",
+                34254365,
+                34255364,
+                27,
+                60
+              ]
+            ]
+          },
+          {
+            "gene": "Pdgfra",
+            "chrom": "chr5",
+            "start": 75151291,
+            "end": 75153292,
+            "nativePeaks": [
+              [
+                "chr5",
+                75151210,
+                75151482,
+                15,
+                24
+              ],
+              [
+                "chr5",
+                75152259,
+                75152326,
+                1,
+                1
+              ]
+            ]
+          }
+        ]
+      },
+      {
+        "id": "mouse:GSE178758:GSM5397137_POD7-O_matrix.mtx_processed",
+        "sample": "GSM5397137_POD7-O_matrix.mtx_processed",
+        "retained": 707,
+        "nucleiBeforeQC": 852,
+        "sha256": "9734cabf945d16743823bbaec9e8b146a989cb61a4d217fe2fde0dc43a3db3e4",
+        "windows": [
+          {
+            "gene": "Col1a1",
+            "chrom": "chr11",
+            "start": 94935223,
+            "end": 94937224,
+            "nativePeaks": [
+              [
+                "chr11",
+                94935910,
+                94937656,
+                143,
+                342
+              ]
+            ]
+          },
+          {
+            "gene": "Acta2",
+            "chrom": "chr19",
+            "start": 34254589,
+            "end": 34256590,
+            "nativePeaks": [
+              [
+                "chr19",
+                34253207,
+                34256538,
+                347,
+                2362
+              ]
+            ]
+          },
+          {
+            "gene": "Pdgfra",
+            "chrom": "chr5",
+            "start": 75151291,
+            "end": 75153292,
+            "nativePeaks": [
+              [
+                "chr5",
+                75150881,
+                75151618,
+                44,
+                79
+              ],
+              [
+                "chr5",
+                75152139,
+                75152309,
+                11,
+                17
+              ],
+              [
+                "chr5",
+                75152934,
+                75153331,
+                11,
+                16
+              ]
+            ]
+          }
+        ]
+      },
+      {
+        "id": "mouse:GSE178758:GSM5397138_POD14-I_matrix.mtx_processed",
+        "sample": "GSM5397138_POD14-I_matrix.mtx_processed",
+        "retained": 1171,
+        "nucleiBeforeQC": 1555,
+        "sha256": "429c5a0258ea3b2d554a17989beeb4c9078b57b755e6d975c95a2ccf8b1c942a",
+        "windows": [
+          {
+            "gene": "Col1a1",
+            "chrom": "chr11",
+            "start": 94935223,
+            "end": 94937224,
+            "nativePeaks": [
+              [
+                "chr11",
+                94935652,
+                94937964,
+                354,
+                1037
+              ]
+            ]
+          },
+          {
+            "gene": "Acta2",
+            "chrom": "chr19",
+            "start": 34254589,
+            "end": 34256590,
+            "nativePeaks": [
+              [
+                "chr19",
+                34251610,
+                34256528,
+                440,
+                4306
+              ]
+            ]
+          },
+          {
+            "gene": "Pdgfra",
+            "chrom": "chr5",
+            "start": 75151291,
+            "end": 75153292,
+            "nativePeaks": [
+              [
+                "chr5",
+                75149834,
+                75153648,
+                266,
+                816
+              ]
+            ]
+          }
+        ]
+      },
+      {
+        "id": "mouse:GSE178758:GSM5397139_POD14-O_matrix.mtx_processed",
+        "sample": "GSM5397139_POD14-O_matrix.mtx_processed",
+        "retained": 870,
+        "nucleiBeforeQC": 1089,
+        "sha256": "f6a0f22a811d0f965447f359fcfbc5157b16da004bd754fd02fcef42fb22ff3f",
+        "windows": [
+          {
+            "gene": "Col1a1",
+            "chrom": "chr11",
+            "start": 94935223,
+            "end": 94937224,
+            "nativePeaks": [
+              [
+                "chr11",
+                94935905,
+                94937627,
+                112,
+                263
+              ]
+            ]
+          },
+          {
+            "gene": "Acta2",
+            "chrom": "chr19",
+            "start": 34254589,
+            "end": 34256590,
+            "nativePeaks": [
+              [
+                "chr19",
+                34251680,
+                34256426,
+                208,
+                999
+              ]
+            ]
+          },
+          {
+            "gene": "Pdgfra",
+            "chrom": "chr5",
+            "start": 75151291,
+            "end": 75153292,
+            "nativePeaks": [
+              [
+                "chr5",
+                75151141,
+                75151482,
+                24,
+                45
+              ]
+            ]
+          }
+        ]
+      }
+    ]
+  },
+  "GSE201213": {
+    "paper": "https://doi.org/10.1038/s41597-022-01839-9",
+    "figure": "7A, 7C, 7D",
+    "assembly": "GRCm38",
+    "windowSource": "paper peak intervals, interior overlap",
+    "libraries": [
+      {
+        "id": "mouse:GSE201213:GSM6052781_E13.5_filtered_peak_bc_matrix.h5_processed",
+        "sample": "GSM6052781_E13.5_filtered_peak_bc_matrix.h5_processed",
+        "retained": 6946,
+        "nucleiBeforeQC": 8016,
+        "sha256": "33f6bb17b31cae4b3884e607ec311d4e35a6886ef1341acf9b3eabe91f90143e",
+        "windows": [
+          {
+            "gene": "Col1a1",
+            "chrom": "chr11",
+            "start": 94912196,
+            "end": 94914313,
+            "nativePeaks": []
+          },
+          {
+            "gene": "Krt14",
+            "chrom": "chr11",
+            "start": 100218634,
+            "end": 100219710,
+            "nativePeaks": []
+          },
+          {
+            "gene": "Krt14",
+            "chrom": "chr11",
+            "start": 100221566,
+            "end": 100222419,
+            "nativePeaks": []
+          },
+          {
+            "gene": "Krt14",
+            "chrom": "chr11",
+            "start": 100199847,
+            "end": 100210887,
+            "nativePeaks": [
+              [
+                "chr11",
+                100200046,
+                100200576,
+                206,
+                385
+              ],
+              [
+                "chr11",
+                100203363,
+                100203912,
+                279,
+                528
+              ],
+              [
+                "chr11",
+                100205876,
+                100206370,
+                134,
+                236
+              ],
+              [
+                "chr11",
+                100207339,
+                100209226,
+                427,
+                1156
+              ]
+            ]
+          },
+          {
+            "gene": "Krt15",
+            "chrom": "chr11",
+            "start": 100127801,
+            "end": 100129561,
+            "nativePeaks": []
+          }
+        ]
+      },
+      {
+        "id": "mouse:GSE201213:GSM6052782_E16.5_filtered_peak_bc_matrix.h5_processed",
+        "sample": "GSM6052782_E16.5_filtered_peak_bc_matrix.h5_processed",
+        "retained": 6768,
+        "nucleiBeforeQC": 7714,
+        "sha256": "6f48d48ed9c1564eb658545172ba8e8255070d8c64409eaa6c881b0d018cd7b9",
+        "windows": [
+          {
+            "gene": "Col1a1",
+            "chrom": "chr11",
+            "start": 94912196,
+            "end": 94914313,
+            "nativePeaks": [
+              [
+                "chr11",
+                94913257,
+                94914085,
+                251,
+                508
+              ]
+            ]
+          },
+          {
+            "gene": "Krt14",
+            "chrom": "chr11",
+            "start": 100218634,
+            "end": 100219710,
+            "nativePeaks": []
+          },
+          {
+            "gene": "Krt14",
+            "chrom": "chr11",
+            "start": 100221566,
+            "end": 100222419,
+            "nativePeaks": []
+          },
+          {
+            "gene": "Krt14",
+            "chrom": "chr11",
+            "start": 100199847,
+            "end": 100210887,
+            "nativePeaks": [
+              [
+                "chr11",
+                100200001,
+                100203922,
+                971,
+                3573
+              ],
+              [
+                "chr11",
+                100205203,
+                100209311,
+                1006,
+                4942
+              ]
+            ]
+          },
+          {
+            "gene": "Krt15",
+            "chrom": "chr11",
+            "start": 100127801,
+            "end": 100129561,
+            "nativePeaks": [
+              [
+                "chr11",
+                100127902,
+                100128343,
+                156,
+                269
+              ]
+            ]
+          }
+        ]
+      },
+      {
+        "id": "mouse:GSE201213:GSM6052783_P0_filtered_peak_bc_matrix.h5_processed",
+        "sample": "GSM6052783_P0_filtered_peak_bc_matrix.h5_processed",
+        "retained": 7038,
+        "nucleiBeforeQC": 7896,
+        "sha256": "01ab0c953d0a3500341c92f434f4df57fa1d3e2225c27d04fe06d545c8c30b4f",
+        "windows": [
+          {
+            "gene": "Col1a1",
+            "chrom": "chr11",
+            "start": 94912196,
+            "end": 94914313,
+            "nativePeaks": [
+              [
+                "chr11",
+                94912196,
+                94914313,
+                603,
+                1401
+              ]
+            ]
+          },
+          {
+            "gene": "Krt14",
+            "chrom": "chr11",
+            "start": 100218634,
+            "end": 100219710,
+            "nativePeaks": [
+              [
+                "chr11",
+                100218634,
+                100219710,
+                313,
+                725
+              ]
+            ]
+          },
+          {
+            "gene": "Krt14",
+            "chrom": "chr11",
+            "start": 100221566,
+            "end": 100222419,
+            "nativePeaks": [
+              [
+                "chr11",
+                100221566,
+                100222419,
+                285,
+                669
+              ]
+            ]
+          },
+          {
+            "gene": "Krt14",
+            "chrom": "chr11",
+            "start": 100199847,
+            "end": 100210887,
+            "nativePeaks": [
+              [
+                "chr11",
+                100199847,
+                100210887,
+                2539,
+                15061
+              ]
+            ]
+          },
+          {
+            "gene": "Krt15",
+            "chrom": "chr11",
+            "start": 100127801,
+            "end": 100129561,
+            "nativePeaks": [
+              [
+                "chr11",
+                100127801,
+                100129561,
+                428,
+                1003
+              ]
+            ]
+          }
+        ]
+      }
+    ]
+  }
+}

@@ -2,6 +2,7 @@
 
 const assert = require('node:assert/strict');
 const {parseArgs} = require('node:util');
+const {verifyAtacCatalog} = require('./verify_atac_samples.cjs');
 
 const assays = {
     atac: {
@@ -602,7 +603,10 @@ async function verify() {
             }
             for (const assay of selected) {
                 const config = assays[assay];
-                if (fullInventory && assay === 'mirna') {
+                if (fullInventory && assay === 'atac') {
+                    await verifyAtacCatalog(page, origin, width);
+                    console.log(`${width}px · ATAC catalog, quality evidence, locus and reviewer handoff passed`);
+                } else if (fullInventory && assay === 'mirna') {
                     await verifyMirnaBrowse(page, origin, width);
                     console.log(`${width}px · microRNA catalog, sample metadata filters, selection and detail sections passed`);
                 } else if (fullInventory && assay === 'chromatin') {
