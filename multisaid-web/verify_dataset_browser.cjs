@@ -566,7 +566,7 @@ async function verify() {
     const publicData = Boolean(values['public-data']);
     const privateInventory = Boolean(values['private-inventory']);
     const fullInventory = publicData || privateInventory;
-    if (values['wgbs-sample-review']) assert.ok(fullInventory && origin.hostname === '127.0.0.1');
+    if (values['wgbs-sample-review']) assert.ok(fullInventory, 'The WGBS sample review requires a full inventory');
     assert.ok(origin.hostname === '127.0.0.1' || (publicData && origin.origin === 'https://skin-multisaid.com'),
         'Browser testing requires loopback or the public MultiSAID origin');
     assert.ok(!values.public || !values.assay, '--public cannot be combined with --assay');
@@ -596,6 +596,12 @@ async function verify() {
         }
         const errors = [];
         page.on('pageerror', error => errors.push(error.message));
+        let wgbsSampleReview = values['wgbs-sample-review'];
+        if (!wgbsSampleReview && publicData && selected.includes('wgbs')) {
+            const response = await page.goto(new URL('/assays/methylation/', origin).href);
+            assert.equal(response.status(), 200);
+            wgbsSampleReview = await page.locator('[data-wgbs-browser]').count() === 1;
+        }
         for (const [width, height] of [[1440, 1120], [390, 844], [320, 760]]) {
             await page.setViewportSize({width, height});
             if (values.public) {
@@ -608,7 +614,7 @@ async function verify() {
                 if (fullInventory && assay === 'atac') {
                     await verifyAtacCatalog(page, origin, width);
                     console.log(`${width}px · ATAC catalog, quality evidence, locus and reviewer handoff passed`);
-                } else if (values['wgbs-sample-review'] && assay === 'wgbs') {
+                } else if (wgbsSampleReview && assay === 'wgbs') {
                     await verifyWgbsCatalog(page, origin, width);
                     console.log(`${width}px · WGBS sample catalog and measured methylation detail passed`);
                 } else if (fullInventory && assay === 'mirna') {

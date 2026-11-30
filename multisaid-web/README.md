@@ -61,7 +61,8 @@ five focused analysis interfaces. The document root is
 
 ```sh
 python3 multisaid-web/build_site.py /absolute/path/to/new-directory \
-  --public-data --release-manifest /data/20261125-chromatin-v1/release-manifest.json
+  --public-data --with-wgbs-sample-review \
+  --release-manifest /data/20261125-chromatin-v1/release-manifest.json
 ```
 
 To publish the reference panels shown in the microRNA sample browser, add
@@ -303,6 +304,14 @@ The viewer URL carries the current slide and tissue layer for sharing.
 ```sh
 node multisaid-web/verify_spatial_tissue.cjs http://127.0.0.1:8797
 ```
+
+### WGBS sample QC explorer
+
+For the public sample browser at `/assays/methylation/`, add
+`--with-wgbs-sample-review` to the public data build. Its 26 libraries retain
+their scientific-use HOLD decisions. The page displays native CpG counts,
+read-position bias and comparisons with published source measurements.
+The three libraries with alternate trimming profiles also link to the mask reviewer.
 
 ### WGBS mask sensitivity
 

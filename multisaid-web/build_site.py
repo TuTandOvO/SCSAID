@@ -1233,8 +1233,12 @@ if __name__ == "__main__":
     parser.add_argument("--with-chip-matrices", action="store_true", help="Enable the verified full-matrix service")
     parser.add_argument("--with-chip-annotations", action="store_true", help="Enable the full native peak annotation service")
     parser.add_argument("--with-wgbs-review", action="store_true")
+    parser.add_argument("--with-wgbs-sample-review", action="store_true",
+                        help="Include the WGBS library QC explorer in the public data build")
     parser.add_argument("--with-full-inventory", action="store_true", help="Enable the private processed inventory")
     args = parser.parse_args()
+    if args.with_wgbs_sample_review and not args.public_data:
+        parser.error("--with-wgbs-sample-review requires --public-data")
     if args.public and any((args.with_atac_review, args.with_spatial_review, args.with_mirna_review,
                             args.with_chromatin_review, args.with_wgbs_review, args.with_full_inventory)):
         parser.error("--public cannot be combined with private inventory or reviewer flags")
@@ -1246,6 +1250,6 @@ if __name__ == "__main__":
               mirna_enrichment=args.with_mirna_enrichment, defer_mirna_evidence=args.defer_mirna_evidence,
               public_mirna_evidence=args.public_mirna_evidence,
               chip_matrices=args.with_chip_matrices, chip_annotations=args.with_chip_annotations,
-              atac_matrices=args.with_atac_matrices)
+              atac_matrices=args.with_atac_matrices, wgbs_sample_review=args.with_wgbs_sample_review)
     except ValueError as error:
         parser.error(str(error))
