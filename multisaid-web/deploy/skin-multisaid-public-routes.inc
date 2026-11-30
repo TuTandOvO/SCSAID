@@ -15,6 +15,11 @@ location ~ ^/api/inventory/(atac|spatial|wgbs|mirna|chromatin)/(datasets|detail|
     proxy_pass http://127.0.0.1:9195;
 }
 
+location = /api/inventory/mirna/expression-profile {
+    include /etc/nginx/snippets/skin-multisaid-public-api-proxy.conf;
+    proxy_pass http://127.0.0.1:9195;
+}
+
 location ~ ^/api/review/atac/(catalog|interval)$ {
     include /etc/nginx/snippets/skin-multisaid-public-api-proxy.conf;
     proxy_pass http://127.0.0.1:9190;

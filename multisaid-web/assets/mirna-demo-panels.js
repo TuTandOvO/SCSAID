@@ -1,0 +1,487 @@
+(() => {
+    'use strict';
+
+    const columns = ['Mature names', 'Accessions', 'Cluster', 'Reads', 'CPM'];
+    const integer = new Intl.NumberFormat('en-US');
+    const decimal = new Intl.NumberFormat('en-US', {maximumFractionDigits: 6});
+    const ns = 'http://www.w3.org/2000/svg';
+
+    function node(tag, text, className) {
+        const element = document.createElement(tag);
+        if (text !== undefined) element.textContent = text;
+        if (className) element.className = className;
+        return element;
+    }
+
+    function button(text, click) {
+        const control = node('button', text, 'mp-button');
+        control.type = 'button';
+        control.addEventListener('click', click);
+        return control;
+    }
+
+    function anchor(text, href) {
+        const link = node('a', text);
+        link.href = href;
+        return link;
+    }
+
+    function box(title) {
+        const panel = node('section', undefined, 'mp-box');
+        panel.append(node('h3', title));
+        return panel;
+    }
+
+    function svg(tag, attrs, value) {
+        const item = document.createElementNS(ns, tag);
+        for (const [key, v] of Object.entries(attrs)) item.setAttribute(key, v);
+        if (value !== undefined) item.textContent = value;
+        return item;
+    }
+
+    async function fromArchive(record, signal) {
+        const params = new URLSearchParams({dataset: record.id});
+        const opts = {signal, headers: {Accept: 'application/json'}};
+        const base = '/api/inventory/mirna/';
+        const fast = await fetch(base + 'expression-profile?' + params, opts);
+        if (fast.ok && fast.headers.get('content-type')?.includes('application/json')) {
+            const full = await fast.json();
+            if (full.dataset !== record.id) throw new Error('The sample returned by the archive differs from the selected sample.');
+            return full;
+        }
+        if (!fast.ok && ![400, 404, 501].includes(fast.status)) {
+            throw new Error('The complete sample profile is temporarily unavailable.');
+        }
+        // Older servers expose the same detected clusters via the paginated inventory.
+        params.set('tool', 'mature_expression');
+        const rows = [];
+        let offset = 0;
+        const expected = record.metrics['Detected mature clusters'];
+        if (!Number.isSafeInteger(expected)) throw new Error('The sample lacks an archived cluster count.');
+        do {
+            params.set('offset', String(offset));
+            const response = await fetch(base + 'query?' + params, opts);
+            if (!response.ok) throw new Error('The released expression table is temporarily unavailable.');
+            const page = await response.json();
+            if (page.offset !== offset || JSON.stringify(page.columns) !== JSON.stringify(columns) || !Array.isArray(page.rows)) {
+                throw new Error('The archived expression table has an unexpected format.');
+            }
+            rows.push(...page.rows);
+            if (page.next_offset === null) return {columns, rows};
+            if (!page.rows.length || page.next_offset !== rows.length || rows.length >= expected) {
+                throw new Error('The archived expression pages disagree with the sample inventory.');
+            }
+            offset = page.next_offset;
+        } while (!signal.aborted);
+        throw new DOMException('Aborted', 'AbortError');
+    }
+
+    function rank(full, record) {
+        if (JSON.stringify(full.columns) !== JSON.stringify(columns) || !Array.isArray(full.rows)) {
+            throw new Error('The released profile has an unexpected column layout.');
+        }
+        const detected = record.metrics['Detected mature clusters'];
+        const total = record.metrics['Mature-assigned reads'];
+        let readsSeen = 0;
+        const seen = new Set();
+        const results = [];
+        for (const [names, accessions, cluster, reads, cpm] of full.rows) {
+            if (typeof names !== 'string' || !names || typeof accessions !== 'string' || !accessions ||
+                typeof cluster !== 'string' || !cluster || seen.has(cluster) || !Number.isSafeInteger(reads) ||
+                reads < 0 || !Number.isFinite(cpm) || cpm < 0 ||
+                Math.abs(cpm - (total ? reads * 1e6 / total : 0)) > 0.00000051) {
+                throw new Error('The expression profile does not reconcile with the archived count matrix.');
+            }
+            seen.add(cluster);
+            readsSeen += reads;
+            if (reads) results.push({names, accessions, cluster, reads, cpm, value: Math.log2(1 + cpm)});
+        }
+        if (readsSeen !== total || results.length !== detected) {
+            throw new Error('The sample read total or detected cluster count is incomplete.');
+        }
+        return results.sort((a, b) => b.reads - a.reads || a.cluster.localeCompare(b.cluster));
+    }
+
+    function drawPlot(host, ranked, selected, select) {
+        const rows = ranked.slice(0, 10);
+        if (selected && !rows.includes(selected)) rows.push(selected);
+        const width = Math.max(210, host.clientWidth);
+        const left = Math.min(145, Math.round(width * .38));
+        const right = width - 26, top = 10, bottom = top + rows.length * 24;
+        const tickSize = ranked[0].value > 10 ? 5 : 2;
+        const max = Math.max(tickSize, Math.ceil(ranked[0].value / tickSize) * tickSize);
+        const x = value => left + (right - left) * value / max;
+        const plot = svg('svg', {viewBox: `0 0 ${width} ${bottom + 54}`, role: 'group', 'aria-label': 'Highest expression in this sample, log₂(CPM + 1)'});
+        for (let n = 0; n <= max; n += tickSize) {
+            const point = x(n);
+            plot.append(svg('line', {x1: point, x2: point, y1: top, y2: bottom, class: 'mp-grid'}),
+                svg('text', {x: point, y: bottom + 17, 'text-anchor': 'middle'}, n));
+        }
+        plot.append(svg('text', {x: (left + right) / 2, y: bottom + 39, 'text-anchor': 'middle'}, 'log₂(CPM + 1)'));
+        rows.forEach((item, i) => {
+            const label = item.names.split(',')[0];
+            const row = svg('g', {class: 'mp-bar', role: 'button', tabindex: 0,
+                'aria-label': item.names + ', ' + decimal.format(item.cpm) + ' CPM',
+                'aria-pressed': String(item === selected)});
+            const y = top + 24 * i;
+            row.append(svg('title', {}, item.names + ' · ' + decimal.format(item.cpm) + ' CPM'),
+                svg('text', {x: left - 6, y: y + 16, 'text-anchor': 'end'}, label),
+                svg('rect', {x: left, y: y + 3, width: x(item.value) - left, height: 17}));
+            row.addEventListener('click', () => select(item));
+            row.addEventListener('keydown', event => {
+                if (event.key === 'Enter' || event.key === ' ') {
+                    event.preventDefault();
+                    select(item);
+                    host.querySelector('[aria-pressed="true"]')?.focus();
+                }
+            });
+            plot.append(row);
+        });
+        host.replaceChildren(plot);
+    }
+
+    function drawTargetLinks(body, signal) {
+        const graph = body.querySelector('#mirna-target-graph');
+        const source = graph.querySelector('#mirna-target-source-node');
+        const nodes = graph.querySelector('#mirna-target-nodes');
+        const edges = svg('svg', {class: 'mp-target-edges', 'aria-hidden': 'true'});
+        graph.prepend(edges);
+        function redraw() {
+            const bounds = graph.getBoundingClientRect();
+            if (!bounds.width || !bounds.height) return;
+            const start = source.getBoundingClientRect();
+            const x1 = start.right - bounds.left - 8;
+            const y1 = start.top + start.height / 2 - bounds.top;
+            edges.replaceChildren(...Array.from(nodes.querySelectorAll('button'), target => {
+                const end = target.getBoundingClientRect();
+                return svg('line', {x1, y1, x2: end.left - bounds.left + 6, y2: end.top + end.height / 2 - bounds.top});
+            }));
+        }
+        const resize = new ResizeObserver(redraw);
+        resize.observe(graph);
+        const change = new MutationObserver(redraw);
+        change.observe(nodes, {childList: true, subtree: true});
+        signal.addEventListener('abort', () => {
+            resize.disconnect();
+            change.disconnect();
+        }, {once: true});
+    }
+
+    function enrichmentDots(body, signal) {
+        const ranking = body.querySelector('#mirna-enrich-plot');
+        const chart = node('div', undefined, 'mp-dots');
+        const legend = node('p', undefined, 'mp-hint');
+        ranking.before(chart, legend);
+        let results;
+        function draw() {
+            if (!results) return;
+            const {mappedTargets, rows} = results;
+            legend.hidden = !rows.length;
+            if (!rows.length || !mappedTargets) { chart.replaceChildren(); return; }
+            const width = chart.clientWidth;
+            if (!width) return;
+            const left = Math.min(210, width * .43), right = width - 24;
+            const top = 15, rowHeight = width < 480 ? 32 : 26, bottom = top + rowHeight * rows.length;
+            const maxX = Math.max(.1, Math.ceil(10 * Math.max(...rows.map(row => row.count / mappedTargets))) / 10);
+            const strength = q => -Math.log10(Math.max(Number.MIN_VALUE, q));
+            const maxQ = Math.max(1, ...rows.map(row => strength(row.q)));
+            const maxCount = Math.max(...rows.map(row => row.count));
+            const significant = rows.filter(row => row.q < .05).length;
+            legend.textContent = `Showing ${rows.length} overlapping pathways; ${significant} shown with BH FDR < 0.05. Dot size shows overlap count. Darker blue indicates a smaller adjusted P value.`;
+            const x = value => left + (right - left) * value / maxX;
+            const figure = svg('svg', {viewBox: `0 0 ${width} ${bottom + 52}`, role: 'group', 'aria-label': 'Reactome pathway enrichment dot plot'});
+            for (let tick = 0; tick <= 4; tick++) {
+                const value = maxX * tick / 4;
+                figure.append(svg('line', {x1: x(value), x2: x(value), y1: top, y2: bottom, class: 'mp-grid'}),
+                    svg('text', {x: x(value), y: bottom + 16, 'text-anchor': 'middle'}, Number(value.toFixed(3))));
+            }
+            figure.append(svg('text', {x: (left + right) / 2, y: bottom + 38, 'text-anchor': 'middle'}, 'Mapped target gene ratio'));
+            rows.forEach((row, i) => {
+                const y = top + (i + .5) * rowHeight;
+                const ratio = row.count / mappedTargets;
+                const full = `${row.name} · ${row.count}/${mappedTargets} mapped targets · P ${row.p} · BH ${row.q}`;
+                const dot = svg('g', {tabindex: 0, role: 'button', class: 'mp-dot', 'aria-label': full,
+                    'data-pathway': row.id, 'data-overlap': row.count, 'data-q': row.q});
+                const limit = Math.max(9, Math.floor((left - 6) / 6.5));
+                const label = row.name.length > limit ? row.name.slice(0, limit - 1) + '…' : row.name;
+                const blue = strength(row.q) / maxQ;
+                const rgb = [189 - 142 * blue, 220 - 137 * blue, 231 - 95 * blue].map(Math.round);
+                dot.append(svg('title', {}, full),
+                    svg('rect', {x: 0, y: y - rowHeight / 2, width, height: rowHeight, fill: 'transparent'}),
+                    svg('text', {x: left - 6, y: y + 4, 'text-anchor': 'end'}, label),
+                    svg('circle', {cx: x(ratio), cy: y, r: 3 + 8 * Math.sqrt(row.count / maxCount), fill: 'rgb(' + rgb.join(',') + ')'}));
+                const select = () => ranking.querySelector(`[data-mirna-enrich-pathway="${CSS.escape(row.id)}"]`)?.click();
+                dot.addEventListener('click', select);
+                dot.addEventListener('keydown', event => {
+                    if (event.key === 'Enter' || event.key === ' ') { event.preventDefault(); select(); }
+                });
+                figure.append(dot);
+            });
+            chart.replaceChildren(figure);
+        }
+        const resize = new ResizeObserver(draw);
+        resize.observe(chart);
+        signal.addEventListener('abort', () => resize.disconnect(), {once: true});
+        return result => { results = result; draw(); };
+    }
+
+    function analysisEvidence(section, type, record, allowed, signal) {
+        const network = type === 'network';
+        const title = network ? 'Regulatory Network' : 'Enrichment Analysis';
+        const method = node('details', undefined, 'mp-method');
+        method.append(node('summary', 'Methodology & data provenance'));
+        method.append(node('p', network ?
+            'miRVerified v4 provides literature-curated human microRNA–target interactions, indexed by mature accession and Ensembl gene.' :
+            'The focused reviewer uses miRVerified v4 targets and Reactome v98 human pathways. It tests over-representation against annotated target genes and applies Benjamini–Hochberg correction.'));
+        const ref = anchor('miRVerified v4', 'https://doi.org/10.5281/zenodo.19744622');
+        method.append(ref);
+        if (!network) method.append(' · ', anchor('Reactome v98', 'https://doi.org/10.5281/zenodo.24067822'));
+        const body = box(network ? 'miRNA–Target Gene Network' : 'Pathway Enrichment');
+        const message = node('p', undefined, 'mp-state');
+        body.append(message);
+        const eligibleStudy = record.study === 'GSE36236' && record.species === 'human';
+        const available = allowed && eligibleStudy;
+        const capability = network ? 'target evidence' : 'Reactome enrichment';
+        message.textContent = available ? 'Select a measured microRNA to inspect its curated reference evidence.' :
+            (eligibleStudy ? 'This build does not include the curated ' + capability + ' index for this study.' :
+                'The released sample matrix contains mature expression counts. The focused ' + capability + ' index covers the human GSE36236 collection.');
+        section.replaceChildren(node('h2', title), method, body);
+        let viewer;
+        return {
+            available,
+            clear() { viewer?.clear(); },
+            error(text) { viewer?.clear(); message.textContent = text; },
+            render(profile, run) {
+                const template = document.getElementById(network ? 'mirna-network-template' : 'mirna-enrichment-template');
+                const create = network ? window.createMirnaTargetNetwork : window.createMirnaTargetEnrichment;
+                message.textContent = 'Reference evidence for ' + profile.name + ' · ' + record.id + ' · ' + run +
+                    '. Published target interactions are indexed independently of this sample’s expression.';
+                if (template && create) {
+                    if (!viewer) {
+                        body.append(template.content.cloneNode(true));
+                        if (network) {
+                            viewer = create();
+                            drawTargetLinks(body, signal);
+                        } else {
+                            viewer = create({onResults: enrichmentDots(body, signal)});
+                        }
+                    }
+                    viewer.render(profile);
+                } else {
+                    const query = new URLSearchParams({dataset: run, cluster: profile.id,
+                        return: location.pathname + location.search});
+                    const target = network ? '#mirna-target-network' : '#mirna-target-enrichment';
+                    message.append(' ', anchor('Open the focused reviewer', '/review/mirna/?' + query + target));
+                }
+            },
+        };
+    }
+
+    function evidenceSelection(record, panels, signal) {
+        const enabled = panels.filter(panel => panel.available);
+        if (!enabled.length) return () => {};
+        let catalogRequest;
+        let active;
+        signal.addEventListener('abort', () => {
+            active?.abort();
+            enabled.forEach(panel => panel.clear());
+        }, {once: true});
+        return async item => {
+            active?.abort();
+            const request = new AbortController();
+            active = request;
+            for (const panel of enabled) panel.error('Loading curated reference evidence…');
+            try {
+                catalogRequest ??= fetch('/api/review/mirna/catalog', {signal}).then(response => {
+                    if (!response.ok) throw new Error();
+                    return response.json();
+                }).catch(error => { catalogRequest = null; throw error; });
+                const catalog = await catalogRequest;
+                if (request.signal.aborted) return;
+                const matching = catalog.libraries.filter(library => library.geo_sample === record.id);
+                if (catalog.study !== record.study || catalog.species !== record.species || matching.length !== 1) {
+                    for (const panel of enabled) panel.error('This sample has no unique library in the focused GSE36236 index.');
+                    return;
+                }
+                const query = new URLSearchParams({cluster: item.cluster});
+                const response = await fetch('/api/review/mirna/profile?' + query, {signal: request.signal});
+                if (response.status === 404) {
+                    for (const panel of enabled) panel.error('The selected cluster has no profile in the focused GSE36236 reference.');
+                    return;
+                }
+                if (!response.ok) throw new Error();
+                const profile = await response.json();
+                const accessions = item.accessions.split(',').map(value => value.trim());
+                if (profile.id !== item.cluster || !profile.aliases.some(a => accessions.includes(a.accession)) ||
+                    !profile.values.some(value => value.run === matching[0].run)) throw new Error();
+                if (!request.signal.aborted) for (const panel of enabled) panel.render(profile, matching[0].run);
+            } catch {
+                if (!request.signal.aborted) for (const panel of enabled) panel.error('The focused reference profile could not be verified. Select a microRNA to retry.');
+            }
+        };
+    }
+
+    function expressionView(root, record, ranked, selectEvidence, signal) {
+        const profile = box('Expression Profile');
+        const plot = node('div', undefined, 'mp-plot');
+        profile.append(node('p', record.id + ' · ' + record.platform + ' · log₂(CPM + 1)', 'mp-hint'), plot);
+        const results = box('Expression Results Table');
+        const field = node('label', 'Find miRNA or accession', 'mp-search');
+        const search = node('input');
+        search.type = 'search';
+        field.append(search);
+        const frame = node('div', undefined, 'mp-table-frame');
+        frame.tabIndex = 0;
+        frame.setAttribute('role', 'region');
+        frame.setAttribute('aria-label', 'Ranked mature microRNA expression');
+        const table = node('table');
+        const head = table.createTHead().insertRow();
+        for (const title of ['Rank', 'miRNA', 'Accession', 'Mapped reads', 'log₂(CPM + 1)']) {
+            const cell = node('th', title);
+            cell.scope = 'col';
+            head.append(cell);
+        }
+        const body = table.createTBody();
+        const noMatch = node('p', 'No detected cluster matches this search.', 'mp-state');
+        noMatch.hidden = true;
+        results.append(node('p', 'Detected sequence clusters ranked by normalized expression in this sample.', 'mp-hint'), field, frame, noMatch);
+        frame.append(table);
+        const detail = box('miRNA Detail');
+        const facts = node('dl', undefined, 'mp-facts');
+        const actions = node('div', undefined, 'mp-actions');
+        const detailControls = node('div');
+        detail.append(facts, actions, detailControls);
+        const initial = new URLSearchParams(location.search).get('mirna')?.toLowerCase() || '';
+        const matches = initial ? ranked.filter(item => item.cluster.toLowerCase() === initial ||
+            [...item.names.split(','), ...item.accessions.split(',')].some(value => value.trim().toLowerCase() === initial)) : [];
+        let selected = initial ? (matches.length === 1 ? matches[0] : null) : ranked[0];
+        const unmatched = node('p', matches.length > 1 ?
+            'The linked identifier matches multiple measured clusters. Select a cluster from the table.' :
+            'The linked microRNA was not detected in this sample. Select a measured cluster from the table.', 'mp-state');
+        unmatched.setAttribute('role', 'status');
+        unmatched.hidden = Boolean(selected);
+        detail.prepend(unmatched);
+        const rows = new Map();
+        let comparison;
+
+        function compare() {
+            if (!comparison) {
+                comparison = window.createMirnaSampleComparison(record, signal);
+                detailControls.append(comparison);
+            }
+            const feature = comparison.querySelector('input[name="feature"]');
+            feature.value = selected.cluster;
+            feature.dispatchEvent(new Event('input', {bubbles: true}));
+            comparison.querySelector('input[name="sample"]').focus();
+        }
+
+        function drawDetails() {
+            unmatched.hidden = Boolean(selected);
+            if (!selected) {
+                drawPlot(plot, ranked, null, choose);
+                return;
+            }
+            const values = {'Mature miRNA': selected.names, Accession: selected.accessions, 'Sequence cluster': selected.cluster,
+                Sample: record.id, 'Mature reads': integer.format(selected.reads), CPM: decimal.format(selected.cpm),
+                'log₂(CPM + 1)': selected.value.toFixed(3)};
+            facts.replaceChildren();
+            for (const [name, value] of Object.entries(values)) facts.append(node('dt', name), node('dd', value));
+            actions.replaceChildren(anchor('View regulatory network', '#network'));
+            if (window.createMirnaSampleComparison) actions.append(button('Compare samples', compare));
+            for (const raw of selected.accessions.split(',')) {
+                const accession = raw.trim();
+                if (/^MIMAT\d+$/.test(accession)) {
+                    actions.append(anchor('miRBase · ' + accession + ' ↗', 'https://www.mirbase.org/mature/' + accession));
+                }
+            }
+            rows.get(selected.cluster)?.setAttribute('aria-selected', 'true');
+            rows.get(selected.cluster)?.querySelector('button')?.setAttribute('aria-pressed', 'true');
+            drawPlot(plot, ranked, selected, choose);
+            selectEvidence(selected);
+        }
+
+        function choose(item) {
+            const previous = selected && rows.get(selected.cluster);
+            previous?.removeAttribute('aria-selected');
+            previous?.querySelector('button')?.setAttribute('aria-pressed', 'false');
+            selected = item;
+            // Keep the second-sample form synchronized with the mature cluster displayed above it.
+            if (comparison) {
+                const feature = comparison.querySelector('[name="feature"]');
+                feature.value = selected.cluster;
+                feature.dispatchEvent(new Event('input', {bubbles: true}));
+            }
+            const url = new URL(location.href);
+            url.searchParams.set('mirna', selected.cluster);
+            history.replaceState(history.state, '', url);
+            drawDetails();
+        }
+
+        const fragments = document.createDocumentFragment();
+        for (const [index, item] of ranked.entries()) {
+            const row = node('tr');
+            row.insertCell().textContent = integer.format(index + 1);
+            const action = button(item.names, () => choose(item));
+            action.className = 'mp-link-button';
+            action.setAttribute('aria-pressed', 'false');
+            row.insertCell().append(action);
+            row.insertCell().textContent = item.accessions;
+            row.insertCell().textContent = integer.format(item.reads);
+            row.insertCell().textContent = item.value.toFixed(3);
+            row.dataset.search = [item.names, item.accessions, item.cluster].join(' ').toLowerCase();
+            rows.set(item.cluster, row);
+            fragments.append(row);
+        }
+        body.append(fragments);
+        search.addEventListener('input', () => {
+            const q = search.value.trim().toLowerCase();
+            let visible = 0;
+            for (const row of rows.values()) {
+                row.hidden = !row.dataset.search.includes(q);
+                if (!row.hidden) visible++;
+            }
+            noMatch.hidden = visible !== 0;
+            frame.hidden = visible === 0;
+        });
+        root.replaceChildren(node('h2', 'Expression Results'), profile, results, detail);
+        drawDetails();
+        const resize = new ResizeObserver(() => {
+            if (!signal.aborted) drawPlot(plot, ranked, selected, choose);
+        });
+        resize.observe(plot);
+        signal.addEventListener('abort', () => resize.disconnect(), {once: true});
+    }
+
+    window.renderMirnaPanels = function ({record, expression, enrichment, network, signal}) {
+        for (const panel of [expression, enrichment, network]) panel.classList.add('mirna-data-panel');
+        const panels = [
+            analysisEvidence(enrichment, 'enrichment', record, expression.hasAttribute('data-mirna-enrichment'), signal),
+            analysisEvidence(network, 'network', record, expression.hasAttribute('data-mirna-targets'), signal),
+        ];
+        const selectEvidence = evidenceSelection(record, panels, signal);
+        const status = node('p', 'Loading the archived sample profile…', 'mp-state');
+        status.setAttribute('role', 'status');
+        expression.replaceChildren(node('h2', 'Expression Results'), status);
+        const load = async () => {
+            status.replaceChildren('Loading the archived sample profile…');
+            try {
+                const full = await fromArchive(record, signal);
+                if (signal.aborted) return;
+                const sorted = rank(full, record);
+                if (sorted.length) expressionView(expression, record, sorted, selectEvidence, signal);
+                else status.textContent = 'No mature sequence cluster has a positive count in this sample.';
+            } catch (error) {
+                if (signal.aborted) return;
+                status.replaceChildren(error.message + ' ', button('Retry profile', load));
+            }
+        };
+        // A catalog visit only needs metadata. Load a full profile once an analysis comes into view.
+        const observer = new IntersectionObserver(entries => {
+            if (!entries.some(entry => entry.isIntersecting) || signal.aborted) return;
+            observer.disconnect();
+            load();
+        }, {rootMargin: '160px'});
+        for (const section of [expression, enrichment, network]) observer.observe(section);
+        signal.addEventListener('abort', () => observer.disconnect(), {once: true});
+    };
+})();

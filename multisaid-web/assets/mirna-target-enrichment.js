@@ -1,6 +1,6 @@
 "use strict";
 
-window.createMirnaTargetEnrichment = function createMirnaTargetEnrichment() {
+window.createMirnaTargetEnrichment = function createMirnaTargetEnrichment({onResults} = {}) {
     const panel = document.getElementById("mirna-target-enrichment");
     const elements = Object.fromEntries([
         "alias", "alias-label", "status", "retry", "content", "summary", "controls", "top", "filter", "plot", "scale",
@@ -259,6 +259,13 @@ window.createMirnaTargetEnrichment = function createMirnaTargetEnrichment() {
             item.append(button);
             return item;
         }));
+        if (onResults) onResults({
+            mappedTargets: state.record.mappedTargets,
+            rows: rows.map(row => ({
+                id: row.pathway, name: state.index.pathways[row.pathway].name,
+                count: row.overlap.length, p: row.p, q: row.q,
+            })),
+        });
         status.textContent = rows.length ? "" : state.display === "significant"
             ? "No pathways meet FDR < 0.05. Choose All overlaps to view reported overlaps."
             : "No tested pathways contain mapped targets for this accession.";

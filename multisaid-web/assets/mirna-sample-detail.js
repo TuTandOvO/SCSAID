@@ -1,0 +1,194 @@
+(() => {
+    'use strict';
+    const host = document.querySelector('#mirna-detail');
+    const url = new URL(location.href);
+    if (!host || !url.searchParams.has('dataset')) return;
+    const id = url.searchParams.get('dataset');
+    const back = new URL(url);
+    for (const key of ['dataset', 'mirna', 'cluster', 'target_mirna', 'target_gene', 'enrich_mirna', 'enrich_pathway']) back.searchParams.delete(key);
+    back.hash = '';
+    host.querySelector('.mi-back').href = back.pathname + back.search;
+    const hero = host.querySelector('#mi-hero-summary');
+    const overview = host.querySelector('#mi-overview-body');
+    const controller = new AbortController();
+    const {signal} = controller;
+    window.addEventListener('pagehide', event => { if (!event.persisted) controller.abort(); });
+    const format = new Intl.NumberFormat('en-US', {maximumFractionDigits: 6});
+    const display = value => typeof value === 'number' ? format.format(value) : value || 'Not reported';
+    const node = (tag, value, style) => {
+        const item = document.createElement(tag);
+        if (value != null) item.textContent = value;
+        if (style) item.className = style;
+        return item;
+    };
+    function link(text, href) {
+        const a = node('a', text);
+        a.href = href;
+        return a;
+    }
+    async function addExactCanonicalLink(record, container) {
+        if (document.body.dataset.release === 'public-data' ||
+            record.study !== 'GSE36236' || record.species !== 'human') return;
+        try {
+            const response = await fetch('/api/review/mirna/catalog', {signal, headers: {Accept: 'application/json'}});
+            if (!response.ok) return;
+            const catalog = await response.json();
+            if (catalog.study !== record.study || catalog.species !== record.species ||
+                !Array.isArray(catalog.libraries)) return;
+            const libraries = catalog.libraries.filter(library => library.geo_sample === record.sample);
+            if (libraries.length !== 1 || !/^SRR\d+$/.test(libraries[0].run) || signal.aborted) return;
+            const target = new URL('/review/mirna/', location.origin);
+            target.searchParams.set('dataset', libraries[0].run);
+            target.searchParams.set('return', location.pathname + location.search);
+            const action = link('Open exact-canonical expression', target.pathname + target.search);
+            action.dataset.focusedAnalysis = '';
+            const entry = node('p');
+            entry.append(action);
+            container.append(entry);
+        } catch {
+            // The focused review is optional; the sample's archived measurements remain usable.
+        }
+    }
+    function listFacts(entries, className) {
+        const list = node('dl', null, className);
+        for (const [key, value] of entries) {
+            const pair = node('div');
+            pair.append(node('dt', key), node('dd', display(value)));
+            list.append(pair);
+        }
+        return list;
+    }
+    function studyBrief(study, record) {
+        const box = node('section', null, 'mi-study');
+        box.setAttribute('aria-label', 'Experimental design');
+        const citations = node('div');
+        for (const pmid of study?.pmids || []) {
+            if (!/^\d+$/.test(pmid)) continue;
+            if (citations.childNodes.length) citations.append(', ');
+            citations.append(link(pmid, 'https://pubmed.ncbi.nlm.nih.gov/' + pmid + '/'));
+        }
+        const geo = acc => link(acc, 'https://www.ncbi.nlm.nih.gov/geo/query/acc.cgi?acc=' + encodeURIComponent(acc));
+        const accessions = node('div');
+        accessions.append(geo(record.study), ' / ', geo(record.id));
+        for (const [label, value] of [['Study', study?.title], ['Summary', study?.summary],
+            ['Overall Design', study?.overall_design], ['PMID', citations.childNodes.length ? citations : null],
+            ['GEO Accession', accessions]]) {
+            const row = node('div'), content = node('div', null, 'mi-study-value');
+            content.append(value ?? 'Not reported');
+            row.append(node('span', label, 'mi-study-label'), content);
+            box.append(row);
+        }
+        return box;
+    }
+    function qualityTable(payload) {
+        const wrap = node('div', null, 'mi-qc-scroll');
+        wrap.tabIndex = 0;
+        wrap.setAttribute('aria-label', 'Run quality control');
+        const table = node('table');
+        const header = table.createTHead().insertRow();
+        payload.columns.forEach(label => {
+            const cell = node('th', label === 'Public review' ? 'Archived visualization review' : label);
+            cell.scope = 'col'; header.append(cell);
+        });
+        const body = table.createTBody();
+        for (const values of payload.rows) {
+            const row = body.insertRow();
+            values.forEach(value => row.insertCell().textContent = display(value));
+        }
+        wrap.append(table);
+        return wrap;
+    }
+    function trackSections() {
+        const links = Array.from(host.querySelectorAll('.mi-index nav a'));
+        const sections = links.map(a => document.getElementById(a.hash.slice(1)));
+        const nav = host.querySelector('.mi-index');
+        let pinned = sections.find(section => '#' + section.id === location.hash);
+        let updatePending = false;
+        function update() {
+            updatePending = false;
+            const line = (innerWidth < 1200 ? nav.getBoundingClientRect().bottom : 50) + 30;
+            let current = 0;
+            for (const [i, section] of sections.entries()) {
+                if (section.getBoundingClientRect().top <= line) current = i;
+            }
+            links.forEach((a, i) => {
+                if (i === current) a.setAttribute('aria-current', 'location');
+                else a.removeAttribute('aria-current');
+            });
+        }
+        function schedule() {
+            if (!updatePending) { updatePending = true; requestAnimationFrame(update); }
+        }
+        for (const event of ['scroll', 'resize', 'hashchange']) window.addEventListener(event, schedule, {passive: true});
+        for (const type of ['wheel', 'touchstart', 'pointerdown', 'keydown']) {
+            window.addEventListener(type, () => { pinned = null; }, {passive: true});
+        }
+        window.addEventListener('hashchange', () => { pinned = sections.find(section => '#' + section.id === location.hash); });
+        const observer = new ResizeObserver(() => {
+            // Charts and QC tables can finish loading above a bookmarked section.
+            if (pinned) pinned.scrollIntoView({block: 'start'});
+            schedule();
+        });
+        sections.forEach(section => observer.observe(section));
+        observer.observe(overview);
+        if (pinned) pinned.scrollIntoView({block:'start'});
+        update();
+    }
+    async function load() {
+        const ids = url.searchParams.getAll('dataset');
+        if (ids.length !== 1 || !/^GSM\d+$/.test(id)) throw new Error('Select a valid GSM accession in the Sample Browser.');
+        const fetchData = async (path, search) => {
+            const res = await fetch('/api/inventory/mirna/' + path + '?' + new URLSearchParams(search), {signal});
+            if (!res.ok) throw new Error(res.status === 404 ? 'This sample is unavailable in the processed inventory.'
+                : 'The processed sample could not be loaded.');
+            return res.json();
+        };
+        const record = await fetchData('detail', {dataset: id});
+        if (record.id !== id) throw new Error('The sample returned by the inventory differs from the selected accession.');
+        const meta = window.MultiSAIDMirnaMetadata?.samples[id];
+        const matched = meta && meta.study === record.study && meta.species === record.species ? meta : {};
+        const study = window.MultiSAIDMirnaMetadata?.studies[record.study];
+        const species = record.species === 'human' ? 'Human' : record.species === 'mouse' ? 'Mouse' : record.species;
+        const title = [species, matched.condition].filter(Boolean).join(' · ') + (matched.tissue ? ' — ' + matched.tissue : '');
+        const eyebrow = node('div', 'Dataset ', 'mi-eyebrow'); eyebrow.append(node('code', id));
+        hero.replaceChildren(eyebrow, node('h1', title), node('p', study?.title || record.study, 'mi-subtitle'),
+            listFacts([['Detected miRNA clusters', record.metrics['Detected mature clusters']], ['Study ID', record.study],
+                ['Species', species], ['Tissue', matched.tissue], ['Condition', matched.condition], ['Technology', record.platform]], 'mi-hero-facts'));
+        document.title = record.id + ' · microRNA | MultiSAID';
+        const quality = node('section', null, 'mi-qc');
+        const qcBody = node('div', null, 'mi-qc-body');
+        qcBody.append(listFacts([['Sample ID', id], ['Reference', record.reference],
+            ['Mature-assigned reads', record.metrics['Mature-assigned reads']], ['Sequencing runs', record.metrics['Sequencing runs']],
+            ['Archived visualization review', record.metrics['Public review']], ['Source release', 'mirna_processed_v1']], 'mi-facts'));
+        if (matched.tissue_field || matched.condition_field) {
+            qcBody.append(node('p', [['Tissue', matched.tissue_field], ['Condition', matched.condition_field]]
+                .filter(([, value]) => value).map(([key, value]) => key + ' from GEO field “' + value + '”').join(' · '), 'mi-field-source'));
+        }
+        const qcResult = node('div', 'Loading run QC…');
+        qcResult.setAttribute('role', 'status');
+        qcBody.append(qcResult, link('View Expression Results', '#expression'));
+        addExactCanonicalLink(record, qcBody);
+        quality.append(node('h2', 'Metadata & QC'), qcBody);
+        overview.replaceChildren(studyBrief(study, record), quality);
+        window.renderMirnaPanels({record, expression: host.querySelector('#expression'), enrichment: host.querySelector('#enrichment'),
+            network: host.querySelector('#network'), signal});
+        trackSections();
+        try {
+            let page = await fetchData('query', {dataset: id, tool: 'run_qc'});
+            const combined = {columns: page.columns, rows: [...page.rows]};
+            while (page.next_offset !== null) {
+                page = await fetchData('query', {dataset: id, tool: 'run_qc', offset: page.next_offset});
+                combined.rows.push(...page.rows);
+            }
+            qcResult.replaceChildren(qualityTable(combined));
+        } catch { qcResult.textContent = 'Run QC could not be loaded. Reload the page to retry.'; }
+    }
+    host.hidden = false;
+    hero.append(node('h1', 'Loading sample…'));
+    load().catch(error => {
+        hero.replaceChildren(node('h1', 'Sample details unavailable'), node('p', error.message));
+        const retry = node('button', 'Retry');
+        retry.onclick = () => location.reload();
+        hero.append(retry, link('Return to Sample Browser', back.pathname + back.search));
+    });
+})();

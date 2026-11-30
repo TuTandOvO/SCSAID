@@ -13,10 +13,35 @@ microRNA sample browser or <http://127.0.0.1:8789/> for this branch's home
 page. Use `--port 8790` to choose another port. Press Ctrl+C and rerun the
 command after editing source files to rebuild the pages and assets.
 
-The preview builds into a temporary directory and listens on loopback. The
-assay catalogs and reviewers read the published multiSAID APIs over HTTPS,
-so sample lookup and expression profiles require an internet connection.
-The separate scRNA-seq application runs on the website server.
+The preview builds into a temporary directory and listens on loopback.
+The microRNA catalogue contains the 741 archived accessions. Tissue and
+condition filters use sample fields reported in GEO. Each sample detail
+links to the source study and shows the archived run QC decisions. The
+expression chart ranks detected mature sequence clusters by sample CPM.
+Click a bar or a table entry to inspect its count, CPM and aliases.
+
+By default the sample tools and reviewers read the published multiSAID
+APIs over HTTPS. A local copy of the processed release can be used for
+the microRNA sample inventory, QC and expression. Build the index with
+`python3 multisaid-web/full_catalog/wgbs_mirna.py mirna SOURCE_ROOT INVENTORY_ROOT/mirna`.
+The source root follows the processing server's directory layout, including
+the pinned eligibility table and the `mirna_processed_v1` release. The
+builder verifies the release, count matrices, annotations and accepted runs.
+Start the local preview with the resulting index and, when available, the
+website server's private miRNA evidence directory:
+
+```sh
+python3 multisaid-web/local_preview.py --mirna-inventory INVENTORY_ROOT \
+  --mirna-evidence EVIDENCE_DIRECTORY
+```
+
+The optional private build checks the two evidence file hashes. For a matched
+GSE36236 library and mature accession, the reference panels use miRVerified v4
+reporter evidence and the archived Reactome v98 enrichment; their scope and
+denominators are shown in the sample view. The focused reviewer reads its
+matched library profiles over HTTPS. Keep the local index and private
+evidence outside the Git checkout. The separate scRNA-seq application runs
+on the website server.
 
 ## Build and deployment
 

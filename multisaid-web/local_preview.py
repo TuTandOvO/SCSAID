@@ -3,6 +3,7 @@
 
 import argparse
 from functools import partial
+from hashlib import sha256
 from http.client import HTTPException, HTTPSConnection
 from http.server import SimpleHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
@@ -12,6 +13,7 @@ from threading import BoundedSemaphore
 from urllib.parse import urlsplit
 
 from build_site import build
+from full_catalog.inventory_api import Inventory, application
 
 
 PUBLIC_HOST = "skin-multisaid.com"
@@ -30,7 +32,13 @@ PUBLIC_ROUTES = {
 } | {
     f"/api/review/{assay}/{route}"
     for assay, routes in REVIEW_ROUTES.items() for route in routes
-} | {"/site-search", MANIFEST}
+} | {"/site-search", MANIFEST, "/api/inventory/mirna/expression-profile"}
+
+# The same frozen scientific artifacts checked by the private preview receiver.
+MIRNA_EVIDENCE = {
+    "target-evidence-v4.json": ("mirna-targets", "1b10e900acab95a056720e87e8e6ee58bfcdf78033fb1923dbbbd2e4cec7c63f"),
+    "target-enrichment-v98.json": ("mirna-enrichment", "08660dcd05bdc18b221bb2946da8b1bbbe1a55d6d13dc6b5ab5f72d9418fdcee"),
+}
 
 MAX_RESPONSE = 8 * 1024 * 1024
 PUBLIC_CONNECTIONS = BoundedSemaphore(6)
@@ -52,6 +60,20 @@ class PreviewHandler(SimpleHTTPRequestHandler):
         target = urlsplit(self.path)
         if target.scheme or target.netloc:
             return self.send_error(400)
+        if self.server.mirna_api and target.path.startswith("/api/inventory/mirna/"):
+            def respond(status, headers):
+                self.send_response(int(status.split()[0]))
+                for name, value in headers:
+                    self.send_header(name, value)
+                self.end_headers()
+            result = self.server.mirna_api({"PATH_INFO": target.path, "QUERY_STRING": target.query,
+                                            "REQUEST_METHOD": "GET"}, respond)
+            if not head_only:
+                try:
+                    self.wfile.write(b"".join(result))
+                except (BrokenPipeError, ConnectionResetError):
+                    pass
+            return
         if target.path in PUBLIC_ROUTES:
             return self.serve_public_response(head_only)
         if head_only:
@@ -97,14 +119,29 @@ class PreviewHandler(SimpleHTTPRequestHandler):
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--port", type=int, default=8789, help="Loopback port (default 8789)")
+    parser.add_argument("--mirna-inventory", type=Path, help="Inventory root containing the validated mirna/ index")
+    parser.add_argument("--mirna-evidence", type=Path, help="Private preview directory with the two pinned evidence files")
     args = parser.parse_args()
     with TemporaryDirectory(prefix="multisaid-preview-") as temporary:
         site = Path(temporary) / "site"
-        build(site, public_data=True, release_manifest=MANIFEST)
+        if args.mirna_evidence:
+            build(site, full_inventory=True, review=True, spatial_review=True, chromatin_review=True,
+                  wgbs_review=True, mirna_review=True, mirna_targets=True, mirna_enrichment=True,
+                  defer_mirna_evidence=True)
+            for name, (folder, digest) in MIRNA_EVIDENCE.items():
+                content = (args.mirna_evidence / name).read_bytes()
+                if sha256(content).hexdigest() != digest:
+                    parser.error(f"Private release checksum mismatch for {name}")
+                destination = site / "data" / folder
+                destination.mkdir(parents=True, exist_ok=True)
+                (destination / name).write_bytes(content)
+        else:
+            build(site, public_data=True, release_manifest=MANIFEST)
         packages = Path(__file__).resolve().parents[1] / "packages" / "dist"
         shutil.copytree(packages, site / "packages")
         handler = partial(PreviewHandler, directory=str(site))
         with ThreadingHTTPServer(("127.0.0.1", args.port), handler) as server:
+            server.mirna_api = application(Inventory(args.mirna_inventory, ("mirna",))) if args.mirna_inventory else None
             print(f"http://127.0.0.1:{server.server_port}/assays/mirna/", flush=True)
             try:
                 server.serve_forever()

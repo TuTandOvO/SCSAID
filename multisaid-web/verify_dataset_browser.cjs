@@ -407,6 +407,68 @@ async function openInventoryDataset(page, origin, assay, config, width, privateI
     await checkWidth(page, width);
 }
 
+async function verifyMirnaBrowse(page, origin, width) {
+    const sample = 'GSM1243287';
+    const path = new URL('/assays/mirna/', origin);
+    await page.goto(path.href);
+    const catalog = page.locator('[data-mirna-catalog]');
+    await catalog.getByRole('heading', {name: 'Browse microRNA Datasets'}).waitFor();
+    const rows = catalog.locator('tbody tr');
+    assert.equal(await rows.count(), 10);
+    const firstSample = await rows.first().locator('.cell-id').textContent();
+    assert.equal(await catalog.locator('#page-total').textContent(), 'of 75');
+    if (width > 639) {
+        const sort = catalog.getByRole('button', {name: /Dataset ID/});
+        await sort.click();
+        assert.notEqual(await rows.first().locator('.cell-id').textContent(), firstSample);
+        await sort.click();
+        assert.equal(await rows.first().locator('.cell-id').textContent(), firstSample);
+    }
+    await catalog.getByRole('button', {name: /Next/}).click();
+    assert.notEqual(await rows.first().locator('.cell-id').textContent(), firstSample);
+    await catalog.getByRole('button', {name: /Previous/}).click();
+    assert.equal(await rows.first().locator('.cell-id').textContent(), firstSample);
+    await catalog.getByLabel('Species', {exact: true}).selectOption('mouse');
+    assert.ok((await rows.locator('.species-badge').allTextContents()).every(value => value === 'Mouse'));
+    await catalog.getByRole('button', {name: 'Clear Filters'}).click();
+    const condition = 'primary cutaneous diffuse large B-cell lymphoma, leg type';
+    const tissue = 'skin tumor (lymphoma)';
+    await catalog.getByLabel('Condition', {exact: true}).selectOption(condition);
+    await catalog.getByLabel('Tissue', {exact: true}).selectOption(tissue);
+    await page.locator('#inventory-find-dataset').click();
+    await catalog.getByRole('searchbox').fill(sample);
+    assert.equal(await rows.count(), 1);
+    const row = rows.first();
+    assert.equal(await row.locator('[data-label="Condition"]').innerText(), condition);
+    assert.equal(await row.locator('[data-label="Tissue"]').innerText(), tissue);
+    const link = catalog.locator('#view-selected');
+    assert.equal(await link.getAttribute('aria-disabled'), 'true');
+    await row.getByRole('checkbox').check();
+    assert.equal(await link.getAttribute('href'), await row.getByRole('link').getAttribute('href'));
+    await checkWidth(page, width);
+
+    const [response] = await Promise.all([
+        page.waitForResponse(r => {
+            const u = new URL(r.url());
+            return u.pathname === '/api/inventory/mirna/detail' && u.searchParams.get('dataset') === sample;
+        }),
+        link.click(),
+    ]);
+    assert.equal(response.status(), 200);
+    const details = await response.json();
+    assert.equal(details.study, 'GSE51359');
+    assert.equal(details.metrics['Public review'], 'HOLD');
+    for (const id of ['overview', 'expression', 'enrichment', 'network']) {
+        await page.locator('#' + id).waitFor({state: 'attached'});
+    }
+    assert.equal(new URL(page.url()).searchParams.get('dataset'), sample);
+    await checkWidth(page, width);
+    await page.goBack();
+    await catalog.getByLabel('Tissue', {exact: true}).waitFor();
+    assert.equal(await catalog.getByLabel('Tissue', {exact: true}).inputValue(), tissue);
+    assert.equal(await catalog.getByRole('searchbox').inputValue(), sample);
+}
+
 async function verifyBrowseContext(page, origin) {
     await page.goto(new URL('/assays/chromatin/?species=human&platform=ChIP-seq', origin).href);
     const catalog = page.locator('[data-full-inventory="chromatin"]');
@@ -473,7 +535,7 @@ async function verify() {
         console.log(`${engine} ${browser.version()}`);
         page = await browser.newPage({locale: 'en-US'});
         page.setDefaultTimeout(fullInventory ? 45000 : 15000);
-        if (privateInventory) {
+        if (privateInventory && !process.env.MULTISAID_LOCAL_PREVIEW) {
             // The private nginx listener requires the MultiSAID virtual host on loopback.
             await page.route(`${origin.origin}/**`, async route => {
                 const response = await route.fetch({
@@ -494,7 +556,10 @@ async function verify() {
             }
             for (const assay of selected) {
                 const config = assays[assay];
-                if (fullInventory) {
+                if (fullInventory && assay === 'mirna') {
+                    await verifyMirnaBrowse(page, origin, width);
+                    console.log(`${width}px · microRNA catalog, sample metadata filters, selection and detail sections passed`);
+                } else if (fullInventory) {
                     await openInventoryDataset(page, origin, assay, config, width, privateInventory);
                     console.log(`${width}px · ${assay} catalog, dataset tool and applicable focused view passed`);
                     if (assay === 'spatial' && width === 1440) {

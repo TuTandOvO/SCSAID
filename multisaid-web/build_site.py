@@ -202,7 +202,7 @@ def site_header(active, *, catalog_search=False, multiomics=False, parent_assay=
 
 
 def frame(title, active, body, *, script=None, public=False, public_data=False, locus_navigation=False,
-          catalog=False, asset_version=None, extra_scripts=(), parent_assay=None):
+          catalog=False, asset_version=None, extra_scripts=(), parent_assay=None, styles=()):
     scripts = ["/assets/catalog-return.js"] if active == "review" else []
     if locus_navigation:
         scripts.append("/assets/genome-navigation.js")
@@ -214,13 +214,13 @@ def frame(title, active, body, *, script=None, public=False, public_data=False, 
         f'<script defer src="{escape(path, quote=True)}?v={asset_version or script_version}'
         f'{"-vellum" if path in {"/assets/full-inventory.js", "/assets/dataset-browser.js"} else ""}"></script>'
         for path in scripts)
+    style_tags = "".join(f'<link rel="stylesheet" href="/assets/{name}?v={asset_version}">' for name in styles)
     robots_tag = '' if public or public_data else '<meta name="robots" content="noindex, nofollow">'
     preview_label = '' if public or public_data else '<span>Staging preview</span>'
     release_attribute = ' data-release="public-data"' if public_data else ''
     header = site_header(active, catalog_search=catalog, multiomics=not public,
                          parent_assay=parent_assay, native_scrna=public_data)
     body_class = ' class="inventory-page"' if catalog else ''
-    mirna_style = '<link rel="stylesheet" href="/assets/mirna-samples.css?v=1">' if catalog and active == "mirna" else ""
     return f"""<!doctype html>
 <html lang="en">
 <head>
@@ -230,7 +230,7 @@ def frame(title, active, body, *, script=None, public=False, public_data=False, 
     <title>{escape(title)} | MultiSAID</title>
     <link rel="icon" type="image/svg+xml" sizes="any" href="{LOGO_URL}">
     <link rel="stylesheet" href="/assets/site.css?v={HEADER_VERSION}{f'-{asset_version}' if asset_version else ''}-vellum-home-hero">
-    <link rel="stylesheet" href="/assets/concept-icons.css">{mirna_style}
+    <link rel="stylesheet" href="/assets/concept-icons.css">{style_tags}
     <script defer src="/assets/site-header.js?v={HEADER_SCRIPT_VERSION}"></script>
     {script_tags}
 </head>
@@ -280,6 +280,44 @@ def overview(*, public=False, public_data=False):
     </section>""", public=public, public_data=public_data)
 
 
+def mirna_sample_page(*, public_data, targets, enrichment):
+    scripts = ["mirna-sample-metadata", "mirna-demo-catalog", "mirna-sample-comparison"]
+    templates = []
+    flags = []
+    if targets:
+        scripts.append("mirna-target-network")
+        templates.append(f'<template id="mirna-network-template">{mirna_target_panel()}</template>')
+        flags.append("data-mirna-targets")
+    if enrichment:
+        scripts.append("mirna-target-enrichment")
+        templates.append(f'<template id="mirna-enrichment-template">{mirna_enrichment_panel()}</template>')
+        flags.append("data-mirna-enrichment")
+    scripts.extend(("mirna-demo-panels", "mirna-sample-detail"))
+    nav = (("overview", "Overview", "specimen-card"), ("expression", "Expression Results", "expression-bars"),
+           ("enrichment", "Enrichment Analysis", "quality-check"), ("network", "Regulatory Network", "peak-overlap"))
+    links = "".join(f'<a href="#{key}">{icon(symbol, 16)}{label}</a>' for key, label, symbol in nav)
+    return frame("Browse microRNA Datasets", "mirna", f"""
+    <div data-mirna-catalog></div>
+    <div id="mirna-detail" hidden>
+        <aside class="mi-index" aria-label="Sample navigation">
+            <a class="mi-back" href="/assays/mirna/">← &nbsp; Sample Browser</a>
+            <p>Analyses</p><nav aria-label="Sample analyses">{links}</nav>
+        </aside>
+        <div id="overview" class="mi-hero"><div class="mi-inner" id="mi-hero-summary"></div></div>
+        <div class="mi-content">
+            <div id="mi-overview-body"></div>
+            <section id="expression" class="mirna-data-panel" {" ".join(flags)}></section>
+            <section id="enrichment" class="mirna-data-panel"></section>
+            <section id="network" class="mirna-data-panel"></section>
+        </div>
+    </div>
+    {"".join(templates)}
+    <noscript>Enable JavaScript to browse microRNA samples and read their measurements.</noscript>""",
+                 catalog=True, public_data=public_data, asset_version="20261130-mirna-html-2",
+                 styles=("mirna-demo-catalog.css", "mirna-samples.css", "mirna-demo-panels.css"),
+                 extra_scripts=tuple(f"/assets/{name}.js" for name in scripts))
+
+
 def assay_page(assay, *, review=False, spatial_review=False, mirna_review=False, chromatin_review=False,
                wgbs_review=False, public=False, full_inventory=False, public_data=False):
     slug, name, method, unit, summary, actions, preparation = assay
@@ -316,7 +354,6 @@ def assay_page(assay, *, review=False, spatial_review=False, mirna_review=False,
     )
     dataset_script = "/assets/dataset-browser.js" if reviews[slug] else None
     if full_inventory:
-        sample_browser = slug == "mirna"
         spatial_atlas = slug == "spatial" and spatial_review
         mirna_focused = slug == "mirna" and mirna_review and not public_data
         focused_attribute = " data-mirna-focused" if mirna_focused else ""
@@ -329,11 +366,10 @@ def assay_page(assay, *, review=False, spatial_review=False, mirna_review=False,
             if public_data else
             "Select a dataset to inspect its measurements and source evidence. These results are under scientific review."
         )
-        catalog_heading = "Sample browser" if sample_browser else "Dataset Preview"
         tools_label = "dataset tools" if public_data else "private dataset tools"
         dataset = (
             f'<section class="dataset-browser" id="datasets" data-full-inventory="{reviewer}"{focused_attribute}>'
-            f'<div class="dataset-section-head"><h2>{catalog_heading}</h2>{reviewer_link}</div>'
+            f'<div class="dataset-section-head"><h2>Dataset Preview</h2>{reviewer_link}</div>'
             f'<noscript><p>Enable JavaScript to open the {tools_label}.</p></noscript>'
             '</section>'
         )
@@ -345,12 +381,11 @@ def assay_page(assay, *, review=False, spatial_review=False, mirna_review=False,
             "Explore spatial transcriptomics datasets and inspect gene expression in the context of skin tissue."
             if slug == "spatial" else f"{name}. {summary}"
         )
-        catalog_header = ('<h1>MicroRNA expression</h1>' if sample_browser else
-                          f'<p class="eyebrow ruled">{icon(ASSAY_ICONS[slug], 20)}Data Explorer</p>'
-                          f'<h1>Browse Datasets</h1><p class="lead">{escape(catalog_description)}</p>')
         return frame(name, slug, f"""
     <section class="wrap assay-heading inventory-browse-hero" data-assay="{slug}">
-        {catalog_header}
+        <p class="eyebrow ruled">{icon(ASSAY_ICONS[slug], 20)}Data Explorer</p>
+        <h1>Browse Datasets</h1>
+        <p class="lead">{escape(catalog_description)}</p>
     </section>
     <section class="wrap workspace inventory-workspace">
         <article class="assay-main" data-assay="{slug}">
@@ -365,9 +400,8 @@ def assay_page(assay, *, review=False, spatial_review=False, mirna_review=False,
         </article>
     </section>""", public=public, public_data=public_data, script=dataset_script, catalog=True,
                      asset_version=("20261129-spatial-atlas" if spatial_atlas else
-                                    "20261130-mirna-samples" if sample_browser else None),
-                     extra_scripts=(("/assets/spatial-atlas.js",) if spatial_atlas else
-                                    ("/assets/mirna-sample-comparison.js",) if sample_browser else ()))
+                                    "20261129-mirna-expression" if mirna_focused else None),
+                     extra_scripts=("/assets/spatial-atlas.js",) if spatial_atlas else ())
     return frame(name, slug, f"""
     <section class="wrap assay-heading" data-assay="{slug}">
         <p class="eyebrow ruled">{icon(ASSAY_ICONS[slug], 20)}{escape(method)}</p>
@@ -1029,6 +1063,9 @@ def build(output, *, review=False, spatial_review=False, mirna_review=False, chr
         assay, review=review, spatial_review=spatial_review, mirna_review=mirna_review,
         chromatin_review=chromatin_review, wgbs_review=wgbs_review, public=public,
         full_inventory=full_inventory, public_data=public_data) for assay in ASSAYS})
+    if full_inventory:
+        pages[Path("assays/mirna/index.html")] = mirna_sample_page(public_data=public_data, targets=mirna_targets,
+                                                                  enrichment=mirna_enrichment)
     if review:
         pages[Path("review/atac/index.html")] = atac_review_page(public_data=public_data)
     if spatial_review:
@@ -1066,8 +1103,7 @@ def build(output, *, review=False, spatial_review=False, mirna_review=False, chr
         if not any((review, chromatin_review, wgbs_review)):
             excluded.append("genome-navigation.js")
         if not full_inventory:
-            excluded.extend(("full-inventory.js", "mirna-sample-comparison.js", "mirna-samples.css",
-                             "geist-variable.woff2", "geist-OFL.txt"))
+            excluded.extend(("full-inventory.js", "mirna-demo-*", "mirna-sample-*", "mirna-samples.css"))
         if not (full_inventory and spatial_review):
             excluded.append("spatial-atlas.js")
         shutil.copytree(ROOT / "assets", staging / "assets", ignore=shutil.ignore_patterns(*excluded))

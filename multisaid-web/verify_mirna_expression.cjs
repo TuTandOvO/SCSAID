@@ -328,24 +328,19 @@ async function testInvalidLinks(page, origin, view) {
 async function openDataset(page, origin, sample) {
     const browse = new URL(browsePath, origin);
     browse.searchParams.set('q', sample);
-    const [inventory, navigation] = await Promise.all([
-        readApi(page, origin, inventoryPath + 'datasets', {q: sample}), page.goto(browse.href),
-    ]);
+    const navigation = await page.goto(browse.href);
     assert.equal(navigation.status(), 200);
-    const row = inventory.rows.find(record => record.sample.split(', ').includes(sample));
-    assert.ok(row, `${sample} must exist in live inventory`);
-    const label = row.sample === row.label ? row.label : `${row.label}, ${row.sample}`;
-    const browser = page.locator('[data-full-inventory="mirna"]');
+    const browser = page.locator('[data-mirna-catalog]');
     const [details] = await Promise.all([
-        readApi(page, origin, inventoryPath + 'detail', {dataset: row.id}),
-        browser.getByRole('button', {name: `Details for ${label}`, exact: true}).click(),
+        readApi(page, origin, inventoryPath + 'detail', {dataset: sample}),
+        browser.getByRole('link', {name: `View details for ${sample}`, exact: true}).click(),
     ]);
-    assert.equal(details.id, row.id);
-    assert.equal(details.sample, row.sample);
-    const pane = browser.locator('.dataset-detail');
-    await pane.getByRole('heading', {name: 'Processing and quality evidence', exact: true}).waitFor();
+    assert.equal(details.id, sample);
+    assert.equal(details.sample, sample);
+    const pane = page.locator('#mirna-detail');
+    await pane.getByRole('heading', {name: 'Metadata & QC', exact: true}).waitFor();
     const catalogUrl = new URL(page.url());
-    assert.equal(catalogUrl.searchParams.get('dataset'), row.id);
+    assert.equal(catalogUrl.searchParams.get('dataset'), sample);
     return {pane, returnTo: catalogUrl.pathname + catalogUrl.search};
 }
 
@@ -392,7 +387,9 @@ async function testCatalogHandoff(page, origin, view) {
     assert.equal(restored.id, expectedDataset);
     assert.equal(restored.sample, catalogSample);
     assert.equal(new URL(page.url()).pathname + new URL(page.url()).search, returnTo);
-    await page.locator('.dataset-detail').getByRole('heading', {name: 'Processing and quality evidence', exact: true}).waitFor();
+    const paneAfterReturn = page.locator('#mirna-detail');
+    await paneAfterReturn.getByRole('heading', {name: 'Metadata & QC', exact: true}).waitFor();
+    assert.equal(await paneAfterReturn.locator('.mi-eyebrow code').textContent(), catalogSample);
 }
 
 async function checkViewport(browser, origin, privateInventory, width, height) {
