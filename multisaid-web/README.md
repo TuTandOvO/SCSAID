@@ -548,6 +548,14 @@ pooled experiment, and each comparison option identifies its target
 library. Chrome, Edge and Firefox verified the deployed website. The
 processing-cluster API was also verified independently.
 
+### ChIP/CUT sample browser
+
+The chromatin catalog includes 324 archived experiments from 45 studies, with 349 unique source libraries. The eight-section detail page keeps the selected assembly, experiment and library explicit. Native peaks and full-resolution CPM bigWigs can be inspected in a bounded genomic window. Track bins report a base-weighted mean over covered bases and preserve missing coverage. The sample, chromosome, interval and assembly stay linked when navigating from gene and region results.
+
+The study-specific files under `assets/chip-evidence/` include archived counts, per-library QC, chromosome peak counts, ranked region and gene previews, and available motif results. Genome searches use the release's human GENCODE v50 and mouse vM25 annotations. Metadata, missing annotations and retained replicate counts determine what appears. Between-condition differential binding and GO/pathway enrichment show their evidence status. The scoped TSS view uses strand-aligned signal at the displayed promoter genes. Three independent [paper spot checks](chromatin/paper_checks/README.md) document the measured loci and limits of comparison.
+
+A pinned GMOD bigWig reader loads byte ranges from the published artifact manifest. Rebuild the checked-in bundle from `chromatin/track-reader/` with `pnpm install --frozen-lockfile` and `pnpm run build`. The distribution includes `assets/chip-bigwig-licenses.txt`. The private nginx preview needs the two published track locations in `deploy/skin-multisaid-preview.conf` and the current archive receiver for the static evidence files.
+
 ### Peak-set overlap
 
 Choose a same-library control profile in **Peak set**, then use **Compare

@@ -3,9 +3,10 @@
 
 import argparse
 from functools import partial
-from http.client import HTTPException, HTTPSConnection
+from http.client import HTTPConnection, HTTPException, HTTPSConnection
 from http.server import SimpleHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
+import re
 import shutil
 from tempfile import TemporaryDirectory
 from threading import BoundedSemaphore
@@ -17,6 +18,8 @@ from full_catalog.inventory_api import Inventory, application
 
 PUBLIC_HOST = "skin-multisaid.com"
 MANIFEST = "/data/20261125-chromatin-v1/release-manifest.json"
+BIGWIG = re.compile(r"/data/20261125-chromatin-v1/artifacts/chromatin/cataloged/data/tracks/bigwig/"
+                    r"(?:human|mouse)/(?P<sample>GSM[0-9]+)/(?P=sample)\.CPM\.bw")
 ASSAYS = ("atac", "spatial", "wgbs", "mirna", "chromatin")
 REVIEW_ROUTES = {
     "atac": ("catalog", "interval"),
@@ -67,22 +70,36 @@ class PreviewHandler(SimpleHTTPRequestHandler):
                 except (BrokenPipeError, ConnectionResetError):
                     pass
             return
+        if target.path in self.server.chip_ports:
+            return self.serve_public_response(head_only, local_port=self.server.chip_ports[target.path])
+        if BIGWIG.fullmatch(target.path) and not target.query:
+            requested = self.headers.get("Range", "")
+            match = re.fullmatch(r"bytes=([0-9]{1,15})-([0-9]{1,15})", requested)
+            if not match or not 0 <= int(match[2]) - int(match[1]) < 1024 * 1024:
+                return self.send_error(416, "Request a track byte range up to 1 MiB.")
+            return self.serve_public_response(head_only, requested)
         if target.path in PUBLIC_ROUTES:
             return self.serve_public_response(head_only)
         if head_only:
             return super().do_HEAD()
         return super().do_GET()
 
-    def serve_public_response(self, head_only):
+    def serve_public_response(self, head_only, requested_range=None, local_port=None):
         if not PUBLIC_CONNECTIONS.acquire(timeout=4):
             return self.send_error(503, "Public data requests are busy. Try again.")
-        connection = HTTPSConnection(PUBLIC_HOST, timeout=12)
+        connection = (HTTPConnection("127.0.0.1", local_port, timeout=20) if local_port
+                      else HTTPSConnection(PUBLIC_HOST, timeout=12))
         try:
             method = "HEAD" if head_only else "GET"
-            connection.request(method, self.path, headers={"Accept": "application/json, image/*"})
+            headers = {"Accept": "application/json, image/*"}
+            if requested_range:
+                headers = {"Range": requested_range, "Accept-Encoding": "identity"}
+            connection.request(method, self.path, headers=headers)
             response = connection.getresponse()
             if 300 <= response.status < 400:
                 return self.send_error(502, "Unexpected public endpoint redirect")
+            if requested_range and response.status == 200:
+                return self.send_error(502, "The public track ignored the requested byte range.")
             body = response.read(MAX_RESPONSE + 1)
         except (OSError, HTTPException):
             return self.send_error(502, "Public data service unavailable. Check your connection and retry.")
@@ -95,6 +112,8 @@ class PreviewHandler(SimpleHTTPRequestHandler):
         self.send_response(response.status)
         self.send_header("Content-Type", response.headers.get("Content-Type", "application/octet-stream"))
         self.send_header("X-Content-Type-Options", "nosniff")
+        if requested_range and response.getheader("Content-Range"):
+            self.send_header("Content-Range", response.getheader("Content-Range"))
         length = response.headers.get("Content-Length") if head_only else str(len(body))
         if length is not None:
             self.send_header("Content-Length", length)
@@ -114,25 +133,34 @@ def main():
     parser.add_argument("--port", type=int, default=8789, help="Loopback port (default 8789)")
     parser.add_argument("--mirna-inventory", type=Path, help="Inventory root containing the validated mirna/ index")
     parser.add_argument("--mirna-evidence", type=Path, help="Private preview directory with the two pinned evidence files")
+    parser.add_argument("--chip-matrix-port", type=int, help="Loopback port of the chromatin matrix service")
+    parser.add_argument("--chip-annotation-port", type=int, help="Loopback port of the annotated peak service")
     args = parser.parse_args()
+    services = {route: port for route, port in (("/api/chromatin/matrix", args.chip_matrix_port),
+                ("/api/chromatin/annotations", args.chip_annotation_port)) if port is not None}
+    if any(not 1 <= port <= 65535 or port == args.port for port in services.values()):
+        parser.error("Use a distinct valid loopback port for the data service.")
+    chip = {"chip_matrices": bool(args.chip_matrix_port), "chip_annotations": bool(args.chip_annotation_port)}
     with TemporaryDirectory(prefix="multisaid-preview-") as temporary:
         site = Path(temporary) / "site"
         if args.mirna_evidence:
             build(site, full_inventory=True, review=True, spatial_review=True, chromatin_review=True,
                   wgbs_review=True, mirna_review=True, mirna_targets=True, mirna_enrichment=True,
-                  defer_mirna_evidence=True)
+                  defer_mirna_evidence=True, **chip)
             try:
                 copy_mirna_references(args.mirna_evidence, site)
             except ValueError as error:
                 parser.error(str(error))
         else:
-            build(site, public_data=True, release_manifest=MANIFEST)
+            build(site, public_data=True, release_manifest=MANIFEST, **chip)
         packages = Path(__file__).resolve().parents[1] / "packages" / "dist"
         shutil.copytree(packages, site / "packages")
         handler = partial(PreviewHandler, directory=str(site))
         with ThreadingHTTPServer(("127.0.0.1", args.port), handler) as server:
+            server.chip_ports = services
             server.mirna_api = application(Inventory(args.mirna_inventory, ("mirna",))) if args.mirna_inventory else None
-            print(f"http://127.0.0.1:{server.server_port}/assays/mirna/", flush=True)
+            assay = "chromatin" if services else "mirna"
+            print(f"http://127.0.0.1:{server.server_port}/assays/{assay}/", flush=True)
             try:
                 server.serve_forever()
             except KeyboardInterrupt:

@@ -324,6 +324,17 @@ def mirna_sample_page(*, public_data, targets, enrichment):
                  extra_scripts=tuple(f"/assets/{name}.js" for name in scripts))
 
 
+def chromatin_sample_page(*, public_data, matrices=False, annotations=False):
+    flags = (" data-chip-matrices" if matrices else "") + (" data-chip-annotations" if annotations else "")
+    return frame("Browse Histone ChIP/CUT Datasets", "chromatin", f"""
+    <div data-chip-browser{flags}></div>
+    <noscript>Enable JavaScript to browse ChIP-seq, CUT&amp;Tag and CUT&amp;RUN experiments.</noscript>""",
+                 catalog=True, public_data=public_data, asset_version="20261130-chromatin-explorer",
+                 styles=("mirna-demo-catalog.css", "mirna-samples.css", "chip-samples.css", "chip-analysis.css"),
+                 extra_scripts=tuple("/assets/" + name + ".js" for name in
+                                     ("mirna-demo-catalog", "chip-bigwig", "chip-analysis", "chip-samples")))
+
+
 def assay_page(assay, *, review=False, spatial_review=False, mirna_review=False, chromatin_review=False,
                wgbs_review=False, public=False, full_inventory=False, public_data=False):
     slug, name, method, unit, summary, actions, preparation = assay
@@ -1052,7 +1063,10 @@ def copy_mirna_references(source, site):
 
 def build(output, *, review=False, spatial_review=False, mirna_review=False, chromatin_review=False,
           wgbs_review=False, public=False, full_inventory=False, public_data=False, release_manifest=None,
-          mirna_targets=False, mirna_enrichment=False, defer_mirna_evidence=False, public_mirna_evidence=None):
+          mirna_targets=False, mirna_enrichment=False, defer_mirna_evidence=False, public_mirna_evidence=None,
+          chip_matrices=False, chip_annotations=False):
+    if (chip_matrices or chip_annotations) and not (public_data or (full_inventory and chromatin_review)):
+        raise ValueError("Chromatin data services require the full catalog and chromatin reviewer.")
     if mirna_enrichment and not mirna_targets:
         raise ValueError("MicroRNA target enrichment requires the private regulatory network.")
     if mirna_targets and (not mirna_review or public or public_data):
@@ -1087,6 +1101,9 @@ def build(output, *, review=False, spatial_review=False, mirna_review=False, chr
         assay, review=review, spatial_review=spatial_review, mirna_review=mirna_review,
         chromatin_review=chromatin_review, wgbs_review=wgbs_review, public=public,
         full_inventory=full_inventory, public_data=public_data) for assay in ASSAYS})
+    if full_inventory and chromatin_review:
+        pages[Path("assays/chromatin/index.html")] = chromatin_sample_page(
+            public_data=public_data, matrices=chip_matrices, annotations=chip_annotations)
     if full_inventory:
         pages[Path("assays/mirna/index.html")] = mirna_sample_page(public_data=public_data, targets=mirna_targets,
                                                                   enrichment=mirna_enrichment)
@@ -1128,6 +1145,8 @@ def build(output, *, review=False, spatial_review=False, mirna_review=False, chr
             excluded.append("genome-navigation.js")
         if not full_inventory:
             excluded.extend(("full-inventory.js", "mirna-demo-*", "mirna-sample-*", "mirna-samples.css"))
+        if not (full_inventory and chromatin_review):
+            excluded.append("chip-*")
         if not (full_inventory and spatial_review):
             excluded.append("spatial-atlas.js")
         shutil.copytree(ROOT / "assets", staging / "assets", ignore=shutil.ignore_patterns(*excluded))
@@ -1169,6 +1188,8 @@ if __name__ == "__main__":
     parser.add_argument("--defer-mirna-evidence", action="store_true",
                         help="Let the private deployment receiver install the two microRNA evidence files")
     parser.add_argument("--with-chromatin-review", action="store_true")
+    parser.add_argument("--with-chip-matrices", action="store_true", help="Enable the verified full-matrix service")
+    parser.add_argument("--with-chip-annotations", action="store_true", help="Enable the full native peak annotation service")
     parser.add_argument("--with-wgbs-review", action="store_true")
     parser.add_argument("--with-full-inventory", action="store_true", help="Enable the private processed inventory")
     args = parser.parse_args()
@@ -1181,6 +1202,7 @@ if __name__ == "__main__":
               public=args.public, full_inventory=args.with_full_inventory, public_data=args.public_data,
               release_manifest=args.release_manifest, mirna_targets=args.with_mirna_targets,
               mirna_enrichment=args.with_mirna_enrichment, defer_mirna_evidence=args.defer_mirna_evidence,
-              public_mirna_evidence=args.public_mirna_evidence)
+              public_mirna_evidence=args.public_mirna_evidence,
+              chip_matrices=args.with_chip_matrices, chip_annotations=args.with_chip_annotations)
     except ValueError as error:
         parser.error(str(error))

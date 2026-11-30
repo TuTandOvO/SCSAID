@@ -1,0 +1,118 @@
+{
+  "study": "GSE212824",
+  "paper": "https://doi.org/10.1126/sciadv.abo7605",
+  "figure": "https://pmc.ncbi.nlm.nih.gov/articles/PMC9833667/figure/F6/",
+  "release": "chip-cut-v1.0.0-20260919",
+  "assembly": "GRCm38",
+  "annotation": "GENCODE vM25",
+  "tssFile": "data/reference/mm10/annotation/tss.bed.gz",
+  "unit": "CPM",
+  "window": "1,001 bases centered on the archived gene TSS",
+  "tissue": "P4.5 mouse hair matrix keratinocytes",
+  "libraryCountPerCondition": 1,
+  "libraries": [
+    {
+      "condition": "WT",
+      "gsm": "GSM6553062",
+      "experiment": "EXP__mouse__CUTTAG__H3K27ac__GSE212824__GSE212824_H3K27ac_Wild_type_hair__93f70f3dd3",
+      "target": "H3K27ac",
+      "signalFile": "data/tracks/bigwig/mouse/GSM6553062/GSM6553062.CPM.bw",
+      "bigWigCatalogSha256": "3f62bb57938562bf9185b47dc477bde1f584d342841f19e77e86fabaa7765c84",
+      "peakFile": "data/peaks/final/EXP__mouse__CUTTAG__H3K27ac__GSE212824__GSE212824_H3K27ac_Wild_type_hair__93f70f3dd3.bed.gz",
+      "peakCatalogSha256": "881d157517d40018d42004e6f4cda0696bc2f7cd0bf644bcf01de02c477cfb13",
+      "measurements": [
+        {
+          "figure": "Fig. 6D",
+          "gene": "Krt28",
+          "ensembl": "ENSMUSG00000055937",
+          "chrom": "chr11",
+          "start": 99374402,
+          "end": 99375403,
+          "tss0": 99374902,
+          "strand": "-",
+          "bases": 1001,
+          "coveredBp": 1001,
+          "meanCpmAcrossWindowMissingAsZero": 0.27630615599088737,
+          "meanCpmOnRecordedBases": 0.27630615599088737,
+          "maxCpm": 0.7205010056495667,
+          "peakIntervals": [
+            [
+              99375207,
+              99375539
+            ]
+          ]
+        },
+        {
+          "figure": "Fig. 6E",
+          "gene": "Krt14",
+          "ensembl": "ENSMUSG00000045545",
+          "chrom": "chr11",
+          "start": 100207047,
+          "end": 100208048,
+          "tss0": 100207547,
+          "strand": "-",
+          "bases": 1001,
+          "coveredBp": 1001,
+          "meanCpmAcrossWindowMissingAsZero": 0.3533679073477363,
+          "meanCpmOnRecordedBases": 0.3533679073477363,
+          "maxCpm": 1.2158499956130981,
+          "peakIntervals": [
+            [
+              100207640,
+              100207849
+            ]
+          ]
+        }
+      ]
+    },
+    {
+      "condition": "Tet2/3 DKO",
+      "gsm": "GSM6553050",
+      "experiment": "EXP__mouse__CUTTAG__H3K27ac__GSE212824__GSE212824_H3K27ac_Tet2_3_DKO_hai__18f1e30223",
+      "target": "H3K27ac",
+      "signalFile": "data/tracks/bigwig/mouse/GSM6553050/GSM6553050.CPM.bw",
+      "bigWigCatalogSha256": "645e8f1117f9f6d38a553584905b1a338b6b018e3fda338c0158e737531ffcc7",
+      "peakFile": "data/peaks/final/EXP__mouse__CUTTAG__H3K27ac__GSE212824__GSE212824_H3K27ac_Tet2_3_DKO_hai__18f1e30223.bed.gz",
+      "peakCatalogSha256": "845df5195c816b92173f016ee8680838f2f4f1957c3e4445d7c8b1d26a24216e",
+      "measurements": [
+        {
+          "figure": "Fig. 6D",
+          "gene": "Krt28",
+          "ensembl": "ENSMUSG00000055937",
+          "chrom": "chr11",
+          "start": 99374402,
+          "end": 99375403,
+          "tss0": 99374902,
+          "strand": "-",
+          "bases": 1001,
+          "coveredBp": 1001,
+          "meanCpmAcrossWindowMissingAsZero": 0.03813797103745359,
+          "meanCpmOnRecordedBases": 0.03813797103745359,
+          "maxCpm": 0.18179099261760712,
+          "peakIntervals": []
+        },
+        {
+          "figure": "Fig. 6E",
+          "gene": "Krt14",
+          "ensembl": "ENSMUSG00000045545",
+          "chrom": "chr11",
+          "start": 100207047,
+          "end": 100208048,
+          "tss0": 100207547,
+          "strand": "-",
+          "bases": 1001,
+          "coveredBp": 1001,
+          "meanCpmAcrossWindowMissingAsZero": 0.30655621924808807,
+          "meanCpmOnRecordedBases": 0.30655621924808807,
+          "maxCpm": 1.3331300020217896,
+          "peakIntervals": [
+            [
+              100207783,
+              100207982
+            ]
+          ]
+        }
+      ]
+    }
+  ]
+}

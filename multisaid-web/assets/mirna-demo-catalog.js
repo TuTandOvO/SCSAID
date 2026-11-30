@@ -1,19 +1,14 @@
-(() => {
-    'use strict';
+'use strict';
 
-    const host = document.querySelector('[data-mirna-catalog]');
-    if (!host) return;
+function renderAssayCatalog({host, records, title, description, columns, facets, secondaryFacets,
+    defaultSort, unit, searchText}) {
     const url = new URL(location.href);
-    if (url.searchParams.has('dataset')) {
-        host.hidden = true;
-        return;
-    }
-
+    host.classList.add('assay-demo-catalog');
     host.innerHTML = `
         <section class="page-hero"><div class="page-hero__inner">
             <span class="page-hero__eyebrow">Data Explorer</span>
-            <h1 class="page-hero__title">Browse microRNA Datasets</h1>
-            <p class="page-hero__description">Browse microRNA expression datasets from skin and appendage tissues by species, condition and tissue.</p>
+            <h1 class="page-hero__title"></h1>
+            <p class="page-hero__description"></p>
         </div></section>
         <div class="browse-content"><section class="table-card" aria-labelledby="preview-title">
             <header class="table-card__header">
@@ -43,8 +38,9 @@
 
     const find = selector => host.querySelector(selector);
     const status = find('.catalog-status');
-    const source = window.MultiSAIDMirnaMetadata?.samples;
-    if (!source || !Object.keys(source).length) {
+    find('.page-hero__title').textContent = title;
+    find('.page-hero__description').textContent = description;
+    if (!records.length) {
         find('.filter-bar').hidden = true;
         find('.data-table-wrapper').hidden = true;
         find('.table-card__footer').hidden = true;
@@ -56,11 +52,6 @@
         return;
     }
 
-    const records = Object.values(source);
-    const columns = {
-        id: 'Dataset ID', study: 'GSE', sample: 'GSM', species: 'Species',
-        platform: 'Platform', condition: 'Condition', tissue: 'Tissue',
-    };
     const collator = new Intl.Collator('en', {numeric: true, sensitivity: 'base'});
     const filters = {};
     const missing = 'Not reported';
@@ -68,7 +59,7 @@
     const selected = new Set();
     const params = url.searchParams;
     const initialSort = params.get('sort');
-    let sortKey = Object.hasOwn(columns, initialSort) ? initialSort : 'id';
+    let sortKey = Object.hasOwn(columns, initialSort) ? initialSort : defaultSort;
     let direction = params.get('order') === 'desc' ? -1 : 1;
     // Older shared inventory links counted records rather than pages.
     const offset = Number(params.get('offset'));
@@ -79,6 +70,7 @@
     search.parentElement.hidden = !search.value;
 
     function labelFor(key, value) {
+        if (Array.isArray(value)) return value.length ? value.join(' · ') : missing;
         if (!value) return missing;
         return key === 'species' ? value.charAt(0).toUpperCase() + value.slice(1) : value;
     }
@@ -92,9 +84,12 @@
 
     const filterForm = find('.filter-bar');
     const actions = find('.filter-bar__actions');
-    for (const [key, plural] of Object.entries({
-        species: 'Species', condition: 'Conditions', tissue: 'Tissues', study: 'Studies', platform: 'Platforms',
-    })) {
+    function facetValues(record, key) {
+        const raw = record[key];
+        if (Array.isArray(raw)) return raw.length ? raw : [missing];
+        return [raw || missing];
+    }
+    for (const [key, plural] of Object.entries(facets)) {
         const label = make('label', 'filter-group');
         const field = make('select', 'filter-group__select');
         field.name = key;
@@ -102,16 +97,17 @@
         field.add(new Option('All ' + plural, ''));
         const options = new Map();
         for (const record of records) {
-            const raw = record[key] || missing;
-            const normalized = raw.trim().toLowerCase();
-            if (!options.has(normalized)) options.set(normalized, raw);
+            for (const raw of facetValues(record, key)) {
+                const normalized = raw.trim().toLowerCase();
+                if (!options.has(normalized)) options.set(normalized, raw);
+            }
         }
         for (const raw of [...options.values()].sort(collator.compare)) {
             field.add(new Option(labelFor(key, raw), raw));
         }
         const saved = options.get(params.get(key)?.trim().toLowerCase());
         if (saved) field.value = saved;
-        if (key === 'study' || key === 'platform') {
+        if (secondaryFacets.includes(key)) {
             label.classList.add('catalog-extra-filter');
             label.hidden = !field.value && !search.value;
         }
@@ -162,7 +158,7 @@
         const next = new URL(location.href);
         const values = Object.fromEntries(Object.entries(filters).map(([key, input]) => [key, input.value]));
         Object.assign(values, {page: page > 1 ? page : '', q: search.value.trim(), offset: '',
-            sort: sortKey === 'id' ? '' : sortKey, order: direction < 0 ? 'desc' : ''});
+            sort: sortKey === defaultSort ? '' : sortKey, order: direction < 0 ? 'desc' : ''});
         for (const [key, value] of Object.entries(values)) {
             if (value) next.searchParams.set(key, value);
             else next.searchParams.delete(key);
@@ -173,10 +169,9 @@
     function render() {
         const needle = search.value.trim().toLowerCase();
         const matches = records.filter(record => {
-            if (needle && ![record.id, record.label, record.sample, record.study].some(value =>
-                String(value ?? '').toLowerCase().includes(needle))) return false;
+            if (needle && !searchText(record).toLowerCase().includes(needle)) return false;
             return Object.entries(filters).every(([key, input]) =>
-                !input.value || (record[key] || missing).trim().toLowerCase() === input.value.trim().toLowerCase());
+                !input.value || facetValues(record, key).some(value => value.trim().toLowerCase() === input.value.trim().toLowerCase()));
         });
         matches.sort((a, b) => direction * collator.compare(a[sortKey] || '', b[sortKey] || '') ||
             collator.compare(a.id, b.id));
@@ -228,7 +223,7 @@
                 if (key === 'species') td.append(make('span', 'species-badge species-badge--' + record.species,
                     labelFor(key, record.species)));
                 else {
-                    if (key === 'id') td.className = 'cell-id';
+                    if (key === defaultSort) td.className = 'cell-id';
                     td.textContent = labelFor(key, record[key]);
                 }
             }
@@ -258,7 +253,7 @@
         find('#previous').disabled = page === 1;
         find('#next').disabled = page === pages;
         status.classList.add('visually-hidden');
-        status.textContent = `${matches.length} samples. Page ${page} of ${pages}.`;
+        status.textContent = `${matches.length} ${unit}. Page ${page} of ${pages}.`;
     }
 
     find('#previous').onclick = () => { page--; render(); };
@@ -288,4 +283,26 @@
         search.focus();
     });
     render();
+}
+
+(() => {
+    const host = document.querySelector('[data-mirna-catalog]');
+    if (!host) return;
+    if (new URLSearchParams(location.search).has('dataset')) {
+        host.hidden = true;
+        return;
+    }
+    renderAssayCatalog({
+        host,
+        records: Object.values(window.MultiSAIDMirnaMetadata?.samples || {}),
+        title: 'Browse microRNA Datasets',
+        description: 'Browse microRNA expression datasets from skin and appendage tissues by species, condition and tissue.',
+        columns: {id: 'Dataset ID', study: 'GSE', sample: 'GSM', species: 'Species',
+            platform: 'Platform', condition: 'Condition', tissue: 'Tissue'},
+        facets: {species: 'Species', condition: 'Conditions', tissue: 'Tissues', study: 'Studies', platform: 'Platforms'},
+        secondaryFacets: ['study', 'platform'],
+        defaultSort: 'id',
+        unit: 'samples',
+        searchText: record => [record.id, record.label, record.sample, record.study].join(' '),
+    });
 })();

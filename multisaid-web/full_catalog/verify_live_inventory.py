@@ -144,8 +144,10 @@ def verify(preview_port, public_port):
     for assay, (expected_total, slug, kind, sample) in EXPECTED.items():
         path = f"/assays/{slug}/"
         page = preview(path)
-        marker = b'data-mirna-catalog' if assay == "mirna" else f'data-full-inventory="{assay}"'.encode()
-        script = b"/assets/mirna-demo-catalog.js" if assay == "mirna" else PRIVATE_ASSET.encode()
+        marker, script = {
+            "mirna": (b"data-mirna-catalog", b"/assets/mirna-demo-catalog.js"),
+            "chromatin": (b"data-chip-browser", b"/assets/chip-samples.js"),
+        }.get(assay, (f'data-full-inventory="{assay}"'.encode(), PRIVATE_ASSET.encode()))
         assert marker in page and script in page, path
         public = fetch(public_port, path)
         assert marker not in public and script not in public, path

@@ -1,0 +1,46 @@
+.chip-analysis { min-width: 0; color: #333; }
+.chip-analysis .chip-card { min-width: 0; border: 1px solid #ddd; padding: clamp(14px, 2vw, 26px); background: #fff; margin: 0 0 16px; border-radius: 5px; }
+.chip-card h3 { color: #333; font: inherit; font-size: 1.13rem; font-weight: 600; line-height: 1.35; margin: 0 0 16px; }
+.chip-card h4 { font-size: 1rem; margin: 14px 0 8px; }
+.chip-card p.chip-note, .chip-analysis > p.chip-note { color: #4e5c67; font-size: .875rem; line-height: 1.55; margin: 8px 0 12px; overflow-wrap: anywhere; }
+.chip-card p[role=status]:empty { display: none; }
+.chip-card .chip-controls, .chip-card .chip-actions { display: flex; align-items: end; flex-wrap: wrap; gap: 8px 12px; margin: 10px 0; }
+.chip-card .chip-actions { align-items: center; }
+.chip-card .chip-field { display: grid; gap: 4px; font-size: .85rem; color: #495660; max-width: 100%; min-width: 0; }
+.chip-card .chip-field > input, .chip-card .chip-field > select, .chip-card .chip-button { background: white; color: #26333e; font: inherit; border: 1px solid #cbd2d8; border-radius: 4px; min-height: 36px; padding: 6px 12px; max-width: 100%; }
+.chip-card .chip-field input { width: 246px; }
+.chip-card .chip-button, .chip-card .chip-link, .chip-card .chip-text-button { font-size: .875rem; }
+.chip-card .chip-button, .chip-card .chip-text-button { cursor: pointer; }
+.chip-card .chip-button:hover:enabled { background: #ecf4fa; border-color: #79a4c5; }
+.chip-card .chip-button:disabled { opacity: .55; cursor: default; }
+.chip-card .chip-primary { font-weight: 600; background: #316b99; color: white; border-color: #316b99; }
+.chip-card .chip-primary:hover:enabled { background: #255378; }
+.chip-card .chip-text-button, .chip-card a.chip-link { font-family: inherit; color: #245f8f; }
+.chip-card .chip-text-button { border: 0; padding: 0; background: none; text-align: left; }
+.chip-card .chip-text-button:hover, .chip-card .chip-link:hover { text-decoration: underline; }
+.chip-card .chip-table-wrap { max-width: 100%; overflow-x: auto; margin: 12px 0; border: 1px solid #e0e4e7; border-radius: 4px; }
+.chip-card .chip-table-wrap table { width: 100%; margin: 0; border-collapse: collapse; text-align: left; font-size: .835rem; font-variant-numeric: tabular-nums; }
+.chip-card .chip-table-wrap th, .chip-card .chip-table-wrap td { border: 0; border-bottom: 1px solid #e1e5e8; white-space: nowrap; padding: 7px 10px; font-weight: 400; text-align: left; }
+.chip-card .chip-table-wrap th { font-weight: 600; background: #f4f6f7; }
+.chip-card .chip-table-wrap tbody tr:last-child td { border-bottom: 0; }
+.chip-card .chip-matrix-cell { display: block; padding: 2px 6px; font-variant-numeric: tabular-nums; text-align: right; }
+.chip-level-0 { background: #f8fafb; } .chip-level-1 { background: #e5f0f7; }
+.chip-level-2 { background: #d2e6f2; } .chip-level-3 { background: #bbd9ec; }
+.chip-level-4 { background: #a0c6df; } .chip-level-5 { background: #86b5d2; }
+.chip-card .chip-chart { display: block; width: 100%; height: auto; min-height: 96px; background: #f9fbfc; margin: 12px 0; }
+.chip-chart-frame { max-width: 100%; overflow-x: auto; }
+.chip-chart text { font: 13px Arial,sans-serif; fill: #354656; }
+.chip-card .chip-details { margin: 10px 0; font-size: .875rem; }
+.chip-card .chip-details > summary { cursor: pointer; color: #245f8f; }
+.chip-ranked-chart { display: grid; gap: 7px; background: #f9fbfc; padding: 12px; }
+.chip-ranked-row { display: grid; grid-template-columns: minmax(140px, 1fr) minmax(25px, 1.5fr) auto; gap: 12px; align-items: center; }
+.chip-ranked-row > svg { width: 100%; height: 12px; }
+.chip-ranked-row > span { text-align: right; font-variant-numeric: tabular-nums; font-size: .8rem; }
+@media (max-width: 600px) {
+    .chip-card .chip-field { width: 100%; }
+    .chip-card .chip-field input, .chip-card .chip-field select { width: 100%; box-sizing: border-box; }
+    .chip-card .chip-chart { min-width: 560px; }
+    .chip-ranked-row { grid-template-columns: minmax(82px, 1.5fr) minmax(12px, .5fr) auto; gap: 5px; }
+    .chip-ranked-row .chip-text-button { font-size: .72rem; overflow-wrap: anywhere; }
+    .chip-ranked-chart { padding: 8px; }
+}
