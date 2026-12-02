@@ -804,7 +804,41 @@
         });
     }
 
+    async function libraryConcordance(ctx) {
+        const {experiment,concordance,signal}=ctx;
+        const host=block(concordance,'Within-experiment library concordance');
+        if (experiment.replicates.length===1) {
+            host.append(note('One source library. Within-experiment concordance requires at least two.'));
+            return;
+        }
+        const loading=state('Loading paired-library QC…');
+        host.append(loading);
+        try {
+            const response=await fetch('/assets/chip-library-qc-20261202.json',{signal});
+            if (!response.ok) throw Error();
+            const released=await response.json();
+            const data=released.experiments[experiment.id];
+            if (released.status!=='HOLD' || data?.study!==experiment.study || data.assembly!==experiment.assembly
+                || data.libraries.length!==experiment.replicates.length || !experiment.replicates.every(gsm=>data.libraries.includes(gsm))
+                || data.pairs.length!==data.libraries.length*(data.libraries.length-1)/2) throw Error();
+            const rows=data.pairs.map(p=>[p.a,p.b,metric(p.group.either_positive),metric(p.rhoPositive),
+                metric(p.peak.either_positive),metric(p.peakRhoPositive)]);
+            loading.remove();
+            host.append(note('Scientific use HOLD. Spearman correlations compare regions with signal in either library. The second estimate restricts those regions to ones overlapping this experiment’s archived peaks.'),
+                table('Library concordance by region set',['Library A','Library B','Positive group regions','Spearman ρ · group',
+                    'Positive peak-overlap regions','Spearman ρ · peak overlap'],rows));
+            const more=el('details');
+            more.append(el('summary','Region counts and additional correlations'),
+                table('Group regions and signal agreement',['Library A','Library B','Count unit','Group regions','Positive A','Positive B','Positive in both','Positive Jaccard','Spearman ρ · all regions','Pearson r · log₂(1 + CPM), positive union'],
+                    data.pairs.map(p=>[p.a,p.b,p.unit,...[p.group.regions,p.group.positive_a,p.group.positive_b,p.group.both_positive,p.jaccard,p.rhoAll,p.pearson].map(metric)])),
+                table('Peak-restricted region counts',['Library A','Library B','Archived peaks','Overlapping group regions','Positive in both','Spearman ρ · all overlapping regions'],
+                    data.pairs.map(p=>[p.a,p.b,...[p.peak.native_peaks,p.peak.overlap_regions,p.peak.both_positive,p.peakRhoAll].map(metric)])));
+            host.append(more);
+        } catch { if (!signal.aborted) loading.textContent='Paired-library QC could not be loaded. Reload to retry.'; }
+    }
+
     window.renderChipAnalysis = function(ctx) {
+        if (ctx.concordance) libraryConcordance(ctx);
         const {record,experiment,sections,studyEvidence} = ctx;
         for (const section of Object.values(sections)) section.classList.add('chip-analysis');
         const review=window.paperReview;

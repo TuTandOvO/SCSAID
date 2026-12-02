@@ -329,7 +329,7 @@ def atac_sample_page(*, public_data, matrices=False):
     return frame("Browse Chromatin Accessibility Datasets", "accessibility", f"""
     <div data-atac-browser{flag}></div>
     <noscript>Enable JavaScript to browse ATAC-seq samples and chromatin accessibility.</noscript>""",
-                 catalog=True, public_data=public_data, asset_version="20261202-paper-review",
+                 catalog=True, public_data=public_data, asset_version="20261202-library-qc",
                  styles=("mirna-demo-catalog.css", "mirna-samples.css", "atac-samples.css"),
                  extra_scripts=("/assets/mirna-demo-catalog.js", "/assets/paper-review.js", "/assets/atac-analysis.js", "/assets/atac-samples.js"))
 
@@ -349,7 +349,7 @@ def chromatin_sample_page(*, public_data, matrices=False, annotations=False):
     return frame("Browse Histone ChIP/CUT Datasets", "chromatin", f"""
     <div data-chip-browser{flags}></div>
     <noscript>Enable JavaScript to browse ChIP-seq, CUT&amp;Tag and CUT&amp;RUN experiments.</noscript>""",
-                 catalog=True, public_data=public_data, asset_version="20261202-paper-review",
+                 catalog=True, public_data=public_data, asset_version="20261202-library-qc",
                  styles=("mirna-demo-catalog.css", "mirna-samples.css", "chip-samples.css", "chip-analysis.css"),
                  extra_scripts=tuple("/assets/" + name + ".js" for name in
                                      ("mirna-demo-catalog", "chip-bigwig", "paper-review", "chip-analysis", "chip-samples")))
@@ -1176,7 +1176,7 @@ def build(output, *, review=False, spatial_review=False, mirna_review=False, chr
         if not (full_inventory and chromatin_review):
             excluded.append("chip-*")
         if not (full_inventory and review):
-            excluded.extend(("atac-samples.*","atac-analysis.*","atac-studies.json","atac-evidence","atac-embeddings"))
+            excluded.extend(("atac-samples.*","atac-analysis.*","atac-studies.json","atac-evidence","atac-embeddings","atac-native-qc-20261202"))
         if not (full_inventory and (review or chromatin_review)):
             excluded.extend(("paper-review.js", "paper-review-20261202"))
         if not wgbs_sample_review:

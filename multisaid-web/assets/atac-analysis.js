@@ -2,6 +2,7 @@
 window.renderAtacAnalysis = async function ({record, panels, evidenceIndex, embeddingIndex, signal, read, node, link, status, factList, fullMatrix}) {
     const int = value => typeof value === 'number' ? value.toLocaleString('en-US',{maximumFractionDigits:4}) : value;
     const svgNS='http://www.w3.org/2000/svg';
+    const nativeId=[record.species,record.study,record.sample].join(':');
     function svgNode(tag, attributes, text) {
         const item=document.createElementNS(svgNS,tag);
         for (const [key,value] of Object.entries(attributes)) item.setAttribute(key,value);
@@ -157,7 +158,7 @@ window.renderAtacAnalysis = async function ({record, panels, evidenceIndex, embe
     async function promoterEvidence() {
         try {
             const file=await read('/assets/atac-evidence/promoters.json');
-            const hit=file.samples?.[record.id];
+            const hit=file.samples?.[nativeId] ?? file.samples?.[record.id];
             if (file.release!=='unified_release_20261123_v8' || !hit || hit.assembly!==record.reference || !Array.isArray(hit.rows)) {
                 genes.append(note('No matching native promoter-count projection is available for this sample.'));
                 return;
@@ -217,7 +218,7 @@ window.renderAtacAnalysis = async function ({record, panels, evidenceIndex, embe
     async function chromosomeEvidence() {
         try {
             const file=await read('/assets/atac-evidence/chromosomes.json');
-            const scope=file.samples?.[record.id];
+            const scope=file.samples?.[nativeId] ?? file.samples?.[record.id];
             if (file.release!=='unified_release_20261123_v8' || scope?.peaks!==record.metrics['Native peaks'] ||
                 scope.cells!==record.metrics['Retained nuclei']) throw Error('Wrong feature axis');
             const entries=Object.entries(scope.counts).sort((a,b)=>b[1]-a[1] || a[0].localeCompare(b[0]));
@@ -250,10 +251,10 @@ window.renderAtacAnalysis = async function ({record, panels, evidenceIndex, embe
         return entry && entry.study===record.study && entry.sample===record.sample && (!entry.assembly || entry.assembly===record.reference);
     }
     async function loadProjection(index,folder) {
-        const entry=index?.samples?.[record.id];
+        const entry=index?.samples?.[nativeId];
         if (!identity(entry) || !entry.file || !/^[A-Za-z0-9_.-]+\.json$/.test(entry.file)) throw Error('Projection unavailable');
         const data=await read('/assets/'+folder+'/'+entry.file);
-        if (!identity(data) || (data.id && data.id!==record.id)) throw Error('Projection identity mismatch');
+        if (!identity(data) || (data.id && data.id!==nativeId)) throw Error('Projection identity mismatch');
         return data;
     }
     function qcDistributions(data) {
@@ -314,9 +315,9 @@ window.renderAtacAnalysis = async function ({record, panels, evidenceIndex, embe
             const seq=++request;
             loaded=true; notice.textContent='Loading matrix window…';result.replaceChildren();
             try {
-                const page=await read('/api/atac/matrix?'+new URLSearchParams({dataset:record.id,...args}));
+                const page=await read('/api/atac/matrix?'+new URLSearchParams({dataset:nativeId,...args}));
                 if (seq!==request) return;
-                if (page.id!==record.id || !page.rows.length || !page.cellIds.length ||
+                if (page.id!==nativeId || !page.rows.length || !page.cellIds.length ||
                     !page.rows.every(r=>r.values.length===page.cellIds.length)) throw Error('Mismatched matrix');
                 notice.textContent='Peaks '+int(page.peakOffset+1)+'–'+int(page.peakOffset+page.rows.length)+' of '+int(page.peaks)+
                     ' · cells '+int(page.cellOffset+1)+'–'+int(page.cellOffset+page.cellIds.length)+' of '+int(page.cells);
@@ -357,7 +358,7 @@ window.renderAtacAnalysis = async function ({record, panels, evidenceIndex, embe
         reviewed.show({study:record.study,samples:[sample],host,element:node,table,signal})
             .catch(error=>{if (!signal.aborted) host.append(status(error.message));});
     }
-    const entry=embeddingIndex?.samples?.[record.id];
+    const entry=embeddingIndex?.samples?.[nativeId];
     if (reviewed && record.study==='GSE140203' && sample==='GSM4156597') {
         try {
             const [header,...rows]=await reviewed.lines('GSE140203-author-labels.tsv.gz',signal);
@@ -369,6 +370,36 @@ window.renderAtacAnalysis = async function ({record, panels, evidenceIndex, embe
         } catch(error) { if(!signal.aborted) embedding.append(status(error.message)); }
     } else if (!identity(entry)) {
         embedding.append(status('The coordinate reconciliation record could not be loaded.'));
+    } else if (entry.kind==='native') {
+        try {
+            if (entry.matrixSha256!==record.metrics['Source SHA-256'] || entry.retained!==record.metrics['Retained nuclei']
+                || !/^[0-9a-f]{24}\.tsv\.gz$/.test(entry.file)) throw Error('The coordinate source does not match this library.');
+            const response=await fetch('/assets/atac-native-qc-20261202/'+entry.file,{signal});
+            if (!response.ok) throw Error('The library UMAP file is unavailable.');
+            const bytes=new Uint8Array(await response.arrayBuffer());
+            const raw=bytes[0]===31 && bytes[1]===139
+                ? await new Response(new Blob([bytes]).stream().pipeThrough(new DecompressionStream('gzip'))).arrayBuffer()
+                : bytes.buffer;
+            const digest=new Uint8Array(await crypto.subtle.digest('SHA-256',raw));
+            if (Array.from(digest,n=>n.toString(16).padStart(2,'0')).join('')!==entry.embeddingSha256)
+                throw Error('The coordinate checksum does not match the frozen library.');
+            const [header,...lines]=new TextDecoder().decode(raw).trimEnd().split(/\r?\n/);
+            if (header!=='cell_id\tUMAP1\tUMAP2\tnative_peak_count' || lines.length!==entry.matched
+                || entry.matched+entry.excluded.length!==entry.retained) throw Error('The coordinate axis does not match this library.');
+            const points=lines.map(line=>{const [id,x,y,depth]=line.split('\t');return [id,Number(x),Number(y),Number(depth)];});
+            if (!signal.aborted) {
+                embedding.append(note(int(entry.matched)+' of '+int(entry.retained)+' retained nuclei · within-library UMAP · scientific use HOLD.'));
+                drawEmbedding(embedding,{points,nativeDepth:true});
+                const methods=node('details');
+                methods.append(node('summary','Projection and QC'),note(int(entry.modeledPeaks)+' native peaks · '+entry.dimensions+' LSI dimensions · cosine UMAP, 15 neighbors. Each library has its own coordinate system.'),
+                    note('Neighborhood trustworthiness: '+int(entry.trust15)+' (15 neighbors), '+int(entry.trust10)+' (independent 10-neighbor check).'));
+                if (entry.excluded.length) {
+                    embedding.append(note(int(entry.excluded.length)+' retained nuclei have no accessible retained peak and were excluded from the UMAP.'));
+                    methods.append(table('Excluded nuclei',['Cell barcode','Reason'],entry.excluded.map(r=>[r.cell_id,'No accessible retained peak'])));
+                }
+                embedding.append(methods);
+            }
+        } catch(error) { if(!signal.aborted) embedding.append(status(error.message)); }
     } else if (!entry.file) {
         embedding.append(note(entry.reason || 'No verified UMAP coordinates are available for this sample.'));
     } else {
@@ -403,17 +434,25 @@ window.renderAtacAnalysis = async function ({record, panels, evidenceIndex, embe
         plot.append(canvas);
         host.append(form,plot,legend,find,out);
         if (data.labelSource && modes.length>1) host.append(note(String(data.labelSource)));
+        else if (data.nativeDepth) host.append(note('Color shows the sum of native peak counts for each nucleus (log scale). Cell types have not been assigned in this projection.'));
         else host.append(note('Color shows mapped cells. A verified scSAID cell-type annotation is unavailable for the displayed cells.'));
         let minX=Infinity,maxX=-Infinity,minY=Infinity,maxY=-Infinity;
         for (const [,x,y] of points) {
             minX=Math.min(minX,x);maxX=Math.max(maxX,x);minY=Math.min(minY,y);maxY=Math.max(maxY,y);
+        }
+        let depthColor=null, minDepth=Infinity, maxDepth=-Infinity;
+        const palette=['#440154','#414487','#2a788e','#22a884','#7ad151','#fde725'];
+        if (data.nativeDepth) {
+            for (const p of points) {minDepth=Math.min(minDepth,p[3]);maxDepth=Math.max(maxDepth,p[3]);}
+            const low=Math.log1p(minDepth),span=Math.log1p(maxDepth)-low;
+            depthColor=value=>palette[Math.min(palette.length-1,Math.floor((Math.log1p(value)-low)/(span || 1)*palette.length))];
         }
         let coords=[],width,height;
         const middleX=(minX+maxX)/2,middleY=(minY+maxY)/2;
         let chosen=-1;
         const label=p=>Number(color.value) ? String(p[Number(color.value)] || 'Unassigned') : 'Mapped cells';
         function describe(i) {
-            const p=points[i];out.textContent=p[0]+' · UMAP 1 '+int(p[1])+' · UMAP 2 '+int(p[2])+(modes.length>1?' · '+[p[3],p[4]].filter(Boolean).join(' / '):'');
+            const p=points[i];out.textContent=p[0]+' · UMAP 1 '+int(p[1])+' · UMAP 2 '+int(p[2])+(data.nativeDepth?' · native peak count '+int(p[3]):modes.length>1?' · '+[p[3],p[4]].filter(Boolean).join(' / '):'');
         }
         function draw() {
             width=Math.max(240,Math.min(960,Math.round(plot.clientWidth)));
@@ -441,14 +480,20 @@ window.renderAtacAnalysis = async function ({record, panels, evidenceIndex, embe
             const shown=points.filter(p=>!filter.value || label(p)===filter.value);
             for (let i=0;i<points.length;i++) {
                 const name=label(points[i]);if(filter.value && filter.value!==name)continue;
-                ctx.fillStyle=colors.get(name);ctx.globalAlpha=.75;ctx.beginPath();ctx.arc(...coords[i],width<480?1.8:2.8,0,Math.PI*2);ctx.fill();
+                ctx.fillStyle=depthColor ? depthColor(points[i][3]) : colors.get(name);ctx.globalAlpha=.75;ctx.beginPath();ctx.arc(...coords[i],width<480?1.8:2.8,0,Math.PI*2);ctx.fill();
             }
             ctx.globalAlpha=1;
             if(chosen>=0) {ctx.strokeStyle='#171717';ctx.lineWidth=2;ctx.beginPath();ctx.arc(...coords[chosen],7,0,Math.PI*2);ctx.stroke();ctx.lineWidth=1;}
             const items=names.filter(n=>!filter.value || n===filter.value).map(n=>{
                 const span=node('span'),dot=node('i');dot.style.backgroundColor=colors.get(n);span.append(dot,n);return span;
             });
-            legend.replaceChildren(...items,note(int(shown.length)+' displayed cells'));
+            if (depthColor) {
+                const scale=node('span');
+                scale.append(int(minDepth)+' ');
+                for (const shade of palette) {const dot=node('i');dot.style.backgroundColor=shade;scale.append(dot);}
+                scale.append(' '+int(maxDepth)+' native peak counts');
+                legend.replaceChildren(scale,note(int(points.length)+' displayed cells'));
+            } else legend.replaceChildren(...items,note(int(shown.length)+' displayed cells'));
         }
         function recolor() {
             filter.replaceChildren(new Option('All cell types',''));

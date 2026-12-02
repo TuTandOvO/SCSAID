@@ -60,7 +60,7 @@
     const release = 'unified_release_20261123_v8';
     const released = path => optional(path).then(data=>data?.release===release ? data : null);
     const studyInfo = released('/assets/atac-studies.json');
-    const coordinateIndex = released('/assets/atac-embeddings/index.json');
+    const coordinateIndex = released('/assets/atac-native-qc-20261202/index.json');
     async function browse() {
         const records = [];
         const ids = new Set();
@@ -82,7 +82,7 @@
         const [meta,coordinates] = await Promise.all([studyInfo,coordinateIndex]);
         const rows = records.map(r => {
             const m = meta?.samples?.[r.id];
-            const entry = coordinates?.samples?.[r.id];
+            const entry = coordinates?.samples?.[[r.species,r.study,r.sample].join(':')];
             const umap = entry?.study === r.study && entry.sample === r.sample ? (entry.matched>0?'Coordinates available':'No matched coordinates') : 'Not verified';
             return {...r, umap, assembly:r.reference, label:m?.title || r.label, tissue:m?.tissue || '', condition:m?.condition || ''};
         });

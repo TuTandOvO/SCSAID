@@ -111,8 +111,8 @@ async function verifyAnalyses(page,origin,save,requireFullMatrix) {
     await page.goto(share.href);
     assert.equal(await page.getByLabel('Genomic interval · GRCh38').inputValue(),share.searchParams.get('locus'));
     const none=new URL(root);none.searchParams.set('dataset','mouse:GSE140203:GSM4156597_skin.late.anagen.counts.txt_processed');
-    await page.goto(none.href);await page.locator('#clustering .atac-note').waitFor();
-    assert.equal(await page.locator('#clustering canvas').count(),0);
+    await page.goto(none.href);await page.locator('#clustering canvas').waitFor();
+    assert.equal(await page.locator('#clustering canvas').count(),1);
     assert.equal(await page.locator('[data-focused-analysis]').count(),0);
     const mouse=new URL(root);mouse.searchParams.set('dataset','mouse:GSE287431:GSM9559624_LFD_filtered_peak_bc_matrix.h5_processed');mouse.hash='genes';
     await page.goto(mouse.href);
@@ -121,7 +121,7 @@ async function verifyAnalyses(page,origin,save,requireFullMatrix) {
     await page.getByRole('button',{name:/Krt14.*View TSS/}).click();
     await page.waitForFunction(()=>document.querySelector('a[href*="locus=chr11"]')!==null);
     await page.goto(root.href);await page.locator('#inventory-umap').selectOption('Coordinates available');
-    assert.match(await page.locator('.catalog-status').textContent(),/32 samples/);
+    assert.match(await page.locator('.catalog-status').textContent(),/66 samples/);
     if (save) await page.screenshot({path:path.join(save,'atac-catalog.png')});
 }
 module.exports={verifyAtacCatalog};

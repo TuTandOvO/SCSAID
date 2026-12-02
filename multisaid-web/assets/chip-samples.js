@@ -332,6 +332,9 @@
             overview.append(link('View paper comparison','#paper-comparison'),el('br'));
         }
         overview.append(reviewer);
+        const concordance=el('div',null,'chip-analysis');
+        concordance.id='library-concordance';
+        overview.append(concordance);
         content.append(overview);
 
         const sections = {};
@@ -355,7 +358,7 @@
             location.assign(backUrl() + '#catalog-search');
         });
         try {
-            window.renderChipAnalysis({record, experiment, sections, studyEvidence, studyError, signal,
+            window.renderChipAnalysis({record, experiment, sections, concordance, studyEvidence, studyError, signal,
                 chromosomes: catalog.chromosomes?.[experiment.assembly]});
         } catch (error) {
             console.error('Unable to load the experiment analyses.', error);
