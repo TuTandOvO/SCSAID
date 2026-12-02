@@ -328,6 +328,9 @@
         focused.searchParams.set('return', location.pathname + location.search);
         const reviewer = link('Open original peak viewer', focused.pathname + focused.search);
         reviewer.dataset.focusedAnalysis = '';
+        if (window.paperReview?.relevant(record.study,experiment.replicates)) {
+            overview.append(link('View paper comparison','#paper-comparison'),el('br'));
+        }
         overview.append(reviewer);
         content.append(overview);
 

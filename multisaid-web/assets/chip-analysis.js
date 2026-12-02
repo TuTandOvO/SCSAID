@@ -226,10 +226,21 @@
         const navigation = el('div', null, 'chip-actions');
         const msg = state('');
         const track = el('div');
-        const peaks = block(sections.regions, 'Archive peaks in the displayed interval');
+        const gsm=exp.replicates[0];
+        const corrected=exp.study==='GSE226425' && window.paperReview?.relevant(exp.study,exp.replicates);
+        const peaks = block(sections.regions, corrected ? 'Reviewed peaks in the displayed interval' : 'Archive peaks in the displayed interval');
+        const tracks=corrected ? select([['narrowPeak','Reviewed MACS2 peaks'],['author-and-recall-supported','Original intervals supported by author and recall'],
+            ['other-project-intervals','Remaining original intervals']]) : null;
+        const cached=new Map();
+        if (corrected) {
+            peaks.append(field('Peak set',tracks));
+            tracks.onchange=()=>loadPeaks(0);
+            regionCard.append(note('CPM signal and legacy annotations use the original archive. The interval table opens on the reviewed MACS2 calls.'));
+        }
         const pagePane = el('div');
         peaks.append(pagePane);
         let locus = {chrom:exp.example.chrom, start:exp.example.start0, end:exp.example.end0};
+        if (corrected) locus={chrom:'chr1',start:153389573,end:153392573};
         const updateAnnotations=document.querySelector('[data-chip-browser][data-chip-annotations]') ? nativeAnnotations(ctx) : null;
         let peakRequest, trackRequest, hasLoaded = false;
         function fits(region) {
@@ -253,16 +264,36 @@
             prev.disabled = !offset;
             next.disabled = page.next_offset == null;
             const pager = el('div', null, 'chip-actions');
-            pager.append(prev, next, link('Open peak-set reviewer',reviewer()));
+            pager.append(prev, next, link('Open original archive peak viewer',reviewer()));
             pagePane.replaceChildren(note(exp.assembly+' · '+locusName(locus)+' · '+exp.peak_type),
-                items.length ? table('Native peak calls',['Peak','Start','End','Summit','Signal','−log₁₀ P','−log₁₀ q'],items)
-                    : note('No archive peaks overlap this interval.'), pager);
+                items.length ? table(corrected?'Reviewed peak calls':'Native peak calls',['Peak','Start','End','Summit','Signal','−log₁₀ P','−log₁₀ q'],items)
+                    : note('No peaks in this set overlap the displayed interval.'), pager);
         }
         async function loadPeaks(offset) {
             peakRequest?.abort();
             const req = peakRequest = subrequest(signal);
             pagePane.replaceChildren(state('Loading native peak calls…'));
             try {
+                if (corrected) {
+                    const kind=tracks.value;
+                    const file=kind==='narrowPeak'?gsm+'.narrowPeak.gz':gsm+'.'+kind+'.bed.gz';
+                    if (!cached.has(file)) cached.set(file,window.paperReview.lines(file,signal).catch(error=>{cached.delete(file);throw error;}));
+                    const lines=await cached.get(file);
+                    if (req.signal.aborted) return;
+                    const hits=lines.filter(p=>p[0]===locus.chrom && Number(p[1])<locus.end && Number(p[2])>locus.start);
+                    const limit=50, slice=hits.slice(offset,offset+limit);
+                    if (kind==='narrowPeak') {
+                        const rows=slice.map(p=>({start0:+p[1],end0:+p[2],name:p[3],summit0:+p[9]>=0 ? +p[1]+Number(p[9]) : null,
+                            signal_value:+p[6],minus_log10_p:+p[7],minus_log10_q:+p[8]}));
+                        displayPeaks(rows,offset,{page_size:limit,next_offset:offset+limit<hits.length ? offset+limit : null});
+                    } else {
+                        const prev=button('Previous intervals',()=>loadPeaks(offset-limit)),next=button('Next intervals',()=>loadPeaks(offset+limit));
+                        prev.disabled=offset===0;next.disabled=offset+limit>=hits.length;
+                        pagePane.replaceChildren(table('Original intervals by support',['Chromosome','Start','End'],slice),prev,next);
+                    }
+                    pagePane.prepend(note(gsm+' · '+metric(hits.length)+' overlapping intervals · '+tracks.selectedOptions[0].text));
+                    return;
+                }
                 const args = new URLSearchParams({experiment:exp.id, ...locus, offset});
                 const res = await fetch('/api/review/chromatin/interval?'+args, {signal:req.signal});
                 if (!res.ok) throw new Error('The peak interval could not be retrieved.');
@@ -776,6 +807,14 @@
     window.renderChipAnalysis = function(ctx) {
         const {record,experiment,sections,studyEvidence} = ctx;
         for (const section of Object.values(sections)) section.classList.add('chip-analysis');
+        const review=window.paperReview;
+        if (review?.relevant(experiment.study,experiment.replicates)) {
+            const host=block(sections.regions,'Paper comparison');
+            host.id='paper-comparison';
+            host.append(note('Reviewed 2 Dec 2026 · exploratory use (HOLD). Original release matrices, signal tracks and peak annotations retain their archive definitions.'));
+            review.show({study:experiment.study,samples:experiment.replicates,host,element:el,table,signal:ctx.signal})
+                .catch(error=>{if (!ctx.signal.aborted) host.append(state(error.message));});
+        }
         const jump=genomeBrowser(ctx);
         if (document.querySelector('[data-chip-browser][data-chip-matrices]')) {
             fullMatrix(ctx,'regions',jump);

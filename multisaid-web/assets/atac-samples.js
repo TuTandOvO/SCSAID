@@ -178,6 +178,9 @@
             provenance.append(node('summary','Source SHA-256'),node('code',m['Source SHA-256']));
             qc.append(provenance);
         }
+        if (window.paperReview?.relevant(record.study,[accession])) {
+            qc.append(link('View paper comparison','#paper-comparison'));
+        }
         content.append(studyCard,qc);
         const panels={};
         for (const [key,title] of sections.slice(1)) {

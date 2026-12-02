@@ -347,8 +347,27 @@ window.renderAtacAnalysis = async function ({record, panels, evidenceIndex, embe
             matrix.append(status('The archived peak-by-cell preview could not be loaded.'));
         }
     });
+    const sample = record.sample.match(/^GSM\d+/)?.[0];
+    const reviewed = window.paperReview;
+    if (reviewed?.relevant(record.study,[sample])) {
+        const panel = {GSE201213:'cells',GSE140203:'clustering',GSE312129:'markers',GSE178758:'markers'}[record.study];
+        const host = card(panel,'Paper comparison');
+        host.id='paper-comparison';
+        host.append(note('Reviewed 2 Dec 2026 · exploratory use (HOLD).'));
+        reviewed.show({study:record.study,samples:[sample],host,element:node,table,signal})
+            .catch(error=>{if (!signal.aborted) host.append(status(error.message));});
+    }
     const entry=embeddingIndex?.samples?.[record.id];
-    if (!identity(entry)) {
+    if (reviewed && record.study==='GSE140203' && sample==='GSM4156597') {
+        try {
+            const [header,...rows]=await reviewed.lines('GSE140203-author-labels.tsv.gz',signal);
+            if (header.join(',')!=='cell_id,author_cell_type,UMAP1,UMAP2,same_label_neighbors_UMAP,same_label_neighbors_LSI'
+                || rows.length!==record.metrics['Retained nuclei']) throw Error('The cell axis does not match the reviewed coordinates.');
+            const points=rows.map(([id,label,x,y])=>[id,Number(x),Number(y),label]);
+            if (!points.every(p=>p[0].startsWith(sample+'::') && Number.isFinite(p[1]) && Number.isFinite(p[2]) && p[3])) throw Error('Invalid author-label mapping.');
+            drawEmbedding(embedding,{points,authorLabels:true,labelSource:'Project UMAP from native ATAC counts. Cell types are the original study labels, matched by cell ID. These labels apply only to this study.'});
+        } catch(error) { if(!signal.aborted) embedding.append(status(error.message)); }
+    } else if (!identity(entry)) {
         embedding.append(status('The coordinate reconciliation record could not be loaded.'));
     } else if (!entry.file) {
         embedding.append(note(entry.reason || 'No verified UMAP coordinates are available for this sample.'));
@@ -370,7 +389,7 @@ window.renderAtacAnalysis = async function ({record, panels, evidenceIndex, embe
         const points=data.points;
         const canAnnotate=Boolean(data.labelSource);
         const modes=[['0','All mapped cells']];
-        if(canAnnotate && points.some(p=>p[3])) modes.push(['3','scSAID gross cell type']);
+        if(canAnnotate && points.some(p=>p[3])) modes.push(['3',data.authorLabels?'Author cell type':'scSAID gross cell type']);
         if(canAnnotate && points.some(p=>p[4])) modes.push(['4','scSAID fine cell type']);
         const form=node('div',null,'atac-controls'),color=select(modes),filter=select([['','All cell types']]);
         if (modes.length>1) {
