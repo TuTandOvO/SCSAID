@@ -333,13 +333,16 @@ def downstream_entry(enabled, module):
             '<a href="?analysis=downstream">Downstream analysis</a></div>')
 
 
+DOWNSTREAM_ASSET_VERSION = "20261203-analysis-navigation-2"
+
+
 def atac_sample_page(*, public_data, matrices=False, downstream=False):
     flag = " data-atac-matrices" if matrices else ""
     return frame("Browse Chromatin Accessibility Datasets", "accessibility", f"""
     {downstream_entry(downstream, "ATAC")}
     <div data-atac-browser{flag}></div>
     <noscript>Enable JavaScript to browse ATAC-seq samples and chromatin accessibility.</noscript>""",
-                 catalog=True, public_data=public_data, asset_version="20261203-atac-inline" if downstream else "20261202-library-qc",
+                 catalog=True, public_data=public_data, asset_version=DOWNSTREAM_ASSET_VERSION if downstream else "20261202-library-qc",
                  styles=("mirna-demo-catalog.css", "mirna-samples.css", "atac-samples.css") + (("downstream.css",) if downstream else ()),
                  extra_scripts=(("/assets/downstream.js",) if downstream else ()) +
                                ("/assets/mirna-demo-catalog.js", "/assets/paper-review.js", "/assets/atac-analysis.js", "/assets/atac-samples.js"))
@@ -361,7 +364,7 @@ def chromatin_sample_page(*, public_data, matrices=False, annotations=False, dow
     {downstream_entry(downstream, "Histone")}
     <div data-chip-browser{flags}></div>
     <noscript>Enable JavaScript to browse ChIP-seq, CUT&amp;Tag and CUT&amp;RUN experiments.</noscript>""",
-                 catalog=True, public_data=public_data, asset_version="20261202-library-qc",
+                 catalog=True, public_data=public_data, asset_version=DOWNSTREAM_ASSET_VERSION if downstream else "20261202-library-qc",
                  styles=("mirna-demo-catalog.css", "mirna-samples.css", "chip-samples.css", "chip-analysis.css") + (("downstream.css",) if downstream else ()),
                  extra_scripts=(("/assets/downstream.js",) if downstream else ()) +
                                tuple("/assets/" + name + ".js" for name in

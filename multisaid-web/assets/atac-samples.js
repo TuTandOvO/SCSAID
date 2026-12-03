@@ -14,7 +14,7 @@
     const controller = new AbortController();
     const {signal} = controller;
     window.addEventListener('pagehide', event => { if (!event.persisted) controller.abort(); });
-    const sections = [
+    const nativeSections = [
         ['overview', 'Overview', 'specimen-card'], ['genome', 'Genome Browser', 'peak-track'],
         ['landscape', 'Accessibility Landscape', 'accessibility-track'], ['matrix', 'Peak Count Matrix', 'cell-signals'],
         ['regions', 'Peaks & Annotation', 'regulatory-element'], ['cells', 'Cell-level Analysis', 'cell-transcript'],
@@ -22,6 +22,11 @@
         ['differential', 'Differential Regions', 'differential-bars'], ['genes', 'Gene Activity', 'regulatory-element'],
         ['enrichment', 'Functional Enrichment', 'pathway-enrichment']
     ];
+    const sectionGroups = downstream ? [
+        ['Data exploration', nativeSections.filter(([id])=>!downstreamSectionIds.has(id))],
+        ['Downstream analysis', nativeSections.filter(([id])=>downstreamSectionIds.has(id))]
+    ] : [['Analyses', nativeSections]];
+    const sections = sectionGroups.flatMap(([,items])=>items);
     const api = '/api/inventory/atac/';
     const number = new Intl.NumberFormat('en-US', {maximumSignificantDigits: 5});
     function node(tag, text, cls) {
@@ -172,27 +177,45 @@
         nav.setAttribute('aria-label','Sample navigation');
         const links = node('nav');
         links.setAttribute('aria-label','Sample analyses');
-        for (const [id,title,icon] of visibleSections) {
-            const a=link(null,'#'+id);
-            const label=node('span',title);
-            if (downstream && downstreamSectionIds.has(id)) {
-                label.append(node('small','Downstream analysis','atac-nav-downstream'));
+        nav.append(link('←  Sample Browser',backUrl(),'mi-back'));
+        if (!downstream) nav.append(node('p','Analyses'));
+        for (const [name,items] of sectionGroups) {
+            const entries=items.filter(item=>visibleSections.includes(item));
+            if (!entries.length) continue;
+            let targets=links;
+            if (downstream) {
+                const group=node('div',null,'atac-nav-group');
+                const heading=node('h3',name);
+                heading.id='atac-nav-'+entries[0][0]+'-group';
+                group.setAttribute('role','group');
+                group.setAttribute('aria-labelledby',heading.id);
+                targets=node('div',null,'atac-group-links');
+                group.append(heading,targets);
+                links.append(group);
             }
-            a.append(label);
-            const svg=document.createElementNS('http://www.w3.org/2000/svg','svg');
-            const use=document.createElementNS(svg.namespaceURI,'use');
-            use.setAttribute('href','/assets/vellum-icons.svg#'+icon);
-            svg.setAttribute('class','concept-icon'); svg.setAttribute('width','16'); svg.setAttribute('height','16');
-            svg.setAttribute('aria-hidden','true'); svg.append(use); a.prepend(svg); links.append(a);
+            for (const [id,title,icon] of entries) {
+                const a=link(title,'#'+id);
+                const svg=document.createElementNS('http://www.w3.org/2000/svg','svg');
+                const use=document.createElementNS(svg.namespaceURI,'use');
+                use.setAttribute('href','/assets/vellum-icons.svg#'+icon);
+                svg.setAttribute('class','concept-icon'); svg.setAttribute('width','16'); svg.setAttribute('height','16');
+                svg.setAttribute('aria-hidden','true'); svg.append(use); a.prepend(svg); targets.append(a);
+            }
         }
-        nav.append(link('←  Sample Browser',backUrl(),'mi-back'),node('p','Analyses'),links);
+        nav.append(links);
         return nav;
     }
-    function highlight(nav) {
+    function trackNavigation(nav) {
         const strip = nav.querySelector('nav');
         const links = [...strip.querySelectorAll('a')];
         const targets = links.map(a=>document.getElementById(a.hash.slice(1)));
         let tick, previous, anchorTop, resized=true;
+        let pinned;
+        function followHash() {
+            const target=document.getElementById(location.hash.slice(1));
+            pinned=target && root.contains(target) ? target : null;
+            pinned?.scrollIntoView({behavior:'instant',block:'start'});
+        }
         function update() {
             tick = null;
             const compact = innerWidth < 1200;
@@ -220,9 +243,19 @@
         const queue=()=>{ if (!tick) tick=requestAnimationFrame(update); };
         window.addEventListener('scroll',queue,{passive:true,signal});
         window.addEventListener('resize',()=>{resized=true;queue();},{signal});
-        const observer=new ResizeObserver(queue);
+        // Results above the selected section can arrive after the browser's initial anchor jump.
+        // Keep the target in view until the reader starts interacting with the page.
+        for (const event of ['wheel','touchstart','pointerdown','keydown']) {
+            window.addEventListener(event,()=>{pinned=null;},{capture:true,passive:true,signal});
+        }
+        window.addEventListener('hashchange',followHash,{signal});
+        const observer=new ResizeObserver(()=>{
+            pinned?.scrollIntoView({behavior:'instant',block:'start'});
+            queue();
+        });
         targets.forEach(target=>observer.observe(target));
         signal.addEventListener('abort',()=>observer.disconnect(),{once:true});
+        followHash();
         update();
     }
     const geo = (id) => link(id,'https://www.ncbi.nlm.nih.gov/geo/query/acc.cgi?acc='+encodeURIComponent(id));
@@ -324,7 +357,7 @@
         document.querySelector('#inventory-find-dataset')?.addEventListener('click',()=>location.assign(url.pathname+'#catalog-search'));
         restoreAnalysisLink(record.sections,content,Object.keys(record.sections).sort()[0]);
         await window.mountAtacDownstream({record,panels,sections:record.sections,signal});
-        scrollToAnalysis(nav);
+        trackNavigation(nav);
     }
     async function detail(id) {
         const [record,meta,evidenceIndex,embeddingIndex]=await Promise.all([
@@ -356,12 +389,7 @@
             }
         }
         await nativeReady;
-        scrollToAnalysis(nav);
-    }
-    function scrollToAnalysis(nav) {
-        const target=document.getElementById(location.hash.slice(1));
-        if (target && root.contains(target)) target.scrollIntoView();
-        highlight(nav);
+        trackNavigation(nav);
     }
     const ids=url.searchParams.getAll('dataset'), archived=url.searchParams.getAll('archiveLibrary');
     const sampleRequest=ids.length+archived.length;

@@ -32,7 +32,7 @@ RELEASE="$HOME/.cache/multisaid/chromatin-annotations-20260919"
 python chromatin/annotation_api.py serve "$RELEASE" "$RELEASE/index-v1" --port 8893
 ```
 
-Open `/assays/accessibility/` and choose a sample. The existing sidebar leads to the following sections. A **Downstream analysis** label identifies the embedded results.
+Open `/assays/accessibility/` and choose a sample. **Data exploration** groups the sample overview, genome browser, peak count matrix, cell-level measurements and existing UMAP. **Downstream analysis** groups the following six sections in sidebar and page order.
 
 | ATAC sample section | Embedded analysis | Scope |
 |---|---|---|

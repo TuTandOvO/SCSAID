@@ -21,6 +21,39 @@ PLOT_LIMIT = 1200
 MEAN_LABEL = "Mean log2 counts per million (model AveExpr)"
 METHOD = "TMM normalization, limma-voom, robust empirical Bayes, BH adjustment within this contrast."
 REUSED_METHOD = "Donor pseudobulk, TMM normalization, voomWithQualityWeights, robust empirical Bayes, within-model BH."
+# Match the archived wording so a revised design never inherits a stale translation.
+STUDY_NOTE_ENGLISH = {
+    "6 库中仅供者 3、4 同时有小腿和耻骨上样本。按论文 Table S2 配对，部位与日晒混杂。另 2 库只作描述。": (
+        "Of the six libraries, only donors 3 and 4 provided both lower-leg and suprapubic samples. "
+        "The analysis pairs samples as in Table S2 of the paper. Anatomical site and sun exposure "
+        "are confounded. The other two libraries are descriptive only."
+    ),
+    "纳入 AA 3 库、健康活检 2 库、健康手术 3 库。主比较限定活检。另做取材对照、异来源对比和混合对照敏感性。": (
+        "The analysis includes three alopecia areata libraries, two healthy biopsy libraries and three "
+        "healthy surgical libraries. The primary comparison uses biopsies only. Additional analyses "
+        "compare collection methods in healthy controls, compare groups across collection methods "
+        "and assess sensitivity to combining the two control sources."
+    ),
+    "E18.5、PD0、PD2、PD4 各两个提交重复，较晚时期对较早时期共六组。独立动物、混池与建库批次无法逐项确认，限文库层面探索。": (
+        "Two replicates were submitted at each stage (E18.5, PD0, PD2 and PD4). The six contrasts "
+        "compare later stages with earlier stages. Animal independence, pooling and library "
+        "preparation batch could not be verified for each replicate. These comparisons are "
+        "exploratory at the library level."
+    ),
+    "BCC 内 IS 2 对 IC 4 为主比较。IS 内 SCC 2 对 BCC 2 为组织学比较。全队列另给加组织学与未加组织学两套敏感性。没有 IC 的 SCC，无法识别完整交互。": (
+        "The primary comparison uses two immunosuppressed (IS) and four immunocompetent (IC) basal "
+        "cell carcinoma (BCC) libraries. Within IS, the histology comparison uses two squamous cell "
+        "carcinoma (SCC) and two BCC libraries. Whole-cohort sensitivity analyses were fitted with "
+        "and without histology adjustment. There are no IC SCC libraries, so the full interaction "
+        "cannot be estimated."
+    ),
+    "复用 SSc 对 HC 供者模型。全皮肤 10 对 4，候选成纤维细胞 8 对 4。7 个模型共用同队列，另有删供者验证。": (
+        "The archived models compare donors with systemic sclerosis (SSc) and healthy controls (HC). "
+        "The whole-skin analysis includes 10 SSc donors and 4 controls. The candidate fibroblast "
+        "analysis includes 8 SSc donors and 4 controls. All seven models use the same cohort. "
+        "Additional sensitivity checks omit individual donors."
+    ),
+}
 REGION_SELECT = """SELECT r.region, r.chrom, r.start0 AS start, r.end0 AS end,
  r.logFC, r.p, r.FDR AS fdr, r.lo AS ci_low, r.hi AS ci_high,
  (SELECT group_concat(gene, '; ') FROM (
@@ -154,7 +187,8 @@ class Differential:
             if module == "Histone":
                 flags.insert(0, design[0]["basis"])
             else:
-                flags.append(study_notes.get(study, ""))
+                note = study_notes.get(study, "")
+                flags.append(STUDY_NOTE_ENGLISH.get(note, note))
             digest = self.hashes[f"review/query/{module}/{key}.sqlite"]
             self.records[module, key] = {
                 "id": key, "study": study, "module": module, "status": review["status"],

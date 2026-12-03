@@ -3,6 +3,10 @@
 [data-atac-browser] > .atac-status { margin:32px auto; padding:0 24px; max-width:1200px; }
 .atac-detail .mi-index { overflow-y:auto; }
 .atac-detail .mi-index svg { flex:none; }
+.atac-nav-group > h3 {
+    margin:16px 16px 6px; color:#4f6472; font:600 12px/1.4 Nunito,system-ui,sans-serif; letter-spacing:.02em;
+}
+.atac-group-links { display:grid; gap:2px; }
 .atac-detail .mi-hero { scroll-margin-top:50px; }
 .atac-detail .mi-study-value, .atac-detail :is(code,dd,h1) { overflow-wrap:anywhere; }
 .atac-detail .mi-qc > details { margin-top:16px; }
@@ -42,6 +46,10 @@
 @media(max-width:1199px){
     .atac-detail .mi-index { overflow:visible; }
     .atac-detail :is(.mi-hero,.atac-panel) { scroll-margin-top:134px; }
+    .atac-nav-group { flex:none; }
+    .atac-nav-group + .atac-nav-group { margin-left:16px; }
+    .atac-nav-group > h3 { position:sticky; left:10px; width:max-content; margin:4px 10px 0; }
+    .atac-group-links { display:flex; }
 }
 @media(max-width:600px){
     .atac-card { padding:16px; }

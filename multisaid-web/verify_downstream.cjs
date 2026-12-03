@@ -142,10 +142,20 @@ async function verifyAtacNavigation(page,origin,samples) {
         for (const [name,section] of Object.entries(panelSections)) {
             assert.equal(await page.locator('#'+section+' [data-downstream-panel="'+name+'"]').count(),1,name);
         }
-        for(const section of new Set(Object.values(panelSections))) {
-            assert.match(await nav.locator('a[href="#'+section+'"]').innerText(),/Downstream analysis/i,section);
+        const navOrder=[];
+        for (const [name, sections] of [
+            ['Data exploration',['overview','genome','matrix','cells','clustering']],
+            ['Downstream analysis',['landscape','regions','markers','differential','genes','enrichment']]
+        ]) {
+            const group=nav.getByRole('group',{name,exact:true});
+            await group.getByRole('heading',{name,exact:true}).waitFor();
+            const ids=await group.getByRole('link').evaluateAll(links=>links.map(a=>a.hash.slice(1)));
+            assert.deepEqual(ids,sections);
+            navOrder.push(...ids);
         }
-        assert.doesNotMatch(await nav.locator('a[href="#overview"]').innerText(),/Downstream/i);
+        assert.ok((await nav.getByRole('link').allTextContents()).every(name=>!name.includes('Downstream analysis')));
+        const bodyOrder=await page.locator('[data-atac-browser] :is(.mi-hero,.atac-panel)[id]').evaluateAll(nodes=>nodes.map(n=>n.id));
+        assert.deepEqual(bodyOrder,navOrder);
         await page.locator('#clustering canvas').waitFor({state:'attached'});
     }
     await page.setViewportSize({width:390,height:844});
@@ -164,6 +174,45 @@ async function verifyAtacNavigation(page,origin,samples) {
     await page.setViewportSize({width:1360,height:900});
 }
 
+async function verifyAtacPresentation(page,origin,catalog) {
+    const url=new URL(atacRoute,origin);
+    url.searchParams.set('dataset','human:GSE312129:GSM9338143');
+    url.searchParams.set('contrast','GSE312129_whole_main');
+    url.hash='downstream-differential';
+    await page.goto(url.href);
+    const diff=page.locator('#downstream-differential');
+    await diff.locator('tbody tr').first().waitFor();
+    const note=await diff.innerText();
+    assert.match(note,/systemic sclerosis/i);
+    assert.match(note,/candidate fibroblast/i);
+    assert.doesNotMatch(note,/\p{Script=Han}/u);
+
+    const go=catalog.enrichment.find(r=>r.key==='GSE312129_fibro_adjusted' && r.feature==='GO_nearest50k' && r.direction==='down');
+    assert.ok(go?.available);
+    await page.getByRole('link',{name:'Functional Enrichment',exact:true}).click();
+    const pathway=page.locator('#downstream-pathway');
+    await pathway.getByLabel('Library or fitted contrast').selectOption(go.key);
+    await pathway.getByLabel('Analysis result').selectOption(go.id);
+    const term='GOBP_POSITIVE_REGULATION_OF_AUTOPHAGY';
+    const source='https://www.gsea-msigdb.org/gsea/msigdb/human/geneset/'+term;
+    const link=pathway.locator('a[href="'+source+'"]');
+    await link.waitFor();
+    assert.equal(await link.innerText(),'MSigDB');
+    for (const width of [1440,390]) {
+        await page.setViewportSize({width,height:900});
+        const overlaps=await pathway.locator('tbody td').evaluateAll(cells=>cells.flatMap(td=>{
+            const range=document.createRange();
+            range.selectNodeContents(td);
+            const cell=td.getBoundingClientRect();
+            return [...range.getClientRects()].some(r=>r.width && (r.left<cell.left-1 || r.right>cell.right+1))
+                ? [td.cellIndex] : [];
+        }));
+        assert.deepEqual(overlaps,[],'Content outside enrichment cells at '+width+'px');
+        assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+1));
+    }
+    await page.setViewportSize({width:1360,height:900});
+}
+
 async function verifyStudy(page, origin, module) {
     const route = module === 'ATAC' ? '/assays/accessibility/' : '/assays/chromatin/';
     const query = (name, params = {}) => '/api/downstream/' + name + '?' + new URLSearchParams({module, ...params});
@@ -173,6 +222,7 @@ async function verifyStudy(page, origin, module) {
         return response.json();
     };
     const catalog = await api('catalog');
+    for (const model of catalog.contrasts) assert.doesNotMatch(model.restriction,/\p{Script=Han}/u,model.id);
     const target = catalog.contrasts.find(r => r.status==='exploratory');
     assert.ok(target, 'No archived exploratory contrast in '+module);
     const samples = module==='ATAC' ? await atacSamples(page,origin) : [];
@@ -188,6 +238,7 @@ async function verifyStudy(page, origin, module) {
     url.search = new URLSearchParams({analysis:'downstream',study:target.study,contrast:target.id});
     if(module==='ATAC') {
         await verifyAtacNavigation(page,origin,samples);
+        await verifyAtacPresentation(page,origin,catalog);
         url.searchParams.set('dataset',samples.find(r=>r.study===target.study).id);
         url.searchParams.set('tab','differential');
     }

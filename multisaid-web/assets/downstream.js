@@ -165,7 +165,7 @@
             const tr=tb.insertRow();
             for (const [k] of columns) {
                 const cell=tr.insertCell();
-                if (embedded && typeof r[k]==='number') cell.className='ds-number';
+                if (typeof r[k]==='number') cell.className='ds-number';
                 const value=render[k] ? render[k](r) : fmt(r[k]);
                 if (value instanceof Node) cell.append(value); else cell.textContent=value;
             }
@@ -484,10 +484,43 @@
         href.hash='genome';
         return anchor(recalledPeakSet(entry) ? 'View locus on native track' : 'View interval',href);
     }
+    function hasMsigdbSource(row) {
+        return /^https:\/\/www\.gsea-msigdb\.org\/gsea\/msigdb\/(?:human|mouse)\/geneset\/[^/?#\s]+$/i.test(row.description);
+    }
+    function pathwayDescription(row) {
+        if (!hasMsigdbSource(row)) return fmt(row.description);
+        const source=anchor('MSigDB',row.description);
+        source.setAttribute('aria-label','View '+row.term+' in MSigDB');
+        return source;
+    }
+    function pathwayTerm(row) {
+        const words=fmt(row.term).split('_');
+        const term=document.createDocumentFragment();
+        for (const [i,word] of words.entries()) {
+            if (i>0) term.append('_',el('wbr'));
+            term.append(word);
+        }
+        return term;
+    }
+    function associatedGenes(row) {
+        if (!row.genes) return fmt(row.genes);
+        const names=row.genes.split(',').map(name=>name.trim()).filter(Boolean);
+        const list=names.join(', ');
+        if (names.length<=12) return list;
+        const details=el('details',null,'ds-gene-list');
+        details.append(el('summary',names.length+' listed genes'),el('p',list));
+        return details;
+    }
     function resultTable(kind, entry, data, outLogo, signal) {
         const keys=(data.columns||entry.columns||Object.keys(data.rows[0]||{})).map(c=>typeof c==='string'?c:c.key);
-        const cols=keys.map(k=>[k,columnNames[k]||k.replaceAll('_',' ')]);
+        const sourceColumn=kind==='pathway' && data.rows.every(hasMsigdbSource);
+        const cols=keys.map(k=>[k,k==='description' && sourceColumn ? 'Source' : columnNames[k]||k.replaceAll('_',' ')]);
         const render={};
+        if (kind==='pathway') {
+            render.term=pathwayTerm;
+            render.description=pathwayDescription;
+            render.genes=associatedGenes;
+        }
         let activeMotif;
         const showLogo=renderer(outLogo,async sign=>{
             const d=await read('enrichment',{result:entry.id,logo:activeMotif,limit:1},sign);
@@ -604,7 +637,8 @@
                     const currentLogo=el('div');logo.replaceChildren(currentLogo);
                     return [nav,resultTable(kind,entry,data,currentLogo,subtask.signal)];
                 }
-                const rowLabel=r=>String(r.description||r.tf||r.term||r.motif);
+                const rowLabel=r=>kind==='pathway' && hasMsigdbSource(r) ? r.term.replaceAll('_',' ') :
+                    String(r.description||r.tf||r.term||r.motif);
                 const score=r=>r.neg_log10_adj_p ?? (Number.isFinite(r.fdr)&&r.fdr>=0?-Math.log10(Math.max(1e-300,r.fdr)):null);
                 return [nav,bars(data.rows,rowLabel,score,labels[kind]+' · current page','−log₁₀ adjusted P',view.value)];
             },subtask.signal);
