@@ -30,3 +30,11 @@ The service binds to loopback. Expose the enumerated GET/HEAD routes through the
 The aggregate mode publishes counts by comparison group and heatmaps of group means. Both the group and the measured observations used in each mean must include at least two samples. Sample design responses omit individual identifiers, blocks and contributions. GSE312129 paired associations support region/gene filtering and pagination. Its responses omit donor records and paired RNA and ATAC measurements. All TSV endpoints are closed. Native cell-level plots remain available within an individual sample.
 
 A separately approved private preview can be built with both `--donor-details` and `--tsv` alongside the other preparation options. Its service must also opt into both features on the command line. The validation script accepts a second, private preview port to compare every aggregate GSE312129 heatmap value to its source donor measurements. For a private single-port check, use `--donor-details`. Do not locate a private preview behind the public proxy.
+
+## First installation on the website server
+
+The December 2026 installation uses the existing multiSAID virtual host with a separate loopback service on port 9210. Stage the versioned archive, cache, code and manifest under the new ATAC release. Give the service group `multisaid-atac-read` read access to that release. The group reads the deployment on disk. Only the listed HTTP projections can be reached through the public hostname.
+
+With the previous static release still active, run `bash atac-service-ops.sh install "$RUN_ID" --paired` from a directory containing the matching `skin-multisaid-downstream.conf`. The installer checks the pinned initial server configuration, verifies the aggregate responses and reloads Nginx. The public API stays closed until the frontend release with the corresponding downstream asset is activated. The chart page accepts locally generated blob images to support PNG export.
+
+For rollback, restore the recorded previous static release first, then run `bash atac-service-ops.sh rollback "$RUN_ID"`. Both tools check their expected state before making changes. The installer keeps configuration backups and service receipts in `/srv/multisaid/atac-downstream/log/$RUN_ID/service-install/`.
