@@ -327,6 +327,8 @@ def mirna_sample_page(*, public_data, targets, enrichment):
 def downstream_entry(enabled, module):
     if not enabled:
         return ""
+    if module == "ATAC":
+        return '<div data-downstream-module="ATAC" hidden></div>'
     return (f'<div data-downstream-module="{module}" class="downstream-entry">'
             '<a href="?analysis=downstream">Downstream analysis</a></div>')
 
@@ -337,7 +339,7 @@ def atac_sample_page(*, public_data, matrices=False, downstream=False):
     {downstream_entry(downstream, "ATAC")}
     <div data-atac-browser{flag}></div>
     <noscript>Enable JavaScript to browse ATAC-seq samples and chromatin accessibility.</noscript>""",
-                 catalog=True, public_data=public_data, asset_version="20261202-library-qc",
+                 catalog=True, public_data=public_data, asset_version="20261203-atac-inline" if downstream else "20261202-library-qc",
                  styles=("mirna-demo-catalog.css", "mirna-samples.css", "atac-samples.css") + (("downstream.css",) if downstream else ()),
                  extra_scripts=(("/assets/downstream.js",) if downstream else ()) +
                                ("/assets/mirna-demo-catalog.js", "/assets/paper-review.js", "/assets/atac-analysis.js", "/assets/atac-samples.js"))

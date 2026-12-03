@@ -43,9 +43,28 @@
 .ds-export button { min-height:28px; font-size:.8rem; padding:3px 8px; }
 .ds-legend { list-style:none; display:flex; flex-wrap:wrap; gap:8px; padding:0; }
 .ds-legend li { padding-left:6px; }
+.atac-nav-downstream, .ds-inline-label {
+    display:block; color:#476477; font-size:.75rem; line-height:1.4; font-weight:500;
+}
+.atac-nav-downstream { margin-top:2px; }
+.atac-archive-list, .atac-archive-heading { width:min(1120px,calc(100% - 48px)); margin:24px auto; }
+.atac-archive-list summary { cursor:pointer; font-weight:600; }
+.atac-archive-list li { margin:6px 0; }
+.ds-inline.ds-workspace {
+    box-sizing:border-box; width:100%; min-width:0; margin:0 0 16px; padding:24px 28px;
+    border:1px solid #ddd; border-radius:4px; scroll-margin-top:70px;
+}
+.ds-inline .ds-inline-title { color:#303e48; font-size:17px; font-weight:600; margin:4px 0 12px; }
+.ds-inline .ds-scroll table { width:max-content; min-width:100%; }
+.ds-inline .ds-scroll :is(th,td) { overflow-wrap:normal; }
+.ds-inline .ds-scroll :is(th,.ds-number) { white-space:nowrap; }
+@media (max-width:1199px) {
+    .ds-inline.ds-workspace { scroll-margin-top:144px; }
+}
 @media (max-width:600px) {
     .downstream-entry,.ds-workspace { width:calc(100% - 28px); }
     .ds-controls { gap:10px; }
     .ds-workspace label { min-width:min(140px,100%); }
     .ds-workspace figure > svg { min-width:min(580px,145vw); }
+    .ds-inline.ds-workspace { padding:16px; }
 }

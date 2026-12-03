@@ -4,7 +4,13 @@
     const root = document.querySelector('[data-atac-browser]');
     if (!root) return;
     const url = new URL(location.href);
-    if (document.querySelector('[data-downstream-module]') && url.searchParams.get('analysis') === 'downstream') return;
+    const downstream = Boolean(document.querySelector('[data-downstream-module="ATAC"]'));
+    const legacy = downstream && url.searchParams.get('analysis') === 'downstream';
+    const downstreamSections = {
+        profile:'landscape', annotation:'regions', markers:'markers', differential:'differential',
+        activity:'genes', pathway:'enrichment', motif:'enrichment'
+    };
+    const downstreamSectionIds = new Set(Object.values(downstreamSections));
     const controller = new AbortController();
     const {signal} = controller;
     window.addEventListener('pagehide', event => { if (!event.persisted) controller.abort(); });
@@ -60,8 +66,53 @@
     const optional = path => read(path).catch(() => null);
     const release = 'unified_release_20261123_v8';
     const released = path => optional(path).then(data=>data?.release===release ? data : null);
-    const studyInfo = released('/assets/atac-studies.json');
-    const coordinateIndex = released('/assets/atac-native-qc-20261202/index.json');
+    const studyInfo = () => released('/assets/atac-studies.json');
+    const coordinateIndex = () => released('/assets/atac-native-qc-20261202/index.json');
+    const supplementalSections={annotation:'regions',motif:'enrichment'};
+    async function archiveLibraries() {
+        const catalog=await window.readAtacDownstreamCatalog();
+        if (catalog.module!=='ATAC' || !Array.isArray(catalog.enrichment)) throw Error('Invalid ATAC archive catalog.');
+        const libraries=new Map();
+        for (const r of catalog.enrichment) {
+            if (r.module!=='ATAC' || r.scope!=='extra_candidate' || !r.available || r.dataset_id ||
+                !Object.hasOwn(supplementalSections,r.kind) || !r.study || !r.key) continue;
+            const id=r.study+':'+r.key;
+            if (!libraries.has(id)) libraries.set(id,{study:r.study,sample:r.key,archiveLibrary:r.key,
+                reference:r.assembly,sections:{}});
+            libraries.get(id).sections[r.kind]=supplementalSections[r.kind];
+        }
+        return [...libraries.values()].sort((a,b)=>a.study.localeCompare(b.study)||a.sample.localeCompare(b.sample));
+    }
+    async function showArchiveList(study) {
+        try {
+            const records=(await archiveLibraries()).filter(r=>!study || r.study===study);
+            if (!records.length) {
+                if (study) root.append(status('No ATAC sample is indexed for '+study+'.'));
+                return;
+            }
+            const box=node('details',null,'atac-archive-list');
+            box.dataset.atacArchiveLibraries='';
+            box.open=Boolean(study);
+            box.append(node('summary','Archive-only libraries · '+records.length+' · HOLD'));
+            const list=node('ul');
+            for (const r of records) {
+                const dest=new URL(url.pathname,url);
+                dest.searchParams.set('study',r.study);dest.searchParams.set('archiveLibrary',r.sample);
+                const tab=legacy && url.searchParams.get('tab');
+                if (tab && !Object.hasOwn(r.sections,tab)) {
+                    dest.searchParams.set('analysis','downstream');dest.searchParams.set('tab',tab);
+                } else {
+                    dest.hash='downstream-'+(tab || Object.keys(r.sections).sort()[0]);
+                }
+                const a=link(r.study+' · '+r.sample,dest.href);a.dataset.archiveLibrary=r.sample;
+                const li=node('li');li.append(a);list.append(li);
+            }
+            box.append(list);
+            root.append(box);
+        } catch {
+            root.append(status('The archive-only library catalog could not be loaded. Reload this page to retry.'));
+        }
+    }
     async function browse() {
         const records = [];
         const ids = new Set();
@@ -80,7 +131,16 @@
             offset = data.next_offset;
         } while (offset != null);
         if (records.length !== total) throw Error('Incomplete catalog');
-        const [meta,coordinates] = await Promise.all([studyInfo,coordinateIndex]);
+        const requestedStudy = downstream && url.searchParams.get('study');
+        if (requestedStudy && !records.some(r=>r.study===requestedStudy)) {
+            const title=node('h1','ATAC-seq libraries · '+requestedStudy);
+            const heading=node('div',null,'atac-archive-heading');
+            heading.append(title,link('Browse all ATAC samples',url.pathname));
+            root.replaceChildren(heading);
+            await showArchiveList(requestedStudy);
+            return;
+        }
+        const [meta,coordinates] = await Promise.all([studyInfo(),coordinateIndex()]);
         const rows = records.map(r => {
             const m = meta?.samples?.[r.id];
             const entry = coordinates?.samples?.[[r.species,r.study,r.sample].join(':')];
@@ -95,7 +155,8 @@
         const listing = node('div');
         root.append(listing);
         renderAssayCatalog({host:listing, records:rows, title:'Browse ATAC-seq Datasets',
-            description:'Browse '+total+' single-cell chromatin accessibility datasets from '+new Set(rows.map(r=>r.study)).size+' skin studies.',
+            description:legacy ? 'Choose a sample to open the downstream analysis in its detail page.' :
+                'Browse '+total+' single-cell chromatin accessibility datasets from '+new Set(rows.map(r=>r.study)).size+' skin studies.',
             columns:{sample:'Sample',study:'Study',species:'Species',assembly:'Assembly',platform:'Assay',umap:'UMAP',condition:'Condition',tissue:'Tissue'},
             facets, secondaryFacets:[], defaultSort:'sample', unit:'samples',
             searchText:r=>[r.id,r.label,r.sample,r.study,r.assembly,r.condition,r.tissue].join(' ')});
@@ -104,14 +165,20 @@
             document.querySelector('#inventory-find-dataset')?.click();
             history.replaceState(null,'',location.pathname+location.search);
         }
+        if (downstream && !requestedStudy) await showArchiveList();
     }
-    function sectionNav() {
+    function sectionNav(visibleSections=sections) {
         const nav = node('aside',null,'mi-index');
         nav.setAttribute('aria-label','Sample navigation');
         const links = node('nav');
         links.setAttribute('aria-label','Sample analyses');
-        for (const [id,title,icon] of sections) {
-            const a=link(title,'#'+id);
+        for (const [id,title,icon] of visibleSections) {
+            const a=link(null,'#'+id);
+            const label=node('span',title);
+            if (downstream && downstreamSectionIds.has(id)) {
+                label.append(node('small','Downstream analysis','atac-nav-downstream'));
+            }
+            a.append(label);
             const svg=document.createElementNS('http://www.w3.org/2000/svg','svg');
             const use=document.createElementNS(svg.namespaceURI,'use');
             use.setAttribute('href','/assets/vellum-icons.svg#'+icon);
@@ -122,19 +189,40 @@
         return nav;
     }
     function highlight(nav) {
-        const links = [...nav.querySelectorAll('nav a')];
+        const strip = nav.querySelector('nav');
+        const links = [...strip.querySelectorAll('a')];
         const targets = links.map(a=>document.getElementById(a.hash.slice(1)));
-        let tick;
+        let tick, previous, anchorTop, resized=true;
         function update() {
             tick = null;
-            const line = (innerWidth >= 1200 ? 50 : nav.getBoundingClientRect().bottom) + 36;
+            const compact = innerWidth < 1200;
+            const visibleTop = compact ? nav.getBoundingClientRect().bottom : nav.getBoundingClientRect().top;
+            if (resized) {
+                const padding=parseFloat(getComputedStyle(document.documentElement).scrollPaddingTop) || 0;
+                const margin=parseFloat(getComputedStyle(targets[1]).scrollMarginTop) || 0;
+                anchorTop=padding+margin;
+            }
+            const line = Math.max(visibleTop+36,anchorTop+2);
             let current = 0;
             targets.forEach((elem,i)=>{ if (elem.getBoundingClientRect().top <= line) current=i; });
-            links.forEach((a,i)=>{ if (i===current) a.setAttribute('aria-current','location'); else a.removeAttribute('aria-current'); });
+            if (current===previous && !resized) return;
+            resized=false;
+            if (previous!==undefined) links[previous].removeAttribute('aria-current');
+            previous=current;
+            const active=links[current];
+            active.setAttribute('aria-current','location');
+            if (compact) {
+                const view=strip.getBoundingClientRect(), item=active.getBoundingClientRect();
+                if (item.left<view.left) strip.scrollLeft+=item.left-view.left;
+                else if (item.right>view.right) strip.scrollLeft+=item.right-view.right;
+            }
         }
         const queue=()=>{ if (!tick) tick=requestAnimationFrame(update); };
         window.addEventListener('scroll',queue,{passive:true,signal});
-        window.addEventListener('resize',queue,{signal});
+        window.addEventListener('resize',()=>{resized=true;queue();},{signal});
+        const observer=new ResizeObserver(queue);
+        targets.forEach(target=>observer.observe(target));
+        signal.addEventListener('abort',()=>observer.disconnect(),{once:true});
         update();
     }
     const geo = (id) => link(id,'https://www.ncbi.nlm.nih.gov/geo/query/acc.cgi?acc='+encodeURIComponent(id));
@@ -183,39 +271,113 @@
             qc.append(link('View paper comparison','#paper-comparison'));
         }
         content.append(studyCard,qc);
-        const panels={};
-        for (const [key,title] of sections.slice(1)) {
-            const section=node('section',null,'atac-panel');section.id=key;
-            const heading=node('h2',title);heading.id=key+'-heading';
-            section.setAttribute('aria-labelledby',heading.id);
-            panels[key]=node('div');
-            section.append(heading,panels[key]);content.append(section);
-        }
+        const panels=analysisPanels(content,sections);
         root.classList.add('atac-detail');
         root.replaceChildren(nav,hero,content);
         document.title=record.label+' · '+record.study+' | MultiSAID';
         document.querySelector('#inventory-find-dataset')?.addEventListener('click',()=>location.assign(backUrl()+'#catalog-search'));
         return {panels,nav};
     }
+    function analysisPanels(content,visibleSections) {
+        const panels={};
+        for (const [key,title] of visibleSections.slice(1)) {
+            const section=node('section',null,'atac-panel');section.id=key;
+            const heading=node('h2',title);heading.id=key+'-heading';
+            section.setAttribute('aria-labelledby',heading.id);
+            panels[key]=node('div');
+            section.append(heading,panels[key]);content.append(section);
+        }
+        return panels;
+    }
+    function restoreAnalysisLink(available,messageHost,defaultTab) {
+        if (!legacy) return;
+        const tab=url.searchParams.get('tab') || defaultTab;
+        url.searchParams.delete('analysis');
+        url.searchParams.delete('tab');
+        if (Object.hasOwn(available,tab)) {
+            url.hash='downstream-'+tab;
+        } else {
+            url.hash='overview';
+            messageHost.prepend(status(tab==='paired' ?
+                'Paired RNA and ATAC analysis is indexed for GSE312129 only.' :
+                'The requested analysis is unavailable for this library.'));
+        }
+        history.replaceState(null,'',url);
+    }
+    async function archiveDetail(id) {
+        const study=url.searchParams.get('study');
+        const matches=(await archiveLibraries()).filter(r=>r.sample===id && (!study || study===r.study));
+        if (matches.length!==1) throw Error('Unknown archive library.');
+        const record=matches[0];
+        const visibleSections=sections.filter(([key])=>key==='overview'||Object.values(record.sections).includes(key));
+        const nav=sectionNav(visibleSections);
+        nav.prepend(node('small','Archive-only · HOLD','atac-use'));
+        const hero=node('section',null,'mi-hero'),inner=node('div',null,'mi-inner');
+        hero.id='overview';
+        inner.append(node('p','Archive-only library · HOLD','mi-eyebrow'),node('h1',record.sample),
+            factList([['Study',record.study],['Assembly',record.reference]],'mi-hero-facts'));
+        hero.append(inner);
+        const content=node('div',null,'mi-content'),panels=analysisPanels(content,visibleSections);
+        root.classList.add('atac-detail');
+        root.replaceChildren(nav,hero,content);
+        document.title=record.sample+' · '+record.study+' | MultiSAID';
+        document.querySelector('#inventory-find-dataset')?.addEventListener('click',()=>location.assign(url.pathname+'#catalog-search'));
+        restoreAnalysisLink(record.sections,content,Object.keys(record.sections).sort()[0]);
+        await window.mountAtacDownstream({record,panels,sections:record.sections,signal});
+        scrollToAnalysis(nav);
+    }
     async function detail(id) {
         const [record,meta,evidenceIndex,embeddingIndex]=await Promise.all([
-            read(api+'detail?'+new URLSearchParams({dataset:id})),studyInfo,
-            released('/assets/atac-evidence/catalog.json'),coordinateIndex]);
+            read(api+'detail?'+new URLSearchParams({dataset:id})),studyInfo(),
+            released('/assets/atac-evidence/catalog.json'),coordinateIndex()]);
         if (record.id!==id || !Array.isArray(record.tools) || !record.metrics) throw Error('Unknown sample.');
-        const {panels,nav}=summary(record,meta?.samples?.[id],meta?.studies?.[record.study]);
+        if (legacy && url.searchParams.has('study') && url.searchParams.get('study')!==record.study) {
+            url.searchParams.delete('dataset');
+            history.replaceState(null,'',url);
+            return browse();
+        }
+        const specimen=meta?.samples?.[id];
+        const {panels,nav}=summary(record,specimen,meta?.studies?.[record.study]);
+        const analysisSections=record.study==='GSE312129' ? {...downstreamSections,paired:'genes'} : downstreamSections;
+        restoreAnalysisLink(analysisSections,root.querySelector('.mi-study'),'differential');
         const gate=node('small','Public visualization · '+(record.metrics['Public visualization'] || 'Not reported'),'atac-use');
         nav.prepend(gate);
-        await window.renderAtacAnalysis({record,panels,evidenceIndex,embeddingIndex,signal,read,node,link,status,factList,fullMatrix:root.hasAttribute('data-atac-matrices')});
-        const target=panels[location.hash.slice(1)]?.parentElement;
-        if (target) target.scrollIntoView();
+        const nativeReady=window.renderAtacAnalysis({record,panels,evidenceIndex,embeddingIndex,signal,read,node,link,status,factList,
+            fullMatrix:root.hasAttribute('data-atac-matrices'),downstream});
+        if (downstream) {
+            try {
+                await window.mountAtacDownstream({record,specimen,panels,sections:analysisSections,signal});
+            } catch (error) {
+                if (signal.aborted) return;
+                console.error('ATAC downstream analysis',error.message);
+                for (const key of downstreamSectionIds) {
+                    panels[key].append(status('The downstream analysis could not be loaded. Reload this page to retry.'));
+                }
+            }
+        }
+        await nativeReady;
+        scrollToAnalysis(nav);
+    }
+    function scrollToAnalysis(nav) {
+        const target=document.getElementById(location.hash.slice(1));
+        if (target && root.contains(target)) target.scrollIntoView();
         highlight(nav);
     }
-    const ids=url.searchParams.getAll('dataset');
-    root.replaceChildren(status(ids.length?'Loading sample…':'Loading datasets…'));
-    (ids.length===0 ? browse() : ids.length===1 && ids[0].length<=360 && ids[0] ? detail(ids[0]) : Promise.reject(Error('Invalid sample'))).catch(error=>{
+    const ids=url.searchParams.getAll('dataset'), archived=url.searchParams.getAll('archiveLibrary');
+    const sampleRequest=ids.length+archived.length;
+    async function start() {
+        if (!sampleRequest) return browse();
+        if (sampleRequest===1) {
+            if (ids[0] && ids[0].length<=360) return detail(ids[0]);
+            if (downstream && archived[0] && archived[0].length<=360) return archiveDetail(archived[0]);
+        }
+        throw Error('Invalid sample.');
+    }
+    root.replaceChildren(status(sampleRequest?'Loading sample…':'Loading datasets…'));
+    start().catch(error=>{
         if (signal.aborted) return;
         console.error('ATAC browser',error.message);
-        const msg=status(ids.length?'This dataset could not be opened.':'The ATAC catalog could not be loaded.');
+        const msg=status(sampleRequest?'This dataset could not be opened.':'The ATAC catalog could not be loaded.');
         const retry=node('button','Retry');retry.onclick=()=>location.reload();
         msg.append(' ',retry,' ',link('Return to Sample Browser',backUrl()));root.replaceChildren(msg);
     });

@@ -1,6 +1,6 @@
 # Internal epigenomics analysis preview
 
-ATAC and ChIP/CUT use the normal assay routes and the existing navigation. When the downstream option is enabled, the study and sample pages link to the private analysis workspace. The public build omits those controls. The computational status of each result, including HOLD, diagnostic-only and candidate scope, follows the source release.
+The ATAC preview opens analyses inside the original sample page. ChIP/CUT uses its study analysis workspace. Both require the downstream preview option. The computational status of each result, including HOLD, diagnostic-only and candidate scope, follows the source release.
 
 - [Feature and source audit](audit.md)
 - [Executed scientific and browser checks](validation.md)
@@ -32,7 +32,21 @@ RELEASE="$HOME/.cache/multisaid/chromatin-annotations-20260919"
 python chromatin/annotation_api.py serve "$RELEASE" "$RELEASE/index-v1" --port 8893
 ```
 
-Open `/assays/accessibility/?analysis=downstream` or `/assays/chromatin/?analysis=downstream` on the preview host. The default homepage and the other assay builds retain their pre-existing behavior.
+Open `/assays/accessibility/` and choose a sample. The existing sidebar leads to the following sections. A **Downstream analysis** label identifies the embedded results.
+
+| ATAC sample section | Embedded analysis | Scope |
+|---|---|---|
+| Accessibility Landscape | TSS profile and heatmap | Selected library |
+| Peaks & Annotation | Genome-wide peak annotations and distance to TSS | Selected library |
+| Cell-type Marker Peaks | Cluster marker rankings, heatmaps and peak accessibility | Selected library and cluster. Cluster IDs can be used without a validated cell-type label |
+| Differential Regions | Fitted contrasts, volcano and MA plots, heatmap and peak table | Study and fitted model |
+| Gene Activity | Gene activity scores and UMAP | Selected library |
+| Gene Activity | Paired RNA and ATAC associations | GSE312129 only, across donors |
+| Functional Enrichment | Pathways and motif enrichment | Fitted contrast or library, as identified in the result |
+
+For example, `/assays/accessibility/?dataset=human%3AGSE312129%3AGSM9338143#downstream-differential` opens the differential results for that study from the GSM9338143 sample page. In ChIP/CUT, open `/assays/chromatin/?analysis=downstream`.
+
+The main ATAC inventory contains 66 entries. The preview also lists seven archive-only libraries from GSE227783 and GSE277165 that have peak annotation and motif results. Four GSE308361 libraries use a re-called peak set for their library-level motif result. Their peak coordinates can be compared with the native genome track on the same assembly, while peak counts and row IDs belong to their respective versions.
 
 ## Staging prepared data
 

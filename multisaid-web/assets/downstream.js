@@ -1,16 +1,16 @@
-(() => {
+(function initializeDownstream(embedded) {
     'use strict';
 
-    const host = document.querySelector('[data-downstream-module]');
+    const host = embedded?.host || document.querySelector('[data-downstream-module]');
     if (!host) return;
-    const module = host.dataset.downstreamModule;
+    const module = embedded ? 'ATAC' : host.dataset.downstreamModule;
     const url = new URL(location.href);
     const label = module === 'ATAC' ? 'ATAC-seq' : 'ChIP-seq / CUT';
     const labels = {
         differential:'Differential analysis', annotation:'Peak annotation', motif:'Motif enrichment',
         pathway:'Functional enrichment', profile:'TSS profiles'
     };
-    if(module==='ATAC') Object.assign(labels,{activity:'Gene activity',markers:'Cluster marker peaks'});
+    if(module==='ATAC') Object.assign(labels,{activity:'Gene activity',markers:'Cluster marker peaks',paired:'Paired RNA and ATAC'});
     function el(tag, text, cls) {
         const node = document.createElement(tag);
         if (text != null) node.textContent = text;
@@ -22,7 +22,52 @@
         a.href = href;
         return a;
     }
-    window.downstreamReviewLink = (study, tab) => {
+    if (module==='ATAC' && !embedded) {
+        let catalogRequest;
+        function sharedCatalog() {
+            if (!catalogRequest) catalogRequest=read('catalog').catch(error=>{catalogRequest=null;throw error;});
+            return catalogRequest;
+        }
+        window.readAtacDownstreamCatalog=sharedCatalog;
+        window.mountAtacDownstream=({record,specimen,panels,sections,signal})=>{
+            if (signal.aborted) return;
+            const pending=new Map();
+            const observer=typeof IntersectionObserver==='function' ? new IntersectionObserver(entries=>{
+                for (const entry of entries) if (entry.isIntersecting) mount(entry.target);
+            }) : null;
+            function mount(card) {
+                const context=pending.get(card);
+                if (!context || signal.aborted) return;
+                pending.delete(card);
+                observer?.unobserve(card);
+                initializeDownstream(context);
+            }
+            function mountTarget() {
+                const target=document.getElementById(location.hash.slice(1));
+                if (!target) return;
+                for (const card of pending.keys()) if (target.contains(card)) mount(card);
+            }
+            for (const [tab,section] of Object.entries(sections)) {
+                const parent=panels[section];
+                if (!parent || parent.querySelector('[data-downstream-panel="'+tab+'"]')) continue;
+                const card=el('article',null,'ds-inline ds-workspace');
+                card.id='downstream-'+tab;
+                card.dataset.downstreamPanel=tab;
+                const heading=el('h3',labels[tab],'ds-inline-title');
+                heading.id=card.id+'-title';card.setAttribute('aria-labelledby',heading.id);
+                const content=el('div');
+                card.append(el('small','Downstream analysis','ds-inline-label'),heading,content);
+                parent.append(card);
+                pending.set(card,{host:content,record,specimen,tab,signal,sharedCatalog});
+                if (observer) observer.observe(card); else mount(card);
+            }
+            window.addEventListener('hashchange',mountTarget,{signal});
+            signal.addEventListener('abort',()=>{observer?.disconnect();pending.clear();},{once:true});
+            mountTarget();
+        };
+        return;
+    }
+    if (!embedded) window.downstreamReviewLink = (study, tab) => {
         const href = new URL(location.href);
         href.hash = '';
         href.searchParams.set('analysis','downstream');
@@ -30,21 +75,24 @@
         href.searchParams.set('tab',tab);
         return anchor('Open ' + labels[tab].toLowerCase() + ' for ' + study, href);
     };
-    if (url.searchParams.get('analysis') !== 'downstream') return;
-
-    document.title = label + ' downstream analysis | MultiSAID';
-    const catalogBack = new URL(url);
-    for (const param of ['analysis','tab','study','contrast']) catalogBack.searchParams.delete(param);
-    catalogBack.hash = '';
-    document.querySelector('#inventory-find-dataset')?.addEventListener('click',()=>location.assign(location.pathname+'#catalog-search'));
-    host.className = 'ds-workspace';
+    if (!embedded && url.searchParams.get('analysis') !== 'downstream') return;
     const tabs = el('nav',null,'ds-tabs');
     tabs.setAttribute('aria-label','Analysis type');
     const selection = el('div',null,'ds-controls');
     const body = el('section');
     const note = text => el('p',text,'ds-note');
-    host.replaceChildren(anchor(url.searchParams.has('dataset') ? '← Sample details' : '← Sample browser', catalogBack),
-        el('h1',label + ' downstream analysis'), note('Internal review · HOLD'), selection,tabs,body);
+    if (embedded) {
+        host.replaceChildren(body);
+    } else {
+        document.title = label + ' downstream analysis | MultiSAID';
+        const catalogBack = new URL(url);
+        for (const param of ['analysis','tab','study','contrast']) catalogBack.searchParams.delete(param);
+        catalogBack.hash = '';
+        document.querySelector('#inventory-find-dataset')?.addEventListener('click',()=>location.assign(location.pathname+'#catalog-search'));
+        host.className = 'ds-workspace';
+        host.replaceChildren(anchor(url.searchParams.has('dataset') ? '← Sample details' : '← Sample browser', catalogBack),
+            el('h1',label + ' downstream analysis'), note('Internal review · HOLD'), selection,tabs,body);
+    }
 
     const ns = 'http://www.w3.org/2000/svg';
     const num = new Intl.NumberFormat('en-US',{maximumSignificantDigits:5});
@@ -55,7 +103,7 @@
         if(Math.abs(x)<1e-4) return x.toExponential(3);
         return num.format(x);
     }
-    let catalog, study, activeTab, task;
+    let catalog, study, activeTab, task, sampleLibrary;
     const panels = {};
     function api(route, params) {
         const args = new URLSearchParams({module});
@@ -117,6 +165,7 @@
             const tr=tb.insertRow();
             for (const [k] of columns) {
                 const cell=tr.insertCell();
+                if (embedded && typeof r[k]==='number') cell.className='ds-number';
                 const value=render[k] ? render[k](r) : fmt(r[k]);
                 if (value instanceof Node) cell.append(value); else cell.textContent=value;
             }
@@ -141,6 +190,30 @@
     }
     function unique(values) { return Array.from(new Set(values.filter(Boolean))).sort(); }
     function selected(entries) { return (entries||[]).filter(r=>r.study===study.value); }
+    function currentLibrary(record,specimen) {
+        if (record.archiveLibrary) {
+            const confirmed=selected(catalog.enrichment).some(row=>row.kind==='annotation' && row.scope==='extra_candidate' &&
+                row.available && row.key===record.archiveLibrary && row.key===record.sample);
+            return confirmed ? record.sample : null;
+        }
+        const ids=[record.id,[record.species,record.study,record.sample].join(':')];
+        const annotations=selected(catalog.enrichment).filter(row=>row.kind==='annotation' && row.dataset_id && ids.includes(row.dataset_id));
+        const keys=unique(annotations.map(row=>row.key));
+        if (keys.length) return keys.length===1 ? keys[0] : null;
+        const gsm=record.sample?.match(/^(GSM\d+)(?:[._-]|$)/)?.[1];
+        if (gsm && specimen?.gsm && gsm!==specimen.gsm) return null;
+        return gsm || specimen?.gsm || record.sample;
+    }
+    function scope(text) {
+        return note(text+' · '+catalog.status);
+    }
+    function recalledMotif(entry) {
+        return Boolean(embedded && sampleLibrary && entry.study===study.value && entry.feature==='motif_native' &&
+            entry.key===sampleLibrary+'_recall');
+    }
+    function recalledPeakSet(entry) {
+        return embedded && (entry.version==='recalled_exploratory' || recalledMotif(entry));
+    }
     function message(error) { return feedback('Unable to load this result. '+error.message); }
 
     // Each refresh owns its request. A response can update only its own panel.
@@ -269,7 +342,7 @@
     function datasetMetadata(r) {
         const summary=el('div');
         summary.append(facts([['Evidence',r.status],['Genome assembly',r.assembly||r.build],['Version',r.version||r.branch],
-            ['Scope',r.scope],['Assay',r.assay],['Target',r.target]]));
+            ['Peak set',recalledPeakSet(r) ? 'Re-called peak set (exploratory)' : null],['Scope',r.scope],['Assay',r.assay],['Target',r.target]]));
         if(r.restriction) summary.append(note(r.restriction));
         if(r.method || r.source || r.source_sha256 || r.sha256) {
             const details=el('details');
@@ -283,8 +356,18 @@
     }
     panels.differential=(signal)=>{
         const entries=selected(catalog.contrasts);
+        if (embedded) body.append(scope('Study comparison · '+study.value));
         if (!entries.length) return body.append(feedback('No supported group comparison was archived for '+study.value+'. Biological replicates and a study-specific design are required.'));
-        const initial=entries.find(r=>r.id===new URL(location.href).searchParams.get('contrast')) || entries[0];
+        const requested=new URL(location.href).searchParams.get('contrast');
+        const match=requested && entries.find(r=>r.id===requested);
+        if (embedded && requested && !match) {
+            body.append(feedback('The requested contrast is unavailable for '+study.value+'.'),action('Show available comparisons',()=>{
+                sync({contrast:null}); body.replaceChildren(); panels.differential(signal);
+            }));
+            return;
+        }
+        const initial=match || entries[0];
+        let changed=false;
         const reference=choose([]),comparison=choose([]),cell=choose([]),model=choose([]);
         const fields=controls(control('Reference group',reference),control('Comparison group',comparison));
         if(module==='ATAC') fields.append(control('Cell type / population',cell));
@@ -308,7 +391,8 @@
         function load() {
             modelTask?.abort();modelTask=new AbortController();
             if(signal.aborted) return;
-            const entry=entries.find(r=>r.id===model.value);sync({contrast:entry.id});
+            const entry=entries.find(r=>r.id===model.value);
+            if (!embedded || changed) sync({contrast:entry.id});
             const filters=el('form',null,'ds-controls');
             const fdr=numberInput(1,0,1,'any'), fc=numberInput(0,0,null,'any'),search=searchBox('Gene symbol or peak ID');
             const sort=choose([['fdr','FDR'],['logFC','log₂ fold change'],['p','P value'],['region','Peak ID'],['chrom','Chromosome'],['start','Start'],['end','End']]);
@@ -340,8 +424,8 @@
         }
         signal.addEventListener('abort',()=>modelTask?.abort(),{once:true});
         options(reference,unique(entries.map(ref)),ref(initial));models(initial);
-        reference.onchange=comparison.onchange=cell.onchange=()=>models(null);
-        model.onchange=load;
+        reference.onchange=comparison.onchange=cell.onchange=()=>{changed=true;models(null);};
+        model.onchange=()=>{changed=true;load();};
     };
 
 
@@ -391,14 +475,14 @@
         term_size:'Genes in term',universe_size:'Background genes',peak_id:'Peak ID',chr:'Chromosome',start:'Start',end:'End',feature:'Feature',gene:'Nearest gene',distance_tss:'Distance to TSS (bp)',neg_log10_adj_p:'−log₁₀ adjusted P'};
     function browserLink(entry,r) {
         if(!r.chr || !Number.isInteger(r.start) || !Number.isInteger(r.end)) return '—';
-        const key=entry.dataset || entry.dataset_id;
+        const key=embedded ? embedded.record.id : entry.dataset || entry.dataset_id;
         if(!key) return '—';
         const href=new URL(location.pathname,location.origin);
         href.searchParams.set('dataset',key);
         if(module==='Histone'){href.searchParams.set('chrom',r.chr);href.searchParams.set('start',r.start);href.searchParams.set('end',r.end);}
         else href.searchParams.set('locus',r.chr+':'+r.start+'-'+r.end);
         href.hash='genome';
-        return anchor('View interval',href);
+        return anchor(recalledPeakSet(entry) ? 'View locus on native track' : 'View interval',href);
     }
     function resultTable(kind, entry, data, outLogo, signal) {
         const keys=(data.columns||entry.columns||Object.keys(data.rows[0]||{})).map(c=>typeof c==='string'?c:c.key);
@@ -415,7 +499,9 @@
                 activeMotif=r.motif;showLogo();outLogo.scrollIntoView({block:'nearest'});
             });
         }
-        if (kind==='annotation' && (entry.dataset||entry.dataset_id)) {cols.push(['browser','Genome browser']);render.browser=r=>browserLink(entry,r);}
+        if (kind==='annotation' && !embedded?.record.archiveLibrary && (entry.dataset||entry.dataset_id)) {
+            cols.push(['browser','Genome browser']);render.browser=r=>browserLink(entry,r);
+        }
         return grid(cols,data.rows,render);
     }
     function annotatedSummary(data) {
@@ -429,7 +515,13 @@
         return result;
     }
     function enrichment(kind,signal) {
-        const entries=selected(catalog.enrichment).filter(r=>r.kind===kind);
+        const contrasts=new Set(selected(catalog.contrasts).map(r=>r.id));
+        const archiveLibrary=embedded?.record.archiveLibrary;
+        const entries=selected(catalog.enrichment).filter(r=>{
+            if (r.kind!==kind) return false;
+            if (archiveLibrary) return r.scope==='extra_candidate' && r.key===sampleLibrary;
+            return !embedded || r.key===sampleLibrary || recalledMotif(r) || (kind!=='annotation' && contrasts.has(r.key));
+        });
         if(!entries.length && kind==='annotation' && module==='Histone') {
             const native=selected(catalog.overlap);
             if(native.length) {
@@ -445,8 +537,18 @@
                 return;
             }
         }
-        if(!entries.length) return body.append(feedback('No '+labels[kind].toLowerCase()+' dataset was indexed for '+study.value+'.'));
-        const key=choose(unique(entries.map(r=>r.key)));
+        if(!entries.length) {
+            const subject=embedded && kind!=='pathway' ? 'the selected library' : study.value;
+            return body.append(feedback('No '+labels[kind].toLowerCase()+' result was indexed for '+subject+'.'));
+        }
+        const keys=unique(entries.map(r=>r.key));
+        const recalled=entries.find(recalledMotif);
+        const libraryKey=keys.includes(sampleLibrary) ? sampleLibrary : recalled?.key;
+        if (embedded && kind==='motif' && !libraryKey) {
+            body.append(note('Only study contrasts have indexed motif results for this selection.'));
+        }
+        const key=choose(keys.map(id=>id===recalled?.key ? [id,sampleLibrary+' · Re-called peak set'] : id),libraryKey);
+        if (embedded && key.options.length===1) key.disabled=true;
         const file=choose([]);
         const output=el('div');
         body.append(controls(control('Library or fitted contrast',key),control('Analysis result',file)),output);
@@ -463,6 +565,13 @@
             const entry=entries.find(e=>e.id===file.value);
             const meta=datasetMetadata(entry);
             output.replaceChildren(meta);
+            if (embedded) {
+                const context=archiveLibrary ? 'Additional archive library' : contrasts.has(entry.key) ? 'Study comparison' : 'Selected library';
+                output.prepend(scope(context+' · '+entry.key));
+            }
+            if (kind==='annotation' && recalledPeakSet(entry)) {
+                output.append(note('These annotations use re-called peaks. Genome browser links open the same coordinates on the native V8 track, which uses a different peak set.'));
+            }
             if(kind==='motif') output.append(facts([['Target sequences',entry.target_count],['Background sequences',entry.background_count],['Background design',entry.background],['Target GC',entry.target_gc],['Background GC',entry.background_gc]]));
             if(!entry.available) return output.append(feedback(entry.reason||entry.restriction||'The archived design does not support this test.'));
             const filter=el('form',null,'ds-controls');
@@ -527,7 +636,9 @@
     }
     panels.profile=signal=>{
         const entries=selected(catalog.profiles);
-        if(!entries.length) return body.append(feedback('No precomputed TSS profile for this study.'));
+        const sources=embedded ? entries.filter(r=>r.library===sampleLibrary) : entries;
+        if(!sources.length) return body.append(feedback('No precomputed TSS profile for this '+(embedded?'library.':'study.')));
+        if (embedded) body.append(scope('Selected library · '+sampleLibrary));
         const targets=unique(entries.map(r=>r.target));
         const mark=choose([['','All modifications'],...targets]),library=choose([]),compare=choose([]);
         compare.multiple=true;compare.size=3;
@@ -550,8 +661,9 @@
             comparisons.hidden=options.length===0;
         }
         function fillLibrary() {
-            const options=entries.filter(r=>!mark.value||r.target===mark.value);
+            const options=sources.filter(r=>!mark.value||r.target===mark.value);
             library.replaceChildren(...options.map(r=>new Option(r.library+(r.target?' · '+r.target:''),r.library)));
+            if (embedded) library.disabled=true;
             fillCompare();
         }
         fillLibrary();
@@ -643,9 +755,11 @@
         return exported(s,report.symbol+' activity by cluster');
     }
     function cellAnalysis(kind,signal) {
-        const entries=selected(catalog.cell_libraries);
-        if(!entries.length) return body.append(feedback('No verified single-nucleus result was staged for this study.'));
+        const entries=selected(catalog.cell_libraries).filter(r=>!embedded || r.library===sampleLibrary);
+        if(!entries.length) return body.append(feedback('No verified single-nucleus result was staged for this '+(embedded?'library.':'study.')));
+        if (embedded) body.append(scope('Selected library · '+sampleLibrary));
         const library=choose(entries.map(e=>[e.library,e.library]));
+        if (embedded) library.disabled=true;
         const output=el('div'); body.append(control('ATAC library',library),output);
         let active;
         function show() {
@@ -702,7 +816,7 @@
                         const r=await read('marker_view',{view:'feature',library:entry.library,peak_row:current},active);
                         return r.reason?[feedback(r.reason)]:[datasetMetadata(r),facts([['Nuclei with counts',r.detected_cells]]),cellScatter(r,r.symbol+' peak counts by cell')];
                     },sign);
-                    const render={browser:r=>browserLink({dataset_id:report.dataset_id},{...r,chr:r.chrom}),
+                    const render={browser:r=>browserLink({dataset_id:report.dataset_id,version:entry.version},{...r,chr:r.chrom}),
                         umap:r=>action('View peak UMAP',()=>{current=r.peak_row;feature();detail.scrollIntoView({block:'nearest'});})};
                     return [source,nav,grid(cols,report.rows,render),detail];
                 },active.signal);
@@ -908,12 +1022,13 @@
             const pilot=catalog.paired_links;
             if(!pilot || pilot.study!==study.value) {
                 body.append(feedback('No paired donor-level association test is available for this study.'));
-                if(pilot?.study) {
+                if(pilot?.study && !embedded) {
                     const href=new URL(location.href);href.searchParams.set('study',pilot.study);href.searchParams.set('tab','paired');
                     body.append(anchor('Open '+pilot.study+' paired RNA and ATAC analysis',href));
                 }
                 return;
             }
+            if (embedded) body.append(scope('Study comparison · '+study.value));
             const choices=(pilot.genes||[]).map(g=>typeof g==='string'?g:g.symbol);
             const gene=choose([['','All tested genes'],...choices]),fdr=numberInput(1,0,1,'any');
             const sort=choose([['fdr','FDR'],['p','P value'],['rho','Rank correlation'],['distance_tss','Distance to TSS']]);
@@ -954,12 +1069,20 @@
             form.onsubmit=e=>{e.preventDefault();offset=0;refresh();};refresh();
         };
     }
-    window.addEventListener('pagehide',e=>{if(!e.persisted) task?.abort();});
+    if (!embedded) window.addEventListener('pagehide',e=>{if(!e.persisted) task?.abort();});
     async function start() {
         body.replaceChildren(feedback('Reading the archive catalog…'));
         try {
-            catalog=await read('catalog');
+            catalog=await (embedded ? embedded.sharedCatalog() : read('catalog'));
+            if (embedded?.signal.aborted) return;
             if (catalog.module!==module || !Array.isArray(catalog.contrasts)) throw Error('Catalog does not match the requested assay.');
+            if (embedded) {
+                study={value:embedded.record.study};
+                sampleLibrary=currentLibrary(embedded.record,embedded.specimen);
+                body.replaceChildren();
+                panels[embedded.tab](embedded.signal);
+                return;
+            }
             const declared=(catalog.studies||[]).map(r=>typeof r==='string'?r:r.study);
             const choices=unique([...declared,...catalog.contrasts.map(r=>r.study),
                 ...(catalog.overlap||[]).map(r=>r.study),...(catalog.enrichment||[]).map(r=>r.study),...(catalog.profiles||[]).map(r=>r.study),...(catalog.cell_libraries||[]).map(r=>r.study)]);
@@ -976,7 +1099,7 @@
             }
             study.onchange=()=>{sync({study:study.value,contrast:null,tab:activeTab});rerender();};
             rerender();
-        } catch(e) {body.replaceChildren(message(e),action('Retry',start));}
+        } catch(e) {if (!embedded?.signal.aborted) body.replaceChildren(message(e),action('Retry',start));}
     }
     start();
 })();

@@ -188,12 +188,13 @@ def main():
             server.downstream = downstream
             server.data_ports = services
             server.mirna_api = application(Inventory(args.mirna_inventory, ("mirna",))) if args.mirna_inventory else None
-            if args.wgbs_sample_review:
+            if downstream:
+                assay = "accessibility"
+            elif args.wgbs_sample_review:
                 assay = "methylation"
             else:
                 assay = "accessibility" if args.atac_matrix_port else "chromatin" if services else "mirna"
-            start = "accessibility/?analysis=downstream" if downstream else assay+"/"
-            print(f"http://127.0.0.1:{server.server_port}/assays/{start}", flush=True)
+            print(f"http://127.0.0.1:{server.server_port}/assays/{assay}/", flush=True)
             try:
                 server.serve_forever()
             except KeyboardInterrupt:
