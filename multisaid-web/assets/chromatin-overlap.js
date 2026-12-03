@@ -100,7 +100,7 @@ window.createChromatinOverlap = function ({fetchPage}) {
             context.fillStyle = colors[i];
             for (const [first, last] of intervals) context.fillRect(x(first), y - 8, x(last) - x(first), 16);
         });
-        context.font = "12px system-ui";
+        context.font = "12px Helvetica, Arial, sans-serif";
         context.fillStyle = "#455361";
         context.textAlign = "left";
         context.fillText(whole.format(start), margin, 118);

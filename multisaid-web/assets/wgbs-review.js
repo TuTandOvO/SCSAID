@@ -47,7 +47,7 @@ function chart() {
     const g = view.chart.getContext("2d");
     if (!g) return;
     g.scale(view.chart.width / width, view.chart.height / chartHeight);
-    g.font = "12px system-ui";
+    g.font = "12px Helvetica, Arial, sans-serif";
     const left = plotMargin;
     const right = width - plotMargin;
     const x = value => left + (right - left) * (value - start0) / (end0 - start0);

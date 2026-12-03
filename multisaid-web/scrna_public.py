@@ -15,7 +15,7 @@ from urllib.parse import urlencode, urlsplit
 from scrna_about import ABOUT_ASSETS, ABOUT_POSTS, ABOUT_ROUTES, AboutCatalog, validate_feedback_request
 from scrna_gateway import (
     BROWSE_PARAMS, DASH, DASH_ASSET, DETAIL_PARAMS, DOWNLOAD_FILES, DOWNLOAD_ROUTES,
-    HELP_ASSETS, HELP_ROUTES, JSON_POSTS, JSON_QUERIES, JSON_TYPES, MAX_REQUEST,
+    HELP_ASSETS, HELP_ROUTES, JAVASCRIPT, JSON_POSTS, JSON_QUERIES, JSON_TYPES, MAX_REQUEST,
     STATIC_TYPES, Catalog, Handler, RequestError, Response, cookie_value, parameters,
 )
 from scrna_navigate import (
@@ -25,6 +25,21 @@ from scrna_navigate import (
 
 
 PUBLIC_ORIGIN = "https://skin-multisaid.com"
+TYPOGRAPHY_CSS = '<link rel="stylesheet" href="/assets/multisaid-typography.css">'
+FONT_SCRIPTS = {"/JS/compare.js", "/JS/figure-export.js", "/JS/micro-interactions.js", "/JS/umap-explorer.js"}
+OLD_WEB_FONT_LINK = re.compile(
+    r"""<link\b[^>]*\bhref\s*=\s*(["'])(?:https:)?//fonts\.(?:googleapis|gstatic)\.com(?:/[^"'<>]*)?\1[^>]*>""",
+    re.I,
+)
+OLD_FONT_FACE = re.compile(
+    r"""@font-face\s*\{(?=[^{}]*\bfont-family\s*:\s*["']?(?:Nunito|Montserrat)\b)[^{}]*\}""", re.I,
+)
+OLD_CSS_FONT = re.compile(
+    r"""((?:\bfont-family|--font-(?:body|display|mono))\s*:\s*|var\(--font-(?:body|display|mono)\s*,\s*)"""
+    r"""(["']?)(?:Nunito|Montserrat)\2(?=\s*[,;)}])""",
+    re.I,
+)
+OLD_CHART_FONT = re.compile(r"""(["'])(?:Nunito|Montserrat)\s*,\s*sans-serif\1""", re.I)
 ANALYSIS_SESSION_PATHS = {"/details.jsp", "/ai-interpretation"}
 AI_KEY_HEADER = "X-scSAID-Provider-Key"
 SPECIMEN_MAX_AGE = 300
@@ -97,6 +112,12 @@ def accession_result(item):
     }
 
 
+def native_typography(source):
+    source = OLD_FONT_FACE.sub("", source)
+    source = OLD_CSS_FONT.sub(r"\g<1>Helvetica, Arial", source)
+    return OLD_CHART_FONT.sub(r"\g<1>Helvetica, Arial, sans-serif\g<1>", source)
+
+
 class PublicCatalog(NavigateCatalogMixin, AboutCatalog, Catalog):
     session_cookie = "__Host-MULTISAID_PUBLIC_SCRNA_SESSION"
     native_help_links = True
@@ -106,10 +127,20 @@ class PublicCatalog(NavigateCatalogMixin, AboutCatalog, Catalog):
         self.specimen_cache = OrderedDict()
         self.specimen_cache_lock = Lock()
 
+    def read(self, path, query, kinds, **kwargs):
+        response = super().read(path, query, kinds, **kwargs)
+        if response.status == 200 and (
+                response.kind == "text/css" or (path in FONT_SCRIPTS and response.kind in JAVASCRIPT)):
+            response.body = native_typography(response.body.decode("utf-8")).encode("utf-8")
+        return response
+
     @staticmethod
     def secure_document(response, html, *, dash=False):
         html = html.replace('<meta name="robots" content="noindex, nofollow">\n', "", 1)
         html = html.replace("window.open(url, '_blank');", "window.open(url, '_blank', 'noopener');")
+        html = native_typography(OLD_WEB_FONT_LINK.sub("", html))
+        if dash:
+            html = re.sub(r"</head>", f"{TYPOGRAPHY_CSS}\n</head>", html, count=1, flags=re.I)
         # The native Details page starts a DEG job on every visit. Wait until the panel is shown.
         if 'id="DEGResults"' in html:
             html = DEG_START.sub(DEG_ON_VIEW, html, count=1)

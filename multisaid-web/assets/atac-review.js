@@ -113,7 +113,7 @@ function drawLocus() {
         `Regulatory elements ${format.format(offset + 1)}–${format.format(offset + rows.length)} on this page. ` +
         `Fragment endpoints per million assigned cCRE insertions for ${libraries.map(library => library.accession).join(' and ')}.` +
         (selected ? ` Selected cCRE ${selected.element}.` : ''));
-    g.font = '12px system-ui';
+    g.font = '12px Helvetica, Arial, sans-serif';
     g.textAlign = 'left';
     libraries.forEach((library, i) => {
         const bottom = trackBottom(i);

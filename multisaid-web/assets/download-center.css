@@ -1,11 +1,3 @@
-@font-face {
-    font-family: Nunito;
-    src: url("/assets/nunito.ttf") format("truetype");
-    font-style: normal;
-    font-weight: 200 1000;
-    font-display: swap;
-}
-
 body.download-preview-page:has(> .inventory-topbar--multiomics) {
     padding-top: 0;
 }

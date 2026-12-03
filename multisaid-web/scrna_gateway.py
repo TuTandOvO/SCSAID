@@ -17,7 +17,7 @@ from urllib.parse import parse_qsl, urlencode, urlsplit
 
 SOURCE_HOST = "skin-scsaid.com"
 FAVICON = '<link rel="icon" type="image/svg+xml" href="/assets/multisaid-logo.svg">'
-HEADER_CSS = '<link rel="stylesheet" href="/assets/multisaid-header.css?v=20261130-native-navigation">'
+HEADER_CSS = '<link rel="stylesheet" href="/assets/multisaid-header.css?v=20261203-helvetica">'
 SESSION_COOKIE = "MULTISAID_SCRNA_SESSION"
 SESSION_VALUE = re.compile(r"[a-zA-Z0-9_.-]{1,128}")
 PREVIEW_ORIGINS = {

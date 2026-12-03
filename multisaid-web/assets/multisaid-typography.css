@@ -1,0 +1,13 @@
+:root {
+    --multisaid-font: Helvetica, Arial, sans-serif;
+    --font-display: var(--multisaid-font);
+    --font-body: var(--multisaid-font);
+    --font-mono: var(--multisaid-font);
+    font-family: var(--multisaid-font);
+}
+
+body { font-family: var(--multisaid-font); }
+:where(button, input, select, textarea, code, pre, kbd, samp) { font-family: inherit; }
+
+/* Some native chart widgets attach a font to their generated SVG labels. */
+svg text { font-family: var(--multisaid-font) !important; }

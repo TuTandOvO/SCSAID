@@ -1,10 +1,4 @@
-@font-face {
-    font-family: Nunito;
-    src: url("/assets/nunito.ttf") format("truetype");
-    font-style: normal;
-    font-weight: 200 1000;
-    font-display: swap;
-}
+@import url("multisaid-typography.css");
 
 :root {
     color-scheme: light;
@@ -25,7 +19,7 @@
 
 * { box-sizing: border-box; }
 html { scroll-padding-top: 78px; }
-body { margin: 0; background: var(--paper); color: var(--ink); font: 400 16px/1.55 Nunito, "Segoe UI", sans-serif; }
+body { margin: 0; background: var(--paper); color: var(--ink); font: 400 16px/1.55 var(--multisaid-font); }
 button, select, input { font: inherit; }
 a { color: var(--primary); text-underline-offset: .18em; }
 a:hover { color: var(--primary-hover); }
@@ -213,14 +207,6 @@ h3 { margin-bottom: 8px; font-size: 1.1rem; line-height: 1.3; }
     --catalog-width: min(1400px, calc(100% - 104px));
 }
 /* Shared header start */
-@font-face {
-    font-family: "MultiSAID Header";
-    src: url("/assets/nunito.ttf") format("truetype");
-    font-style: normal;
-    font-weight: 200 1000;
-    font-display: swap;
-}
-
 .inventory-topbar {
     --header-blue: #337ab7;
     --header-blue-dark: #23527c;
@@ -235,7 +221,7 @@ h3 { margin-bottom: 8px; font-size: 1.1rem; line-height: 1.3; }
     background: #fffffff5;
     backdrop-filter: blur(6px);
     color: #333;
-    font: 400 14px/1.4 "MultiSAID Header", "Segoe UI", sans-serif;
+    font: 400 14px/1.4 var(--multisaid-font);
 }
 .inventory-topbar *, .inventory-topbar *::before, .inventory-topbar *::after { box-sizing: border-box; }
 .inventory-topbar :focus-visible { outline: 2px solid var(--header-blue); outline-offset: 2px; }
@@ -383,7 +369,7 @@ h3 { margin-bottom: 8px; font-size: 1.1rem; line-height: 1.3; }
     gap: 10px;
 }
 .inventory-topbar .header-search-heading { justify-content: space-between; margin-bottom: 12px; }
-.inventory-topbar .header-search-heading h2 { margin: 0; font: 500 22px/1.2 "MultiSAID Header", sans-serif; }
+.inventory-topbar .header-search-heading h2 { margin: 0; font: 500 22px/1.2 var(--multisaid-font); }
 .inventory-topbar .header-search-dialog label { display: block; margin-bottom: 5px; }
 .inventory-topbar .header-search-dialog :is(input, button) {
     min-height: 44px;
@@ -863,7 +849,6 @@ body:has(> #main > :is(.chromatin-review, .mirna-review)) { padding-top: 50px; }
 .inventory-topbar:has(+ #main > :is(.chromatin-review, .mirna-review)) {
     position: fixed; inset: 0 0 auto; border-bottom-color: #e5e5e5; background: rgb(255 255 255 / 85%);
 }
-:is(.chromatin-review, .mirna-review) { font-family: Nunito, -apple-system, system-ui, sans-serif; }
 :is(.chromatin-review, .mirna-review) .review-form :is(input, select) { box-shadow: inset 0 1px 1px rgb(0 0 0 / 7.5%); }
 .chromatin-review :is(.review-pages, .review-table-wrap)[hidden] { display: none; }
 .chromatin-profile-controls { display: flex; flex-wrap: wrap; align-items: end; gap: 12px; }

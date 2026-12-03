@@ -15,7 +15,7 @@ from home_evidence import render_home_evidence
 
 
 ROOT = Path(__file__).resolve().parent
-HEADER_VERSION = "20261130-native-navigation"
+HEADER_VERSION = "20261203-helvetica"
 HEADER_SCRIPT_VERSION = "20261129-native-analyses"
 FAVICON_URL = "/assets/multisaid-logo.svg"
 WORDMARK_URL = "/assets/multisaid-wordmark.svg"
@@ -1198,6 +1198,7 @@ def build(output, *, review=False, spatial_review=False, mirna_review=False, chr
         header_styles = source_styles.split("/* Shared header start */", 1)[1].split("/* Shared header end */", 1)[0]
         icon_styles = (ROOT / "assets/concept-icons.css").read_text(encoding="utf-8")
         (staging / "assets/multisaid-header.css").write_text(
+            '@import url("multisaid-typography.css");\n\n'
             f"{header_styles.strip()}\n\n{icon_styles}", encoding="utf-8")
         robots_rule = "Allow: /" if public or public_data else "Disallow: /"
         (staging / "robots.txt").write_text(f"User-agent: *\n{robots_rule}\n", encoding="utf-8")
