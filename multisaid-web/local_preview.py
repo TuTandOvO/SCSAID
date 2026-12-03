@@ -56,6 +56,10 @@ class PreviewHandler(SimpleHTTPRequestHandler):
         target = urlsplit(self.path)
         if target.scheme or target.netloc:
             return self.send_error(400)
+        if target.path.startswith("/api/downstream/"):
+            if self.server.downstream is None:
+                return self.send_error(404)
+            return self.server.downstream.serve(self, head_only)
         if self.server.mirna_api and target.path.startswith("/api/inventory/mirna/"):
             def respond(status, headers):
                 self.send_response(int(status.split()[0]))
@@ -139,13 +143,28 @@ def main():
     parser.add_argument("--wgbs-sample-review", action="store_true", help="Preview the WGBS library QC explorer on localhost")
     parser.add_argument("--chip-matrix-port", type=int, help="Loopback port of the chromatin matrix service")
     parser.add_argument("--chip-annotation-port", type=int, help="Loopback port of the annotated peak service")
+    parser.add_argument("--downstream-archive", type=Path, help="Verified local copy of the sealed epigenomics archive")
+    parser.add_argument("--downstream-cache", type=Path, help="Local directory with the derived SQLite indexes")
+    parser.add_argument("--downstream-ssh-host", help="Optional private HPC host to fill missing sealed HDF5 files on request")
+    parser.add_argument("--downstream-ssh-port", type=int, default=17953)
+    parser.add_argument("--downstream-ssh-control", type=Path, help="Existing SSH control socket for the isolated preview")
     args = parser.parse_args()
+    downstream = None
+    if bool(args.downstream_archive) != bool(args.downstream_cache):
+        parser.error("Pass both --downstream-archive and --downstream-cache.")
+    if args.downstream_ssh_host and not args.downstream_archive:
+        parser.error("The optional SSH cache requires a downstream archive.")
+    if args.downstream_archive:
+        from downstream.api import Analysis
+        from downstream.mirror import ssh_cmd
+        ssh = ssh_cmd(args.downstream_ssh_host,args.downstream_ssh_port,args.downstream_ssh_control) if args.downstream_ssh_host else None
+        downstream = Analysis(args.downstream_archive,args.downstream_cache,ssh=ssh)
     services = {route: port for route, port in (("/api/atac/matrix", args.atac_matrix_port), ("/api/chromatin/matrix", args.chip_matrix_port),
                 ("/api/chromatin/annotations", args.chip_annotation_port)) if port is not None}
     if len(set(services.values())) != len(services) or any(
             not 1 <= port <= 65535 or port == args.port for port in services.values()):
         parser.error("Use a distinct valid loopback port for the data service.")
-    features = {"wgbs_sample_review": args.wgbs_sample_review,
+    features = {"wgbs_sample_review": args.wgbs_sample_review, "downstream_review": downstream is not None,
                 "atac_matrices": bool(args.atac_matrix_port), "chip_matrices": bool(args.chip_matrix_port),
                 "chip_annotations": bool(args.chip_annotation_port)}
     with TemporaryDirectory(prefix="multisaid-preview-") as temporary:
@@ -164,13 +183,15 @@ def main():
         shutil.copytree(packages, site / "packages")
         handler = partial(PreviewHandler, directory=str(site))
         with ThreadingHTTPServer(("127.0.0.1", args.port), handler) as server:
+            server.downstream = downstream
             server.data_ports = services
             server.mirna_api = application(Inventory(args.mirna_inventory, ("mirna",))) if args.mirna_inventory else None
             if args.wgbs_sample_review:
                 assay = "methylation"
             else:
                 assay = "accessibility" if args.atac_matrix_port else "chromatin" if services else "mirna"
-            print(f"http://127.0.0.1:{server.server_port}/assays/{assay}/", flush=True)
+            start = "accessibility/?analysis=downstream" if downstream else assay+"/"
+            print(f"http://127.0.0.1:{server.server_port}/assays/{start}", flush=True)
             try:
                 server.serve_forever()
             except KeyboardInterrupt:
