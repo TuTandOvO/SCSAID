@@ -1,0 +1,59 @@
+/* Keep analysis parameter values separate from the interface labels and output metrics. */
+:where(.atac-review) :is(#library, #compare, #chrom, #region-start, #region-end, #atac-element-select, #region-title),
+:where(.chromatin-review) :is(
+    #chromatin-experiment, #chromatin-peak-set, #chromatin-compare-set,
+    #chromatin-chrom, #chromatin-start, #chromatin-end, #chromatin-region
+),
+:where(.wgbs-review) :is(#wgbs-sample, #wgbs-support, #wgbs-chrom, #wgbs-start, #wgbs-end, #wgbs-bin-scope),
+:where(.spatial-review) :is(
+    #spatial-slide, #spatial-match, #spatial-patterns-slide, #spatial-pair-match, #spatial-pair-scope,
+    #spatial-map-layer, #spatial-region-x1, #spatial-region-y1, #spatial-region-x2, #spatial-region-y2, #spatial-spot
+),
+:where(.mirna-review, .mirna-data-panel) :is(
+    #mirna-match, #mirna-library, #mirna-group, #mirna-yield, #mirna-target-alias,
+    #mirna-target-gene, #mirna-enrich-alias, #mirna-enrich-top, #mirna-enrich-filter
+),
+.inventory-tool > .dataset-filters input:is([id^="tool-"][id$="-chrom"], [id^="tool-"][id$="-start"], [id^="tool-"][id$="-end"]),
+.atac-card .atac-controls :is(
+    input[aria-label^="Genomic interval · "],
+    select[aria-label="QC metric"],
+    select[aria-label="Color by"],
+    select[aria-label="Cell type"]
+),
+.chip-card .chip-field :is(
+    input[aria-label^="Gene or locus · "],
+    input[aria-label^="Filter "][aria-label$=" by locus"],
+    select[aria-label="Signal library"],
+    select[aria-label="Peak set"],
+    select[aria-label="Measurement"],
+    select[aria-label="Genomic annotation"],
+    select[aria-label="Library"]
+),
+.wg-card .wg-controls input[name="interval"],
+.wg-card select:is([aria-label^="Inspect "], [aria-label="Profile genes"], [aria-label^="Matrix "]),
+.wg-cycle-review details > label > select,
+.st-analysis-page [data-st-shell] select:not(:disabled, #st-cross-gene),
+.mirna-comparison form input:is([name="sample"], [name="feature"]),
+#research-form :is(
+    #research-spatial-source, #research-min-spots, #research-modules, #research-reference-region,
+    #research-comparison-region, #research-radius, #research-target-regions, #research-cell-state,
+    #research-min-donors, #research-tissue, #research-rna-threshold, #research-atac-threshold,
+    #research-genes, #research-programs
+),
+#research-cohorts select,
+#research-live-spatial :is(select, .live-spatial-coordinates input[type="number"]),
+.scrna-page :is(
+    #proportionMapType, #umapColorBy, #degCompareSelect, #pvalLabel, #fcLabel, #cellTypeSelect,
+    #gssGeneInput, #gssLibrary, #gssGroupBy, #gssMethod, #gssSelectedSetInfo > strong,
+    #enrichMethod, #enrichGeneSet, #enrichCellTypeSelect, #enrichTopN, #enrichFilter,
+    #scorpionTopN, #scorpionTfSelect, #conditionSelect, #conditionA, #conditionB,
+    #gseaCellTypeSelect, #gseaGmtSelect, #gseaTopN, #gseaDirection,
+    #singleSpecies, #crossDirection, #panelK, #geneList
+) {
+    font-family: var(--multisaid-parameter-font, ui-monospace, "SFMono-Regular", Consolas, "Liberation Mono", monospace) !important;
+    font-weight: var(--multisaid-text-weight, 300) !important;
+}
+
+:where(select:has(option:checked:disabled[value=""])) {
+    --multisaid-parameter-font: var(--multisaid-font);
+}

@@ -1,4 +1,4 @@
-@import url("multisaid-typography.css");
+@import url("multisaid-typography.css?v=20261203-inter-r3");
 
 :root {
     color-scheme: light;
@@ -19,7 +19,7 @@
 
 * { box-sizing: border-box; }
 html { scroll-padding-top: 78px; }
-body { margin: 0; background: var(--paper); color: var(--ink); font: 400 16px/1.55 var(--multisaid-font); }
+body { margin: 0; background: var(--paper); color: var(--ink); font: var(--multisaid-text-weight) 16px/1.55 var(--multisaid-font); }
 button, select, input { font: inherit; }
 a { color: var(--primary); text-underline-offset: .18em; }
 a:hover { color: var(--primary-hover); }
@@ -221,7 +221,7 @@ h3 { margin-bottom: 8px; font-size: 1.1rem; line-height: 1.3; }
     background: #fffffff5;
     backdrop-filter: blur(6px);
     color: #333;
-    font: 400 14px/1.4 var(--multisaid-font);
+    font: var(--multisaid-text-weight) 14px/1.4 var(--multisaid-font);
 }
 .inventory-topbar *, .inventory-topbar *::before, .inventory-topbar *::after { box-sizing: border-box; }
 .inventory-topbar :focus-visible { outline: 2px solid var(--header-blue); outline-offset: 2px; }
@@ -369,7 +369,7 @@ h3 { margin-bottom: 8px; font-size: 1.1rem; line-height: 1.3; }
     gap: 10px;
 }
 .inventory-topbar .header-search-heading { justify-content: space-between; margin-bottom: 12px; }
-.inventory-topbar .header-search-heading h2 { margin: 0; font: 500 22px/1.2 var(--multisaid-font); }
+.inventory-topbar .header-search-heading h2 { margin: 0; font: var(--multisaid-text-weight) 22px/1.2 var(--multisaid-font); }
 .inventory-topbar .header-search-dialog label { display: block; margin-bottom: 5px; }
 .inventory-topbar .header-search-dialog :is(input, button) {
     min-height: 44px;

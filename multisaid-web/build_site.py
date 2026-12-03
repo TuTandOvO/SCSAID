@@ -15,7 +15,8 @@ from home_evidence import render_home_evidence
 
 
 ROOT = Path(__file__).resolve().parent
-HEADER_VERSION = "20261203-helvetica"
+HEADER_VERSION = "20261203-inter-r3"
+FONT_VERSION = "20261203-inter-r2"
 HEADER_SCRIPT_VERSION = "20261129-native-analyses"
 FAVICON_URL = "/assets/multisaid-logo.svg"
 WORDMARK_URL = "/assets/multisaid-wordmark.svg"
@@ -226,6 +227,10 @@ def frame(title, active, body, *, script=None, public=False, public_data=False, 
     header = site_header(active, catalog_search=catalog, multiomics=not public,
                          parent_assay=parent_assay, native_scrna=public_data)
     body_class = ' class="inventory-page"' if catalog else ''
+    font_preload = (
+        f'<link rel="preload" href="/assets/inter-variable.woff2?v={FONT_VERSION}" as="font" type="font/woff2" crossorigin>\n    '
+        if active == "Overview" else ""
+    )
     return f"""<!doctype html>
 <html lang="en">
 <head>
@@ -234,7 +239,7 @@ def frame(title, active, body, *, script=None, public=False, public_data=False, 
     {robots_tag}
     <title>{escape(title)} | MultiSAID</title>
     <link rel="icon" type="image/svg+xml" sizes="any" href="{FAVICON_URL}">
-    <link rel="stylesheet" href="/assets/site.css?v={HEADER_VERSION}{f'-{asset_version}' if asset_version else ''}-vellum-home-hero">
+    {font_preload}<link rel="stylesheet" href="/assets/site.css?v={HEADER_VERSION}{f'-{asset_version}' if asset_version else ''}-vellum-home-hero">
     <link rel="stylesheet" href="/assets/concept-icons.css">
     {style_tags}
     <script defer src="/assets/site-header.js?v={HEADER_SCRIPT_VERSION}"></script>
@@ -1198,7 +1203,7 @@ def build(output, *, review=False, spatial_review=False, mirna_review=False, chr
         header_styles = source_styles.split("/* Shared header start */", 1)[1].split("/* Shared header end */", 1)[0]
         icon_styles = (ROOT / "assets/concept-icons.css").read_text(encoding="utf-8")
         (staging / "assets/multisaid-header.css").write_text(
-            '@import url("multisaid-typography.css");\n\n'
+            f'@import url("multisaid-typography.css?v={HEADER_VERSION}");\n\n'
             f"{header_styles.strip()}\n\n{icon_styles}", encoding="utf-8")
         robots_rule = "Allow: /" if public or public_data else "Disallow: /"
         (staging / "robots.txt").write_text(f"User-agent: *\n{robots_rule}\n", encoding="utf-8")

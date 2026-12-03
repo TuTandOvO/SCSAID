@@ -100,7 +100,7 @@ window.createChromatinOverlap = function ({fetchPage}) {
             context.fillStyle = colors[i];
             for (const [first, last] of intervals) context.fillRect(x(first), y - 8, x(last) - x(first), 16);
         });
-        context.font = "12px Helvetica, Arial, sans-serif";
+        context.font = `300 12px ${getComputedStyle(chart).fontFamily}`;
         context.fillStyle = "#455361";
         context.textAlign = "left";
         context.fillText(whole.format(start), margin, 118);
@@ -180,5 +180,8 @@ window.createChromatinOverlap = function ({fetchPage}) {
     }
 
     new ResizeObserver(draw).observe(chart.parentElement);
+    document.fonts?.load('300 12px "Inter Variable"').then(faces => {
+        if (faces.length && chart.isConnected) draw();
+    }, () => {});
     return {load, clear};
 };

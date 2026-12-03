@@ -47,7 +47,7 @@ function chart() {
     const g = view.chart.getContext("2d");
     if (!g) return;
     g.scale(view.chart.width / width, view.chart.height / chartHeight);
-    g.font = "12px Helvetica, Arial, sans-serif";
+    g.font = `300 12px ${getComputedStyle(view.chart).fontFamily}`;
     const left = plotMargin;
     const right = width - plotMargin;
     const x = value => left + (right - left) * (value - start0) / (end0 - start0);
@@ -265,6 +265,9 @@ view.chrom.addEventListener("change", () => {
 view.support.addEventListener("change", () => load());
 view.sample.addEventListener("change", () => load());
 new ResizeObserver(chart).observe(view.chart.parentElement);
+document.fonts?.load('300 12px "Inter Variable"').then(faces => {
+    if (faces.length && view.chart.isConnected) chart();
+}, () => {});
 
 async function initialize() {
     try {
