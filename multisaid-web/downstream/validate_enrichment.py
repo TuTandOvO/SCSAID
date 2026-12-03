@@ -108,12 +108,49 @@ def independent_annotations(root, refs):
         print("Independent assembly/interval overlap and signed TSS checks",build,len(examples),flush=True)
 
 
+def verify_reactome(root, addon):
+    """Check counts, eligible foreground, adjusted discoveries and a source row for each model/map/direction."""
+    import json
+    archive=Archive(addon,addon=True)
+    module=json.loads(archive.file("provenance.json").read_text())["module"]
+    items={(m["key"],m["mapping"],m["direction"]):m for m in enrichment_catalog(root,module)
+           if m.get("collection")=="Reactome"}
+    total=tested=unavailable=0
+    for r in tsv(archive.file(module+"_summary.tsv")):
+        m=items.pop((r["contrast"],r["map"],r["direction"]))
+        assert m["rows"]==int(r["tests"]) and m["target_count"]==int(r["foreground"])
+        assert m["background_count"]==int(r["universe"]) and m["analysis_state"]==r["state"]
+        if m["available"]:
+            assert m["rows"] and r["state"]=="tested"
+            params={"result":m["id"],"limit":"1"}
+            page=enrichment_query(root,module,params)
+            actual=page["rows"][0]
+            src=next(x for x in tsv(archive.file(m["source"])) if x["term"]==actual["term"])
+            assert int(src["N"])==m["background_count"] and int(src["n"])==m["target_count"]
+            assert actual["genes"]==src["genes"] and actual["fdr"]==float(src["degree_BH"])
+            filtered=enrichment_query(root,module,{**params,"fdr":"0.05"})
+            # The archived threshold uses strict inequality. Count exact threshold ties separately.
+            ties=sum(float(x["degree_BH"])==0.05 for x in tsv(archive.file(m["source"])))
+            assert page["total"]==m["rows"] and filtered["total"]==int(r["degree_BH05"])+ties
+            total+=page["total"]
+            tested+=1
+        else:
+            assert not m["rows"] and m["status"]=="not_testable" and m["reason"]
+            unavailable+=1
+    assert not items
+    print("Reactome source verification",module,tested,"tested",unavailable,"not testable",total,"terms",flush=True)
+
+
 if __name__=="__main__":
     parser=argparse.ArgumentParser(description=__doc__)
     for key in ("root","archive","references"):parser.add_argument(key,type=Path)
     parser.add_argument("--skip-annotation",action="store_true")
     parser.add_argument("--verify-gtf",action="store_true")
+    parser.add_argument("--reactome",type=Path,action="append",help="Check every supplementary Reactome scope against its summary and result")
     args=parser.parse_args()
-    check(args.root,args.archive,args.references,not args.skip_annotation)
+    if args.reactome:
+        for extra in args.reactome: verify_reactome(args.root,extra)
+    else:
+        check(args.root,args.archive,args.references,not args.skip_annotation)
 
     if args.verify_gtf:independent_annotations(args.root,args.references)

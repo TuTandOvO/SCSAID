@@ -190,11 +190,13 @@ def add_tables(db, archive, rows, refs, addon=False):
     original_sha={}
     experiments={}
     if addon:
-        for module in ("ATAC","Histone"):
-            rel=module+"_summary.tsv"
-            if rel in archive.checks:
-                for r in tsv(archive.file(rel)):
-                    ora_summary[(module,r["contrast"],r["map"],r["direction"],"Reactome")]=r
+        provenance=json.loads(archive.file("provenance.json").read_text())
+        module=provenance["module"]
+        for r in tsv(archive.file(module+"_summary.tsv")):
+            index=(r["module"],r["contrast"],r["map"],r["direction"],r["collection"])
+            if index in ora_summary or r["module"]!=module or r["collection"]!="Reactome":
+                raise ValueError("Unexpected or duplicate Reactome summary row")
+            ora_summary[index]=r
     if not addon:
         for rec in tsv(archive.file("enrich/reference/sources.tsv")):
             if rec["path"].endswith("/tables/experiments.tsv"):
@@ -222,8 +224,15 @@ def add_tables(db, archive, rows, refs, addon=False):
                      method="Region-to-gene over-representation; one-sided enrichment stratified by each gene's number of tested regions, BH per contrast, direction, collection and mapping.",
                      background="Unique genes linked to tested regions by the selected rule and represented in this organism's collection. Target genes are linked to regions with differential BH FDR < 0.05 in the selected direction.",
                      effect_label="Fold enrichment")
-            info=ora_summary.get((m["module"],key,mapping,row["direction"],collection),{})
+            index=(m["module"],key,mapping,row["direction"],collection)
+            info=ora_summary.pop(index) if addon else ora_summary.get(index,{})
             if info: m.update(target_count=int(info["foreground"]),background_count=int(info["universe"]),reference=info["build"],assembly=ASSEMBLY[info["build"]],reason=info["state"])
+            if addon:
+                tested=info["state"]=="tested" and int(info["tests"])>0
+                if tested!=(row["status"]!="not_testable"):
+                    raise ValueError("Reactome index disagrees with testability in its summary")
+                m.update(reference_url=provenance["url"],reference_sha256=provenance["original_sha256"],
+                         reference_version=provenance["release"],analysis_state=info["state"])
         elif legacy:
             m.update(method="Original AME Fisher exact enrichment; adjusted P is the archived AME multiplicity correction.",effect_label="Archived odds ratio",default_sort="neg_log10_adj_p",
                      background="Same-length chromosome-matched shuffled regions excluding assembly blacklist; GC matching unconfirmed.")
@@ -246,6 +255,7 @@ def add_tables(db, archive, rows, refs, addon=False):
                 legacy and not m["preferred"]):
             if legacy and row["status"]=="original_only":
                 m["reason"]="Superseded peak set; original motif statistics do not describe the corrected peaks."
+            if addon: m["sha256"]=archive.checks[rel]
             save_metadata(db,m)
             continue
         if legacy:
@@ -277,6 +287,7 @@ def add_tables(db, archive, rows, refs, addon=False):
             n,N=db.execute("SELECT foreground_size,universe_size FROM pathway WHERE id=? LIMIT 1",(m["id"],)).fetchone()
             m.update(target_count=n,background_count=N)
         save_metadata(db,m)
+    if addon and ora_summary: raise ValueError("Reactome index omits outcomes in its summary")
 
 
 def main():
@@ -292,6 +303,12 @@ def main():
             schema(db)
             for root in args.addon:
                 addition=Archive(root,addon=True)
+                provenance=json.loads(addition.file("provenance.json").read_text())
+                if provenance["source_index_sha256"]!=digest(release.file("preferred_index.tsv")):
+                    raise ValueError("Reactome addon was derived from a different release")
+                for r in tsv(addition.file("sources.tsv")):
+                    if r["sha256"]!=release.checks.get(r["source"]):
+                        raise ValueError("Reactome universe differs from the sealed release")
                 add_tables(db,addition,tsv(addition.file("index.tsv")),args.references,addon=True)
             db.execute("CREATE INDEX pathway_order ON pathway(id,fdr)")
         return
