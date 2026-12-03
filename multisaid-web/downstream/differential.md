@@ -36,4 +36,3 @@ ATAC applies donor or library pseudobulk models. Histone contrasts preserve the 
 ## Scientific readback
 
 The validation script checks every selected contrast against original database values, strict filtering and sort order, exact gene and region selection, streamed TSV counts, finite MA values, heatmap axes, and design membership. It exercises the real archive without generating demonstration data. Plot subsampling and partial or unavailable MA data are reported explicitly by the API.
-

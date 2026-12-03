@@ -22,4 +22,3 @@ Run the genome-wide annotation and full validation as LSF batch jobs. Use a fres
 ## Query contract
 
 `enrichment_catalog(root,module)` returns the underlying result IDs and capabilities. Modules are `ATAC` and `Histone`. The query action accepts one catalog `result`, offset, limit (1–250), optional text `q`, allowed `sort` and `order`. GO supports `category=BP`, `MF`, or `CC`. Native annotations support the listed feature categories and return whole-library feature/distance summaries. BH-based results accept `fdr` in [0,1]. A motif result can also return its source PWM with `logo=<motif ID>`. Invalid result/module combinations, incompatible options and unsupported scopes fail explicitly. The TSV export streams the full matching row set with the same filters and ordering. The caller should close the returned iterator if the client disconnects.
-

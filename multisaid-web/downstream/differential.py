@@ -304,4 +304,3 @@ class Differential:
                                      *(data[key] for key in RESULT_FIELDS)))
                     yield buf.getvalue()
         return stream()
-

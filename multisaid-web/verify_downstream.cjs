@@ -213,4 +213,3 @@ async function verifyStudy(page, origin, module) {
         assert.deepEqual(pageErrors,[]);
     } finally {await browser.close();}
 })().catch(error=>{console.error(error);process.exitCode=1;});
-
