@@ -104,6 +104,8 @@
         return num.format(x);
     }
     let catalog, study, activeTab, task, sampleLibrary;
+    const publicAggregate=()=>module==='ATAC' && (catalog?.exposure==='aggregate' ||
+        document.querySelector('[data-downstream-module="ATAC"]')?.dataset.exposure==='aggregate');
     const panels = {};
     function api(route, params) {
         const args = new URLSearchParams({module});
@@ -177,9 +179,12 @@
         const back=action('Previous',()=>move(Math.max(0,offset-params.limit)));
         const next=action('Next',()=>move(offset+number));
         back.disabled=offset===0; next.disabled=number===0 || offset+number>=total;
-        const tsv=anchor('Download filtered TSV',api(route,{...params,format:'tsv',offset:0}));
-        tsv.download='';
-        return controls(back,el('span',total ? (offset+1)+'–'+(offset+number)+' of '+fmt(total) : '0 results'),next,tsv);
+        const nav=controls(back,el('span',total ? (offset+1)+'–'+(offset+number)+' of '+fmt(total) : '0 results'),next);
+        if (!publicAggregate()) {
+            const tsv=anchor('Download filtered TSV',api(route,{...params,format:'tsv',offset:0}));
+            tsv.download=''; nav.append(tsv);
+        }
+        return nav;
     }
     function sync(params) {
         const next=new URL(location.href);
@@ -400,7 +405,10 @@
             const go=el('button','Apply');go.type='submit';
             const sortField=control('Sort by',sort),orderField=control('Order',order);
             filters.append(control('Maximum FDR',fdr),control('Minimum |log₂FC|',fc),control('Exact search',search),sortField,orderField,go);
-            const view=choose([['table','Differential peaks'],['volcano','Volcano plot'],['MA','MA plot'],['heatmap','Differential heatmap'],['design','Sample design']]);
+            const views=[['table','Differential peaks'],['volcano','Volcano plot'],['MA','MA plot']];
+            if (!publicAggregate()) views.push(['heatmap','Differential heatmap'],['design','Sample design']);
+            else if (catalog?.capabilities?.group_summaries===true) views.push(['heatmap','Group mean heatmap'],['design','Group sample counts']);
+            const view=choose(views);
             const out=el('div');let offset=0;
             result.replaceChildren(datasetMetadata(entry),control('View',view),filters,out);
             const refresh=renderer(out,async requestSignal=>{
@@ -408,6 +416,17 @@
                 const params={contrast:entry.id,fdr:fdr.value,min_abs_logfc:fc.value,q:search.value.trim(),sort:sort.value,
                     order:order.value,limit:40,offset,view:current==='volcano'||current==='MA'?'plot':current};
                 const data=await read('differential',params,requestSignal);
+                if(publicAggregate() && current==='heatmap') {
+                    const labels=data.samples||[], rows=data.regions||[], values=data.values||[];
+                    if (!labels.length || !labels.every(label=>typeof label==='string' && / \(n=\d+\)$/.test(label)) ||
+                        values.length!==rows.length || !values.every(row=>Array.isArray(row) && row.length===labels.length))
+                        return [feedback('No group mean heatmap is available for this model.')];
+                    return [note(data.selection||''),heatmap(rows,labels,values,'Group mean heatmap',data.unit||'Group mean signal')];
+                }
+                if(publicAggregate() && current==='design') {
+                    if (!Array.isArray(data.groups) || !data.groups.length) return [feedback('No group counts are available for this model.')];
+                    return [note(data.method||entry.method||''),grid([['group','Group'],['n','Samples']],data.groups)];
+                }
                 if(current==='heatmap') return [note(data.selection||'Archived region selection.'),heatmap(data.regions||[],data.samples||[],data.values||[],'Differential heatmap',data.unit||'Archived signal')];
                 if(current==='design') return [note(data.method||entry.method||''),grid([['sample','Library / sample'],['group','Group'],['block','Donor / block']],data.samples||[])];
                 if(current==='volcano'||current==='MA') return [scatter(data,current==='MA'?'MA':'Volcano')];
@@ -1097,7 +1116,9 @@
                         ['atac_insertions','ATAC insertions'],['rna_log_cpm','RNA log CPM'],['atac_log_cpm','ATAC log CPM']],samples)];
                 },sign);
                 const columns=[['gene','Gene'],['region','cCRE ID'],['chr','Chromosome'],['start','Start'],['end','End'],['distance_tss','Distance to TSS (bp)'],
-                    ['donors','Donors'],['rho','Condition-adjusted ρ'],['p','P value'],['fdr','FDR'],['loo_min','Leave-one-donor-out min ρ'],['loo_max','Max ρ'],['direction','Direction'],['plot','Donor data']];
+                    ['donors','Donors'],['rho','Condition-adjusted ρ'],['p','P value'],['fdr','FDR'],['loo_min','Leave-one-donor-out min ρ'],['loo_max','Max ρ'],['direction','Direction']];
+                if (publicAggregate()) return [nav,grid(columns,result.rows)];
+                columns.push(['plot','Donor data']);
                 return [nav,grid(columns,result.rows,{plot:r=>action('View donor plot',()=>{current=r;selectedPair();detail.scrollIntoView({block:'nearest'});})}),detail];
             },signal);
             form.onsubmit=e=>{e.preventDefault();offset=0;refresh();};refresh();
