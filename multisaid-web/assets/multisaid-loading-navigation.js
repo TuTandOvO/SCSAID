@@ -23,10 +23,17 @@
     window.addEventListener("pageshow", clearNavigation);
     window.addEventListener("pagehide", clearNavigation);
 
+    function isPageDestination(url) {
+        // Attachment responses leave this document active and do not report navigation completion.
+        return url.origin === location.origin &&
+            !(url.pathname === "/download-file" && url.searchParams.has("file")) &&
+            !url.pathname.startsWith("/packages/");
+    }
+
     if (window.navigation) {
         window.navigation.addEventListener("navigate", event => {
             const destination = new URL(event.destination.url);
-            if (!event.destination.sameDocument && event.downloadRequest == null && destination.origin === location.origin) {
+            if (!event.destination.sameDocument && event.downloadRequest == null && isPageDestination(destination)) {
                 showNavigation(event.signal);
             }
         });
@@ -36,7 +43,7 @@
 
     function isInternal(target) {
         const url = new URL(target, location.href);
-        return url.origin === location.origin &&
+        return isPageDestination(url) &&
             (url.pathname !== location.pathname || url.search !== location.search || !url.hash);
     }
 
