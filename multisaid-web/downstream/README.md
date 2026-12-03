@@ -1,0 +1,91 @@
+# Internal epigenomics analysis preview
+
+ATAC and ChIP/CUT use the normal assay routes and the existing navigation. When the downstream option is enabled, the study and sample pages link to the private analysis workspace. The public build omits those controls. The computational status of each result, including HOLD, diagnostic-only and candidate scope, follows the source release.
+
+- [Feature and source audit](audit.md)
+- [Executed scientific and browser checks](validation.md)
+- [Library availability matrix and regeneration](availability.md)
+- [Differential model contracts, validation and filters](differential.md)
+- [Enrichment, motif backgrounds and native peak annotation](enrichment.md)
+- [Histone regional measurements](histone_regions.md)
+- [Same-donor ATAC–RNA cis associations](paired_links.md)
+- [Advanced-analysis eligibility](advanced-audit.md)
+
+## Start an isolated preview
+
+Use the web directory of this branch, Python 3.9+ with NumPy and h5py, and local storage outside the Git checkout and document root. Offline serving also uses the archived native ATAC H5AD and Histone annotation releases for single-peak feature plots and genomic overlaps. Place these alongside the derived cache under `atac-v8-20261123/` and `chromatin-annotations-20260919/`, respectively. Use the existing native registry and index builders documented in `atac/matrix_api.py` and `chromatin/annotation_api.py`.
+
+```sh
+cd multisaid-web
+ARCHIVE="$HOME/.cache/multisaid/epigenomics_internal_20261203"
+CACHE="$HOME/.cache/multisaid/downstream-preview-20261203"
+python -m downstream.mirror "$ARCHIVE" --ssh-host "$HPC_HOST" --ssh-port 17953 --scope runtime
+python local_preview.py --port 8878 --downstream-archive "$ARCHIVE" --downstream-cache "$CACHE"
+```
+
+The mirror reads the pinned source manifest, verifies each staged file and installs individual files atomically. An authenticated SSH configuration entry can be supplied as `HPC_HOST`. An existing SSH control socket can be passed with `--control`. No credentials are part of the checkout. `--scope metadata` stages the small catalogs and summary curves. A private preview can additionally specify `--downstream-ssh-host` and `--downstream-ssh-control` to fill missing cell/TSS files at first use. Full offline operation uses `--scope runtime` and the installed indexes below.
+
+For the original Histone annotation sample pages, start the existing native loopback service in a separate terminal. Pass `--chip-annotation-port 8893` when starting the preview.
+
+```sh
+RELEASE="$HOME/.cache/multisaid/chromatin-annotations-20260919"
+python chromatin/annotation_api.py serve "$RELEASE" "$RELEASE/index-v1" --port 8893
+```
+
+Open `/assays/accessibility/?analysis=downstream` or `/assays/chromatin/?analysis=downstream` on the preview host. The default homepage and the other assay builds retain their pre-existing behavior.
+
+## Staging prepared data
+
+Start with a new private directory. Use the signed-off run's manifests and read-only rsync or scp, then check the files locally before enabling the preview. The following layout uses `A=cjh/ATAC/<RUN_ID>` and `H=cjh/CHIP_CUT/<RUN_ID>` beneath the project data root. Keep the originals and the actual submitted LSF files with the run.
+
+| HPC output | Location under local cache | Check |
+|---|---|---|
+| `A/differential/cache/differential/` | `differential/` | `A/differential/cache.sha256` covers prepared statistics and included donor designs |
+| `A/annotation/annotation.sqlite` | `annotation.sqlite` | `annotation.sha256`, native source peak counts and GTF readback |
+| `A/annotation/attempt02/enrichment.sqlite` | `enrichment.sqlite` | Attempt 02 receipt verifies native Histone AME source statistics |
+| `A/annotation/reactome_projection_a1/reactome.sqlite` | `reactome.sqlite` | `reactome.sha256` and per-model eligibility receipts |
+| `A/profile_heat/` and `H/profile_heat/` | `profile_heat/ATAC/` and `profile_heat/Histone/` | Each directory has a separate `SHA256SUMS` |
+| `A/paired_links_a1/paired_links.json` | `paired_links.json` | Frozen donor matrices, original 10x readback, independent statistics and eligible panel |
+| `H/histone_regions/` prepared SQLite | `histone-regions.sqlite` | Source-track hashes, cross-readback and derived checksum |
+
+The actual historical LSF flags, result paths, input parameters and job IDs are preserved under `cjh/log/<RUN_ID>/`. On a new run use new output directories. The compute scripts in this package accept explicit input and destination paths. GO/KEGG and differential readers consume frozen results. The new Reactome preparation requires the version 98 Entrez mapping file and the same species-specific NCBI gene info as the archived ORA.
+
+```sh
+python -m downstream.reactome prepare-reference "$REACTOME98_NCBI" "$NEW_REFERENCE"
+python -m downstream.reactome compute "$ARCHIVE" ATAC "$NEW_REFERENCE" "$NCBI_GENE_INFO" "$NEW_ATAC_ORA"
+python -m downstream.reactome compute "$ARCHIVE" Histone "$NEW_REFERENCE" "$NCBI_GENE_INFO" "$NEW_HISTONE_ORA"
+python -m downstream.build_profile_heat "$ARCHIVE" "$NEW_ATAC_HEAT" ATAC
+python -m downstream.build_profile_heat "$ARCHIVE" "$NEW_HISTONE_HEAT" Histone
+```
+
+Compute the genome-wide projections through LSF. ATAC sums adjacent 50 bp strand-oriented insertion bins and normalizes per million retained insertions. Histone averages covered-base signal; the corrected fragment tracks use the archived zero policy. A TSS gene-set heatmap contains 40 genomic-order blocks, each with its measured-gene count. A custom list returns separate genes. Cluster-level gene activity uses all measured nuclei and counts per 10,000 native peak counts. Gene expression is outside the scope of this measure.
+
+## HTTP interface
+
+Every route below begins with `/api/downstream/` and requires `module=ATAC` or `module=Histone`. Use catalog IDs. Eligible fitted group pairs, study, assembly, cell context and version are returned in the catalog. Choosing a different model changes the comparison. The HTTP service reads the selected results without submitting jobs.
+
+| GET route | Main parameters and result |
+|---|---|
+| `catalog` | Study catalog, fitted contrasts, selected sample versions, enrichment record IDs, marker libraries and eligible Histone experiments and region panels |
+| `differential` | `contrast`, `view=table/plot/heatmap/design`, FDR, effect, search, sort and pagination. Full filtered export with `format=tsv` |
+| `enrichment` | `result`, `q`, `category`, `fdr`, `offset`, `limit`, `sort`, `order`; `logo` for eligible motif IDs. Includes ATAC genome-wide annotation and distances. Full filtered TSV |
+| `profile` | `library`, `grid=curve/heat`, `set=all/coding`, optional comma-separated exact `genes`, symmetric `window` from 50 to 3,000 bp. Client can trim the two sides independently. JSON or TSV |
+| `activity` | ATAC `library` and `gene`. Bounded UMAP points and all-cell cluster summaries, quartiles and empirical histograms. TSV includes cluster summaries |
+| `markers` | ATAC `library`, `cluster`, `fdr`, `min_effect`, `all`, `offset`, `limit`. Source test statistics and native coordinates. Full filtered TSV |
+| `marker_view` | `view=heatmap` returns detection fractions across clusters plus positional annotations; `view=feature&peak_row=…` joins an exactly matched native peak-count vector to this library's cells. Recalled and V8 axes are distinguished |
+| `overlap` | Two to four indexed Histone experiment IDs of one assembly. Exact intersection membership filters and pagination, genomic spans, shared/unique counts and base-pair Jaccard. Full filtered TSV |
+| `paired-links` | GSE312129 only. Indexed gene and genomic region, FDR, sort, pagination and full TSV. Region detail returns the individual donors underlying each tested association |
+| `histone-regions` | Histone `library`, optional matched `compare`, `mode=tes/body/region`, `genes`, `window` or `locus`. Exact measured bins and covered-base counts. JSON or TSV |
+
+JSON errors distinguish an unknown catalog entry, invalid options, and a missing local release file. A valid test or filter returning zero rows retains a zero count. Plots draw bounded samples; the differential TSV includes all matching regions. Browser figure exports use SVG or PNG. Histone overlaps are descriptive and assembly matched, including comparisons between marks. Differential statistics stay within the fitted biological design.
+
+## Repeat the checks
+
+```sh
+python downstream/validate_differential.py "$ARCHIVE" "$CACHE"
+python -m downstream.validate_signals "$ARCHIVE"
+python -m downstream.validate_marker_overlap "$HOME/.cache/multisaid"
+node verify_downstream.cjs http://127.0.0.1:8878
+```
+
+The browser check uses Playwright Chromium. Set `PLAYWRIGHT_PATH`, `CHROME_PATH` or `DOWNSTREAM_QA_DIR` when using a shared runtime or saving screenshots. Genome-wide annotation and enrichment validation commands are in the linked methods. The release remains internal/HOLD. Any future public deployment requires a separate approved data allowlist, version reconciliation with the live checkout and an explicitly authorized promotion. The branch push only records development history.

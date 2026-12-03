@@ -157,8 +157,10 @@ def main():
     if args.downstream_archive:
         from downstream.api import Analysis
         from downstream.mirror import ssh_cmd
-        ssh = ssh_cmd(args.downstream_ssh_host,args.downstream_ssh_port,args.downstream_ssh_control) if args.downstream_ssh_host else None
-        downstream = Analysis(args.downstream_archive,args.downstream_cache,ssh=ssh)
+        ssh = None
+        if args.downstream_ssh_host:
+            ssh = ssh_cmd(args.downstream_ssh_host, args.downstream_ssh_port, args.downstream_ssh_control)
+        downstream = Analysis(args.downstream_archive, args.downstream_cache, ssh=ssh)
     services = {route: port for route, port in (("/api/atac/matrix", args.atac_matrix_port), ("/api/chromatin/matrix", args.chip_matrix_port),
                 ("/api/chromatin/annotations", args.chip_annotation_port)) if port is not None}
     if len(set(services.values())) != len(services) or any(
