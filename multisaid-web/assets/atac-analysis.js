@@ -155,6 +155,7 @@ window.renderAtacAnalysis = async function ({record, panels, evidenceIndex, embe
         card('regions').append(note('No native peak interval table is indexed for this sample.'));
     }
     const genes=card('genes','Promoter-associated accessibility');
+    if (window.downstreamReviewLink) genes.append(window.downstreamReviewLink(record.study,'activity'));
     async function promoterEvidence() {
         try {
             const file=await read('/assets/atac-evidence/promoters.json');
@@ -212,7 +213,11 @@ window.renderAtacAnalysis = async function ({record, panels, evidenceIndex, embe
     for (const [section,message] of [['markers','A validated cell-type marker peak set is unavailable for this sample.'],
         ['differential','No validated group contrast or differential accessibility statistics are released for this sample.'],
         ['enrichment','No validated motif, GO or pathway enrichment results are released for this sample.']]) {
-        card(section).append(note(message));
+        if (window.downstreamReviewLink) {
+            card(section).append(window.downstreamReviewLink(record.study, section === 'enrichment' ? 'pathway' : section));
+        } else {
+            card(section).append(note(message));
+        }
     }
     const genomic=card('landscape','Native peak distribution');
     async function chromosomeEvidence() {

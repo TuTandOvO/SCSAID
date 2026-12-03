@@ -694,7 +694,7 @@
 
     function enrichment(ctx,data) {
         const go = block(ctx.sections.enrichment,'GO & pathway enrichment');
-        go.append(state('No experiment-specific GO or pathway test with a defined gene background and adjusted P values is included in this release.'));
+        go.append(window.downstreamReviewLink?.(ctx.record.study, 'pathway') || state('No experiment-specific GO or pathway test with a defined gene background and adjusted P values is included in this release.'));
         const motif=data?.motif;
         if (!motif) return;
         const card=block(ctx.sections.enrichment,'Sequence motif enrichment');
@@ -856,7 +856,7 @@
         }
         const data=studyEvidence?.experiments?.[experiment.id];
         const differential=block(sections.differential,'Differential regions');
-        differential.append(state('No replicate-aware differential-binding contrast is included for this experiment in the archived analysis release.'));
+        differential.append(window.downstreamReviewLink?.(record.study, 'differential') || state('No replicate-aware differential-binding contrast is included for this experiment in the archived analysis release.'));
         if (!data || experiment.id!==record.id || data.assembly!==experiment.assembly || data.study!==experiment.study) {
             for (const id of ['landscape','matrix','regions','genes']) {
                 sections[id].append(state('The checked analysis summary for this experiment is unavailable.'));

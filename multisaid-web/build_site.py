@@ -324,14 +324,23 @@ def mirna_sample_page(*, public_data, targets, enrichment):
                  extra_scripts=tuple(f"/assets/{name}.js" for name in scripts))
 
 
-def atac_sample_page(*, public_data, matrices=False):
+def downstream_entry(enabled, module):
+    if not enabled:
+        return ""
+    return (f'<div data-downstream-module="{module}" class="downstream-entry">'
+            '<a href="?analysis=downstream">Downstream analysis</a></div>')
+
+
+def atac_sample_page(*, public_data, matrices=False, downstream=False):
     flag = " data-atac-matrices" if matrices else ""
     return frame("Browse Chromatin Accessibility Datasets", "accessibility", f"""
+    {downstream_entry(downstream, "ATAC")}
     <div data-atac-browser{flag}></div>
     <noscript>Enable JavaScript to browse ATAC-seq samples and chromatin accessibility.</noscript>""",
                  catalog=True, public_data=public_data, asset_version="20261202-library-qc",
-                 styles=("mirna-demo-catalog.css", "mirna-samples.css", "atac-samples.css"),
-                 extra_scripts=("/assets/mirna-demo-catalog.js", "/assets/paper-review.js", "/assets/atac-analysis.js", "/assets/atac-samples.js"))
+                 styles=("mirna-demo-catalog.css", "mirna-samples.css", "atac-samples.css") + (("downstream.css",) if downstream else ()),
+                 extra_scripts=(("/assets/downstream.js",) if downstream else ()) +
+                               ("/assets/mirna-demo-catalog.js", "/assets/paper-review.js", "/assets/atac-analysis.js", "/assets/atac-samples.js"))
 
 
 def wgbs_sample_page(*, public_data):
@@ -344,14 +353,16 @@ def wgbs_sample_page(*, public_data):
                                 "/assets/wgbs-analysis.js", "/assets/wgbs-samples.js"))
 
 
-def chromatin_sample_page(*, public_data, matrices=False, annotations=False):
+def chromatin_sample_page(*, public_data, matrices=False, annotations=False, downstream=False):
     flags = (" data-chip-matrices" if matrices else "") + (" data-chip-annotations" if annotations else "")
     return frame("Browse Histone ChIP/CUT Datasets", "chromatin", f"""
+    {downstream_entry(downstream, "Histone")}
     <div data-chip-browser{flags}></div>
     <noscript>Enable JavaScript to browse ChIP-seq, CUT&amp;Tag and CUT&amp;RUN experiments.</noscript>""",
                  catalog=True, public_data=public_data, asset_version="20261202-library-qc",
-                 styles=("mirna-demo-catalog.css", "mirna-samples.css", "chip-samples.css", "chip-analysis.css"),
-                 extra_scripts=tuple("/assets/" + name + ".js" for name in
+                 styles=("mirna-demo-catalog.css", "mirna-samples.css", "chip-samples.css", "chip-analysis.css") + (("downstream.css",) if downstream else ()),
+                 extra_scripts=(("/assets/downstream.js",) if downstream else ()) +
+                               tuple("/assets/" + name + ".js" for name in
                                      ("mirna-demo-catalog", "chip-bigwig", "paper-review", "chip-analysis", "chip-samples")))
 
 
@@ -1084,7 +1095,9 @@ def copy_mirna_references(source, site):
 def build(output, *, review=False, spatial_review=False, mirna_review=False, chromatin_review=False,
           wgbs_review=False, public=False, full_inventory=False, public_data=False, release_manifest=None,
           mirna_targets=False, mirna_enrichment=False, defer_mirna_evidence=False, public_mirna_evidence=None,
-          chip_matrices=False, chip_annotations=False, atac_matrices=False, wgbs_sample_review=False):
+          chip_matrices=False, chip_annotations=False, atac_matrices=False, wgbs_sample_review=False, downstream_review=False):
+    if downstream_review and (public or not (public_data or (full_inventory and review and chromatin_review))):
+        raise ValueError("Downstream review needs both ATAC and chromatin sample browsers.")
     if wgbs_sample_review and not (public_data or (full_inventory and wgbs_review)):
         raise ValueError("WGBS sample review needs the full inventory and the WGBS reviewer.")
     if atac_matrices and not (public_data or (full_inventory and review)):
@@ -1126,12 +1139,12 @@ def build(output, *, review=False, spatial_review=False, mirna_review=False, chr
         chromatin_review=chromatin_review, wgbs_review=wgbs_review, public=public,
         full_inventory=full_inventory, public_data=public_data) for assay in ASSAYS})
     if full_inventory and review:
-        pages[Path("assays/accessibility/index.html")] = atac_sample_page(public_data=public_data, matrices=atac_matrices)
+        pages[Path("assays/accessibility/index.html")] = atac_sample_page(public_data=public_data, matrices=atac_matrices, downstream=downstream_review)
     if wgbs_sample_review:
         pages[Path("assays/methylation/index.html")] = wgbs_sample_page(public_data=public_data)
     if full_inventory and chromatin_review:
         pages[Path("assays/chromatin/index.html")] = chromatin_sample_page(
-            public_data=public_data, matrices=chip_matrices, annotations=chip_annotations)
+            public_data=public_data, matrices=chip_matrices, annotations=chip_annotations, downstream=downstream_review)
     if full_inventory:
         pages[Path("assays/mirna/index.html")] = mirna_sample_page(public_data=public_data, targets=mirna_targets,
                                                                   enrichment=mirna_enrichment)
@@ -1171,6 +1184,8 @@ def build(output, *, review=False, spatial_review=False, mirna_review=False, chr
             excluded.extend(("download-center.js", "download-center.css", "help-center.js", "help-center.css"))
         if not any((review, chromatin_review, wgbs_review)):
             excluded.append("genome-navigation.js")
+        if not downstream_review:
+            excluded.extend(("downstream.js", "downstream.css"))
         if not full_inventory:
             excluded.extend(("full-inventory.js", "mirna-demo-*", "mirna-sample-*", "mirna-samples.css"))
         if not (full_inventory and chromatin_review):
@@ -1223,6 +1238,7 @@ if __name__ == "__main__":
     parser.add_argument("--release-manifest", help="Public manifest path relative to the site root")
     parser.add_argument("--public-mirna-evidence", type=Path, metavar="DIR",
                         help="Include the pinned, licensed miRNA target and enrichment indexes in a public data build")
+    parser.add_argument("--with-downstream", action="store_true", help="Enable the isolated ATAC and Histone downstream review panels")
     parser.add_argument("--with-atac-review", action="store_true")
     parser.add_argument("--with-spatial-review", action="store_true")
     parser.add_argument("--with-mirna-review", action="store_true")
@@ -1252,6 +1268,7 @@ if __name__ == "__main__":
               mirna_enrichment=args.with_mirna_enrichment, defer_mirna_evidence=args.defer_mirna_evidence,
               public_mirna_evidence=args.public_mirna_evidence,
               chip_matrices=args.with_chip_matrices, chip_annotations=args.with_chip_annotations,
-              atac_matrices=args.with_atac_matrices, wgbs_sample_review=args.with_wgbs_sample_review)
+              atac_matrices=args.with_atac_matrices, wgbs_sample_review=args.with_wgbs_sample_review,
+              downstream_review=args.with_downstream)
     except ValueError as error:
         parser.error(str(error))
