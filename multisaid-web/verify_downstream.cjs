@@ -99,6 +99,21 @@ async function verifyStudy(page, origin, module) {
         await app.getByLabel('View',{exact:true}).selectOption('heatmap');
         await app.getByRole('img',{name:'Marker detection by library cluster',exact:true}).waitFor();
         await capture(app,'ATAC-marker-heatmap');
+        if(catalog.paired_links?.study) {
+            await app.getByLabel('Study',{exact:true}).selectOption(catalog.paired_links.study);
+            await app.getByRole('button',{name:'Paired RNA and ATAC',exact:true}).click();
+            await app.getByRole('button',{name:'View donor plot'}).first().click();
+            const graph=app.getByRole('img',{name:/donor association$/});
+            await graph.waitFor();
+            const samples=app.locator('tbody').last().locator('tr');
+            assert.equal(await graph.locator('circle').count(),await samples.count());
+            assert.ok(await samples.count()>=4);
+            await capture(app,'ATAC-paired-donor-association');
+            const dl=page.waitForEvent('download');
+            await app.getByRole('link',{name:'Download filtered TSV'}).click();
+            assert.ok((await fs.readFile(await (await dl).path(),'utf-8')).includes('loo_min'));
+        }
+
 
     } else {
         await app.getByLabel('Study',{exact:true}).selectOption('GSE226425');
@@ -134,6 +149,14 @@ async function verifyStudy(page, origin, module) {
             const downloaded=page.waitForEvent('download');
             await app.getByRole('link',{name:'Download selected signal TSV'}).click();
             assert.ok((await fs.stat(await (await downloaded).path())).size>80);
+            const partner=catalog.histone_regions.find(r=>r.study===first.study&&r.build===first.build&&r.assay===first.assay&&r.target!==first.target);
+            if(partner) {
+                await app.getByLabel('Compare with').selectOption(partner.library);
+                await app.getByRole('button',{name:'Show signal'}).click();
+                await app.getByRole('heading',{name:partner.target,exact:true}).waitFor();
+                assert.equal(await app.getByRole('img',{name:'Regional signal heatmap',exact:true}).count(),2);
+            }
+
         }
 
     }

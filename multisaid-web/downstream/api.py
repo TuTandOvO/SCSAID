@@ -19,6 +19,7 @@ from .enrichment import enrichment_catalog, enrichment_query
 from .profiles import Profiles
 from .overlap import Overlap
 from .marker_views import MarkerViews
+from .paired_links import paired_links_catalog, paired_links_export, paired_links_query
 from .mirror import LocalArchive
 
 PREFIX = "/api/downstream/"
@@ -74,6 +75,7 @@ class Analysis:
             enrichment=enrichment,
             overlap=self.overlap.catalog() if module == "Histone" else [],
             histone_regions=self.regions.catalog() if module == "Histone" else [],
+            paired_links=paired_links_catalog(self.cache) if module == "ATAC" else {},
             cell_libraries=self.cells.catalog() if module == "ATAC" else [],
         )
 
@@ -98,6 +100,8 @@ class Analysis:
             return self.overlap.query(module, p)
         if route == "histone-regions" and module == "Histone":
             return self.regions.query(p)
+        if route == "paired-links" and module == "ATAC":
+            return paired_links_query(self.cache, p)
         raise KeyError("Unknown analysis endpoint")
 
     def export(self, route, module, p):
@@ -124,6 +128,9 @@ class Analysis:
             yield from tabular(columns, rows)
         elif route == "histone-regions" and module == "Histone":
             columns, rows = self.regions.export(self.regions.query(p))
+            yield from tabular(columns, rows)
+        elif route == "paired-links" and module == "ATAC":
+            columns, rows = paired_links_export(self.cache,p)
             yield from tabular(columns, rows)
         elif route == "activity":
             report = self.cells.activity(module, p)

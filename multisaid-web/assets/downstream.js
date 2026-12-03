@@ -238,7 +238,7 @@
     }
     function heatmap(rows,cols,values,title,unit,domain) {
         if (!rows.length || !cols.length) return feedback('No heatmap was archived for this selection.');
-        const l=Math.min(245,Math.max(100,Math.max(...rows.map(r=>String(r).length))*5.4)),top=20;
+        const l=Math.min(285,Math.max(112,Math.max(...rows.map(r=>String(r).length))*6+12)),top=20;
         const cw=Math.min(70,Math.max(19,540/cols.length)),ch=13;
         const w=l+cw*cols.length+20,h=top+ch*rows.length+102,s=figure(w,h,title);
         const [min,max]=domain||extents(values.flat());
@@ -273,8 +273,10 @@
         if(r.restriction) summary.append(note(r.restriction));
         if(r.method || r.source || r.source_sha256 || r.sha256) {
             const details=el('details');
+            const hashes=r.source_sha256||r.sha256;
+            const sourceHashes=hashes&&typeof hashes==='object'?Object.entries(hashes).map(([key,value])=>[key+' SHA-256',value]):[['Source SHA-256',hashes]];
             details.append(el('summary','Methods and provenance'),
-                facts([['Method',r.method],['Source',r.source],['Source SHA-256',r.source_sha256||r.sha256]]));
+                facts([['Method',r.method],['Source',r.source],...sourceHashes]));
             summary.append(details);
         }
         return summary;
@@ -898,6 +900,58 @@
             marks.onchange=()=>{fillLibraries();refresh();};lib.onchange=()=>{fillSources();refresh();};
             mode.onchange=()=>{fields();refresh();};view.onchange=refresh;form.onsubmit=e=>{e.preventDefault();refresh();};
             refresh();
+        };
+    }
+    if(module==='ATAC') {
+        labels.paired='Paired RNA and ATAC';
+        panels.paired=signal=>{
+            const pilot=catalog.paired_links;
+            if(!pilot || pilot.study!==study.value) {
+                body.append(feedback('No paired donor-level association test is available for this study.'));
+                if(pilot?.study) {
+                    const href=new URL(location.href);href.searchParams.set('study',pilot.study);href.searchParams.set('tab','paired');
+                    body.append(anchor('Open '+pilot.study+' paired RNA and ATAC analysis',href));
+                }
+                return;
+            }
+            const choices=(pilot.genes||[]).map(g=>typeof g==='string'?g:g.symbol);
+            const gene=choose([['','All tested genes'],...choices]),fdr=numberInput(1,0,1,'any');
+            const sort=choose([['fdr','FDR'],['p','P value'],['rho','Rank correlation'],['distance_tss','Distance to TSS']]);
+            const order=choose([['asc','Ascending'],['desc','Descending']]);
+            const form=el('form',null,'ds-controls'),submit=el('button','Apply');submit.type='submit';
+            form.append(control('Gene',gene),control('Maximum FDR',fdr),control('Sort by',sort),control('Order',order),submit);
+            const out=el('div');
+            body.append(note('Whole-skin donor pseudobulk RNA and ATAC measurements. The association estimates describe covariation across donors.'),
+                datasetMetadata(pilot),facts([['Donors',pilot.donors],['Cis window (bp)',pilot.window_bp],['Permutations',pilot.permutations],
+                    ['Tested pairs',pilot.region_count],['Design',pilot.design],['Pairs with FDR < 0.05',pilot.significant]]),form,out);
+            let offset=0;
+            const refresh=renderer(out,async sign=>{
+                const params={gene:gene.value||null,sort:sort.value,order:order.value,fdr:fdr.value,offset,limit:35};
+                const result=await read('paired-links',params,sign);
+                const nav=resultNav('paired-links',params,offset,result.rows.length,result.total,v=>{offset=v;refresh();});
+                if(!result.rows.length) return [nav,feedback('No measured gene–region pair passes the selected filters.')];
+                const detail=el('div');let current;
+                const selectedPair=renderer(detail,async active=>{
+                    const v=await read('paired-links',{gene:current.gene,region:current.region,limit:1},active);
+                    const samples=v.donor_values||[];
+                    const pts=samples.filter(d=>Number.isFinite(d.atac_log_cpm)&&Number.isFinite(d.rna_log_cpm));
+                    if(!pts.length) return [feedback('Paired per-donor measurements are unavailable for this result.')];
+                    const title=current.gene+' · '+current.region+' donor association';
+                    const s=figure(650,330,title),{x,y}=axes(s,extents(pts.map(d=>d.atac_log_cpm)),extents(pts.map(d=>d.rna_log_cpm)),
+                        'ATAC accessibility (ln[1 + CPM])','RNA expression (ln[1 + CPM])');
+                    for(const d of pts) {
+                        const dot=svg('circle',{cx:x(d.atac_log_cpm),cy:y(d.rna_log_cpm),r:5,fill:'#337b96',opacity:.8});
+                        dot.append(svg('title',{},d.donor+' · '+d.condition+' · ATAC '+fmt(d.atac_log_cpm)+' · RNA '+fmt(d.rna_log_cpm)));
+                        s.append(dot);
+                    }
+                    return [note('Each point shows a donor’s observed RNA and ATAC values. The reported rank correlation adjusts for case or control status.'),exported(s,title),grid([['donor','Donor'],['condition','Condition'],['cells','Nuclei'],['rna_umi','RNA UMI'],
+                        ['atac_insertions','ATAC insertions'],['rna_log_cpm','RNA log CPM'],['atac_log_cpm','ATAC log CPM']],samples)];
+                },sign);
+                const columns=[['gene','Gene'],['region','cCRE ID'],['chr','Chromosome'],['start','Start'],['end','End'],['distance_tss','Distance to TSS (bp)'],
+                    ['donors','Donors'],['rho','Condition-adjusted ρ'],['p','P value'],['fdr','FDR'],['loo_min','Leave-one-donor-out min ρ'],['loo_max','Max ρ'],['direction','Direction'],['plot','Donor data']];
+                return [nav,grid(columns,result.rows,{plot:r=>action('View donor plot',()=>{current=r;selectedPair();detail.scrollIntoView({block:'nearest'});})}),detail];
+            },signal);
+            form.onsubmit=e=>{e.preventDefault();offset=0;refresh();};refresh();
         };
     }
     window.addEventListener('pagehide',e=>{if(!e.persisted) task?.abort();});
