@@ -37,6 +37,7 @@ def verify(port, detailed):
     get(port, "differential", {**p, "contrast": "invalid"}, 404)
     get(port, "enrichment", {**p, "result": "not-public"}, 404)
     cat = get(port, "catalog", p)
+    assert cat["exposure"] == ("detailed" if detailed else "aggregate")
     assert (
         cat["capabilities"]["group_summaries"],
         cat["capabilities"]["tsv"],

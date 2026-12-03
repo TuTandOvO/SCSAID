@@ -78,6 +78,7 @@ class PublishedAtac(Analysis):
         catalog["paired_links"] = (
             self.paired_metadata(catalog["paired_links"]) if self.paired else {}
         )
+        catalog["exposure"] = "detailed" if self.donor_details else "aggregate"
         catalog["capabilities"] = dict(
             donor_details=self.donor_details,
             tsv=self.allow_tsv,
