@@ -17,7 +17,7 @@ from home_evidence import render_home_evidence
 ROOT = Path(__file__).resolve().parent
 HEADER_VERSION = "20261203-inter-r3"
 FONT_VERSION = "20261203-inter-r2"
-HEADER_SCRIPT_VERSION = "20261129-native-analyses"
+UX_ASSET_VERSION = "20261203-ux"
 FAVICON_URL = "/assets/multisaid-logo.svg"
 WORDMARK_URL = "/assets/multisaid-wordmark.svg"
 REVIEW_ROUTES = {
@@ -123,7 +123,7 @@ def site_header(active, *, catalog_search=False, multiomics=False, parent_assay=
     else:
         options = "".join(assay_link(slug, label) for slug, label, *_ in ASSAYS)
         dropdown = '<summary aria-label="Navigate multi-omics assays">Navigate</summary>'
-    download_link = (f'<a class="inventory-nav-download" href="/download.jsp"{current("download")}>Download</a>'
+    download_link = (f'<a class="inventory-nav-download" href="/download.jsp"{current("download")}>scRNA-seq Downloads</a>'
                      if multiomics else "")
     scrna_icon = icon(ASSAY_ICONS["scrna"])
     scrna_link = (f'<a class="inventory-nav-browse" href="/browse.jsp" data-assay="scrna"'
@@ -151,8 +151,8 @@ def site_header(active, *, catalog_search=False, multiomics=False, parent_assay=
         topics = (("faq", "FAQ"), ("methods", "Methods"), ("markers", "Markers"),
                   ("pipeline", "Pipeline"), ("usage", "Usage"))
         topic_links = "".join(f'<a href="/help?topic={key}">{label}</a>' for key, label in topics)
-        help_menu = (f'<details class="inventory-assay-menu inventory-help-menu"><summary>Help</summary>'
-                     f'<div class="inventory-assay-options">{topic_links}</div></details>')
+        help_menu = (f'<details class="inventory-assay-menu inventory-help-menu"><summary>scRNA-seq Help</summary>'
+                     f'<div class="inventory-assay-options">{topic_links}<a href="/releases/#programmatic-access">Programmatic data access</a></div></details>')
     links = f"""
             <a class="inventory-nav-home" href="/"{current('Overview')}>Home</a>
             {scrna_link}
@@ -167,7 +167,7 @@ def site_header(active, *, catalog_search=False, multiomics=False, parent_assay=
     search_dialog = "" if catalog_search else """
         <dialog class="header-search-dialog" id="header-search-dialog" aria-labelledby="header-search-title">
             <div class="header-search-heading">
-                <h2 id="header-search-title">Search datasets</h2>
+                <h2 id="header-search-title">Search scRNA-seq datasets</h2>
                 <button type="button" data-close-header-search>Close</button>
             </div>
             <form action="/site-search" method="get" role="search">
@@ -195,7 +195,7 @@ def site_header(active, *, catalog_search=False, multiomics=False, parent_assay=
             <a class="brand" href="/" aria-label="MultiSAID home"><img class="brand-logo" src="{WORDMARK_URL}" width="108" height="38" alt=""></a>
             <nav class="inventory-primary-nav" aria-label="Main navigation">{links}
             </nav>
-            <button id="inventory-find-dataset" class="inventory-quick-search" type="button"{dialog_attributes}>Search datasets</button>
+            <button id="inventory-find-dataset" class="inventory-quick-search" type="button"{dialog_attributes}>{'Search datasets' if catalog_search else 'Search scRNA-seq'}</button>
             <details id="inventory-menu-toggle" class="inventory-mobile-menu">
                 <summary aria-label="Menu"{menu_attributes}></summary>
                 {backdrop}
@@ -242,7 +242,10 @@ def frame(title, active, body, *, script=None, public=False, public_data=False, 
     {font_preload}<link rel="stylesheet" href="/assets/site.css?v={HEADER_VERSION}{f'-{asset_version}' if asset_version else ''}-vellum-home-hero">
     <link rel="stylesheet" href="/assets/concept-icons.css">
     {style_tags}
-    <script defer src="/assets/site-header.js?v={HEADER_SCRIPT_VERSION}"></script>
+    <link rel="stylesheet" href="/assets/multisaid-loading.css?v={UX_ASSET_VERSION}">
+    <script defer src="/assets/multisaid-loading.js?v={UX_ASSET_VERSION}"></script>
+    <script defer src="/assets/multisaid-loading-navigation.js?v={UX_ASSET_VERSION}"></script>
+    <script defer src="/assets/site-header.js?v={UX_ASSET_VERSION}"></script>
     {script_tags}
 </head>
 <body{release_attribute}{body_class}>
@@ -291,7 +294,10 @@ def overview(*, public=False, public_data=False, review=False, spatial_review=Fa
         </li>"""
         for slug, name in omics_names
     )
-    spatial_href = "/review/spatial/?dataset=SSC1" if spatial_review else "/assays/spatial/"
+    if public_data:
+        spatial_href = "/assays/spatial/molecular.html?dataset=SSC1#svg-go"
+    else:
+        spatial_href = "/review/spatial/?dataset=SSC1" if spatial_review else "/assays/spatial/"
     spatial_label = "Open section in the atlas" if spatial_review else "Explore spatial transcriptomics"
     release_label = "Public datasets" if public_data else "Scientific review" if public else "Staging preview"
     cross_link = (f'<a class="home-text-link" href="{PUBLIC_GENE_SEARCH_URL}">Cross-omics search <span aria-hidden="true">↗</span></a>'
@@ -1167,6 +1173,8 @@ def build(output, *, review=False, spatial_review=False, mirna_review=False, chr
             destination = staging / path
             destination.parent.mkdir(parents=True, exist_ok=True)
             destination.write_text(content, encoding="utf-8")
+        if public_data:
+            shutil.copytree(ROOT / "public_overrides", staging, dirs_exist_ok=True)
         excluded = [filename for enabled, filename in ((review, "atac-review.js"), (review, "atac-element-inspector.js"),
                     (spatial_review, "spatial-review.js"), (spatial_review, "spatial-pair.js"),
                     (spatial_review, "spatial-tissue.js"), (spatial_review, "spatial-patterns.js"),

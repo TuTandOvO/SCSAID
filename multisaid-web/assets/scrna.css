@@ -43,6 +43,35 @@ body.scrna-page .inventory-topbar {
     gap: 0.5rem;
 }
 
+.scrna-page .browse-table .scrna-browse-empty td {
+    display: table-cell;
+    padding: 1.25rem;
+}
+
+.scrna-page .browse-table .scrna-browse-empty td::before { content: none; }
+
+.scrna-page .scrna-browse-back {
+    display: inline-block;
+    padding-block: .25rem;
+    color: var(--color-primary, #22608b);
+    font-size: .9rem;
+    letter-spacing: normal;
+    text-transform: none;
+    text-decoration: underline;
+    text-underline-offset: .16em;
+}
+
+.scrna-page .dataset-hero__eyebrow .scrna-browse-back {
+    color: #fff;
+    margin-inline-end: .75rem;
+}
+
+.scrna-page .scrna-missing-details {
+    max-width: 72rem;
+    margin-inline: auto;
+    padding: 8rem 1.25rem 3rem;
+}
+
 .scrna-page .scrna-footer {
     padding: 1rem;
     border-top: 1px solid var(--border-light, #d8dfe7);

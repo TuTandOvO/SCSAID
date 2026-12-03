@@ -152,30 +152,35 @@ window.createChromatinOverlap = function ({fetchPage}) {
     }
 
     async function load(query, secondary, primaryPage, meta) {
-        clear();
-        const pending = new AbortController();
-        request = pending;
-        panel.hidden = false;
-        status.textContent = "Loading complete peak sets…";
-        provenance.textContent = `${meta.assembly} · Target library ${meta.sample} · ${meta.controlLabel} ${meta.control}.` +
-            (meta.controlNote ? ` ${meta.controlNote}` : "");
-        const primaryQuery = {...query};
-        const secondaryQuery = {...query, peak_set: secondary};
+        const finishLoading = window.MultiSAIDLoading?.start("Loading overlapping peaks…");
         try {
-            const [primaryRows, secondaryRows] = await Promise.all([
-                readPeakSet(primaryQuery, primaryPage, meta, pending.signal),
-                readPeakSet(secondaryQuery, null, meta, pending.signal)
-            ]);
-            if (pending.signal.aborted || request !== pending) return;
-            if (primaryRows === null || secondaryRows === null) {
-                status.textContent = "Shorten the genomic interval to compare both complete peak sets.";
-                return;
+            clear();
+            const pending = new AbortController();
+            request = pending;
+            panel.hidden = false;
+            status.textContent = "Loading complete peak sets…";
+            provenance.textContent = `${meta.assembly} · Target library ${meta.sample} · ${meta.controlLabel} ${meta.control}.` +
+                (meta.controlNote ? ` ${meta.controlNote}` : "");
+            const primaryQuery = {...query};
+            const secondaryQuery = {...query, peak_set: secondary};
+            try {
+                const [primaryRows, secondaryRows] = await Promise.all([
+                    readPeakSet(primaryQuery, primaryPage, meta, pending.signal),
+                    readPeakSet(secondaryQuery, null, meta, pending.signal)
+                ]);
+                if (pending.signal.aborted || request !== pending) return;
+                if (primaryRows === null || secondaryRows === null) {
+                    status.textContent = "Shorten the genomic interval to compare both complete peak sets.";
+                    return;
+                }
+                render(primaryQuery, meta, primaryRows, secondaryRows);
+            } catch (error) {
+                if (pending.signal.aborted || request !== pending) return;
+                pending.abort();
+                status.textContent = error.message || "The peak-set comparison is temporarily unavailable.";
             }
-            render(primaryQuery, meta, primaryRows, secondaryRows);
-        } catch (error) {
-            if (pending.signal.aborted || request !== pending) return;
-            pending.abort();
-            status.textContent = error.message || "The peak-set comparison is temporarily unavailable.";
+        } finally {
+            finishLoading?.();
         }
     }
 

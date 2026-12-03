@@ -4,6 +4,7 @@ const prefix = '/api/review/atac/';
 const byId = id => document.getElementById(id);
 const form = byId('review-form');
 const resultArea = byId('review-results');
+const indexStatus = byId('index-status');
 const status = byId('results-status');
 const canvas = byId('locus-chart');
 const format = new Intl.NumberFormat('en-US');
@@ -19,6 +20,7 @@ let catalog;
 let pageData;
 let activeQuery;
 let request;
+let retryLocus;
 let selectedElement = null;
 const inspector = window.createAtacElementInspector?.({onSelect: selectElement});
 
@@ -26,6 +28,29 @@ function node(tag, value) {
     const element = document.createElement(tag);
     element.textContent = value;
     return element;
+}
+
+function retryButton(message, label, action) {
+    const button = node('button', label);
+    button.type = 'button';
+    button.className = 'secondary';
+    const container = document.createElement('div');
+    container.hidden = true;
+    container.append(button);
+    button.addEventListener('click', action);
+    message.after(container);
+    return button;
+}
+
+const catalogRetry = retryButton(indexStatus, 'Retry catalog', boot);
+const locusRetry = retryButton(status, 'Retry locus', () => retryLocus?.());
+
+function hideRetry(button, message) {
+    if (document.activeElement === button) {
+        message.tabIndex = -1;
+        message.focus({preventScroll: true});
+    }
+    button.parentElement.hidden = true;
 }
 
 function option(value, label) {
@@ -36,10 +61,15 @@ function option(value, label) {
 
 async function api(endpoint, params = null, signal = undefined) {
     const suffix = params ? `?${new URLSearchParams(params)}` : '';
-    const response = await fetch(prefix + endpoint + suffix, {signal, headers: {Accept: 'application/json'}});
-    const data = await response.json().catch(() => { throw new Error('The reviewer returned an unavailable response.'); });
-    if (!response.ok) throw new Error(data.error || 'The reviewer request failed.');
-    return data;
+    const finish = window.MultiSAIDLoading?.start('Loading ATAC evidence…', {signal, announce: false});
+    try {
+        const response = await fetch(prefix + endpoint + suffix, {signal, headers: {Accept: 'application/json'}});
+        const data = await response.json().catch(() => { throw new Error('The reviewer returned an unavailable response.'); });
+        if (!response.ok) throw new Error(data.error || 'The reviewer request failed.');
+        return data;
+    } finally {
+        finish?.();
+    }
 }
 
 function selectedFields() {
@@ -257,17 +287,19 @@ function readSharedLocus(params) {
 
 async function query(fields, offset, {share = true, preferredId = null} = {}) {
     request?.abort();
+    retryLocus = undefined;
+    hideRetry(locusRetry, status);
+    const previous = pageData ? ' The last locus remains visible.' : '';
     if (!validQuery(fields, offset)) {
         request = null;
-        resultArea.hidden = true;
         form.removeAttribute('aria-busy');
-        status.textContent = 'Choose a valid GRCh38 interval. A comparison requires two distinct libraries.';
+        status.textContent = 'Choose a valid GRCh38 interval. A comparison requires two distinct libraries.' + previous;
         return;
     }
     request = new AbortController();
     const pending = request;
-    status.textContent = 'Loading locus…';
-    resultArea.hidden = true;
+    const locus = `${fields.chrom}:${format.format(Number(fields.start))}–${format.format(Number(fields.end))}`;
+    status.textContent = `Loading locus ${locus}…${previous}`;
     form.setAttribute('aria-busy', 'true');
     try {
         const page = await api('interval', {...fields, offset}, pending.signal);
@@ -279,13 +311,20 @@ async function query(fields, offset, {share = true, preferredId = null} = {}) {
             !expectedLibraries.every((id, index) => id === page.libraries[index].accession)) {
             throw new Error('The returned ATAC locus did not match the requested libraries and interval.');
         }
-        activeQuery = fields;
         render(page, preferredId);
+        activeQuery = fields;
         if (share) shareLocus();
     } catch (error) {
-        if (request === pending && !pending.signal.aborted) status.textContent = error.message;
+        if (request === pending && !pending.signal.aborted) {
+            status.textContent = `Could not load ${locus}. ${error.message}${previous}`;
+            retryLocus = () => query(fields, offset, {share, preferredId});
+            locusRetry.parentElement.hidden = false;
+        }
     } finally {
-        if (request === pending) form.removeAttribute('aria-busy');
+        if (request === pending) {
+            request = null;
+            form.removeAttribute('aria-busy');
+        }
     }
 }
 
@@ -303,7 +342,8 @@ function syncChromosomeBounds() {
 }
 
 async function boot() {
-    const indexStatus = byId('index-status');
+    hideRetry(catalogRetry, indexStatus);
+    indexStatus.textContent = 'Loading library catalog…';
     try {
         catalog = await api('catalog');
         const libraries = catalog.libraries.map(library => option(library.accession, `${library.accession} · ${library.study}`));
@@ -350,6 +390,7 @@ async function boot() {
         syncComparisonOptions();
         syncChromosomeBounds();
         refreshNavigation();
+        if (document.activeElement === indexStatus) library.focus({preventScroll: true});
         if (shared === null) {
             status.textContent = 'This locus link is invalid. Choose a library and interval to continue.';
             return;
@@ -357,6 +398,7 @@ async function boot() {
         await query(selectedFields(), shared?.offset ?? 0, {share: Boolean(shared), preferredId: shared?.element});
     } catch (error) {
         indexStatus.textContent = `The review catalog is unavailable. ${error.message}`;
+        catalogRetry.parentElement.hidden = false;
     }
 }
 

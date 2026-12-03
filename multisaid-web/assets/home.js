@@ -1,6 +1,18 @@
 "use strict";
 
 (() => {
+    const omics = document.querySelector(".home-omics-frame");
+    const artwork = omics?.querySelector(".home-omics-icon > img");
+    if (artwork) {
+        function syncArtwork() {
+            omics.toggleAttribute("data-artwork-ready", artwork.naturalWidth > 0);
+            omics.toggleAttribute("data-artwork-failed", artwork.complete && !artwork.naturalWidth);
+        }
+        artwork.addEventListener("load", syncArtwork, {once: true});
+        artwork.addEventListener("error", syncArtwork, {once: true});
+        syncArtwork();
+    }
+
     const hero = document.querySelector("[data-home-hero]");
     const header = document.querySelector(".inventory-topbar");
     const story = document.querySelector(".home-story");

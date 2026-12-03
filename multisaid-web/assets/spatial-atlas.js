@@ -89,52 +89,57 @@
         }
 
         async function search(filters, viewerOnly, signal) {
-            const {offset = 0, q = '', species = '', study = '', platform = ''} = filters;
-            const criteria = {q, species, study, platform};
-            signal?.throwIfAborted();
-            if (!Number.isSafeInteger(offset) || offset < 0 || offset > maxOffset) throw new Error(inventoryError);
-            if (!viewerOnly) {
-                const [page, index] = await Promise.all([
-                    readPage({...criteria, offset}, signal),
-                    loadCatalog(signal).catch(() => {
-                        signal?.throwIfAborted();
-                        return null;
-                    }),
-                ]);
+            const finishLoading = window.MultiSAIDLoading?.start("Loading atlas expression…");
+            try {
+                const {offset = 0, q = '', species = '', study = '', platform = ''} = filters;
+                const criteria = {q, species, study, platform};
                 signal?.throwIfAborted();
-                return index ? page : {...page, viewerUnavailable: true};
-            }
-
-            const index = await loadCatalog(signal);
-            const compatible = [...index.values()].filter(slide =>
-                facets.every(key => !criteria[key] || !slide[key] || criteria[key] === slide[key]));
-            const narrowed = {...criteria};
-            for (const key of facets) {
-                const shared = compatible[0]?.[key];
-                if (!narrowed[key] && shared && compatible.every(slide => slide[key] === shared)) narrowed[key] = shared;
-            }
-
-            const first = await readPage({...narrowed, offset: 0}, signal);
-            const eligible = [];
-            if (compatible.length) {
-                const seen = new Set();
-                let page = first;
-                for (;;) {
-                    if (page.total !== first.total || page.matches !== first.matches) throw new Error(inventoryError);
-                    for (const row of page.rows) {
-                        if (seen.has(row.id)) throw new Error(inventoryError);
-                        seen.add(row.id);
-                        if (matchingSlide(index, row)) eligible.push(row);
-                    }
-                    if (page.next_offset === null) break;
-                    page = await readPage({...narrowed, offset: page.next_offset}, signal);
+                if (!Number.isSafeInteger(offset) || offset < 0 || offset > maxOffset) throw new Error(inventoryError);
+                if (!viewerOnly) {
+                    const [page, index] = await Promise.all([
+                        readPage({...criteria, offset}, signal),
+                        loadCatalog(signal).catch(() => {
+                            signal?.throwIfAborted();
+                            return null;
+                        }),
+                    ]);
+                    signal?.throwIfAborted();
+                    return index ? page : {...page, viewerUnavailable: true};
                 }
-                if (seen.size !== first.matches) throw new Error(inventoryError);
-            }
 
-            const end = offset + pageSize;
-            return {...first, rows: eligible.slice(offset, end), matches: eligible.length, offset,
-                next_offset: end < eligible.length && end <= maxOffset ? end : null};
+                const index = await loadCatalog(signal);
+                const compatible = [...index.values()].filter(slide =>
+                    facets.every(key => !criteria[key] || !slide[key] || criteria[key] === slide[key]));
+                const narrowed = {...criteria};
+                for (const key of facets) {
+                    const shared = compatible[0]?.[key];
+                    if (!narrowed[key] && shared && compatible.every(slide => slide[key] === shared)) narrowed[key] = shared;
+                }
+
+                const first = await readPage({...narrowed, offset: 0}, signal);
+                const eligible = [];
+                if (compatible.length) {
+                    const seen = new Set();
+                    let page = first;
+                    for (;;) {
+                        if (page.total !== first.total || page.matches !== first.matches) throw new Error(inventoryError);
+                        for (const row of page.rows) {
+                            if (seen.has(row.id)) throw new Error(inventoryError);
+                            seen.add(row.id);
+                            if (matchingSlide(index, row)) eligible.push(row);
+                        }
+                        if (page.next_offset === null) break;
+                        page = await readPage({...narrowed, offset: page.next_offset}, signal);
+                    }
+                    if (seen.size !== first.matches) throw new Error(inventoryError);
+                }
+
+                const end = offset + pageSize;
+                return {...first, rows: eligible.slice(offset, end), matches: eligible.length, offset,
+                    next_offset: end < eligible.length && end <= maxOffset ? end : null};
+            } finally {
+                finishLoading?.();
+            }
         }
 
         function href(record) {

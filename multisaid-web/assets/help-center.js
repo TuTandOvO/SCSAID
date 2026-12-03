@@ -212,29 +212,34 @@
     }
 
     async function load() {
-        setState('loading');
+        const finishLoading = window.MultiSAIDLoading?.start("Loading help topic…");
         try {
-            if (!topics.has(topic) || typeof window.marked?.parse !== 'function') throw new Error();
-            const response = await fetch(`/help/${topic}.md`, {headers: {Accept: 'text/markdown'}, redirect: 'error'});
-            if (!response.ok) throw new Error();
-            const markdown = await response.text();
-            if (!markdown.trim()) throw new Error();
-            const template = document.createElement('template');
-            template.innerHTML = window.marked.parse(markdown);
-            const section = document.createDocumentFragment();
-            appendApprovedChildren(template.content, section);
-            const headings = setHeadingIds(section);
-            content.replaceChildren(section);
-            setState('ready');
-            setupToc(headings);
-            fragmentHeading(headings)?.scrollIntoView();
-        } catch {
-            setState('error');
-            const error = document.createElement('p');
-            error.className = 'help-content__error';
-            error.setAttribute('role', 'status');
-            error.textContent = 'Unable to load help content. Refresh this page to try again.';
-            content.replaceChildren(error);
+            setState('loading');
+            try {
+                if (!topics.has(topic) || typeof window.marked?.parse !== 'function') throw new Error();
+                const response = await fetch(`/help/${topic}.md`, {headers: {Accept: 'text/markdown'}, redirect: 'error'});
+                if (!response.ok) throw new Error();
+                const markdown = await response.text();
+                if (!markdown.trim()) throw new Error();
+                const template = document.createElement('template');
+                template.innerHTML = window.marked.parse(markdown);
+                const section = document.createDocumentFragment();
+                appendApprovedChildren(template.content, section);
+                const headings = setHeadingIds(section);
+                content.replaceChildren(section);
+                setState('ready');
+                setupToc(headings);
+                fragmentHeading(headings)?.scrollIntoView();
+            } catch {
+                setState('error');
+                const error = document.createElement('p');
+                error.className = 'help-content__error';
+                error.setAttribute('role', 'status');
+                error.textContent = 'Unable to load help content. Refresh this page to try again.';
+                content.replaceChildren(error);
+            }
+        } finally {
+            finishLoading?.();
         }
     }
 

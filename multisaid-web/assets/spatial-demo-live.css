@@ -1,0 +1,43 @@
+/* Released measurements inside the original Demo chart and toolbar containers. */
+.st-demo-empty-chart { width: 100%; height: auto; color: #586674; min-height: 112px; }
+.st-demo-empty-chart text { fill: currentColor; font-family: inherit; font-size: clamp(10px, 1.75vw, 15px); }
+.st-analysis-page [disabled] { cursor: default; }
+.st-analysis-page svg[hidden], .st-analysis-page [hidden] { display: none !important; }
+.st-demo-map { display: block; width: 100%; height: auto; background: #f7f8f9; }
+#st-roi-download { margin-left: 8px; }
+#st-domain-facts { display: grid; grid-template-columns: 1fr auto; gap: 5px 12px; margin: 11px 0 0; font-size: 13px; }
+#st-domain-facts dd { margin: 0; text-align: right; }
+#st-neighborhood-tools { margin: 12px 0 8px; }
+#st-neighborhood-tools input { padding: 6px 8px; border: 1px solid #ccd5dd; border-radius: 4px; }
+#st-cross-result .pair > * { min-width: 0; }
+.st-demo-measured-link { padding: 0; border: 0; background: none; color: #245d91; font: inherit; cursor: pointer; text-decoration: underline; }
+
+.st-demo-accept-roi { touch-action: none; cursor: crosshair; }
+
+.st-roi-coordinates { margin-block: 12px; }
+.st-roi-coordinates > summary { display: list-item; width: fit-content; padding-block: 8px; cursor: pointer; }
+.st-roi-coordinates > summary:focus-visible { outline: 2px solid #245d91; outline-offset: 3px; }
+.st-roi-form { max-width: 42rem; margin-top: 4px; }
+.st-roi-form fieldset { min-width: 0; padding: 10px 12px 12px; border: 1px solid #dce5eb; }
+.st-roi-form legend { padding-inline: 4px; }
+.st-roi-form .analysis-note { margin: 0 0 8px; }
+.st-roi-fields { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 7rem), 1fr)); gap: 10px; }
+.st-roi-fields label { display: grid; gap: 4px; }
+.st-roi-fields input { box-sizing: border-box; width: 100%; min-height: 40px; padding: 6px 8px; border: 1px solid #ccd5dd; border-radius: 4px; }
+.st-roi-form .btn { margin-top: 8px; }
+.st-roi-status { margin: 8px 0; }
+.st-roi-status:empty { margin: 0; }
+#st-neighborhood-tools > .btn { margin-right: 6px; }
+#neighborhood .sn-panel svg text { font-family: inherit; font-size: 14px; }
+
+/* Control widths measured at the Demo's desktop reference size. */
+#dg-cohort { width: 245px; }
+#dg-comparison { width: 155px; }
+#sg-sample { width: 161px; }
+#sg-method { width: 200px; }
+#sv-sample, #dm-sample { width: 159px; }
+#nc-sample { width: 163px; }
+#dm-mode { width: 161px; }
+.st-analysis-page .toolbar select[data-st-demo-sample], #st-cross-first, #st-cross-second { width: 169px; }
+#st-roi-gene, #st-cross-gene { width: 110px; }
+.st-analysis-page :is(select, input) { min-width: 0; max-width: 100%; }

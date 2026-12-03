@@ -1,0 +1,47 @@
+/* scSAID reference geometry, limited to the ST Sample Details sidebar. */
+.st-reference-sidebar{top:var(--header);width:240px;padding:44px 16px 32px;font-size:14px}
+.st-reference-sidebar .sample-browser-back{position:absolute;top:10px;left:32px;margin:0;padding:0;font-size:13px;line-height:22px}
+.st-reference-sidebar .details-sidebar__title{margin:4px 0 24px;padding:0 16px;color:#20a6d2;font-size:11px;font-weight:400;line-height:16px;letter-spacing:2px}
+.st-reference-sidebar nav{gap:2px}
+.st-reference-sidebar .details-nav-item,.st-reference-sidebar .st-nav-toggle{display:flex;align-items:center;justify-content:flex-start;gap:16px;min-height:43px;width:100%;box-sizing:border-box;padding:11px 16px;margin:0;border:0;border-radius:4px;background:transparent;color:#555;font-family:inherit;font-size:14px;font-weight:400;line-height:20px;text-align:left}
+.st-reference-sidebar .st-nav-group{margin:2px 0}
+.st-reference-sidebar .st-reference-icon{width:16px;height:16px;flex:0 0 16px;color:#777}
+.st-reference-sidebar .st-nav-toggle>span{margin-left:auto;font-size:14px;color:#777}
+.st-reference-sidebar .details-nav-item.active,.st-reference-sidebar .st-subnav .st-current,.st-reference-sidebar .st-nav-toggle[aria-expanded=true]{background:#eaf1f8;color:#245d91}
+.st-reference-sidebar .active .st-reference-icon,.st-reference-sidebar .st-current .st-reference-icon,.st-reference-sidebar .st-nav-toggle[aria-expanded=true] .st-reference-icon{color:#337fbd}
+.st-reference-sidebar .details-nav-item.active::before{display:none}
+.st-reference-sidebar .st-subnav .details-nav-item{font-size:13px;line-height:19px;padding:9px 12px 9px 32px;gap:12px;border:0;margin:2px 0}
+.st-reference-sidebar .st-subnav{padding:2px 0 6px}
+.st-reference-sidebar .details-nav-item:hover,.st-reference-sidebar .st-nav-toggle:hover{background:#f0f5fa;color:#245d91}
+.st-reference-sidebar a:focus-visible,.st-reference-sidebar button:focus-visible{outline:2px solid #337fbd;outline-offset:1px}
+@media(max-width:1199px){.details-sidebar.st-reference-sidebar{position:relative;top:auto;left:auto;bottom:auto;width:100%;padding:44px 16px 24px;max-height:none}.st-reference-sidebar .sample-browser-back{top:10px}}
+
+.st-reference-sidebar .st-reference-label{flex:1;min-width:0}.st-reference-sidebar .st-nav-toggle>span{flex:0 0 8px;margin-left:0}
+
+.st-expanded-index .st-module-name { font-weight:600; }
+.st-expanded-index .st-nav-group { padding-top:4px; }
+.st-expanded-index .st-subnav .details-nav-item { min-height:32px; padding-block:6px; }
+.st-expanded-index .st-subnav .details-nav-item.active { color:#245d91; background:#eaf1f8; }
+.st-analysis-section { min-width:0; scroll-margin-top:calc(var(--header) + 14px); }
+.st-analysis-section + .st-analysis-section { margin-top:2.5rem; border-top:1px solid #ddd; padding-top:1rem; }
+.st-analysis-section:last-child { min-height:calc(100vh - var(--header) - 14px); }
+.st-analysis-section > h2:focus:not(:focus-visible) { outline:none; }
+.st-analysis-section .toolbar:empty { display:none; }
+.st-analysis-section .detail-table-wrap { max-width:100%; overflow:auto; }
+@media (max-width:1199px) {
+  .st-expanded-index .details-page { display:flex; flex-direction:column; }
+  .st-expanded-index .st-reference-sidebar {
+    display:block; order:-1; position:sticky; top:var(--header); z-index:40; padding:0;
+    border:0; border-bottom:1px solid #ddd; background:white;
+  }
+  .st-expanded-index .st-reference-sidebar .sample-browser-back { position:static; margin:0; padding:2px 12px; }
+  .st-expanded-index .details-sidebar__title { display:none; }
+  .st-module-index { display:flex; align-items:flex-start; overflow-x:auto; overscroll-behavior-x:contain; }
+  .st-module-index > nav, .st-module-index > .st-nav-group { flex:0 0 auto; padding:0 4px; }
+  .st-module-index .details-nav-item { min-height:28px; padding:3px 6px; gap:6px; white-space:nowrap; }
+  .st-module-index .st-subnav .details-nav-item { margin:1px 0; min-height:24px; padding:2px 6px 2px 12px; gap:5px; }
+  .st-module-index .st-subnav { display:block; padding:0 0 2px; }
+  .st-analysis-section { scroll-margin-top:calc(var(--header) + var(--dataset-mobile-index,140px) + 10px); }
+  .st-analysis-section:last-child { min-height:calc(100vh - var(--header) - var(--dataset-mobile-index,140px) - 10px); }
+  .st-analysis-section :is(.filter-select,.toolbar,select) { max-width:100%; }
+}

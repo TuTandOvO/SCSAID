@@ -32,10 +32,15 @@ const overlap = window.createChromatinOverlap?.({fetchPage});
 
 async function api(route, query, signal) {
     const search = query ? `?${new URLSearchParams(query)}` : "";
-    const response = await fetch(`/api/review/chromatin/${route}${search}`, {signal});
-    const data = await response.json().catch(() => ({}));
-    if (!response.ok) throw new Error(data.error || "The chromatin archive is temporarily unavailable.");
-    return data;
+    const finish = window.MultiSAIDLoading?.start("Loading chromatin evidence…", {signal, announce: false});
+    try {
+        const response = await fetch(`/api/review/chromatin/${route}${search}`, {signal});
+        const data = await response.json().catch(() => ({}));
+        if (!response.ok) throw new Error(data.error || "The chromatin archive is temporarily unavailable.");
+        return data;
+    } finally {
+        finish?.();
+    }
 }
 
 function fetchPage(query, offset, signal) {

@@ -84,12 +84,39 @@
     const input = form.elements.q;
     const status = dialog.querySelector('.header-search-status');
     const results = dialog.querySelector('.header-search-results');
+    const browse = document.createElement('a');
+    browse.href = '/browse.jsp';
+    browse.textContent = 'Browse scRNA-seq datasets';
+    browse.hidden = true;
+    status.after(browse);
+    dialog.querySelector('#header-search-title').textContent = 'Search scRNA-seq datasets';
+    opener.textContent = 'Search scRNA-seq';
+    const accession = /^(?:SAID[0-9]{1,3}|GSM[0-9]{1,12}|GSE[0-9]{1,12})$/i;
     const sections = new Set([
         '', '#ExperimentInformation', '#CellProportion', '#CellClustering', '#DEGResults',
         '#GeneSetScoring', '#CellPhoneDBAnalysis', '#EnrichmentAnalysis', '#RegulatoryNetwork',
         '#AIInterpretation',
     ]);
     let active;
+
+    function showStatus(message, offerBrowse = false) {
+        status.textContent = message;
+        browse.hidden = !offerBrowse;
+    }
+
+    function stopPendingSearch() {
+        if (!active) return;
+        active.abort();
+        active = undefined;
+        results.removeAttribute('aria-busy');
+        showStatus('');
+    }
+
+    function showInvalidAccession() {
+        input.setAttribute('aria-invalid', 'true');
+        showStatus('Enter a SAID, GSM or GSE accession, such as SAID001.', true);
+        input.focus();
+    }
 
     function destination(value) {
         if (typeof value !== 'string' || !value.startsWith('/') || value.startsWith('//')) return null;
@@ -126,44 +153,67 @@
             links.push(row);
         }
         results.replaceChildren(...links);
-        status.textContent = links.length
+        showStatus(links.length
             ? `${links.length} ${links.length === 1 ? 'result' : 'results'}`
-            : 'No matching scRNA-seq datasets. Try a SAID, GSM or GSE accession.';
+            : 'No scRNA-seq datasets match this accession.', !links.length);
     }
 
     opener.addEventListener('click', () => {
         dialog.showModal();
         input.focus();
     });
-    dialog.querySelector('[data-close-header-search]').addEventListener('click', () => dialog.close());
+    dialog.querySelector('[data-close-header-search]').addEventListener('click', () => {
+        stopPendingSearch();
+        dialog.close();
+    });
+    dialog.addEventListener('cancel', stopPendingSearch);
     dialog.addEventListener('close', () => {
-        active?.abort();
+        stopPendingSearch();
         opener.focus();
+    });
+    input.addEventListener('input', () => {
+        if (input.hasAttribute('aria-invalid')) showStatus('');
+        input.removeAttribute('aria-invalid');
+        stopPendingSearch();
     });
     form.addEventListener('submit', async event => {
         event.preventDefault();
-        active?.abort();
+        stopPendingSearch();
         results.replaceChildren();
         const query = input.value.trim();
-        if (!query) {
-            status.textContent = 'Enter an accession to search.';
-            input.focus();
+        if (!accession.test(query)) {
+            showInvalidAccession();
             return;
         }
 
         const request = new AbortController();
         active = request;
-        status.textContent = 'Searching…';
+        input.removeAttribute('aria-invalid');
+        results.setAttribute('aria-busy', 'true');
+        const label = 'Searching scRNA-seq datasets…';
+        showStatus(label);
+        const stop = window.MultiSAIDLoading?.start(label, {signal: request.signal, announce: false});
         try {
             const response = await fetch(`/site-search?${new URLSearchParams({q: query})}`, {
                 signal: request.signal, headers: {Accept: 'application/json'},
             });
+            if (request.signal.aborted) return;
+            if (response.status === 400) {
+                showInvalidAccession();
+                return;
+            }
             if (!response.ok) throw new Error();
             const matches = await response.json();
             if (!Array.isArray(matches)) throw new Error();
             if (!request.signal.aborted) showMatches(matches);
         } catch {
-            if (!request.signal.aborted) status.textContent = 'Search is currently unavailable. Try again or browse scRNA-seq.';
+            if (!request.signal.aborted) showStatus('Dataset search is temporarily unavailable. Try searching again.', true);
+        } finally {
+            stop?.();
+            if (active === request) {
+                active = undefined;
+                results.removeAttribute('aria-busy');
+            }
         }
     });
 })();

@@ -277,50 +277,55 @@ window.createMirnaTargetEnrichment = function createMirnaTargetEnrichment() {
     }
 
     async function showProfile(state, settings, share = false) {
-        const operation = Symbol();
-        state.operation = operation;
-        state.retry = () => showProfile(state, settings, share);
-        clearContent();
-        if (retry) retry.hidden = true;
-        alias.disabled = true;
-        status.textContent = "Loading curated target enrichment…";
+        const finishLoading = window.MultiSAIDLoading?.start("Loading target enrichment…");
         try {
-            const index = await readIndex();
-            if (state !== active || state.operation !== operation) return;
-            const item = settings.accession ? state.aliases.get(settings.accession)
-                : [...state.aliases.values()].find(entry => Object.hasOwn(index.profiles, entry.key)) ?? state.aliases.values().next().value;
-            const record = readProfile(index, item);
-            Object.assign(state, {alias: item, record, index, topCount: settings.topCount, display: settings.display, selected: null});
-            const sufficient = record && record.mappedTargets >= index.summary.minMappedTargets;
-            if (settings.pathway && (!sufficient || !visibleResults(state).some(row => row.pathway === settings.pathway))) {
-                showInvalid(state);
-                return;
-            }
-            renderAliasOptions(state);
-            alias.value = item.accession;
-            top.value = state.topCount;
-            filter.value = state.display;
-            if (record) renderCoverage(state);
-            if (!record) {
-                status.textContent = `No indexed enrichment input for ${item.name} in this release.`;
-                showExample();
-            } else if (!sufficient) {
-                status.textContent = `At least ${index.summary.minMappedTargets} mapped target genes are required for enrichment.`;
-                showExample();
-            } else {
-                content.hidden = false;
-                controls.hidden = false;
-                renderBars(state, settings.pathway);
-            }
-            if (share) updateAddress(state);
-            scrollToPanel(state);
-        } catch {
-            if (state !== active || state.operation !== operation) return;
+            const operation = Symbol();
+            state.operation = operation;
+            state.retry = () => showProfile(state, settings, share);
             clearContent();
-            renderAliasOptions(state, true);
-            status.textContent = "Curated target enrichment is temporarily unavailable.";
-            if (retry) retry.hidden = false;
-            scrollToPanel(state);
+            if (retry) retry.hidden = true;
+            alias.disabled = true;
+            status.textContent = "Loading curated target enrichment…";
+            try {
+                const index = await readIndex();
+                if (state !== active || state.operation !== operation) return;
+                const item = settings.accession ? state.aliases.get(settings.accession)
+                    : [...state.aliases.values()].find(entry => Object.hasOwn(index.profiles, entry.key)) ?? state.aliases.values().next().value;
+                const record = readProfile(index, item);
+                Object.assign(state, {alias: item, record, index, topCount: settings.topCount, display: settings.display, selected: null});
+                const sufficient = record && record.mappedTargets >= index.summary.minMappedTargets;
+                if (settings.pathway && (!sufficient || !visibleResults(state).some(row => row.pathway === settings.pathway))) {
+                    showInvalid(state);
+                    return;
+                }
+                renderAliasOptions(state);
+                alias.value = item.accession;
+                top.value = state.topCount;
+                filter.value = state.display;
+                if (record) renderCoverage(state);
+                if (!record) {
+                    status.textContent = `No indexed enrichment input for ${item.name} in this release.`;
+                    showExample();
+                } else if (!sufficient) {
+                    status.textContent = `At least ${index.summary.minMappedTargets} mapped target genes are required for enrichment.`;
+                    showExample();
+                } else {
+                    content.hidden = false;
+                    controls.hidden = false;
+                    renderBars(state, settings.pathway);
+                }
+                if (share) updateAddress(state);
+                scrollToPanel(state);
+            } catch {
+                if (state !== active || state.operation !== operation) return;
+                clearContent();
+                renderAliasOptions(state, true);
+                status.textContent = "Curated target enrichment is temporarily unavailable.";
+                if (retry) retry.hidden = false;
+                scrollToPanel(state);
+            }
+        } finally {
+            finishLoading?.();
         }
     }
 

@@ -33,6 +33,7 @@
 .wg-card select:is([aria-label^="Inspect "], [aria-label="Profile genes"], [aria-label^="Matrix "]),
 .wg-cycle-review details > label > select,
 .st-analysis-page [data-st-shell] select:not(:disabled, #st-cross-gene),
+.st-roi-fields input[type="number"],
 .mirna-comparison form input:is([name="sample"], [name="feature"]),
 #research-form :is(
     #research-spatial-source, #research-min-spots, #research-modules, #research-reference-region,

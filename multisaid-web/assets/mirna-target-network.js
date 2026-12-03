@@ -212,50 +212,55 @@ window.createMirnaTargetNetwork = function createMirnaTargetNetwork() {
     }
 
     async function showTargets(state, selection, share = false) {
-        const operation = Symbol();
-        state.operation = operation;
-        state.retry = () => showTargets(state, selection, share);
-        clearContent();
-        if (retry) retry.hidden = true;
-        status.textContent = "Loading curated target evidence…";
-        alias.disabled = true;
+        const finishLoading = window.MultiSAIDLoading?.start("Loading the target network…");
         try {
-            const index = await readIndex();
-            if (current !== state || state.operation !== operation) return;
-            const item = selection.accession ? state.aliases.get(selection.accession)
-                : [...state.aliases.values()].find(entry => Object.hasOwn(index.profiles, entry.key)) ?? state.aliases.values().next().value;
-            const targets = readTargets(index, item);
-            if (selection.id && !targets.some(target => target.id === selection.id)) {
-                showInvalid(state);
-                return;
-            }
-            renderAliasOptions(state);
-            alias.value = item.accession;
-            state.alias = item;
-            state.targets = targets;
-            state.page = 0;
-            state.selected = null;
-            if (!targets.length) {
-                status.textContent = `No indexed target evidence for ${item.name} in this release.`;
-                if (share) updateAddress(item.accession, null);
+            const operation = Symbol();
+            state.operation = operation;
+            state.retry = () => showTargets(state, selection, share);
+            clearContent();
+            if (retry) retry.hidden = true;
+            status.textContent = "Loading curated target evidence…";
+            alias.disabled = true;
+            try {
+                const index = await readIndex();
+                if (current !== state || state.operation !== operation) return;
+                const item = selection.accession ? state.aliases.get(selection.accession)
+                    : [...state.aliases.values()].find(entry => Object.hasOwn(index.profiles, entry.key)) ?? state.aliases.values().next().value;
+                const targets = readTargets(index, item);
+                if (selection.id && !targets.some(target => target.id === selection.id)) {
+                    showInvalid(state);
+                    return;
+                }
+                renderAliasOptions(state);
+                alias.value = item.accession;
+                state.alias = item;
+                state.targets = targets;
+                state.page = 0;
+                state.selected = null;
+                if (!targets.length) {
+                    status.textContent = `No indexed target evidence for ${item.name} in this release.`;
+                    if (share) updateAddress(item.accession, null);
+                    jumpToPanel(state);
+                    return;
+                }
+                status.textContent = "";
+                elements["source-node"].textContent = `${item.name} · ${item.accession}`;
+                const count = targets.reduce((sum, target) => sum + target.evidence.length, 0);
+                summary.textContent = `${whole.format(targets.length)} target ${targets.length === 1 ? "gene" : "genes"} · ` +
+                    `${whole.format(count)} evidence ${count === 1 ? "record" : "records"}`;
+                gene.replaceChildren(...targets.map(target => new Option(`${target.symbol} · ${target.id}`, target.id)));
+                content.hidden = false;
+                renderNodes(state);
+                selectGene(state, selection.id ?? targets[0].id, share);
                 jumpToPanel(state);
-                return;
+            } catch {
+                if (current !== state || state.operation !== operation) return;
+                status.textContent = "Curated target evidence is temporarily unavailable.";
+                if (retry) retry.hidden = false;
+                jumpToPanel(state);
             }
-            status.textContent = "";
-            elements["source-node"].textContent = `${item.name} · ${item.accession}`;
-            const count = targets.reduce((sum, target) => sum + target.evidence.length, 0);
-            summary.textContent = `${whole.format(targets.length)} target ${targets.length === 1 ? "gene" : "genes"} · ` +
-                `${whole.format(count)} evidence ${count === 1 ? "record" : "records"}`;
-            gene.replaceChildren(...targets.map(target => new Option(`${target.symbol} · ${target.id}`, target.id)));
-            content.hidden = false;
-            renderNodes(state);
-            selectGene(state, selection.id ?? targets[0].id, share);
-            jumpToPanel(state);
-        } catch {
-            if (current !== state || state.operation !== operation) return;
-            status.textContent = "Curated target evidence is temporarily unavailable.";
-            if (retry) retry.hidden = false;
-            jumpToPanel(state);
+        } finally {
+            finishLoading?.();
         }
     }
 

@@ -58,6 +58,7 @@
         }
     }
 
+    const finishLoading = window.MultiSAIDLoading?.start('Loading download availability…');
     fetch('/download-file', {headers: {Accept: 'application/json'}, redirect: 'error'})
         .then(async response => {
             if (!response.ok) throw new Error();
@@ -67,5 +68,6 @@
         })
         .catch(() => {
             for (const card of cards.values()) showSize(card, 'outage');
-        });
+        })
+        .finally(() => finishLoading?.());
 })();

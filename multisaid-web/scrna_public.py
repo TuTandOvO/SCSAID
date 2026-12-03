@@ -4,6 +4,7 @@ import argparse
 from collections import OrderedDict
 from functools import partial
 from hashlib import sha256
+from html import escape
 from http.server import ThreadingHTTPServer
 import json
 from pathlib import Path
@@ -14,8 +15,8 @@ from urllib.parse import urlencode, urlsplit
 
 from scrna_about import ABOUT_ASSETS, ABOUT_POSTS, ABOUT_ROUTES, AboutCatalog, validate_feedback_request
 from scrna_gateway import (
-    BROWSE_PARAMS, DASH, DASH_ASSET, DETAIL_PARAMS, DOWNLOAD_FILES, DOWNLOAD_ROUTES,
-    HELP_ASSETS, HELP_ROUTES, JAVASCRIPT, JSON_POSTS, JSON_QUERIES, JSON_TYPES, MAX_REQUEST,
+    BROWSE_PARAMS, DASH, DASH_ASSET, DETAIL_PARAMS, DOWNLOAD_FILES, DOWNLOAD_ROUTES, FAVICON,
+    HEADER_CSS, HELP_ASSETS, HELP_ROUTES, JAVASCRIPT, JSON_POSTS, JSON_QUERIES, JSON_TYPES, MAX_REQUEST,
     STATIC_TYPES, Catalog, Handler, RequestError, Response, cookie_value, parameters,
 )
 from scrna_navigate import (
@@ -25,7 +26,14 @@ from scrna_navigate import (
 
 
 PUBLIC_ORIGIN = "https://skin-multisaid.com"
-TYPOGRAPHY_CSS = '<link rel="stylesheet" href="/assets/multisaid-typography.css">'
+LOADING_ASSETS = ('<link rel="stylesheet" href="/assets/multisaid-loading.css?v=20261203-ux">'
+                  '<script defer src="/assets/multisaid-loading.js?v=20261203-ux"></script>'
+                  '<script defer src="/assets/multisaid-loading-navigation.js?v=20261203-ux"></script>')
+UX_HEAD = re.compile(r"(<head\b[^>]*>)(.*?)(</head>)", re.I | re.S)
+UX_ASSETS = re.compile(
+    r"""(/assets/(?:site-header\.js|help-center\.js|download-center\.js|scrna\.css|multisaid-typography\.css))"""
+    r"""(?:\?[^"'<>\s]*)?(?=["'])"""
+)
 FONT_SCRIPTS = {"/JS/compare.js", "/JS/figure-export.js", "/JS/micro-interactions.js", "/JS/umap-explorer.js"}
 OLD_WEB_FONT_LINK = re.compile(
     r"""<link\b[^>]*\bhref\s*=\s*(["'])(?:https:)?//fonts\.(?:googleapis|gstatic)\.com(?:/[^"'<>]*)?\1[^>]*>""",
@@ -55,6 +63,9 @@ PUBLIC_POST_ROUTES = ANALYSIS_POST_ROUTES | NAVIGATE_POST_ROUTES | ABOUT_POSTS
 SORT_FIELDS = {"said", "gse", "gsm", "species", "n_cells", "condition", "tissue"}
 ACCESSION = re.compile(r"(?:SAID[0-9]{1,3}|GSE[0-9]{1,12}|GSM[0-9]{1,12})")
 SAID = re.compile(r"SAID[0-9]{3}")
+BROWSE_TABLE = re.compile(r'<table\s+class="browse-table"(?=[\s>])[^>]*>.*?</table>', re.S)
+EMPTY_BROWSE_BODY = re.compile(r'(<tbody\b[^>]*>)\s*(</tbody>)')
+BROWSE_DETAIL_LINK = re.compile(r'(\bhref="/?details\.jsp\?said=SAID[0-9]{3})"')
 ASSET_VERSION = re.compile(r"[A-Za-z0-9._-]{1,40}")
 DEG_START = re.compile(r"(?m)^[ \t]*loadCompareOptions\(\);\s*initGroupOptions\(\);\s*loadDEG\(\);")
 DEG_ON_VIEW = """
@@ -90,6 +101,58 @@ def browse_query(params):
             or not re.fullmatch(r"[0-9]{1,6}", params.get("page", "1"))):
         raise RequestError(400, "Choose valid scRNA-seq Browse filters.")
     return urlencode(params)
+
+
+def prepare_public_document(html):
+    def update_head(match):
+        opening, head, closing = match.groups()
+        head = UX_ASSETS.sub(r"\g<1>?v=20261203-ux", head)
+        loading = LOADING_ASSETS
+        if "/assets/multisaid-typography.css" not in head:
+            loading = '<link rel="stylesheet" href="/assets/multisaid-typography.css?v=20261203-ux">' + loading
+        first_script = re.search(r"<script(?=[\s>])", head, re.I)
+        split = first_script.start() if first_script else len(head)
+        return opening + head[:split] + loading + "\n" + head[split:] + closing
+
+    html = UX_HEAD.sub(update_head, html, count=1)
+    if "<title>Download Center | MultiSAID</title>" in html:
+        title = '<h1 class="page-hero__title">Download Center</h1>'
+        link = '<p><a href="/releases/#programmatic-access">Programmatic data access</a></p>'
+        html = html.replace(title, title + "\n" + link, 1)
+    return html
+
+
+def browse_return(query=""):
+    try:
+        query = browse_query(parameters(query))
+    except RequestError:
+        query = ""
+    return f"/browse.jsp?{query}" if query else "/browse.jsp"
+
+
+def recover_browse(content, query):
+    empty_row = ('<tr class="scrna-browse-empty"><td colspan="9">'
+                 'No scRNA-seq datasets match these filters. <a href="/browse.jsp">Clear filters</a>'
+                 '</td></tr>')
+    content = BROWSE_TABLE.sub(
+        lambda table: EMPTY_BROWSE_BODY.sub(rf'\g<1>{empty_row}\g<2>', table.group(), count=1),
+        content, count=1,
+    )
+    if query:
+        suffix = urlencode({"return": query})
+        content = BROWSE_DETAIL_LINK.sub(rf'\g<1>&amp;{suffix}"', content)
+    return content
+
+
+def browse_back_link(query=""):
+    href = escape(browse_return(query))
+    label = "Back to browse results" if href != "/browse.jsp" else "Browse scRNA-seq datasets"
+    return f'<a class="scrna-browse-back" href="{href}">{label}</a>'
+
+
+def recover_details(content, return_query):
+    heading = '<div class="dataset-hero__eyebrow">'
+    return content.replace(heading, f'{heading}{browse_back_link(return_query)}', 1)
 
 
 def accession_result(item):
@@ -139,25 +202,68 @@ class PublicCatalog(NavigateCatalogMixin, AboutCatalog, Catalog):
         html = html.replace('<meta name="robots" content="noindex, nofollow">\n', "", 1)
         html = html.replace("window.open(url, '_blank');", "window.open(url, '_blank', 'noopener');")
         html = native_typography(OLD_WEB_FONT_LINK.sub("", html))
-        if dash:
-            html = re.sub(r"</head>", f"{TYPOGRAPHY_CSS}\n</head>", html, count=1, flags=re.I)
+        html = prepare_public_document(html)
         # The native Details page starts a DEG job on every visit. Wait until the panel is shown.
         if 'id="DEGResults"' in html:
             html = DEG_START.sub(DEG_ON_VIEW, html, count=1)
         return Catalog.secure_document(response, html, dash=dash)
 
     def browse(self, params):
-        return self.browse_or_details("/browse.jsp", browse_query(params), {})
+        query = browse_query(params)
+        response = self.browse_or_details("/browse.jsp", query, {})
+        if response.status == 200:
+            response.body = recover_browse(response.body.decode("utf-8"), query).encode("utf-8")
+        return response
+
+    def missing_details(self, return_query):
+        title = "Dataset unavailable"
+        content = f"""<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>{title} | MultiSAID</title>
+{FAVICON}
+<link rel="stylesheet" href="/CSS/design-system.css">
+{HEADER_CSS}
+<link rel="stylesheet" href="/assets/scrna.css?v=20261203-ux">
+<script defer src="/assets/site-header.js?v=20261203-ux"></script>
+</head>
+<body class="scrna-page">
+<a class="skip-link" href="#main-content">Skip to main content</a>
+{self.header.read_text(encoding="utf-8")}
+<main class="scrna-missing-details" id="main-content" tabindex="-1">
+    <h1>{title}</h1>
+    <p>This scRNA-seq dataset could not be found. Browse the available datasets or search by accession.</p>
+    {browse_back_link(return_query)}
+</main>
+</body>
+</html>"""
+        return self.secure_document(Response(404, "text/html", b""), content)
 
     def details(self, params, headers):
-        if params.keys() - DETAIL_PARAMS:
+        page_request = params.keys() <= {"said", "return"}
+        if not page_request and params.keys() - DETAIL_PARAMS:
             raise RequestError(400, "Choose valid scRNA-seq Dataset Details parameters.")
         said = params.get("said", "")
-        if not SAID.fullmatch(said):
+        if not page_request:
+            if SAID.fullmatch(said):
+                return self.proportion(said, params, headers)
             raise RequestError(404, "This scRNA-seq dataset is unavailable.")
-        if params.keys() == {"said"}:
-            return self.browse_or_details("/details.jsp", urlencode(params), headers, said=said)
-        return self.proportion(said, params, headers)
+        return_query = params.get("return", "")
+        if not SAID.fullmatch(said):
+            return self.missing_details(return_query)
+        try:
+            response = self.browse_or_details("/details.jsp", urlencode({"said": said}), headers, said=said)
+        except RequestError as error:
+            if error.status != 404:
+                raise
+            return self.missing_details(return_query)
+        if response.status == 404:
+            return self.missing_details(return_query)
+        if response.status == 200:
+            response.body = recover_details(response.body.decode("utf-8"), return_query).encode("utf-8")
+        return response
 
     def specimen(self, source, said):
         specimen = super().specimen(source, said)

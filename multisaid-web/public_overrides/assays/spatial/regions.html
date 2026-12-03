@@ -1,0 +1,91 @@
+<!doctype html>
+<html lang="en">
+<head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width,initial-scale=1">
+    <title>Interactive Region Explorer | MultiSAID</title>
+    <link rel="stylesheet" href="/assets/spatial-demo/assets/styles.css?v=20261201-st-fidelity">
+    <link rel="stylesheet" href="/assets/spatial-demo/st/assets/extensions.css?v=20261201-st-fidelity">
+    <link rel="stylesheet" href="/assets/spatial-demo/assets/navigation-layout.css?v=20261201-st-fidelity">
+    <link rel="stylesheet" href="/assets/spatial-demo/assets/original-header.css?v=20261201-st-fidelity">
+    <link rel="stylesheet" href="/assets/spatial-demo/st/assets/details-sidebar.css?v=20261201-st-fidelity">
+    <link rel="stylesheet" href="/assets/spatial-demo-figures.css?v=20261201-st-fidelity">
+    <link rel="stylesheet" href="/assets/spatial-demo-live.css?v=20261203-ux">
+    <link rel="stylesheet" href="/assets/multisaid-loading.css?v=20261203-ux">
+    <script defer src="/assets/multisaid-loading.js?v=20261203-ux"></script>
+    <script defer src="/assets/multisaid-loading-navigation.js?v=20261203-ux"></script>
+    <script defer src="/assets/spatial-demo-layout.js?v=20261203-ux"></script>
+    <script defer src="/assets/spatial-demo-live.js?v=20261203-ux"></script>
+</head>
+<body class="st-expanded-index st-analysis-page" data-omics="spatial" data-module="regions">
+<a class="skip-link" href="#main-content">Skip to main content</a>
+<header class="site-header" data-st-demo-header></header>
+<main class="details-page" id="main-content" tabindex="-1" data-st-shell="regions">
+    <aside class="details-sidebar" data-st-navigation aria-label="Spatial transcriptomics navigation"></aside>
+    <div class="details-content">
+        <section class="dataset-hero st-module-heading"><div class="dataset-hero__inner"><h1 class="dataset-hero__title">Interactive Region Explorer</h1><p class="dataset-hero__subtitle" data-st-demo-context>Spatial Transcriptomics</p></div></section>
+<div id="app">
+ <section aria-labelledby="roi-selection-heading" class="st-analysis-section" id="roi-selection">
+  <h2 id="roi-selection-heading">
+   ROI Selection
+  </h2>
+  <div>
+   <div class="toolbar">
+    <label>
+     Sample
+     <select class="filter-select" data-st-demo-sample="" id="st-roi-sample">
+     </select>
+    </label>
+    <label>
+     Measured gene
+     <input class="filter-select" id="st-roi-gene" list="st-roi-genes" maxlength="64" type="search"/>
+     <datalist id="st-roi-genes">
+     </datalist>
+    </label>
+   </div>
+   <div>
+    <div id="st-roi-map">
+     Loading registered tissue…
+    </div>
+    <p class="analysis-note">
+    </p>
+    <p>
+     Drag a rectangle or tap two corners to select observations in this sample.
+    </p>
+    <button class="btn" id="st-roi-clear" type="button">
+     Clear ROIs
+    </button>
+    <button class="btn" disabled="" id="st-roi-download" type="button">
+     Download region spots (CSV)
+    </button>
+   </div>
+  </div>
+ </section>
+ <section aria-labelledby="region-comparison-heading" class="st-analysis-section" id="region-comparison">
+  <h2 id="region-comparison-heading">
+   Region Comparison
+  </h2>
+  <div>
+   <div class="toolbar">
+   </div>
+   <div id="st-roi-compare">
+    <p>
+     Select a region on the map above to see its expression and composition here.
+    </p>
+   </div>
+  </div>
+  <details class="st-method">
+   <summary>
+    Precomputed / On-demand / Required Data
+   </summary>
+   <p>
+    Precomputed results use the sample’s measured gene panel, assay and coordinates. Lookup, recoloring and region summaries run on demand. Differential expression requires independent biological replicates. Enrichment uses the measured gene background.
+   </p>
+  </details>
+ </section>
+</div>
+
+    </div>
+</main>
+</body>
+</html>

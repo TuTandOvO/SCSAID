@@ -22,10 +22,15 @@ const targetEnrichment = window.createMirnaTargetEnrichment?.();
 
 async function request(path, params, signal) {
     const query = params ? `?${new URLSearchParams(params)}` : "";
-    const resp = await fetch(`/api/review/mirna/${path}${query}`, {signal});
-    const data = await resp.json().catch(() => ({}));
-    if (!resp.ok) throw new Error(data.error || "The microRNA reviewer is temporarily unavailable.");
-    return data;
+    const finish = window.MultiSAIDLoading?.start("Loading microRNA evidence…", {signal, announce: false});
+    try {
+        const resp = await fetch(`/api/review/mirna/${path}${query}`, {signal});
+        const data = await resp.json().catch(() => ({}));
+        if (!resp.ok) throw new Error(data.error || "The microRNA reviewer is temporarily unavailable.");
+        return data;
+    } finally {
+        finish?.();
+    }
 }
 
 function text(tag, content) {

@@ -243,35 +243,40 @@ window.createSpatialPatterns = function createSpatialPatterns({ request, express
     }
 
     async function compare(record) {
-        invalidate();
-        const source = section;
-        const feature = primary;
-        const attempt = new AbortController();
-        pending = attempt;
-        submit.disabled = true;
-        status.textContent = `Loading ${record.sample} for comparison…`;
+        const finishLoading = window.MultiSAIDLoading?.start("Loading expression for both regions…");
         try {
-            const first = observations(source, feature, feature.id);
-            const [coordinates, expression] = await Promise.all([
-                request("slide", { slide: record.sample }, attempt.signal),
-                request("expression", { slide: record.sample, gene: feature.id }, attempt.signal),
-            ]);
-            if (pending !== attempt) return;
-            if (!matchingRecord(coordinates?.slide, record) || coordinates.slide.panel !== source.slide.panel) {
-                preferred = null;
-                setAddress(null);
-                throw new Error("The returned slide does not match the registered comparison slide.");
-            }
-            if (!matchingExpression(expression, record.sample, feature.id) || expression.targeted === false) setAddress(null);
-            renderComparison(first, observations(coordinates, expression, feature.id));
-            setAddress(record.sample);
-        } catch (error) {
-            if (pending !== attempt) return;
             invalidate();
-            status.textContent = `Comparison unavailable. ${error.message}`;
+            const source = section;
+            const feature = primary;
+            const attempt = new AbortController();
+            pending = attempt;
+            submit.disabled = true;
+            status.textContent = `Loading ${record.sample} for comparison…`;
+            try {
+                const first = observations(source, feature, feature.id);
+                const [coordinates, expression] = await Promise.all([
+                    request("slide", { slide: record.sample }, attempt.signal),
+                    request("expression", { slide: record.sample, gene: feature.id }, attempt.signal),
+                ]);
+                if (pending !== attempt) return;
+                if (!matchingRecord(coordinates?.slide, record) || coordinates.slide.panel !== source.slide.panel) {
+                    preferred = null;
+                    setAddress(null);
+                    throw new Error("The returned slide does not match the registered comparison slide.");
+                }
+                if (!matchingExpression(expression, record.sample, feature.id) || expression.targeted === false) setAddress(null);
+                renderComparison(first, observations(coordinates, expression, feature.id));
+                setAddress(record.sample);
+            } catch (error) {
+                if (pending !== attempt) return;
+                invalidate();
+                status.textContent = `Comparison unavailable. ${error.message}`;
+            }
+            pending = null;
+            submit.disabled = Boolean(readiness() || !slide.value);
+        } finally {
+            finishLoading?.();
         }
-        pending = null;
-        submit.disabled = Boolean(readiness() || !slide.value);
     }
 
     form.addEventListener("submit", event => {

@@ -39,12 +39,17 @@ const patternsView = window.createSpatialPatterns?.({ request, expressionColor, 
 
 async function request(path, params, signal) {
     const suffix = params ? `?${new URLSearchParams(params)}` : "";
-    const response = await fetch(`/api/review/spatial/${path}${suffix}`, { signal });
-    if (!response.ok) {
-        const error = await response.json().catch(() => ({}));
-        throw new Error(error.error || "The spatial reviewer is temporarily unavailable.");
+    const finish = window.MultiSAIDLoading?.start("Loading spatial evidence…", {signal, announce: false});
+    try {
+        const response = await fetch(`/api/review/spatial/${path}${suffix}`, { signal });
+        if (!response.ok) {
+            const error = await response.json().catch(() => ({}));
+            throw new Error(error.error || "The spatial reviewer is temporarily unavailable.");
+        }
+        return await response.json();
+    } finally {
+        finish?.();
     }
-    return response.json();
 }
 
 function mapBounds(section = activeSlide, fit = spatial.fit.checked) {

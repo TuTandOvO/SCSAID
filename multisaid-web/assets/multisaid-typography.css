@@ -1,5 +1,5 @@
 @layer multisaid-typography;
-@import url("multisaid-workflow-typography.css?v=20261203-inter-r3") layer(multisaid-typography);
+@import url("multisaid-workflow-typography.css?v=20261203-ux") layer(multisaid-typography);
 
 @font-face {
     font-family: "Inter Variable";

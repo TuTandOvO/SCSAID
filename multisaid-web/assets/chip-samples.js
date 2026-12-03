@@ -1,0 +1,406 @@
+(() => {
+    'use strict';
+
+    const root = document.querySelector('[data-chip-browser]');
+    if (!root) return;
+
+    const url = new URL(location.href);
+    const controller = new AbortController();
+    const {signal} = controller;
+    window.addEventListener('pagehide', event => { if (!event.persisted) controller.abort(); });
+    const assayNames = {CHIP: 'ChIP-seq', CUTTAG: 'CUT&Tag', CUTRUN: 'CUT&RUN'};
+    const sectionsInfo = [
+        ['overview', 'Overview', 'specimen-card'],
+        ['genome', 'Genome Browser', 'peak-track'],
+        ['landscape', 'Histone Signal Landscape', 'accessibility-track'],
+        ['matrix', 'Signal Matrix', 'cell-signals'],
+        ['regions', 'Histone Peaks & Annotation', 'tagged-nucleosome'],
+        ['differential', 'Differential Regions', 'differential-bars'],
+        ['genes', 'Gene-associated Histone Signals', 'regulatory-element'],
+        ['enrichment', 'Functional Enrichment', 'pathway-enrichment'],
+    ];
+    const number = new Intl.NumberFormat('en-US');
+    const percent = new Intl.NumberFormat('en-US', {maximumFractionDigits: 2});
+
+    function el(tag, value, className) {
+        const item = document.createElement(tag);
+        if (value !== null && value !== undefined) item.textContent = value;
+        if (className) item.className = className;
+        return item;
+    }
+
+    function link(label, href) {
+        const a = el('a', label);
+        a.href = href;
+        return a;
+    }
+
+    function geo(id) {
+        return link(id, 'https://www.ncbi.nlm.nih.gov/geo/query/acc.cgi?acc=' + encodeURIComponent(id));
+    }
+
+    function factList(items, className) {
+        const dl = el('dl', null, className);
+        for (const [name, value] of items) {
+            const row = el('div');
+            const data = el('dd');
+            data.append(value ?? 'Not reported');
+            row.append(el('dt', name), data);
+            dl.append(row);
+        }
+        return dl;
+    }
+
+    function speciesName(raw) {
+        return raw === 'human' ? 'Human' : raw === 'mouse' ? 'Mouse' : raw;
+    }
+
+    async function json(path) {
+        const response = await fetch(path, {headers: {Accept: 'application/json'}, signal});
+        if (!response.ok) throw new Error('The archive could not serve this request.');
+        return response.json();
+    }
+
+    function backUrl() {
+        const next = new URL(url.pathname, url.origin);
+        for (const key of ['species', 'study', 'platform', 'assay', 'target', 'condition', 'tissue', 'q', 'page', 'offset', 'sort', 'order']) {
+            if (url.searchParams.has(key)) next.searchParams.set(key, url.searchParams.get(key));
+        }
+        return next.pathname + next.search;
+    }
+
+    function matchesLibraries(ids, libraries) {
+        return Array.isArray(ids) && ids.length === libraries.length &&
+            new Set(ids).size === ids.length && libraries.every(gsm => ids.includes(gsm));
+    }
+
+    function loadCatalog() {
+        return json('/api/review/chromatin/catalog').then(data => {
+            const entries = data.experiments;
+            if (!Array.isArray(entries) || entries.length === 0 || data.summary?.experiments !== entries.length ||
+                new Set(entries.map(item => item.id)).size !== entries.length) throw new Error('Incomplete archive catalog.');
+            return data;
+        });
+    }
+
+    function showError(message, back, retryAction) {
+        const panel = el('div', null, 'chip-status');
+        const text = el('p', message);
+        text.setAttribute('role', 'status');
+        const retry = el('button', 'Retry');
+        retry.type = 'button';
+        if (retryAction) retry.addEventListener('click', retryAction);
+        panel.append(text);
+        if (retryAction) panel.append(retry);
+        if (back) panel.append(link('Return to Sample Browser', backUrl()));
+        root.replaceChildren(panel);
+    }
+
+    async function browse() {
+        const finishLoading = window.MultiSAIDLoading?.start("Loading chromatin datasets…");
+        try {
+            const [catalog, metadata] = await Promise.all([
+                loadCatalog(), json('/assets/chip-evidence/catalog.json').catch(() => null),
+            ]);
+            const records = catalog.experiments.map(exp => {
+                const candidate = metadata?.experiments?.[exp.id];
+                const meta = candidate && candidate.study === exp.study && candidate.assembly === exp.assembly &&
+                    candidate.target === exp.target && candidate.assay === exp.assay && candidate.species === exp.species &&
+                    matchesLibraries(candidate.samples, exp.replicates) ? candidate : null;
+                return {
+                    id: exp.id, sample: exp.replicates, study: exp.study, species: exp.species,
+                    platform: assayNames[exp.assay] || exp.assay, target: exp.target,
+                    condition: meta?.conditions || [], tissue: meta?.tissues || [], titles: meta?.titles || [],
+                };
+            });
+            const listing = el('div');
+            root.replaceChildren(listing);
+            if (!metadata) {
+                const note = el('p', 'Specimen metadata could not be loaded. Tissue and condition filters are temporarily unavailable.', 'chip-status');
+                note.setAttribute('role', 'status');
+                root.prepend(note);
+            }
+            const facets = {species: 'Species', platform: 'Assays', target: 'Targets'};
+            if (metadata) Object.assign(facets, {condition: 'Conditions', tissue: 'Tissues'});
+            facets.study = 'Studies';
+            const studies = new Set(records.map(item => item.study)).size;
+            renderAssayCatalog({
+                host: listing, records,
+                title: 'Browse Histone ChIP/CUT Datasets',
+                description: 'Browse ' + records.length + ' ChIP-seq, CUT&Tag and CUT&RUN experiments from ' + studies + ' studies by species, assay and target.',
+                columns: {sample: 'Source libraries', study: 'Study', species: 'Species', platform: 'Assay',
+                    target: 'Target', condition: 'Condition', tissue: 'Tissue'},
+                facets,
+                secondaryFacets: ['study'],
+                defaultSort: 'sample',
+                unit: 'experiments',
+                searchText: r => [r.id, r.sample, r.study, r.platform, r.target, r.condition, r.tissue, r.titles].flat().join(' '),
+            });
+            if (location.hash === '#catalog-search') {
+                document.querySelector('#inventory-find-dataset')?.click();
+                history.replaceState(null, '', location.pathname + location.search);
+                return;
+            }
+            // Opening the browser from a detail page should return focus to the corresponding row.
+            const referrer = document.referrer ? new URL(document.referrer) : null;
+            if (referrer?.origin === url.origin && referrer.pathname === url.pathname) {
+                const previous = referrer.searchParams.get('dataset');
+                const trigger = [...listing.querySelectorAll('a.cell-link')].find(a =>
+                    new URL(a.href).searchParams.get('dataset') === previous);
+                trigger?.focus();
+            }
+        } finally {
+            finishLoading?.();
+        }
+    }
+
+    function makeNavigation() {
+        const aside = el('aside', null, 'mi-index');
+        aside.setAttribute('aria-label', 'Experiment navigation');
+        const back = link('←  Sample Browser', backUrl());
+        back.className = 'mi-back';
+        const nav = el('nav');
+        nav.setAttribute('aria-label', 'Experiment analyses');
+        const ns = 'http://www.w3.org/2000/svg';
+        for (const [id, label, symbol] of sectionsInfo) {
+            const a = link(label, '#' + id);
+            const svg = document.createElementNS(ns, 'svg');
+            svg.classList.add('concept-icon');
+            svg.setAttribute('width', 16);
+            svg.setAttribute('height', 16);
+            svg.setAttribute('aria-hidden', 'true');
+            const use = document.createElementNS(ns, 'use');
+            use.setAttribute('href', '/assets/vellum-icons.svg#' + symbol);
+            svg.append(use);
+            a.prepend(svg);
+            nav.append(a);
+        }
+        aside.append(back, el('p', 'Analyses'), nav);
+        return aside;
+    }
+
+    function trackNavigation(nav, observed) {
+        const links = [...nav.querySelectorAll('nav a')];
+        let anchored = observed.find(section => '#' + section.id === location.hash);
+        let scheduled = false;
+        function update() {
+            scheduled = false;
+            const line = (innerWidth < 1200 ? nav.getBoundingClientRect().bottom : 50) + 36;
+            let active = 0;
+            observed.forEach((sec, i) => { if (sec.getBoundingClientRect().top <= line) active = i; });
+            links.forEach((a, i) => {
+                if (i === active) a.setAttribute('aria-current', 'location');
+                else a.removeAttribute('aria-current');
+            });
+        }
+        function schedule() {
+            if (!scheduled) { scheduled = true; requestAnimationFrame(update); }
+        }
+        function dropAnchor() { anchored = null; }
+        for (const type of ['touchstart', 'wheel', 'keydown', 'pointerdown']) {
+            window.addEventListener(type, dropAnchor, {passive: true});
+        }
+        window.addEventListener('hashchange', () => {
+            anchored = observed.find(section => '#' + section.id === location.hash);
+            schedule();
+        });
+        window.addEventListener('scroll', schedule, {passive: true});
+        window.addEventListener('resize', schedule);
+        const observer = new ResizeObserver(() => {
+            if (anchored) anchored.scrollIntoView({block: 'start'});
+            schedule();
+        });
+        observed.forEach(section => observer.observe(section));
+        if (anchored) anchored.scrollIntoView({block: 'start'});
+        update();
+    }
+
+    function libraryTable(libraries) {
+        const table = el('table');
+        const header = table.createTHead().insertRow();
+        const formatNumber = x => number.format(x);
+        const formatPercent = x => percent.format(x) + '%';
+        const columns = [
+            ['Library', 'gsm', geo], ['Submitted sample', 'title'],
+            ['Source', 'source'], ['Tissue', 'tissue'], ['Condition', 'condition'], ['Layout', 'layout'],
+            ['Raw reads', 'rawReads', formatNumber], ['Reads mapped', 'rawMappingPercent', formatPercent],
+            ['Final reads', 'finalReads', formatNumber], ['FRiP', 'FRiP', x => formatPercent(x * 100)],
+            ['Processing warnings', 'warnings'],
+        ];
+        columns.forEach(([name]) => {
+            const th = el('th', name);
+            th.scope = 'col';
+            header.append(th);
+        });
+        const body = table.createTBody();
+        for (const lib of libraries) {
+            const row = body.insertRow();
+            for (const [, key, format] of columns) {
+                const v = lib[key];
+                const missing = v == null || v === '' || (Array.isArray(v) && v.length === 0);
+                const cell = row.insertCell();
+                if (missing) cell.textContent = key === 'warnings' ? 'None recorded' : 'Not reported';
+                else cell.append(format ? format(v) : Array.isArray(v) ? v.join(' · ') : String(v));
+            }
+        }
+        const wrap = el('div', null, 'mi-qc-scroll');
+        wrap.tabIndex = 0;
+        wrap.setAttribute('role', 'region');
+        wrap.setAttribute('aria-label', 'Source library metadata and QC');
+        wrap.append(table);
+        return wrap;
+    }
+
+    async function detail(id) {
+        const finishLoading = window.MultiSAIDLoading?.start("Loading the chromatin dataset…");
+        try {
+            const [catalog, record, publications] = await Promise.all([
+                loadCatalog(), json('/api/inventory/chromatin/detail?' + new URLSearchParams({dataset: id})),
+                json('/assets/chip-study-publications.json').catch(() => null),
+            ]);
+            const experiment = catalog.experiments.find(entry => entry.id === id);
+            if (!experiment || record.id !== id || record.study !== experiment.study ||
+                record.reference !== experiment.assembly || record.species !== experiment.species) {
+                throw new Error('This experiment is unavailable in the archive.');
+            }
+            let studyEvidence = null;
+            let studyError = null;
+            try {
+                const file = await json('/assets/chip-evidence/' + encodeURIComponent(experiment.study) + '.json');
+                const entry = file?.experiments?.[id];
+                if (!entry || entry.study !== experiment.study || entry.assembly !== experiment.assembly ||
+                    !matchesLibraries(entry.libraries?.map(lib => lib.gsm), experiment.replicates)) {
+                    throw new Error('The study file does not match this experiment.');
+                }
+                studyEvidence = file;
+            } catch (err) {
+                studyError = err.message;
+            }
+            const libraries = studyEvidence?.experiments[id].libraries || [];
+            const nav = makeNavigation();
+            const hero = el('section', null, 'mi-hero');
+            hero.id = 'overview';
+            const inner = el('div', null, 'mi-inner');
+            const heading = el('div');
+            const eyebrow = el('p', 'Study ', 'mi-eyebrow');
+            eyebrow.append(el('code', record.study));
+            const title = assayNames[experiment.assay] || record.platform;
+            heading.append(eyebrow, el('h1', experiment.target + ' · ' + title),
+                el('p', libraries.length === 1
+                    ? [libraries[0].gsm, libraries[0].title].filter(Boolean).join(' · ')
+                    : experiment.replicates.join(' · '), 'mi-subtitle'));
+            inner.append(heading, factList([
+                ['Archived peaks', number.format(experiment.peaks)], ['Species', speciesName(record.species)],
+                ['Assembly', record.reference], ['Source libraries', experiment.replicates.length],
+                ['Peak format', experiment.peak_type],
+            ], 'mi-hero-facts'));
+            hero.append(inner);
+
+            const content = el('div', null, 'mi-content');
+            const study = publications?.archive === catalog.archive ? publications.studies[record.study] : null;
+            if (study) {
+                const pmids = el('span');
+                for (const pmid of study.pmids) {
+                    if (pmids.childNodes.length) pmids.append(', ');
+                    pmids.append(link(pmid, 'https://pubmed.ncbi.nlm.nih.gov/' + encodeURIComponent(pmid) + '/'));
+                }
+                const brief = el('section', null, 'mi-study');
+                brief.setAttribute('aria-label', 'Experimental design');
+                for (const [name, value] of [['Study', study.title], ['Overall design', study.design],
+                    ['PMID', pmids.childNodes.length ? pmids : 'Not supplied in the GEO series record'],
+                    ['GEO accession', geo(record.study)]]) {
+                    const row = el('div');
+                    const text = el('div', null, 'mi-study-value');
+                    text.append(value ?? 'Not reported');
+                    row.append(el('span', name, 'mi-study-label'), text);
+                    brief.append(row);
+                }
+                content.append(brief);
+            }
+            const overview = el('section', null, 'mi-qc chip-overview');
+            overview.append(el('h2', 'Metadata & QC'));
+            const samples = el('span');
+            experiment.replicates.forEach((gsm, i) => { if (i) samples.append(', '); samples.append(geo(gsm)); });
+            overview.append(factList([
+                ['GEO study', geo(record.study)], ['Source libraries', samples],
+                ['Archive', record.metrics?.Archive || catalog.archive], ['Archive method', experiment.method],
+                ['Control policy', experiment.control_policy], ['Archived public-use review', catalog.summary?.public_status],
+            ], 'mi-facts'));
+            const identifier = el('details', null, 'chip-identifier');
+            identifier.append(el('summary', 'Experiment ID'), el('code', record.id));
+            overview.append(identifier);
+            if (libraries.length) overview.append(libraryTable(libraries));
+            else overview.append(el('p', 'The per-library QC measurements could not be loaded.', 'mi-field-source'));
+            const focused = new URL('/review/chromatin/', location.origin);
+            focused.searchParams.set('dataset', id);
+            focused.searchParams.set('return', location.pathname + location.search);
+            const reviewer = link('Open original peak viewer', focused.pathname + focused.search);
+            reviewer.dataset.focusedAnalysis = '';
+            if (window.paperReview?.relevant(record.study,experiment.replicates)) {
+                overview.append(link('View paper comparison','#paper-comparison'),el('br'));
+            }
+            overview.append(reviewer);
+            const concordance=el('div',null,'chip-analysis');
+            concordance.id='library-concordance';
+            overview.append(concordance);
+            content.append(overview);
+
+            const sections = {};
+            const observed = [hero];
+            for (const [key, label] of sectionsInfo.slice(1)) {
+                const section = el('section', null, 'chip-panel');
+                section.id = key;
+                const heading = el('h2', label);
+                heading.id = key + '-heading';
+                section.setAttribute('aria-labelledby', heading.id);
+                const body = el('div');
+                sections[key] = body;
+                section.append(heading, body);
+                observed.push(section);
+                content.append(section);
+            }
+            root.classList.add('chip-detail');
+            root.replaceChildren(nav, hero, content);
+            document.title = record.label + ' · ' + record.study + ' | MultiSAID';
+            document.querySelector('#inventory-find-dataset')?.addEventListener('click', () => {
+                location.assign(backUrl() + '#catalog-search');
+            });
+            try {
+                window.renderChipAnalysis({record, experiment, sections, concordance, studyEvidence, studyError, signal,
+                    chromosomes: catalog.chromosomes?.[experiment.assembly]});
+            } catch (error) {
+                console.error('Unable to load the experiment analyses.', error);
+                for (const body of Object.values(sections)) {
+                    if (!body.childElementCount) body.append(el('p', 'This analysis could not be loaded. Reload to retry.'));
+                }
+            }
+            trackNavigation(nav, observed);
+        } finally {
+            finishLoading?.();
+        }
+    }
+
+    const ids = url.searchParams.getAll('dataset');
+
+    async function loadSelection() {
+        root.setAttribute('aria-busy', 'true');
+        root.replaceChildren(el('p', ids.length ? 'Loading experiment…' : 'Loading experiment catalog…', 'chip-status'));
+        try {
+            if (ids.length === 0) {
+                await browse();
+            } else if (ids.length === 1 && ids[0].startsWith('EXP__') && ids[0].length <= 360) {
+                await detail(ids[0]);
+            } else {
+                showError('Select a valid experiment from the catalog.', true);
+            }
+        } catch {
+            if (!signal.aborted) showError(
+                ids.length ? 'This experiment could not be opened. Check the accession or retry.' :
+                    'The experiment catalog could not be loaded.', Boolean(ids.length), loadSelection);
+        } finally {
+            root.removeAttribute('aria-busy');
+        }
+    }
+
+    loadSelection();
+})();

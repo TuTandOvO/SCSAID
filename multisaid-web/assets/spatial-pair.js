@@ -144,60 +144,70 @@ window.createSpatialPair = function createSpatialPair({ request, redraw, setLege
     }
 
     async function loadSecondary(id, issued) {
-        const sample = slide.slide.sample;
-        secondary = null;
-        clearResults("Loading the second feature…");
+        const finishLoading = window.MultiSAIDLoading?.start("Loading the comparison slide…");
         try {
-            const feature = await request("expression", { slide: sample, gene: id });
-            if (issued !== requestVersion) return;
-            if (feature.slide !== sample || feature.id !== id) throw new Error("The result did not match the selected feature.");
-            secondary = feature;
-            renderPair(true);
-        } catch (error) {
-            if (issued === requestVersion) clearResults(error.message);
+            const sample = slide.slide.sample;
+            secondary = null;
+            clearResults("Loading the second feature…");
+            try {
+                const feature = await request("expression", { slide: sample, gene: id });
+                if (issued !== requestVersion) return;
+                if (feature.slide !== sample || feature.id !== id) throw new Error("The result did not match the selected feature.");
+                secondary = feature;
+                renderPair(true);
+            } catch (error) {
+                if (issued === requestVersion) clearResults(error.message);
+            }
+        } finally {
+            finishLoading?.();
         }
     }
 
     async function findSecondary() {
-        if (!slide || !primary?.targeted) return;
-        const issued = ++requestVersion;
-        const sample = slide.slide.sample;
-        secondary = null;
-        resetMatches();
-        const q = query.value.trim();
-        if (!q) return clearResults("Enter a second gene symbol or feature ID.");
-        clearResults("Searching for the second feature…");
+        const finishLoading = window.MultiSAIDLoading?.start("Finding comparison data…");
         try {
-            const answer = await request("search", { slide: sample, q });
-            if (issued !== requestVersion) return;
-            if (answer.slide !== sample) throw new Error("The search result did not match the selected slide.");
-            if (!answer.matches.length) return clearResults("No matching feature on this slide.");
+            if (!slide || !primary?.targeted) return;
+            const issued = ++requestVersion;
+            const sample = slide.slide.sample;
+            secondary = null;
+            resetMatches();
+            const q = query.value.trim();
+            if (!q) return clearResults("Enter a second gene symbol or feature ID.");
+            clearResults("Searching for the second feature…");
+            try {
+                const answer = await request("search", { slide: sample, q });
+                if (issued !== requestVersion) return;
+                if (answer.slide !== sample) throw new Error("The search result did not match the selected slide.");
+                if (!answer.matches.length) return clearResults("No matching feature on this slide.");
 
-            const normalized = q.toUpperCase();
-            const exactId = answer.matches.find(item => item.id.toUpperCase() === normalized);
-            const exactSymbols = answer.matches.filter(item => item.symbol.toUpperCase() === normalized);
-            const exact = exactId || (exactSymbols.length === 1 ? exactSymbols[0] : null);
-            const distinct = answer.matches.filter(item => item.id !== primary.id);
-            if (!distinct.length || exact?.id === primary.id) return clearResults(sameFeature());
+                const normalized = q.toUpperCase();
+                const exactId = answer.matches.find(item => item.id.toUpperCase() === normalized);
+                const exactSymbols = answer.matches.filter(item => item.symbol.toUpperCase() === normalized);
+                const exact = exactId || (exactSymbols.length === 1 ? exactSymbols[0] : null);
+                const distinct = answer.matches.filter(item => item.id !== primary.id);
+                if (!distinct.length || exact?.id === primary.id) return clearResults(sameFeature());
 
-            const ambiguous = !exact && (distinct.length > 1 || exactSymbols.length > 1 || answer.more);
-            match.replaceChildren(...distinct.map(item => {
-                const measurement = item.targeted ? `${format.format(item.detected_spots)} detected spots` : "Outside panel";
-                return new Option(`${featureName(item)} · ${item.id} · ${measurement}`, item.id);
-            }));
-            matchControl.hidden = distinct.length === 1 && !ambiguous;
-            if (ambiguous) {
-                const prompt = new Option("Choose a feature", "", false, true);
-                prompt.disabled = true;
-                match.prepend(prompt);
-                match.value = "";
-                clearResults(answer.more ? "Choose a feature or narrow the results with a longer query." : "Choose a matching feature.");
-                return;
+                const ambiguous = !exact && (distinct.length > 1 || exactSymbols.length > 1 || answer.more);
+                match.replaceChildren(...distinct.map(item => {
+                    const measurement = item.targeted ? `${format.format(item.detected_spots)} detected spots` : "Outside panel";
+                    return new Option(`${featureName(item)} · ${item.id} · ${measurement}`, item.id);
+                }));
+                matchControl.hidden = distinct.length === 1 && !ambiguous;
+                if (ambiguous) {
+                    const prompt = new Option("Choose a feature", "", false, true);
+                    prompt.disabled = true;
+                    match.prepend(prompt);
+                    match.value = "";
+                    clearResults(answer.more ? "Choose a feature or narrow the results with a longer query." : "Choose a matching feature.");
+                    return;
+                }
+                match.value = (exact ?? distinct[0]).id;
+                await loadSecondary(match.value, issued);
+            } catch (error) {
+                if (issued === requestVersion) clearResults(error.message);
             }
-            match.value = (exact ?? distinct[0]).id;
-            await loadSecondary(match.value, issued);
-        } catch (error) {
-            if (issued === requestVersion) clearResults(error.message);
+        } finally {
+            finishLoading?.();
         }
     }
 

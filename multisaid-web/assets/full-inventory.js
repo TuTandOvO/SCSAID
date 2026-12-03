@@ -261,20 +261,25 @@
         signal.addEventListener('abort', () => active?.abort(), {once: true});
 
         async function load(offset) {
-            active?.abort();
-            const request = new AbortController();
-            active = request;
-            notice.textContent = 'Loading analysis…';
+            const finishLoading = window.MultiSAIDLoading?.start("Loading analysis…");
             try {
-                const data = await api('query', {dataset, tool: tool.id, ...selection, offset}, request.signal);
-                if (active !== request || !block.isConnected) return;
-                results.replaceChildren();
-                notice.textContent = data.rows.length ? '' : 'No indexed results match this query.';
-                if (data.rows.length) results.append(table(data.columns, data.rows), pagination(data, toolPageSize, load));
-            } catch (error) {
-                if (request.signal.aborted || !block.isConnected) return;
-                results.replaceChildren();
-                notice.textContent = error.message;
+                active?.abort();
+                const request = new AbortController();
+                active = request;
+                notice.textContent = 'Loading analysis…';
+                try {
+                    const data = await api('query', {dataset, tool: tool.id, ...selection, offset}, request.signal);
+                    if (active !== request || !block.isConnected) return;
+                    results.replaceChildren();
+                    notice.textContent = data.rows.length ? '' : 'No indexed results match this query.';
+                    if (data.rows.length) results.append(table(data.columns, data.rows), pagination(data, toolPageSize, load));
+                } catch (error) {
+                    if (request.signal.aborted || !block.isConnected) return;
+                    results.replaceChildren();
+                    notice.textContent = error.message;
+                }
+            } finally {
+                finishLoading?.();
             }
         }
 
@@ -538,23 +543,28 @@
     }
 
     async function openDataset(dataset, focusHeading = true) {
-        detailRequest?.abort();
-        const request = new AbortController();
-        detailRequest = request;
-        datasetButtons.get(selectedDataset)?.setAttribute('aria-expanded', 'false');
-        selectedDataset = dataset;
-        datasetButtons.get(dataset)?.setAttribute('aria-expanded', 'true');
-        setLink({dataset});
-        detail.hidden = false;
-        const {masthead} = detailHeader('Loading dataset details…');
-        detail.replaceChildren(masthead, status('Fetching dataset information…'));
+        const finishLoading = window.MultiSAIDLoading?.start("Loading dataset details…");
         try {
-            const record = await api('detail', {dataset}, request.signal);
-            if (request.signal.aborted || detailRequest !== request) return;
-            if (record.id !== dataset) throw new Error('The response did not match the selected dataset.');
-            renderRecord(record, request.signal, focusHeading);
-        } catch (error) {
-            if (!request.signal.aborted) showDetailError(error.message, () => openDataset(dataset));
+            detailRequest?.abort();
+            const request = new AbortController();
+            detailRequest = request;
+            datasetButtons.get(selectedDataset)?.setAttribute('aria-expanded', 'false');
+            selectedDataset = dataset;
+            datasetButtons.get(dataset)?.setAttribute('aria-expanded', 'true');
+            setLink({dataset});
+            detail.hidden = false;
+            const {masthead} = detailHeader('Loading dataset details…');
+            detail.replaceChildren(masthead, status('Fetching dataset information…'));
+            try {
+                const record = await api('detail', {dataset}, request.signal);
+                if (request.signal.aborted || detailRequest !== request) return;
+                if (record.id !== dataset) throw new Error('The response did not match the selected dataset.');
+                renderRecord(record, request.signal, focusHeading);
+            } catch (error) {
+                if (!request.signal.aborted) showDetailError(error.message, () => openDataset(dataset));
+            }
+        } finally {
+            finishLoading?.();
         }
     }
 
@@ -567,62 +577,67 @@
 
     let hasFacets = false;
     async function loadCatalog(offset, fromPager = false) {
-        loadingCatalog();
-        const request = new AbortController();
-        catalogRequest = request;
-        const facets = Object.fromEntries(Object.entries(selects).map(([name, select]) => [name, select.value]));
-        const query = {...facets, q: search.value.trim(), offset};
-        const viewerOnly = viewer?.value === 'registered';
-        setLink(viewer ? {...query, viewer: viewer.value} : query);
+        const finishLoading = window.MultiSAIDLoading?.start("Loading datasets…");
         try {
-            const data = await (atlas ? atlas.search(query, viewerOnly, request.signal) : api('datasets', query, request.signal));
-            if (request.signal.aborted) return;
-            if (!hasFacets) {
-                for (const [key, select] of Object.entries(selects)) {
-                    select.replaceChildren(new Option(facetDefaults[key], ''), ...data.facets[key].map(value => new Option(value, value)));
-                    if (data.facets[key].includes(facets[key])) select.value = facets[key];
+            loadingCatalog();
+            const request = new AbortController();
+            catalogRequest = request;
+            const facets = Object.fromEntries(Object.entries(selects).map(([name, select]) => [name, select.value]));
+            const query = {...facets, q: search.value.trim(), offset};
+            const viewerOnly = viewer?.value === 'registered';
+            setLink(viewer ? {...query, viewer: viewer.value} : query);
+            try {
+                const data = await (atlas ? atlas.search(query, viewerOnly, request.signal) : api('datasets', query, request.signal));
+                if (request.signal.aborted) return;
+                if (!hasFacets) {
+                    for (const [key, select] of Object.entries(selects)) {
+                        select.replaceChildren(new Option(facetDefaults[key], ''), ...data.facets[key].map(value => new Option(value, value)));
+                        if (data.facets[key].includes(facets[key])) select.value = facets[key];
+                    }
+                    hasFacets = true;
+                    if (Object.entries(selects).some(([key, select]) => select.value !== facets[key])) {
+                        return loadCatalog(0, fromPager);
+                    }
                 }
-                hasFacets = true;
-                if (Object.entries(selects).some(([key, select]) => select.value !== facets[key])) {
-                    return loadCatalog(0, fromPager);
+                if (offset && !data.rows.length) return loadCatalog(0, fromPager);
+                const matched = number.format(data.matches);
+                const total = number.format(data.total);
+                catalogNotice.textContent = data.matches === data.total
+                    ? `${total} processed datasets` : `${matched} of ${total} processed datasets`;
+                if (data.viewerUnavailable) {
+                    catalogNotice.append(' Tissue viewer availability is temporarily unavailable.');
+                }
+                datasetButtons.clear();
+                rows.replaceChildren();
+                if (!data.rows.length) {
+                    rows.append(node('p', 'No datasets match these filters.', 'inventory-message'));
+                } else {
+                    const columns = ['Dataset', 'Study', 'Species', 'Platform', 'Reference', 'Details'];
+                    rows.append(table(columns, data.rows.map(row => [row.label, row.study, row.species, row.platform, row.reference]),
+                        data.rows), pagination(data, pageSize, nextOffset => {
+                        closeDataset();
+                        loadCatalog(nextOffset, true);
+                    }));
+                }
+                if (fromPager) catalogNotice.focus();
+            } catch (error) {
+                if (request.signal.aborted) return;
+                catalogNotice.textContent = error.message;
+                datasetButtons.clear();
+                const message = node('div', undefined, 'inventory-message');
+                const retry = button('Retry catalog');
+                retry.addEventListener('click', () => loadCatalog(offset, true));
+                message.append(retry);
+                rows.replaceChildren(message);
+                if (fromPager) catalogNotice.focus();
+            } finally {
+                if (!request.signal.aborted && catalogRequest === request) {
+                    rows.removeAttribute('aria-busy');
+                    rows.inert = false;
                 }
             }
-            if (offset && !data.rows.length) return loadCatalog(0, fromPager);
-            const matched = number.format(data.matches);
-            const total = number.format(data.total);
-            catalogNotice.textContent = data.matches === data.total
-                ? `${total} processed datasets` : `${matched} of ${total} processed datasets`;
-            if (data.viewerUnavailable) {
-                catalogNotice.append(' Tissue viewer availability is temporarily unavailable.');
-            }
-            datasetButtons.clear();
-            rows.replaceChildren();
-            if (!data.rows.length) {
-                rows.append(node('p', 'No datasets match these filters.', 'inventory-message'));
-            } else {
-                const columns = ['Dataset', 'Study', 'Species', 'Platform', 'Reference', 'Details'];
-                rows.append(table(columns, data.rows.map(row => [row.label, row.study, row.species, row.platform, row.reference]),
-                    data.rows), pagination(data, pageSize, nextOffset => {
-                    closeDataset();
-                    loadCatalog(nextOffset, true);
-                }));
-            }
-            if (fromPager) catalogNotice.focus();
-        } catch (error) {
-            if (request.signal.aborted) return;
-            catalogNotice.textContent = error.message;
-            datasetButtons.clear();
-            const message = node('div', undefined, 'inventory-message');
-            const retry = button('Retry catalog');
-            retry.addEventListener('click', () => loadCatalog(offset, true));
-            message.append(retry);
-            rows.replaceChildren(message);
-            if (fromPager) catalogNotice.focus();
         } finally {
-            if (!request.signal.aborted && catalogRequest === request) {
-                rows.removeAttribute('aria-busy');
-                rows.inert = false;
-            }
+            finishLoading?.();
         }
     }
 

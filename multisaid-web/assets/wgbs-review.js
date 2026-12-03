@@ -30,10 +30,15 @@ function node(tag, content) {
 
 async function api(route, query, signal) {
     const search = query ? `?${new URLSearchParams(query)}` : "";
-    const response = await fetch(`/api/review/wgbs/${route}${search}`, {signal});
-    const data = await response.json().catch(() => ({}));
-    if (!response.ok) throw new Error(data.error || "The methylation review is temporarily unavailable.");
-    return data;
+    const finish = window.MultiSAIDLoading?.start("Loading methylation evidence…", {signal, announce: false});
+    try {
+        const response = await fetch(`/api/review/wgbs/${route}${search}`, {signal});
+        const data = await response.json().catch(() => ({}));
+        if (!response.ok) throw new Error(data.error || "The methylation review is temporarily unavailable.");
+        return data;
+    } finally {
+        finish?.();
+    }
 }
 
 function chart() {
