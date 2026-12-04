@@ -86,6 +86,12 @@ class PublishedAtac(Analysis):
             group_summaries=not self.donor_details,
         )
         catalog["status"] = "Public visualization · scientific use HOLD"
+        if self.donor_details:
+            for group in ("contrasts", "profiles", "cell_libraries", "enrichment"):
+                catalog[group] = [self.public_metadata(row) for row in catalog[group]]
+            if self.paired:
+                catalog["paired_links"] = self.public_metadata(catalog["paired_links"])
+            catalog["status"] = "Public results · scientific review HOLD"
         self.published_catalog = catalog
 
     def result(self, route, module, p):
@@ -118,11 +124,29 @@ class PublishedAtac(Analysis):
                     next_offset=end if end < len(rows) else None,
                 )
             result["metadata"] = self.paired_metadata(result["metadata"])
+            if self.donor_details:
+                result["metadata"] = self.public_metadata(result["metadata"])
             return result
         result = super().result(route, module, p)
         if route == "enrichment":
             result["metadata"] = self.enrichment_metadata(result["metadata"])
+            if self.donor_details:
+                result["metadata"] = self.public_metadata(result["metadata"])
+        elif route == "profile" and self.donor_details:
+            result = self.public_metadata(result)
         return result
+
+    @staticmethod
+    def public_metadata(record):
+        metadata = dict(record, public_access="public")
+        if "release_status" in record:
+            metadata["archive_release_status"] = record["release_status"]
+            metadata["release_status"] = "public"
+        original = record.get("scope", "")
+        if original == "internal" or original.startswith("Internal "):
+            metadata["archive_scope"] = original
+            metadata["scope"] = "Public" if original == "internal" else original.removeprefix("Internal ").capitalize()
+        return metadata
 
     @staticmethod
     def enrichment_metadata(record):

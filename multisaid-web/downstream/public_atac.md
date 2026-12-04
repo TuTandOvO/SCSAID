@@ -1,6 +1,6 @@
 # Public ATAC downstream projections
 
-The public sample browser reads a selection from the frozen `epigenomics_internal_20261203` release. The public scope exposes study-level comparisons, sample-level signals, cluster markers and the GSE312129 paired-association summary. The scientific release remains on HOLD. Private preview and public release have separate runtime options.
+The public sample browser reads a selection from the frozen `epigenomics_internal_20261203` release. The detailed ATAC release exposes the archived comparisons, coded donor measurements, sample signals, cluster markers and GSE312129 paired associations. Its public access scope is independent of the scientific evidence status. Exploratory and technical labels, limitations and the historical HOLD designation remain attached to the results. An aggregate-only deployment is also supported.
 
 ## Prepare the read-only service files
 
@@ -29,7 +29,19 @@ The service binds to loopback. Expose the enumerated GET/HEAD routes through the
 
 The aggregate mode publishes counts by comparison group and heatmaps of group means. Both the group and the measured observations used in each mean must include at least two samples. Sample design responses omit individual identifiers, blocks and contributions. GSE312129 paired associations support region/gene filtering and pagination. Its responses omit donor records and paired RNA and ATAC measurements. All TSV endpoints are closed. Native cell-level plots remain available within an individual sample.
 
-A separately approved private preview can be built with both `--donor-details` and `--tsv` alongside the other preparation options. Its service must also opt into both features on the command line. The validation script accepts a second, private preview port to compare every aggregate GSE312129 heatmap value to its source donor measurements. For a private single-port check, use `--donor-details`. Do not locate a private preview behind the public proxy.
+The detailed public selection enables `--donor-details` at preparation and service start, with `--paired`. Leave `--tsv` off in both places. The public API serves individual design, heatmap and paired donor values. The R and Python clients download complete files from a separately verified immutable manifest. Run `python3 -B -m downstream.verify_scope "$PORT" --donor-details` to check this combination. A private preview with direct TSV enabled uses both `--donor-details` and `--tsv`. The two-port check compares the earlier aggregate heatmap to the detailed local preview.
+
+## Package release
+
+Run this offline once per new immutable release. `NATIVE` is the verified V8 native matrix tree, `SCOPE` is the ATAC selection JSON, and `RUN` is a new staging directory. The exporter creates `package-files/`, a table inventory and a link map for reusing byte-identical originals already staged on the server. Source and output must share a filesystem for local hard links. Keep original permissions intact and copy or reflink files to a separate public directory when changing access permissions.
+
+```sh
+python3 -B -m downstream.package_atac_tables "$ARCHIVE" "$CACHE" "$NATIVE" "$SCOPE" "$RUN"
+python3 -B -m downstream.verify_atac_tables "$ARCHIVE" "$CACHE" "$RUN"
+python3 ../packages/build_atac_manifest.py "$RUN/package-files" "$RUN/package-inventory.json" --release 20261204-atac-downstream-v1
+```
+
+For a combined release, merge verified supplementary ATAC artifacts into the staging directory and its inventory before building the final manifest. Every complete model has a results table, a region–gene crosswalk, the sample design and the archived heatmap. Native data include the full cell-by-peak matrix, cell and gene axes, gene activity, marker statistics and per-gene TSS matrices. Enrichment and annotation files cover every row of each available result. The catalog retains the reason for every unavailable test. The paired release contains reported associations and their coded donor RNA/ATAC measurements. Download instructions are in `packages/README.md`.
 
 ## First installation on the website server
 

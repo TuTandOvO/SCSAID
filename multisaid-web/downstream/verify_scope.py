@@ -28,7 +28,7 @@ def get(port, route, params, code=200, forwarded=True, extra_headers=None):
         return json.loads(raw) if response.headers.get_content_type() == "application/json" else raw
 
 
-def verify(port, detailed):
+def verify(port, detailed, tsv_enabled=False):
     p = {"module": "ATAC"}
     get(port, "catalog", p, 403, False)
     get(port, "catalog", p, 403, True, {"Sec-Fetch-Site": "cross-site"})
@@ -42,13 +42,22 @@ def verify(port, detailed):
         cat["capabilities"]["group_summaries"],
         cat["capabilities"]["tsv"],
         cat["capabilities"]["donor_details"],
-    ) == (not detailed, detailed, detailed)
+    ) == (not detailed, tsv_enabled, detailed)
     assert [len(cat[k]) for k in ("profiles", "cell_libraries", "contrasts", "enrichment")] == [
         66,
         66,
         22,
         454,
     ]
+    if detailed and not tsv_enabled:
+        assert cat["status"] == "Public results · scientific review HOLD"
+        assert all(r["public_access"] == "public" for rows in (
+            cat["contrasts"], cat["enrichment"], cat["profiles"], cat["cell_libraries"]
+        ) for r in rows)
+        assert all(r["release_status"] == "public" and r["archive_release_status"] == "internal / HOLD"
+                   for r in cat["contrasts"])
+        assert cat["paired_links"]["status"] == "exploratory"
+        assert cat["paired_links"]["scientific_status"] == "HOLD"
     opt = {**p, "contrast": "GSE312129_whole_main"}
     table = get(port, "differential", {**opt, "limit": 2})
     assert len(table["rows"]) == 2 and table["total"] > 2
@@ -69,9 +78,9 @@ def verify(port, detailed):
     else:
         assert "donor_values" not in detail and detail["total"] == 1
     tsv = get(
-        port, "paired-links", {**p, "gene": "COL1A2", "format": "tsv"}, 200 if detailed else 404
+        port, "paired-links", {**p, "gene": "COL1A2", "format": "tsv"}, 200 if tsv_enabled else 404
     )
-    if detailed:
+    if tsv_enabled:
         assert tsv.startswith(b"gene\tregion\t")
     assert all("/" not in sha for sha in paired["metadata"]["source_sha256"])
     assert (
@@ -129,13 +138,14 @@ if __name__ == "__main__":
     p.add_argument(
         "--donor-details",
         action="store_true",
-        help="Verify one private full-scope service rather than the aggregate service",
+        help="Verify the donor-level public or private service",
     )
+    p.add_argument("--tsv", action="store_true", help="Expect direct API TSV (private preview only)")
     args = p.parse_args()
-    agg, ah = verify(args.aggregate, args.donor_details)
+    agg, ah = verify(args.aggregate, args.donor_details, args.tsv)
     if args.detailed is None:
         raise SystemExit(0)
-    det, dh = verify(args.detailed, True)
+    det, dh = verify(args.detailed, True, True)
     groups = {d["sample"]: d["group"] for d in det["samples"]}
     for c, col in enumerate(ah["samples"]):
         group = col.split(" (n=")[0]
