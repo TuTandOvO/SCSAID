@@ -106,6 +106,8 @@
     let catalog, study, activeTab, task, sampleLibrary;
     const publicAggregate=()=>module==='ATAC' && (catalog?.exposure==='aggregate' ||
         document.querySelector('[data-downstream-module="ATAC"]')?.dataset.exposure==='aggregate');
+    const detailedAtac=()=>module==='ATAC' && (catalog?.exposure==='detailed' ||
+        document.querySelector('[data-downstream-module="ATAC"]')?.dataset.exposure==='detailed');
     const panels = {};
     function api(route, params) {
         const args = new URLSearchParams({module});
@@ -180,7 +182,9 @@
         const next=action('Next',()=>move(offset+number));
         back.disabled=offset===0; next.disabled=number===0 || offset+number>=total;
         const nav=controls(back,el('span',total ? (offset+1)+'–'+(offset+number)+' of '+fmt(total) : '0 results'),next);
-        if (!publicAggregate()) {
+        if (detailedAtac()) {
+            nav.append(anchor('Full tables in R or Python','/releases/#atac-result-tables'));
+        } else if (!publicAggregate()) {
             const tsv=anchor('Download filtered TSV',api(route,{...params,format:'tsv',offset:0}));
             tsv.download=''; nav.append(tsv);
         }
@@ -349,12 +353,13 @@
         summary.append(facts([['Evidence',r.status],['Genome assembly',r.assembly||r.build],['Version',r.version||r.branch],
             ['Peak set',recalledPeakSet(r) ? 'Re-called peak set (exploratory)' : null],['Scope',r.scope],['Assay',r.assay],['Target',r.target]]));
         if(r.restriction) summary.append(note(r.restriction));
-        if(r.method || r.source || r.source_sha256 || r.sha256) {
+        if(r.method || r.source || r.source_sha256 || r.sha256 || r.archive_scope || r.archive_release_status) {
             const details=el('details');
             const hashes=r.source_sha256||r.sha256;
             const sourceHashes=hashes&&typeof hashes==='object'?Object.entries(hashes).map(([key,value])=>[key+' SHA-256',value]):[['Source SHA-256',hashes]];
             details.append(el('summary','Methods and provenance'),
-                facts([['Method',r.method],['Source',r.source],...sourceHashes]));
+                facts([['Method',r.method],['Source',r.source],['Scope at archive freeze',r.archive_scope],
+                    ['Release status at archive freeze',r.archive_release_status],...sourceHashes]));
             summary.append(details);
         }
         return summary;
@@ -428,7 +433,13 @@
                     return [note(data.method||entry.method||''),grid([['group','Group'],['n','Samples']],data.groups)];
                 }
                 if(current==='heatmap') return [note(data.selection||'Archived region selection.'),heatmap(data.regions||[],data.samples||[],data.values||[],'Differential heatmap',data.unit||'Archived signal')];
-                if(current==='design') return [note(data.method||entry.method||''),grid([['sample','Library / sample'],['group','Group'],['block','Donor / block']],data.samples||[])];
+                if(current==='design') {
+                    const samples=data.samples||[];
+                    const columns=[['sample','Library / sample'],['group','Group']];
+                    if (!detailedAtac() || samples.some(sample=>sample.block)) columns.push(['block','Donor / block']);
+                    if (detailedAtac() && samples.some(sample=>sample.nuclei!=null)) columns.push(['nuclei','Nuclei']);
+                    return [note(data.method||entry.method||''),grid(columns,samples)];
+                }
                 if(current==='volcano'||current==='MA') return [scatter(data,current==='MA'?'MA':'Volcano')];
                 return [resultNav('differential',params,offset,data.rows.length,data.total,v=>{offset=v;refresh();}),
                     data.rows.length ? grid(diffColumns,data.rows) : feedback('No tested peaks match these filters.')];

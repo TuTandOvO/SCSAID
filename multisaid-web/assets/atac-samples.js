@@ -373,7 +373,7 @@
         const {panels,nav}=summary(record,specimen,meta?.studies?.[record.study]);
         const analysisSections=record.study==='GSE312129' ? {...downstreamSections,paired:'genes'} : downstreamSections;
         restoreAnalysisLink(analysisSections,root.querySelector('.mi-study'),'differential');
-        const gate=node('small','Public visualization · '+(record.metrics['Public visualization'] || 'Not reported'),'atac-use');
+        const gate=node('small','Archived visualization QC · '+(record.metrics['Public visualization'] || 'Not reported'),'atac-use');
         nav.prepend(gate);
         const nativeReady=window.renderAtacAnalysis({record,panels,evidenceIndex,embeddingIndex,signal,read,node,link,status,factList,
             fullMatrix:root.hasAttribute('data-atac-matrices'),downstream});

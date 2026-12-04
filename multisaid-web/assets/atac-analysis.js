@@ -244,7 +244,7 @@ window.renderAtacAnalysis = async function ({record, panels, evidenceIndex, embe
     const chromosomeReady=chromosomeEvidence();
     const landscape=card('landscape','Nuclear accessibility QC');
     const cells=card('cells','Retained nuclei');
-    cells.append(factList([['Retained nuclei',int(record.metrics['Retained nuclei'])],['Native peaks',int(record.metrics['Native peaks'])],['Public visualization',gate]],'mi-facts'));
+    cells.append(factList([['Retained nuclei',int(record.metrics['Retained nuclei'])],['Native peaks',int(record.metrics['Native peaks'])],['Archived visualization QC',gate]],'mi-facts'));
     if (focused) cells.append(focusedLink());
     const matrix=card('matrix','Peak-by-cell counts');
     const embedding=card('clustering','UMAP embedding');
