@@ -26,12 +26,12 @@ def write_table(root, key, columns, values, **meta):
     with (
         path.open("xb") as raw,
         gzip.GzipFile(fileobj=raw, filename="", mode="wb", mtime=0, compresslevel=3) as compressed,
+        io.TextIOWrapper(compressed, encoding="utf-8", newline="") as handle,
     ):
-        with io.TextIOWrapper(compressed, encoding="utf-8", newline="") as handle:
-            writer = csv.writer(handle, delimiter="\t", lineterminator="\n")
-            writer.writerow(columns)
-            for count, row in enumerate(values, 1):
-                writer.writerow(row)
+        writer = csv.writer(handle, delimiter="\t", lineterminator="\n")
+        writer.writerow(columns)
+        for count, row in enumerate(values, 1):
+            writer.writerow(row)
     return dict(
         id=key,
         path=path.relative_to(root).as_posix(),
@@ -52,7 +52,7 @@ def write_records(root, key, records, **meta):
 def export_enrichment(args):
     cache, out, record = args
     key = record["id"]
-    with selection(cache, "ATAC", {"result": key}) as (db, meta, table, where, binds, columns, *unused):
+    with selection(cache, "ATAC", {"result": key}) as (db, meta, table, where, binds, columns, *_unused):
         # Catalog-owned column names and table names, zero UI filters and no page limit.
         cursor = db.execute(
             "SELECT " + ",".join(columns) + " FROM " + table + where + " ORDER BY rowid", binds
@@ -93,13 +93,13 @@ def export_contrast(args):
         or receipt["rows"] != meta["tested"]
     ):
         raise ValueError("Changed regional abundance vector: " + key)
-    info = dict(
-        study=meta["study"],
-        contrast=key,
-        evidence=meta["status"],
-        assembly=meta["assembly"],
-        source_sha256=meta["source_sha256"],
-    )
+    info = {
+        "study": meta["study"],
+        "contrast": key,
+        "evidence": meta["status"],
+        "assembly": meta["assembly"],
+        "source_sha256": meta["source_sha256"],
+    }
     with means.open("rb") as mean, closing(open_db(path)) as db:
         columns = [
             "region",
@@ -164,7 +164,7 @@ def materialize(archive, cache, native, scope_file, run, workers):
                 **metadata,
             )
         )
-        links.append(dict(root=source_root, source=relative, path=key))
+        links.append({"root": source_root, "source": relative, "path": key})
 
     for lib in cat["cell_libraries"]:
         row, coords, base = ds.cells.source("ATAC", lib)
@@ -262,12 +262,12 @@ def materialize(archive, cache, native, scope_file, run, workers):
     )
     manifests.append(write_records(out, "catalog/tss-profiles", cat["profiles"]))
     release, pairs = subset(cache, {})
-    pair_meta = dict(
-        study="GSE312129",
-        evidence="exploratory",
-        source_sha256=RELEASE_SHA256,
-        description=release["metadata"]["design"],
-    )
+    pair_meta = {
+        "study": "GSE312129",
+        "evidence": "exploratory",
+        "source_sha256": RELEASE_SHA256,
+        "description": release["metadata"]["design"],
+    }
     manifests.append(write_records(out, "paired/GSE312129/associations", pairs, **pair_meta))
     measurements = []
     for pair in pairs:

@@ -119,18 +119,18 @@ def verify(archive, cache, run, workers):
                     raise ValueError("Incorrect donor measurement: " + str((g, r, d)))
     if expected:
         raise ValueError("Missing paired donor measurements")
-    return dict(
-        models=len(fits),
-        regions=sum(r[0] for r in fits),
-        region_gene_links=sum(r[1] for r in fits),
-        available=len(enrichment),
-        unavailable=len(unavailable),
-        enrichment_rows=sum(enrich_counts),
-        pairs=len(pair_set),
-        donors=len(by_donor),
-        donor_measurements=len(pair_set) * len(by_donor),
-        paired_gene_panel=meta["genes"],
-    )
+    return {
+        "models": len(fits),
+        "regions": sum(r[0] for r in fits),
+        "region_gene_links": sum(r[1] for r in fits),
+        "available": len(enrichment),
+        "unavailable": len(unavailable),
+        "enrichment_rows": sum(enrich_counts),
+        "pairs": len(pair_set),
+        "donors": len(by_donor),
+        "donor_measurements": len(pair_set) * len(by_donor),
+        "paired_gene_panel": meta["genes"],
+    }
 
 
 if __name__ == "__main__":

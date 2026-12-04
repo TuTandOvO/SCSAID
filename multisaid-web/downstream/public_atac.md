@@ -50,3 +50,31 @@ The December 2026 installation uses the existing multiSAID virtual host with a s
 With the previous static release still active, run `bash atac-service-ops.sh install "$RUN_ID" --paired` from a directory containing the matching `skin-multisaid-downstream.conf`. The installer checks the pinned initial server configuration, verifies the aggregate responses and reloads Nginx. The public API stays closed until the frontend release with the corresponding downstream asset is activated. The chart page accepts locally generated blob images to support PNG export.
 
 For rollback, restore the recorded previous static release first, then run `bash atac-service-ops.sh rollback "$RUN_ID"`. Both tools check their expected state before making changes. The installer keeps configuration backups and service receipts in `/srv/multisaid/atac-downstream/log/$RUN_ID/service-install/`.
+
+## Upgrade the existing site to the public donor release
+
+The detailed service runs alongside the preceding aggregate service during acceptance.
+The deployment uses a fresh static release, an ATAC-only backend scope and immutable package files.
+The release directory contains only artifacts listed in the version manifest.
+
+1. Build the complete query tables and verify them against the frozen data. Run
+   `deploy/select-atac-supplements.py` from the run log directory to inventory the sealed
+   supplementary files. Use `deploy/package-atac-supplements.py --help` to add scientific
+   checks, alternate peak calls, candidate libraries and saved donor-influence results.
+   Combine the table inventories, then run the manifest builder on the combined tree.
+2. Transfer new files into a private staging directory on the website server. Reuse the
+   existing sealed archive and native matrices with `deploy/stage-atac-release-files.py`.
+   This copies bytes into independent public files so the private sources retain their permissions.
+   Run `deploy/seal-atac-package.py` against the separately calculated local manifest.
+3. Put the signed-off static overlay, its before/after hashes, the detailed scope, ATAC
+   service adapter and deployment scripts into the run's deployment-log directory.
+   Stage the static overlay against the active site before switching versions.
+   With the prior deployment still active, use
+   `deploy/activate-atac-donor-release.sh prepare RUN_ID VERSION` to test the new loopback service.
+4. `deploy/activate-atac-donor-release.sh activate RUN_ID VERSION` switches the ATAC
+   routes and static site after validating their prior state. Test the public donor design,
+   paired values and both installed download clients. To restore the preceding release and
+   service, use the same script with `rollback`.
+
+The December 4 release's download manifest is available at
+[ATAC result tables](https://skin-multisaid.com/data/20261204-atac-downstream-v1/release-manifest.json).
