@@ -1,0 +1,9 @@
+.wg-cycle-review { margin-block:24px; }
+.wg-cycle-review p, .wg-cycle-review summary { font-size:14px; }
+.wg-cycle-plot { margin:16px 0; max-width:680px; }
+.wg-cycle-plot svg { display:block; width:100%; height:auto; font:12px var(--multisaid-font); fill:#424b50; }
+.wg-cycle-plot figcaption { margin-block-start:4px; font-size:13px; }
+.wg-cycle-counts { overflow:auto; max-height:280px; }
+.wg-cycle-counts table { width:100%; font-size:14px; font-variant-numeric:tabular-nums; }
+.wg-cycle-counts td,.wg-cycle-counts th { padding:4px 8px; text-align:right; }
+.wg-cycle-review details label { display:block; margin:8px 0; }

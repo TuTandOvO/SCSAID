@@ -1,0 +1,33 @@
+.live-spatial {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr);
+    gap: 9px;
+    min-width: 0;
+    max-width: 650px;
+    margin-block: 12px;
+}
+.live-spatial, .live-spatial * { box-sizing: border-box; }
+.live-spatial > a, .live-spatial-status { font-size: .87rem; }
+.live-spatial-status, .live-spatial figure { margin: 0; }
+.live-spatial figure:has(canvas[hidden]) { display: none; }
+.live-spatial canvas {
+    display: block;
+    width: min(100%, 520px);
+    height: auto;
+    border: 1px solid #ddd;
+    border-radius: 4px;
+    cursor: crosshair;
+    touch-action: none;
+}
+.live-spatial fieldset { min-width: 0; margin-block: 8px; border: 1px solid #ddd; border-radius: 4px; }
+.live-spatial legend { padding-inline: 6px; font-size: .87rem; }
+.live-spatial-coordinates { display: grid; grid-template-columns: repeat(4,minmax(0,1fr)); gap: 8px; }
+.live-spatial button { min-height: 38px; }
+.live-spatial > button { justify-self: start; }
+.live-spatial ul { display: grid; gap: 3px; padding: 0; margin: 0; list-style: none; }
+.live-spatial li { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 16px; font-size: .86rem; }
+.live-spatial li button, .live-spatial-coordinates + button { margin-top: 6px; }
+.live-spatial [hidden] { display: none; }
+@media (max-width: 480px) {
+    .live-spatial-coordinates { grid-template-columns: repeat(2,minmax(0,1fr)); }
+}
