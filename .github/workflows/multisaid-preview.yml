@@ -88,6 +88,18 @@ jobs:
                       raise SystemExit(f"Unexpected archive member: {path.relative_to(root)}")
                   archive.add(path, arcname=path.relative_to(root).as_posix(), recursive=False)
           PY
+          # Exercise the same strict parser as the server before opening SSH.
+          python3 - "$GITHUB_WORKSPACE/multisaid-web/deploy/receive-preview.py" <<'PY_VERIFY'
+          import runpy, sys, tempfile
+          from pathlib import Path
+
+          receiver = runpy.run_path(sys.argv[1])
+          archive = Path("multisaid-preview.tar.gz")
+          if archive.stat().st_size > receiver["UPLOAD_LIMIT"]:
+              raise SystemExit("Private preview exceeds its upload limit")
+          with tempfile.TemporaryDirectory() as scratch:
+              receiver["extract"](archive, Path(scratch))
+          PY_VERIFY
           sha256sum multisaid-preview.tar.gz > SHA256SUMS
 
       - name: Deploy to the private preview

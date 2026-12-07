@@ -1185,6 +1185,10 @@ def build(output, *, review=False, spatial_review=False, mirna_review=False, chr
                     (wgbs_review, "wgbs-review.js"),
                     (wgbs_review, "wgbs-bin-inspector.js")) if not enabled]
         reviewers_enabled = any((review, spatial_review, mirna_review, chromatin_review, wgbs_review))
+        # Only public_overrides imports the nested ST styles. The private
+        # receiver permits flat assets and must never receive unused subtrees.
+        if not public_data:
+            excluded.append("spatial-demo")
         if not reviewers_enabled:
             excluded.append("catalog-return.js")
         if public_data or not reviewers_enabled:
