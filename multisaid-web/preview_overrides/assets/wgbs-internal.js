@@ -4,7 +4,10 @@ export async function mount({ r, panels, signal, node }) {
   const fmt = (n) =>
     n == null || n === '' || n === 'NA'
       ? '—'
-      : Number(n).toLocaleString('en-US', { maximumSignificantDigits: 5 });
+      : Number(n).toLocaleString(
+          'en-US',
+          Number.isInteger(Number(n)) ? {} : { maximumSignificantDigits: 5 },
+        );
   const stat = (n) =>
     n == null || n === '' || n === 'NA'
       ? '—'
@@ -64,9 +67,16 @@ export async function mount({ r, panels, signal, node }) {
           r.sample +
           ' · ' +
           assembly +
-          ' · Independent of the older public QC panels below.',
+          ' · Corrected counts. Public QC views retain their original release.',
       ),
     );
+    // Keep released-only notices on the public site. They conflict with internal results here.
+    if (key === 'differential' || key === 'enrichment') {
+      for (const child of panels[key].querySelectorAll(':scope > .wg-card')) {
+        if (/no released replicate-aware|No validated DMR-derived/.test(child.textContent))
+          child.hidden = true;
+      }
+    }
     panels[key].querySelector('h2').after(box);
     return box;
   }
@@ -598,6 +608,50 @@ export async function mount({ r, panels, signal, node }) {
     ),
     eForm,
   );
+  function termPlot(rows, inspect, stress) {
+    const values = rows.slice(0, 12),
+      metric = stress ? 'q_stress' : 'q';
+    const score = (x) => -Math.log10(Math.max(1e-300, Number(x[metric])));
+    const max = Math.max(1, ...values.map(score)),
+      hits = Math.max(1, ...values.map((x) => Number(x.hits)));
+    const chart = svg('svg', {
+      class: 'wg-chart',
+      viewBox: '0 0 720 ' + (44 + values.length * 24),
+      role: 'img',
+      'aria-label': 'Adjusted enrichment results on this page',
+    });
+    chart.append(
+      svg(
+        'text',
+        { x: 12, y: 17 },
+        'First ' +
+          values.length +
+          ' displayed terms · −log₁₀(' +
+          (stress ? 'stress BH' : 'BH') +
+          ') · dot area increases with hits',
+      ),
+    );
+    values.forEach((x, i) => {
+      let y = 40 + i * 24;
+      let label = x.term.replace(/^GOBP_/, '').replaceAll('_', ' ');
+      let g = svg('g', {});
+      g.append(
+        svg('title', {}, x.term_id + ' · ' + label + ' · ' + x.hits + ' hits'),
+        svg('text', { x: 12, y: y + 4 }, label.length > 38 ? label.slice(0, 37) + '…' : label),
+        svg('line', { x1: 335, x2: 610, y1: y, y2: y, stroke: '#dbe4ee' }),
+        svg('circle', {
+          cx: 335 + (275 * score(x)) / max,
+          cy: y,
+          r: Math.sqrt(5 + (65 * Number(x.hits)) / hits),
+          fill: Number(x[metric]) <= 0.05 ? '#286090' : '#77848d',
+        }),
+        svg('text', { x: 630, y: y + 4 }, stat(x[metric])),
+      );
+      g.onclick = () => inspect(x);
+      chart.append(g);
+    });
+    return chart;
+  }
   const showTerms = paged(
     terms,
     'enrichment',
@@ -612,7 +666,8 @@ export async function mount({ r, panels, signal, node }) {
       cutoff: cutoff.value,
       q: term.value.trim(),
     }),
-    (rows, inspect) => [
+    (rows, inspect, p) => [
+      termPlot(rows, inspect, p.cutoff === 'stress'),
       table(
         'Enrichment results',
         [

@@ -1,0 +1,742 @@
+<!doctype html>
+<html lang="en">
+<head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width,initial-scale=1">
+    <title>Spatial Molecular Patterns | MultiSAID</title>
+    <link rel="stylesheet" href="/assets/spatial-demo/assets/styles.css?v=20261201-st-fidelity">
+    <link rel="stylesheet" href="/assets/spatial-demo/st/assets/extensions.css?v=20261201-st-fidelity">
+    <link rel="stylesheet" href="/assets/spatial-demo/assets/navigation-layout.css?v=20261201-st-fidelity">
+    <link rel="stylesheet" href="/assets/spatial-demo/assets/original-header.css?v=20261201-st-fidelity">
+    <link rel="stylesheet" href="/assets/spatial-demo/st/assets/details-sidebar.css?v=20261201-st-fidelity">
+    <link rel="stylesheet" href="/assets/spatial-demo-figures.css?v=20261201-st-fidelity">
+    <link rel="stylesheet" href="/assets/spatial-demo-live.css?v=20261203-ux">
+    <link rel="stylesheet" href="/assets/multisaid-loading.css?v=20261203-ux">
+    <script defer src="/assets/multisaid-loading.js?v=20261203-ux"></script>
+    <script defer src="/assets/multisaid-loading-navigation.js?v=20261203-ux"></script>
+    <script defer src="/assets/spatial-demo-layout.js?v=20261203-ux"></script>
+    <script defer src="/assets/spatial-demo-live.js?v=20261203-ux"></script>
+    <script defer src="/assets/spatial-results.js?v=20261207-review"></script>
+</head>
+<body class="st-expanded-index st-analysis-page" data-omics="spatial" data-module="molecular">
+<a class="skip-link" href="#main-content">Skip to main content</a>
+<header class="site-header" data-st-demo-header></header>
+<main class="details-page" id="main-content" tabindex="-1" data-st-shell="molecular">
+    <aside class="details-sidebar" data-st-navigation aria-label="Spatial transcriptomics navigation"></aside>
+    <div class="details-content">
+        <section class="dataset-hero st-module-heading"><div class="dataset-hero__inner"><h1 class="dataset-hero__title">Spatial Molecular Patterns</h1><p class="dataset-hero__subtitle" data-st-demo-context>Spatial Transcriptomics</p></div></section>
+<div id="app">
+ <section aria-labelledby="deg-heading" class="st-analysis-section" id="deg">
+  <h2 id="deg-heading">
+   Differentially Expressed Genes (DEGs)
+  </h2>
+  <div>
+   <div class="dg">
+    <h2>
+     Spot-level DEGs
+    </h2>
+    <details class="st-method">
+     <summary>
+      Methodology
+     </summary>
+     <p>
+      Differential expression requires validated contrasts and independent biological replicates.
+     </p>
+    </details>
+    <div class="dg-card st-filter-toolbar">
+     <h3>
+      Analysis Filters
+     </h3>
+     <div class="dg-tools">
+      <label>
+       Study / Cohort
+       <select disabled="" id="dg-cohort">
+        <option>
+         No released result
+        </option>
+       </select>
+      </label>
+      <label>
+       Comparison
+       <select disabled="" id="dg-comparison">
+        <option>
+         No released result
+        </option>
+       </select>
+      </label>
+      <label>
+       Gene Search
+       <input disabled="" id="dg-search" placeholder="KRT14, COL1A1…"/>
+      </label>
+      <label>
+       FDR cutoff
+       <select disabled="" id="dg-fdr">
+        <option>
+         0.01
+        </option>
+        <option selected="">
+         0.05
+        </option>
+        <option>
+         0.1
+        </option>
+       </select>
+      </label>
+      <label>
+       |log2FC| cutoff
+       <select disabled="" id="dg-fc">
+        <option>
+         0.5
+        </option>
+        <option selected="">
+         1
+        </option>
+        <option>
+         1.5
+        </option>
+        <option>
+         2
+        </option>
+       </select>
+      </label>
+     </div>
+     <details class="st-method">
+      <summary>
+       Methodology
+      </summary>
+      <p>
+       Differential expression requires validated contrasts and independent biological replicates.
+      </p>
+     </details>
+     <div class="dg-summary" id="dg-summary">
+      <div class="dg-stat st-demo-inline-6c4c1e0e57">
+       Upregulated:
+       <b>
+        —
+       </b>
+      </div>
+      <div class="dg-stat st-demo-inline-5df48a5e39">
+       Downregulated:
+       <b>
+        —
+       </b>
+      </div>
+      <div class="dg-stat st-demo-inline-c2bc5f185c">
+       Not Significant:
+       <b>
+        —
+       </b>
+      </div>
+      <div class="dg-stat">
+       No released differential-expression contrast
+      </div>
+     </div>
+    </div>
+    <div class="dg-card">
+     <h3>
+      Volcano Plot
+     </h3>
+     <div class="dg-volcano" id="dg-plot">
+      <svg aria-label="No released differential-expression result for this contrast." class="st-demo-empty-chart" role="img" viewbox="0 0 950 500">
+       <text text-anchor="middle" x="50%" y="50%">
+        No released differential-expression result for this contrast.
+       </text>
+      </svg>
+      <div class="dg-legend">
+       <span class="st-demo-inline-8681fb0970">
+        ● Upregulated
+       </span>
+       <span class="st-demo-inline-1d78b5c616">
+        ● Downregulated
+       </span>
+       <span class="st-demo-inline-a3de914d84">
+        ● Not Significant
+       </span>
+      </div>
+     </div>
+    </div>
+    <div class="dg-card">
+     <h3>
+      DEG Table
+     </h3>
+     <div class="dg-controls">
+      <label>
+       Regulation
+       <select disabled="" id="dg-filter">
+        <option selected="">
+         All
+        </option>
+        <option>
+         Upregulated
+        </option>
+        <option>
+         Downregulated
+        </option>
+        <option>
+         Not Significant
+        </option>
+       </select>
+      </label>
+     </div>
+     <div id="dg-table">
+      <div class="dg-tablewrap">
+       <table>
+        <thead>
+         <tr>
+          <th>
+           Gene
+          </th>
+          <th>
+           log2FC
+          </th>
+          <th>
+           Adjusted P ↑
+          </th>
+          <th>
+           Regulation
+          </th>
+         </tr>
+        </thead>
+        <tbody>
+         <tr>
+          <td colspan="4">
+           No released differential-expression result for this contrast.
+          </td>
+         </tr>
+        </tbody>
+       </table>
+      </div>
+      <div class="dg-controls">
+       <button class="btn" disabled="" id="dg-prev">
+        Previous
+       </button>
+       <span>
+        0 released contrasts
+       </span>
+       <button class="btn" disabled="" id="dg-next">
+        Next
+       </button>
+      </div>
+     </div>
+    </div>
+    <div id="dg-details">
+    </div>
+    <div class="dg-tip" hidden="" id="dg-tip">
+    </div>
+   </div>
+  </div>
+ </section>
+ <section aria-labelledby="svg-go-heading" class="st-analysis-section" id="svg-go">
+  <h2 id="svg-go-heading">
+   Spatially Variable Genes → GO
+  </h2>
+  <div>
+   <div class="sg">
+    <details class="st-method">
+     <summary>
+      Methodology
+     </summary>
+     <p>
+      Spatial variability and enrichment depend on the measured gene universe and a validated test.
+     </p>
+    </details>
+    <div class="sg-controls">
+     <label>
+      Sample / Technology
+      <select data-st-demo-sample="" id="sg-sample">
+      </select>
+     </label>
+     <label>
+      SVG Method
+      <select disabled="" id="sg-method">
+       <option>
+        Moran’s I · binary radius graph
+       </option>
+      </select>
+     </label>
+     <label>
+      SVG FDR cutoff
+      <select disabled="" id="sg-svg-fdr">
+       <option>
+        0.001
+       </option>
+       <option>
+        0.01
+       </option>
+       <option selected="">
+        0.05
+       </option>
+       <option>
+        0.1
+       </option>
+      </select>
+     </label>
+    </div>
+    <div id="sg-body">
+     <details class="st-method">
+      <summary>
+       Methodology
+      </summary>
+      <p>
+       Spatial variability and enrichment depend on the measured gene universe and a validated test.
+      </p>
+     </details>
+     <div class="sg-grid">
+      <div class="sg-card">
+       <h3>
+        SVG Ranking Table
+       </h3>
+       <label>
+        Search candidate gene
+        <input id="sg-search" list="st-measured-genes" placeholder="KRT14, COL1A1…"/>
+        <datalist id="st-measured-genes">
+        </datalist>
+       </label>
+       <div class="sg-rank" id="sg-rank">
+        <table>
+         <thead>
+          <tr>
+           <th>
+            Gene
+           </th>
+           <th>
+            Moran’s I ↓
+           </th>
+           <th>
+            Adjusted P
+           </th>
+          </tr>
+         </thead>
+         <tbody>
+          <tr>
+           <td colspan="3">
+            No released spatial-variability ranking or GO enrichment for this sample.
+           </td>
+          </tr>
+         </tbody>
+        </table>
+       </div>
+      </div>
+      <div class="sg-card">
+       <h3 id="sg-map-title">
+        Spatial Expression
+       </h3>
+       <div class="sg-buttons">
+        <button class="btn" disabled="" id="sg-plus">
+         Zoom +
+        </button>
+        <button class="btn" disabled="" id="sg-minus">
+         Zoom −
+        </button>
+        <button class="btn" disabled="" id="sg-reset">
+         Reset
+        </button>
+       </div>
+       <label>
+        Display Mode
+        <select disabled="" id="sg-mode">
+         <option value="spots">
+          Spot View
+         </option>
+         <option value="histology">
+          Registered H&amp;E
+         </option>
+         <option disabled="" value="smoothed">
+          Smoothed View
+         </option>
+        </select>
+       </label>
+       <div id="sg-map">
+        <svg aria-label="No released spatial-variability ranking or GO enrichment for this sample." class="st-demo-empty-chart" role="img" viewbox="0 0 800 510">
+         <text text-anchor="middle" x="50%" y="50%">
+          No released spatial-variability ranking or GO enrichment for this sample.
+         </text>
+        </svg>
+       </div>
+       <p class="sg-note" id="st-sg-scale">
+       </p>
+       <p class="sg-note" id="sg-render-note">
+       </p>
+       <div class="sg-scale">
+       </div>
+       <details class="st-method">
+        <summary>
+         Methodology
+        </summary>
+        <p>
+         Spatial variability and enrichment depend on the measured gene universe and a validated test.
+        </p>
+       </details>
+      </div>
+     </div>
+     <div class="sg-card">
+      <h3>
+       GO Enrichment · gene-set overview
+      </h3>
+      <div id="sg-provenance">
+       <p class="notice">
+        No released spatial-variability ranking or GO enrichment for this sample.
+       </p>
+       <details class="st-method">
+        <summary>
+         Methodology
+        </summary>
+        <p>
+         Spatial variability and enrichment depend on the measured gene universe and a validated test.
+        </p>
+       </details>
+      </div>
+      <div class="sg-controls">
+       <label>
+        Ontology
+        <select disabled="" id="sg-ont">
+         <option selected="">
+          ALL
+         </option>
+         <option>
+          BP
+         </option>
+         <option>
+          CC
+         </option>
+         <option>
+          MF
+         </option>
+        </select>
+       </label>
+       <label>
+        GO FDR cutoff
+        <select disabled="" id="sg-go-fdr">
+         <option>
+          0.001
+         </option>
+         <option>
+          0.01
+         </option>
+         <option selected="">
+          0.05
+         </option>
+         <option>
+          0.1
+         </option>
+         <option>
+          1
+         </option>
+        </select>
+       </label>
+       <label>
+        Top N Terms
+        <select disabled="" id="sg-top">
+         <option>
+          10
+         </option>
+         <option selected="">
+          15
+         </option>
+         <option>
+          20
+         </option>
+         <option>
+          30
+         </option>
+        </select>
+       </label>
+       <label>
+        Search GO term / ID
+        <input disabled="" id="sg-go-search"/>
+       </label>
+      </div>
+      <div class="sg-scroll" id="sg-dot">
+       <svg aria-label="No released spatial-variability ranking or GO enrichment for this sample." class="st-demo-empty-chart" role="img" viewbox="0 0 1000 610">
+        <text text-anchor="middle" x="50%" y="50%">
+         No released spatial-variability ranking or GO enrichment for this sample.
+        </text>
+       </svg>
+       <div class="sg-scale">
+       </div>
+       <div class="sg-scale">
+       </div>
+      </div>
+     </div>
+     <div class="sg-card">
+      <h3>
+       GO Results Table
+      </h3>
+      <div class="sg-scroll" id="sg-go-table">
+       <table>
+        <thead>
+         <tr>
+          <th>
+           GO ID
+          </th>
+          <th>
+           Description
+          </th>
+          <th>
+           Ontology
+          </th>
+          <th>
+           GeneRatio
+          </th>
+          <th>
+           Count
+          </th>
+          <th>
+           Adjusted P
+          </th>
+          <th>
+           Associated Genes
+          </th>
+         </tr>
+        </thead>
+        <tbody>
+         <tr>
+          <td colspan="7">
+           No released spatial-variability ranking or GO enrichment for this sample.
+          </td>
+         </tr>
+        </tbody>
+       </table>
+      </div>
+     </div>
+     <div id="sg-associated">
+     </div>
+    </div>
+    <div class="sg-tip" hidden="" id="sg-tip">
+    </div>
+   </div>
+  </div>
+ </section>
+ <section aria-labelledby="pathways-heading" class="st-analysis-section" id="pathways">
+  <h2 id="pathways-heading">
+   Spatially Variable Pathways
+  </h2>
+  <div>
+   <div class="sv">
+    <div class="sv-tools">
+     <label>
+      Sample
+      <select data-st-demo-sample="" id="sv-sample">
+      </select>
+     </label>
+     <label>
+      Pathway score display
+      <select disabled="" id="sv-method">
+       <option value="mean">
+        Mean normalized gene-set expression
+       </option>
+       <option value="centered">
+        Mean expression, sample-centered
+       </option>
+      </select>
+     </label>
+     <label>
+      Spatial variability method
+      <select disabled="">
+       <option>
+        Moran’s I · radius graph 65 µm
+       </option>
+      </select>
+     </label>
+     <label>
+      FDR cutoff
+      <select disabled="" id="sv-fdr">
+       <option>
+        0.01
+       </option>
+       <option selected="">
+        0.05
+       </option>
+       <option>
+        0.1
+       </option>
+      </select>
+     </label>
+     <label>
+      Evidence filter
+      <select disabled="" id="sv-evidence">
+       <option value="all">
+        Include untested candidates
+       </option>
+       <option value="strict">
+        Tested FDR-pass only
+       </option>
+      </select>
+     </label>
+    </div>
+    <details>
+     <summary>
+      Methodology · activity vs spatial variability
+     </summary>
+     <p>
+      Pathway maps require released gene sets, scores and their spatial coordinates.
+     </p>
+    </details>
+    <div id="sv-body">
+     <div class="sv-grid">
+      <div class="sv-card">
+       <h3>
+        SVP Ranking Table
+       </h3>
+       <label>
+        Search pathway
+        <input disabled="" id="sv-search"/>
+       </label>
+       <div class="sv-scroll" id="sv-rank">
+        <table>
+         <thead>
+          <tr>
+           <th>
+            Pathway Name
+           </th>
+           <th>
+            Moran’s I
+           </th>
+           <th>
+            Gene Count
+           </th>
+          </tr>
+         </thead>
+         <tbody>
+          <tr>
+           <td colspan="3">
+            No released pathway scores or spatial-variability ranking for this sample.
+           </td>
+          </tr>
+         </tbody>
+        </table>
+       </div>
+      </div>
+      <div class="sv-card">
+       <h3 id="sv-title">
+        Pathway Activity
+       </h3>
+       <div class="sv-tools">
+        <label>
+         Display
+         <select disabled="" id="sv-mode">
+          <option value="spot">
+           Spot View
+          </option>
+          <option value="hex">
+           Hexagon View
+          </option>
+          <option value="smooth">
+           Smoothed View
+          </option>
+         </select>
+        </label>
+        <button class="btn" disabled="" id="sv-plus">
+         Zoom +
+        </button>
+        <button class="btn" disabled="" id="sv-minus">
+         Zoom −
+        </button>
+        <button class="btn" disabled="" id="sv-reset">
+         Reset
+        </button>
+        <button class="btn" disabled="" id="sv-clear">
+         Clear Region
+        </button>
+       </div>
+       <div id="sv-map">
+        <svg aria-label="No released pathway scores or spatial-variability ranking for this sample." class="st-demo-empty-chart" role="img" viewbox="0 0 800 510">
+         <text text-anchor="middle" x="50%" y="50%">
+          No released pathway scores or spatial-variability ranking for this sample.
+         </text>
+        </svg>
+       </div>
+       <div id="sv-map-legend">
+       </div>
+       <p class="sv-note" id="sv-map-note">
+       </p>
+      </div>
+     </div>
+     <div class="sv-card">
+      <h3>
+       Pathway × Region Heatmap
+      </h3>
+      <div class="sv-tools">
+       <label>
+        Top pathways
+        <select disabled="" id="sv-top">
+         <option>
+          10
+         </option>
+         <option selected="">
+          15
+         </option>
+         <option>
+          20
+         </option>
+        </select>
+       </label>
+       <label>
+        Column order
+        <select disabled="" id="sv-order">
+         <option value="score">
+          Moran’s I descending
+         </option>
+         <option value="pattern">
+          Activity pattern (peak domain)
+         </option>
+         <option value="name">
+          Pathway name
+         </option>
+        </select>
+       </label>
+      </div>
+      <div id="sv-heat">
+       <details class="st-method">
+        <summary>
+         Methodology
+        </summary>
+        <p>
+         Pathway maps require released gene sets, scores and their spatial coordinates.
+        </p>
+       </details>
+       <details>
+        <summary>
+         Heatmap methodology &amp; annotation provenance
+        </summary>
+        <p>
+         Pathway maps require released gene sets, scores and their spatial coordinates.
+        </p>
+       </details>
+       <svg aria-label="No released pathway scores or spatial-variability ranking for this sample." class="st-demo-empty-chart" role="img" viewbox="0 0 1530 510">
+        <text text-anchor="middle" x="50%" y="50%">
+         No released pathway scores or spatial-variability ranking for this sample.
+        </text>
+       </svg>
+       <div class="sv-legend">
+       </div>
+       <details class="st-method">
+        <summary>
+         Methodology
+        </summary>
+        <p>
+         Pathway maps require released gene sets, scores and their spatial coordinates.
+        </p>
+       </details>
+      </div>
+     </div>
+    </div>
+    <div hidden="" id="sv-tip">
+    </div>
+   </div>
+  </div>
+  <details class="st-method">
+   <summary>
+    Precomputed / On-demand / Required Data
+   </summary>
+   <p>
+    Pathway maps require released gene sets, scores and their spatial coordinates.
+   </p>
+  </details>
+ </section>
+</div>
+
+    </div>
+</main>
+</body>
+</html>
