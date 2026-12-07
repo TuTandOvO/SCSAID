@@ -44,6 +44,7 @@ jobs:
             --with-full-inventory --with-atac-review --with-spatial-review \
             --with-mirna-review --with-mirna-targets --with-mirna-enrichment \
             --with-chromatin-review --with-wgbs-review --defer-mirna-evidence
+          python3 multisaid-web/deploy/overlay_review.py "$release/web"
           install -m 0644 multisaid-web/scrna_gateway.py "$release/runtime/scrna_gateway.py"
 
       - name: Verify generated pages and assets

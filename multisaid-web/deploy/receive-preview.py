@@ -52,6 +52,26 @@ PAGE_MEMBERS = {
     *(f"web/assays/{assay}/index.html" for assay in ("accessibility", "spatial", "methylation", "mirna", "chromatin")),
     *(f"web/review/{review}/index.html" for review in ("atac", "spatial", "wgbs", "mirna", "chromatin")),
 }
+# Exact additional browser assets, never an arbitrary nested path. Keep the
+# previous minimum set so a known-good older archive can still be restored.
+REVIEW_PAGES = {
+    "web/assays/spatial/architecture.html",
+    "web/assays/spatial/cross-study.html",
+    "web/assays/spatial/details.html",
+    "web/assays/spatial/interactions.html",
+    "web/assays/spatial/molecular.html",
+    "web/assays/spatial/regions.html",
+    "web/cross-omics/index.html",
+    "web/cross-omics/research/index.html",
+    "web/assets/spatial-demo/assets/dataset-browser.css",
+    "web/assets/spatial-demo/assets/navigation-layout.css",
+    "web/assets/spatial-demo/assets/original-header.css",
+    "web/assets/spatial-demo/assets/styles.css",
+    "web/assets/spatial-demo/original/CSS/design-system.css",
+    "web/assets/spatial-demo/st/assets/details-sidebar.css",
+    "web/assets/spatial-demo/st/assets/extensions.css",
+    "web/assets/spatial-demo/st/assets/sample-overview.css",
+}
 REQUIRED_MEMBERS = PAGE_MEMBERS | {
     RUNTIME_MEMBER,
     "web/assets/site.css",
@@ -146,7 +166,7 @@ def extract(archive, staging):
             name = member.name
             if (member.type != tarfile.REGTYPE or member.linkname or name in seen
                     or len(seen) >= 256
-                    or not (name in PAGE_MEMBERS or name == RUNTIME_MEMBER or ASSET.fullmatch(name))):
+                    or not (name in PAGE_MEMBERS or name in REVIEW_PAGES or name == RUNTIME_MEMBER or ASSET.fullmatch(name))):
                 raise DeploymentError("Archive contains a disallowed or duplicate member")
             limit = GATEWAY_LIMIT if name == RUNTIME_MEMBER else FILE_LIMIT
             if not 0 < member.size <= limit:

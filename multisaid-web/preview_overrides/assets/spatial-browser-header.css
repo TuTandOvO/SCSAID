@@ -1,0 +1,303 @@
+/* Shared inventory header from site.css. The ST Browser reserves the header height in its own layout. */
+/* Shared header start */
+
+
+.inventory-topbar {
+    --header-blue: #337ab7;
+    --header-blue-dark: #23527c;
+    --header-line: #ddd;
+    --header-muted: #555;
+    --header-surface: #f5f5f5;
+    position: sticky;
+    z-index: 3;
+    top: 0;
+    border-top: 2px solid var(--header-blue);
+    border-bottom: 1px solid var(--header-line);
+    background: #fffffff5;
+    backdrop-filter: blur(6px);
+    color: #333;
+    font: var(--multisaid-text-weight) 14px/1.4 var(--multisaid-font);
+}
+.inventory-topbar *, .inventory-topbar *::before, .inventory-topbar *::after { box-sizing: border-box; }
+.inventory-topbar :focus-visible { outline: 2px solid var(--header-blue); outline-offset: 2px; }
+.inventory-topbar .header-inner {
+    position: relative;
+    width: min(1400px, calc(100% - 104px));
+    min-height: 47px;
+    margin-inline: auto;
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto minmax(170px, 1fr);
+    align-items: center;
+    gap: 16px;
+}
+.inventory-topbar .brand {
+    display: block;
+    justify-self: start;
+}
+.inventory-topbar .brand-logo { display: block; object-fit: cover; }
+.inventory-topbar .inventory-primary-nav { display: flex; gap: 4px; }
+.inventory-topbar nav a, .inventory-topbar .inventory-assay-menu > summary {
+    display: flex;
+    align-items: center;
+    gap: 7px;
+    min-height: 47px;
+    padding: 0 11px;
+    border-bottom: 2px solid transparent;
+    color: var(--header-muted);
+    font-size: 14px;
+    font-weight: 400;
+    text-decoration: none;
+    white-space: nowrap;
+}
+.inventory-topbar .inventory-primary-nav > a:is(:hover, [aria-current]),
+.inventory-topbar .inventory-primary-nav > .inventory-assay-menu:is([open], :has([aria-current])) > summary {
+    border-bottom-color: var(--header-blue);
+    color: var(--header-blue-dark);
+}
+.inventory-topbar .inventory-primary-nav > a::before,
+.inventory-topbar .inventory-primary-nav > details > summary::before {
+    content: "";
+    flex: none;
+    width: 13px;
+    height: 13px;
+    background: currentColor;
+    opacity: .8;
+}
+.inventory-topbar .inventory-primary-nav > .inventory-nav-home::before { clip-path: polygon(0 46%, 50% 0, 100% 46%, 88% 46%, 88% 100%, 60% 100%, 60% 66%, 40% 66%, 40% 100%, 12% 100%, 12% 46%); }
+.inventory-topbar .inventory-primary-nav > .inventory-nav-download::before {
+    clip-path: polygon(43% 0, 57% 0, 57% 54%, 79% 33%, 90% 43%, 50% 82%, 10% 43%, 21% 33%, 43% 54%, 43% 0,
+        0 0, 0 100%, 100% 100%, 100% 90%, 0 90%, 0 0);
+}
+.inventory-topbar .inventory-primary-nav > .inventory-nav-releases::before { clip-path: polygon(24% 0, 76% 0, 100% 24%, 100% 100%, 0 100%, 0 0); }
+.inventory-topbar .inventory-primary-nav > details > summary::before { border-radius: 50%; background: linear-gradient(135deg, currentColor 44%, transparent 45% 55%, currentColor 56%); }
+.inventory-topbar .inventory-primary-nav > .inventory-help-menu > summary::before {
+    content: "?"; display: grid; place-items: center; border: 1px solid currentColor; background: transparent;
+    font-size: 10px; font-weight: 750; line-height: 1;
+}
+.inventory-topbar :is(.inventory-assay-menu, .inventory-mobile-menu) { position: relative; }
+.inventory-topbar summary { cursor: pointer; list-style: none; }
+.inventory-topbar summary::-webkit-details-marker { display: none; }
+.inventory-topbar .inventory-assay-menu > summary::after {
+    content: "";
+    border: 4px solid transparent;
+    border-bottom: 0;
+    border-top-color: currentColor;
+}
+.inventory-topbar :is(.inventory-assay-options, .inventory-mobile-menu > nav) {
+    position: absolute;
+    z-index: 1;
+    top: 100%;
+    min-width: 224px;
+    background: #fff;
+    border: 1px solid var(--header-line);
+    border-radius: 4px;
+    box-shadow: 0 3px 9px #0001;
+}
+.inventory-topbar .inventory-assay-options a { min-height: 40px; padding-inline: 14px; border: 0; }
+.inventory-topbar :is(.inventory-assay-options, .inventory-mobile-menu > nav) a:is(:hover, [aria-current]) {
+    background: var(--header-surface);
+    color: var(--header-blue-dark);
+}
+.inventory-topbar .inventory-quick-search {
+    display: flex;
+    align-items: center;
+    justify-self: end;
+    gap: 10px;
+    width: 192px;
+    min-height: 36px;
+    padding: 4px 12px;
+    overflow: hidden;
+    border: 1px solid #ccc;
+    border-radius: 4px;
+    background: #fff;
+    color: var(--header-muted);
+    font-family: inherit;
+    font-size: 13px;
+    text-align: left;
+    white-space: nowrap;
+    cursor: pointer;
+}
+.inventory-topbar .inventory-quick-search::before {
+    content: "";
+    width: 10px;
+    height: 10px;
+    flex: none;
+    border: 1px solid currentColor;
+    border-radius: 50%;
+    box-shadow: 6px 6px 0 -4px currentColor;
+}
+.inventory-topbar .inventory-quick-search::after {
+    content: "";
+    width: 5px;
+    height: 5px;
+    flex: none;
+    margin-left: auto;
+    border: solid currentColor;
+    border-width: 1px 1px 0 0;
+    transform: rotate(45deg);
+}
+.inventory-topbar .inventory-mobile-menu { display: none; }
+
+.inventory-topbar .header-search-dialog {
+    position: fixed;
+    inset: 0;
+    width: min(480px, calc(100% - 32px));
+    max-height: calc(100dvh - 32px);
+    margin: auto;
+    padding: 20px 24px;
+    overflow: auto;
+    border: 1px solid var(--header-line);
+    border-radius: 4px;
+    color: #333;
+    background: #fff;
+    box-shadow: 0 14px 40px #182b4133;
+}
+.inventory-topbar .header-search-dialog::backdrop { background: #10223866; }
+.inventory-topbar .header-search-heading, .inventory-topbar .header-search-controls {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+}
+.inventory-topbar .header-search-heading { justify-content: space-between; margin-bottom: 12px; }
+.inventory-topbar .header-search-heading h2 { margin: 0; font: var(--multisaid-text-weight) 22px/1.2 var(--multisaid-font); }
+.inventory-topbar .header-search-dialog label { display: block; margin-bottom: 5px; }
+.inventory-topbar .header-search-dialog :is(input, button) {
+    min-height: 44px;
+    padding: 6px 10px;
+    border: 1px solid #ccc;
+    border-radius: 4px;
+    background: #fff;
+    color: #333;
+    font: inherit;
+}
+.inventory-topbar .header-search-dialog input { flex: 1; min-width: 0; }
+.inventory-topbar .header-search-dialog button { cursor: pointer; }
+.inventory-topbar .header-search-dialog button[type="submit"] { border-color: var(--header-blue-dark); color: #fff; background: var(--header-blue); }
+.inventory-topbar .header-search-status { margin: 10px 0 0; color: var(--header-muted); }
+.inventory-topbar .header-search-status:empty { display: none; }
+.inventory-topbar .header-search-results { margin: 0; padding: 0; list-style: none; }
+.inventory-topbar .header-search-results a {
+    display: grid;
+    gap: 3px;
+    padding: 10px 0;
+    border-bottom: 1px solid var(--header-line);
+    color: var(--header-blue-dark);
+    text-decoration: none;
+    overflow-wrap: anywhere;
+}
+.inventory-topbar .header-search-results a:hover { text-decoration: underline; }
+.inventory-topbar .header-search-results small { color: var(--header-muted); }
+.inventory-topbar .header-search-results li:last-child a { border-bottom: 0; }
+
+@media (max-width: 1040px) {
+    .inventory-topbar .header-inner { width: calc(100% - 48px); gap: 9px; }
+    .inventory-topbar nav a, .inventory-topbar .inventory-assay-menu > summary { padding-inline: 8px; }
+}
+@media (max-width: 780px) {
+    .inventory-topbar .header-inner {
+        grid-template-columns: minmax(0, 1fr) auto 44px;
+        width: calc(100% - 24px);
+        gap: 6px;
+    }
+    .inventory-topbar .inventory-primary-nav { display: none; }
+    .inventory-topbar .inventory-quick-search { width: min(42vw, 172px); min-height: 44px; gap: 6px; padding-inline: 8px; }
+    .inventory-topbar .inventory-mobile-menu { display: block; }
+    .inventory-topbar .inventory-mobile-menu > summary {
+        display: grid;
+        place-items: center;
+        width: 44px;
+        min-height: 44px;
+        color: var(--header-muted);
+    }
+    .inventory-topbar .inventory-mobile-menu > summary::before {
+        content: "";
+        width: 20px;
+        height: 2px;
+        background: currentColor;
+        box-shadow: 0 -6px currentColor, 0 6px currentColor;
+    }
+    .inventory-topbar .inventory-mobile-menu:not([open]) > nav { display: none; }
+    .inventory-topbar .inventory-mobile-menu > nav {
+        right: 0;
+        display: grid;
+        max-height: calc(100dvh - 60px);
+        overflow-y: auto;
+        padding: 5px 8px;
+    }
+    .inventory-topbar .inventory-mobile-menu .inventory-assay-options { position: static; min-width: 0; box-shadow: none; }
+}
+@media (max-width: 360px) {
+    .inventory-topbar .inventory-quick-search::after { display: none; }
+}
+
+.inventory-topbar--multiomics {
+    position: fixed; inset: 0 0 auto; z-index: 20; border-bottom-color: #e5e5e5; background: rgb(255 255 255 / 85%);
+}
+.inventory-topbar--multiomics .header-inner {
+    width: min(100%, 1400px); padding-inline: clamp(1rem, 3vw, 2rem);
+    grid-template-columns: max-content minmax(0, 1fr) max-content; gap: clamp(.65rem, 1.5vw, 1.25rem);
+}
+.inventory-topbar--multiomics .inventory-primary-nav { justify-content: center; }
+.inventory-topbar--multiomics .inventory-omics-group { padding-block: 4px; border-block: 1px solid var(--header-line); }
+.inventory-topbar--multiomics .inventory-omics-label {
+    display: block; padding: 8px 14px 2px; color: var(--header-muted); font-size: 12px; font-weight: 650;
+}
+.inventory-topbar--multiomics .inventory-omics-group a { padding-left: 23px; }
+.inventory-topbar--multiomics .inventory-assay-options a { min-height: 44px; }
+.inventory-topbar--multiomics [data-navigation-backdrop] { display: none; }
+
+@media (max-width: 1179px) {
+    body:has(> .inventory-topbar--multiomics .inventory-mobile-menu[open]) { overflow: hidden; }
+    .inventory-topbar--multiomics .header-inner {
+        grid-template-columns: minmax(0, 1fr) auto 44px; gap: 6px; padding-inline: .75rem;
+    }
+    .inventory-topbar--multiomics .inventory-primary-nav { display: none; }
+    .inventory-topbar--multiomics .inventory-quick-search { width: clamp(8rem, 43vw, 11rem); min-height: 44px; }
+    .inventory-topbar--multiomics .inventory-mobile-menu { display: block; }
+    .inventory-topbar--multiomics .inventory-mobile-menu > summary {
+        display: grid; place-items: center; width: 44px; min-height: 44px; color: var(--header-muted);
+    }
+    .inventory-topbar--multiomics .inventory-mobile-menu > summary::before {
+        content: ""; width: 20px; height: 2px; background: currentColor; box-shadow: 0 -6px currentColor, 0 6px currentColor;
+    }
+    .inventory-topbar--multiomics .inventory-mobile-menu:not([open]) > nav { display: none; }
+    .inventory-topbar--multiomics .inventory-mobile-menu[open] > nav {
+        position: fixed; inset: 48px 0 auto auto; z-index: 2;
+        width: min(18rem, 78vw); min-width: 0; height: calc(100dvh - 50px); max-height: none;
+        display: flex; flex-direction: column; align-items: stretch; gap: .2rem;
+        padding: .65rem .75rem max(1rem, env(safe-area-inset-bottom)); overflow-y: auto; overscroll-behavior: contain;
+        border: 0; border-radius: 0; box-shadow: -4px 0 8px rgb(11 17 25 / 18%);
+    }
+    .inventory-topbar--multiomics .inventory-mobile-menu[open] > [data-navigation-backdrop] {
+        display: block; position: fixed; inset: 48px 0 auto; width: 100%; height: calc(100dvh - 50px);
+        padding: 0; border: 0; background: rgb(11 17 25 / 52%); cursor: pointer;
+    }
+    .inventory-topbar--multiomics .inventory-drawer-heading {
+        display: flex; flex: none; align-items: center; justify-content: space-between; min-height: 52px;
+        margin-bottom: .4rem; padding-bottom: .65rem; border-bottom: 1px solid var(--header-line); font-size: 1.15rem;
+    }
+    .inventory-topbar--multiomics [data-close-navigation] {
+        width: 44px; height: 44px; margin-left: auto; border: 0; border-radius: 4px; background: transparent;
+        color: #333; cursor: pointer; font: inherit; font-size: 1.5rem; line-height: 1;
+    }
+    .inventory-topbar--multiomics [data-close-navigation]:hover { background: var(--header-surface); }
+    .inventory-topbar--multiomics .inventory-mobile-menu nav a,
+    .inventory-topbar--multiomics .inventory-mobile-menu .inventory-assay-menu > summary {
+        min-height: 44px; padding: .6rem .7rem; border: 0; border-radius: 4px; color: #333; white-space: normal;
+    }
+    .inventory-topbar--multiomics .inventory-mobile-menu .inventory-assay-menu > summary { justify-content: space-between; }
+    .inventory-topbar--multiomics .inventory-mobile-menu .inventory-assay-options {
+        position: static; min-width: 0; margin: .1rem 0 .5rem; padding-inline: .6rem; border: 0; box-shadow: none;
+    }
+    .inventory-topbar--multiomics .inventory-mobile-menu .inventory-omics-group a { padding-left: 1.25rem; }
+    .inventory-topbar--multiomics .inventory-mobile-menu nav a:is(:hover, [aria-current]) { background: #e8f0f8; color: #23527c; }
+}
+
+@media (max-width: 360px) {
+    .inventory-topbar--multiomics .inventory-quick-search { padding-inline: 8px; }
+}
+/* Shared header end */
+
+.skip { position: fixed; top: 8px; left: 8px; z-index: 25; padding: 10px 14px; background: #fff; transform: translateY(-150%); }
+.skip:focus { transform: none; }
+.skip:not(:focus) { opacity: 0; pointer-events: none; }

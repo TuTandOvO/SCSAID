@@ -636,19 +636,30 @@
         return point.matrixTransform(svg.querySelector("[data-map-coordinates]").getScreenCTM().inverse());
     }
 
-    function saveCsv(region, feature) {
-        const expression = new Map(feature.values.map(([index, umi, val]) => [index, [umi, val]]));
-        const headers = ["slide", "barcode", "x_image_px", "y_image_px", "total_spot_umi", "panel_spot_umi", "registered_stain_fraction", "gene_id", "gene_umi", "log1p_umi_per_10000_panel_umi"];
-        const rows = region.indices.map(index => {
-            const item = region.section.spots[index];
-            return [region.id, item.barcode, item.x, item.y, item.total_umi, item.panel_umi,
-                item.stain_fraction, feature.id, ...(expression.get(index) ?? [0, 0])];
-        });
+    // Export the same completed snapshot used to draw the comparison table.
+    // An overlapping spot belongs to each selected ROI. Only absent entries
+    // in a successfully measured sparse vector represent measured zeros.
+    function saveCsv(regions, query) {
+        const headers = ["slide", "barcode", "x_image_px", "y_image_px", "total_spot_umi", "panel_spot_umi", "registered_stain_fraction", "gene_id", "gene_umi", "log1p_umi_per_10000_panel_umi",
+            "roi_id", "study", "geo_sample", "shape", "image_vertices_px", "query", "measurement_status"];
+        const rows = [];
+        for (const [index, { region, feature, values, status }] of regions.entries()) {
+            const { study, geo_sample } = region.section.slide;
+            const vertices = JSON.stringify(region.polygon ? region.polygon.map(p => [p.x, p.y]) :
+                [region.bounds.slice(0, 2), region.bounds.slice(2)]);
+            for (const spot of region.indices) {
+                const item = region.section.spots[spot];
+                const measurement = feature ? values.get(spot) ?? [0, 0] : ["", ""];
+                rows.push([region.id, item.barcode, item.x, item.y, item.total_umi, item.panel_umi,
+                    item.stain_fraction ?? "", feature?.id ?? "", ...measurement, index + 1, study, geo_sample ?? "",
+                    region.polygon ? "polygon" : "rectangle", vertices, query, status]);
+            }
+        }
         const csvField = value => `"${String(value).replace(/^[=+@-](?=\D)/, "'$&").replaceAll('"', '""')}"`;
         const csv = [headers, ...rows].map(row => row.map(csvField).join(",")).join("\r\n") + "\r\n";
         const link = document.createElement("a");
         link.href = URL.createObjectURL(new Blob([csv], { type: "text/csv;charset=utf-8" }));
-        link.download = `${region.id}-${feature.id}-region.csv`;
+        link.download = `${regions.length === 1 ? regions[0].region.id : "all-rois"}-${(query || "spots").replace(/[^A-Za-z0-9._-]/g, "_")}-region.csv`;
         link.click();
         setTimeout(() => URL.revokeObjectURL(link.href), 1000);
     }
@@ -666,6 +677,12 @@
         let finishLoading;
         let comparison = 0;
         let finishSummary;
+        let snapshot;
+        function invalidate() {
+            comparison++;
+            snapshot = undefined;
+            download.disabled = true;
+        }
         input.value = initialGene;
         const roi = roiControl(bounds => {
             const [left, top, right, bottom] = bounds;
@@ -682,19 +699,51 @@
             const issued = ++comparison;
             finishSummary?.();
             clear.disabled = !selected.length;
-            download.disabled = !currentFeature || !selected.some(region => region.id === section?.slide.sample);
+            snapshot = undefined;
+            download.disabled = true;
             if (!selected.length) { results.replaceChildren(element("p", "Select a region on the map above to see its expression and composition here.")); return; }
             const query = input.value.trim();
             const finish = window.MultiSAIDLoading?.start("Comparing selected regions…");
             finishSummary = finish;
             try {
-                const rows = await Promise.all(selected.map(async (region, index) => {
-                    const expression = query ? await feature(region.id, query).catch(() => null) : null;
-                    const values = new Map(expression?.values.map(([id, , value]) => [id, value]) ?? []);
-                    const mean = expression ? number.format(region.indices.reduce((sum, id) => sum + (values.get(id) ?? 0), 0) / region.indices.length) : "Not measured";
-                    return [index + 1, region.id, count.format(region.indices.length), mean, "No released cell-type abundance"];
+                const bySlide = new Map();
+                const entries = await Promise.all(selected.map(async region => {
+                    if (!bySlide.has(region.id)) bySlide.set(region.id, (async () => {
+                        let measured = null;
+                        let status = query ? "Not measured or unresolved" : "No gene selected";
+                        try {
+                            measured = query ? await feature(region.id, query) : null;
+                            if (measured) status = "Measured";
+                        } catch {
+                            status = "Lookup failed";
+                        }
+                        const values = new Map(measured?.values.map(([id, umi, value]) => [id, [umi, value]]) ?? []);
+                        return {feature: measured, values, status};
+                    })());
+                    return {region, ...await bySlide.get(region.id)};
                 }));
-                if (issued === comparison) results.replaceChildren(table(["ROI", "Sample", "Observations", `Mean ${query || "expression"} (descriptive)`, "Cell-type proportions"], rows));
+                if (issued !== comparison || input.value.trim() !== query) return;
+                const rows = entries.map(({region, feature, values, status}, index) => {
+                    const mean = feature ? number.format(region.indices.reduce((sum, id) => sum + (values.get(id)?.[1] ?? 0), 0) / region.indices.length) : status;
+                    return [index + 1, region.id, count.format(region.indices.length), mean, "No released cell-type abundance"];
+                });
+                const summary = table(["ROI", "Sample", "Observations", `Mean ${query || "expression"} (descriptive)`, "Cell-type proportions", "Selection"], rows);
+                for (const [i, row] of [...summary.querySelectorAll("tbody tr")].entries()) {
+                    const remove = element("button", "Remove", "btn");
+                    remove.type = "button";
+                    remove.setAttribute("aria-label", "Remove ROI " + (i + 1));
+                    remove.addEventListener("click", () => {
+                        const index = selected.indexOf(entries[i].region);
+                        if (index < 0) return;
+                        selected.splice(index, 1);
+                        render();
+                        void summarize();
+                    });
+                    row.insertCell().append(remove);
+                }
+                results.replaceChildren(summary);
+                snapshot = {entries, query};
+                download.disabled = false;
             } finally {
                 finish?.();
             }
@@ -710,6 +759,7 @@
 
         async function update() {
             const issued = ++generation;
+            invalidate();
             finishLoading?.();
             const id = registeredSample(sample.value);
             const q = input.value.trim();
@@ -743,10 +793,10 @@
             (roi.details.hidden ? input : roi.details.querySelector("summary")).focus({ preventScroll: true });
         });
         download.addEventListener("click", () => {
-            const region = selected.findLast(record => record.id === section?.slide.sample);
-            if (region && currentFeature) saveCsv(region, currentFeature);
+            if (snapshot && snapshot.query === input.value.trim()) saveCsv(snapshot.entries, snapshot.query);
         });
         sample.addEventListener("change", update);
+        input.addEventListener("input", invalidate);
         keyboardSearch(input, update);
         await update();
     }
