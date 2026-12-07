@@ -123,10 +123,9 @@ jobs:
           unset MULTISAID_PREVIEW_SSH_KEY
           printf '%s\n' '121.199.48.173 ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIMymTbfuSDBfJt4O3EKbPaHy8AoCE5X0bZLZ48N3P3dN' > "$ssh_dir/known_hosts"
 
-          ssh -F /dev/null -T -p 22 -i "$ssh_dir/key" \
+          bash "$GITHUB_WORKSPACE/.github/scripts/send-preview.sh" ssh -F /dev/null -T -p 22 -i "$ssh_dir/key" \
             -o BatchMode=yes -o IdentitiesOnly=yes -o IdentityAgent=none \
             -o StrictHostKeyChecking=yes -o HostKeyAlgorithms=ssh-ed25519 \
             -o GlobalKnownHostsFile=/dev/null -o UserKnownHostsFile="$ssh_dir/known_hosts" \
             -o ClearAllForwardings=yes -o ConnectTimeout=15 \
-            multisaid-preview-ci@121.199.48.173 "deploy $GITHUB_SHA $archive_sha" \
-            < multisaid-preview.tar.gz
+            multisaid-preview-ci@121.199.48.173
