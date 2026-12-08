@@ -5,6 +5,7 @@ import sys
 
 SOURCE = Path(__file__).resolve().parents[1] / "shared_web"
 MARK = b'\n    <meta name="multisaid-internal" content="enabled">'
+NOINDEX = b'\n    <meta name="robots" content="noindex, nofollow">'
 EXTENSIONS = {".css", ".js", ".html", ".svg", ".ttf", ".woff2", ".webp"}
 
 def install(output, *, private):
@@ -25,6 +26,10 @@ def install(output, *, private):
         if src.suffix == ".html":
             if b'name="multisaid-internal"' in data:
                 raise ValueError(f"Access settings belong outside the shared page {rel}")
+            if private and rel == Path("index.html"):
+                if data.count(b"<head>") != 1 or b'name="robots"' in data:
+                    raise ValueError("Expected a shared homepage without a robots override")
+                data = data.replace(b"<head>", b"<head>" + NOINDEX, 1)
             if private and rel.parts[0] in {"assays", "cross-omics"}:
                 if data.count(b"<head>") != 1:
                     raise ValueError(f"Missing unique head in {rel}")

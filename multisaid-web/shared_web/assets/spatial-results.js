@@ -4,7 +4,16 @@
   'use strict';
   const endpoint = '/api/review/spatial/analysis';
   const $ = (root, selector) => root.querySelector(selector);
-  const esc = (v) =>
+  // Translate presentation only. Query keys and downloaded source rows stay unchanged.
+  let terms = [];
+  const english = value => {
+    let s = String(value ?? '');
+    if (!/\p{Script=Han}/u.test(s)) return s;
+    for (const [original, label] of terms) s = s.replaceAll(original, label);
+    return s.replace(/[\p{Script=Han}，、；。（）“”：]+/gu, '[source wording in export]');
+  };
+  const esc = value => raw(english(value));
+  const raw = (v) =>
     String(v ?? '').replace(
       /[&<>"']/g,
       (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c],
@@ -16,11 +25,11 @@
     return el;
   };
   const opt = (v, title, selected = false) =>
-    `<option value="${esc(v)}" ${selected ? 'selected' : ''}>${esc(title)}</option>`;
+    `<option value="${raw(v)}" ${selected ? 'selected' : ''}>${esc(title)}</option>`;
   const field = (s) => s.replaceAll('_', ' ');
   const num = (v) => (v == null || !String(v).trim() || !Number.isFinite(Number(v)) ? null : Number(v));
   const short = (v) => (num(v) === null || !/[.eE]/.test(String(v)) ? v : Number(Number(v).toPrecision(5)));
-  const crop = (s, n = 29) => (s?.length > n ? s.slice(0, n - 1) + '…' : s);
+  const crop = (v, n = 29) => { const s=english(v); return s.length > n ? s.slice(0,n-1)+'…' : s; };
   const pick = (keys, names) => names.split(' ').find((k) => keys.includes(k));
   const palette = [
     '#1265ac',
@@ -104,7 +113,7 @@
   const line = (x, y, u, v) => `<path d="M${x} ${y} L${u} ${v}" fill="none" stroke="#9db2c4"/>`;
   const describe = (r) =>
     Object.entries(r)
-      .map(([k, v]) => field(k) + '  ' + (v || '—'))
+      .map(([k, v]) => field(k) + '  ' + english(v || '—'))
       .join(' · ');
   const uniq = (a) => Array.from(new Set(a));
   function graph(box, rows, columns, onPick, mode = '', threshold = 0.05, minEffect = 0) {
@@ -370,7 +379,7 @@
       item.setAttribute('role','button');
       item.tabIndex=0;
       item.onclick=()=>{
-        const row=rows.find(r=>String(r[chosen])===category);
+        const row=rows.find(r=>english(r[chosen])===category);
         if(row) onPick(row);
       };
       item.onkeydown=e=>{if(e.key==='Enter'||e.key===' '){e.preventDefault();item.click();}};
@@ -1493,7 +1502,7 @@
             signal,
           );
           $(card, 'p').textContent =
-            `${data.chart.length} of ${data.count} observations in this map. ${meta.features.find((f) => f.feature === 'Spatial Expression').method}`;
+            `${data.chart.length} of ${data.count} observations in this map. ${english(meta.features.find((f) => f.feature === 'Spatial Expression').method)}`;
           graph(
             $(card, 'div'),
             records(data.projection, data.chart),
@@ -1541,6 +1550,7 @@
     held = index.public_admission === 'HOLD'
       ? '<span class="sr-source">Internal review · restricted</span>'
       : '<span class="sr-source">Reviewed results</span>';
+    terms = Object.entries(index.english || {}).sort(([a], [b]) => b.length - a.length);
     samples = index.samples;
     for (const id of Object.keys(groups)) {
       const section = document.getElementById(id);
