@@ -9,6 +9,12 @@
       /[&<>"']/g,
       (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c],
     );
+  const add = (parent, tag, cls = '') => {
+    const el = document.createElement(tag);
+    el.className = cls;
+    parent.append(el);
+    return el;
+  };
   const opt = (v, title, selected = false) =>
     `<option value="${esc(v)}" ${selected ? 'selected' : ''}>${esc(title)}</option>`;
   const field = (s) => s.replaceAll('_', ' ');
@@ -152,8 +158,15 @@
       scale = 1;
     const note = (t) => (caption.textContent = t);
     const extent = (vals) => [Math.min(...vals), Math.max(...vals)];
+    function legend(left, right, colors) {
+      key.innerHTML = `<span>${esc(left)} <i></i> ${esc(right)}</span>`;
+      const swatch = $(key, 'i');
+      swatch.style.width = '128px';
+      swatch.style.background = 'linear-gradient(90deg,' + colors + ')';
+    }
     const ramp = (k, lo, hi) =>
-      (key.innerHTML = `<span>${esc(field(k))} · ${esc(short(lo))} <i style="width:128px;background:linear-gradient(90deg,${color(lo, lo, hi)},${lo < 0 ? '#edf4fa,' : ''}${color(hi, lo, hi)})"></i> ${esc(short(hi))} · grey indicates missing values</span>`);
+      legend(field(k) + ' · ' + short(lo), short(hi) + ' · grey indicates missing values',
+        [color(lo, lo, hi), lo < 0 ? '#edf4fa' : null, color(hi, lo, hi)].filter(Boolean));
     if (chosen === 'matrix') {
       const [a, b, m] = pair,
         k = pick(columns, m),
@@ -201,7 +214,7 @@
               cx + w / 2,
               cy + h / 2 + 5,
               (+r[k]).toFixed(2),
-              `text-anchor="middle" style="font-size:14px;fill:${Math.abs(+r[k]) > 0.55 ? 'white' : '#333'}"`,
+              `text-anchor="middle" font-size="14" fill="${Math.abs(+r[k]) > 0.55 ? 'white' : '#333'}"`,
             );
           body += point(i, describe(r), mark);
         };
@@ -211,7 +224,7 @@
           if (symmetric && r[a] !== r[b] && !bins.has(JSON.stringify([r[b], r[a]]))) drawCell(i, r[b], r[a]);
         }
         if (symmetric)
-          key.innerHTML = `<span>−1 <i style="width:165px;background:linear-gradient(90deg,${pearson(-1)},white,${pearson(1)})"></i> +1 · edge-end Pearson correlation</span>`;
+          legend('−1', '+1 · edge-end Pearson correlation', [pearson(-1), 'white', pearson(1)]);
         else ramp(k, lo, hi);
         note(
           symmetric
@@ -266,11 +279,10 @@
           (categories.some((v) => num(v) === null) ||
             ['domain', 'internal_domain', 'niche', 'cellcharter_k10', 'bin_index'].includes(chosen));
         const [lo, hi] = extent(rows.map((r) => num(r[chosen])).filter((v) => v !== null));
-        if (map && discrete)
-          key.innerHTML = categories
-            .slice(0, 48)
-            .map((v, i) => `<span><i style="background:${palette[i % palette.length]}"></i>${esc(v)}</span>`)
-            .join('');
+        if (map && discrete) {
+          key.innerHTML = categories.slice(0, 48).map((v) => `<span><i></i>${esc(v)}</span>`).join('');
+          key.querySelectorAll('i').forEach((swatch, i) => { swatch.style.background = palette[i % palette.length]; });
+        }
         else if (map) ramp(chosen, lo, hi);
         if (volcano) {
           const cutoff = -Math.log10(Math.max(threshold, 1e-300));
@@ -458,12 +470,6 @@
     const result = async (entry, params = {}) => {
       if (!entry) throw Error('No matching reviewed layer for this sample.');
       return api({ view: 'review-table', dataset: meta.dataset, id: entry.id, limit: 20, ...params }, signal);
-    };
-    const add = (parent, tag, cls = '') => {
-      const el = document.createElement(tag);
-      el.className = cls;
-      parent.append(el);
-      return el;
     };
     const pane = (parent, title) => {
       const panel = add(parent, 'div', 'sr-pane');
@@ -694,7 +700,10 @@
             w = (50 * Math.abs(v)) / high;
           button.type = 'button';
           button.title = describe(r);
-          button.innerHTML = `<span>${esc(r[a])} · ${esc(r[b])}</span><i><b style="left:${v < 0 ? 50 - w : 50}%;width:${w}%;background:${v < 0 ? '#3977b4' : '#c64049'}"></b></i><span>${esc(short(v))}</span>`;
+          button.innerHTML = `<span>${esc(r[a])} · ${esc(r[b])}</span><i><b></b></i><span>${esc(short(v))}</span>`;
+          Object.assign($(button, 'b').style, {
+            left: (v < 0 ? 50 - w : 50) + '%', width: w + '%', background: v < 0 ? '#3977b4' : '#c64049',
+          });
           button.onclick = () => inspect(r);
         }
         selection = (r) => {
@@ -738,7 +747,7 @@
           const y = pos(list, name);
           body +=
             `<circle cx="${x}" cy="${y}" r="7" fill="${x === 150 ? '#337ab7' : '#158577'}"/>` +
-            text(x + (x === 150 ? -14 : 14), y + 6, name, `text-anchor="${anchor}" style="font-size:19px"`);
+            text(x + (x === 150 ? -14 : 14), y + 6, name, `text-anchor="${anchor}" font-size="19"`);
         }
       plot.innerHTML = svg(body, h);
       hint.textContent =
@@ -768,6 +777,134 @@
     }
   }
 
+  // Native coordinates belong to the reviewed object. They are not registered
+  // image pixels. Keep their selections separate from the tissue ROI download.
+  const nativeRegions = [];
+  let nativeSerial = 0;
+  const tabLine = (cells) => cells.map((v) => String(v ?? '').replace(/[\t\r\n]/g, ' ')).join('\t');
+
+  async function batches(query, data, signal, progress, consume) {
+    for (let offset = 0; offset < data.count; offset += 2500) {
+      progress(offset);
+      const batch = await api({ ...query, plot: '0', limit: '2500', offset }, signal);
+      if (batch.count !== data.count || batch.rows.length !== Math.min(2500, data.count - offset) ||
+          JSON.stringify(batch.columns) !== JSON.stringify(data.columns))
+        throw Error('The selected table changed. Refresh and retry.');
+      consume(batch.rows);
+    }
+  }
+
+  function regionSummary() {
+    const host = document.querySelector('[data-native-summary]');
+    if (!host) return;
+    host.hidden = !nativeRegions.length;
+    host.innerHTML = '<h3>Selected source regions</h3><p>Counts are descriptive. Each observation appears in every matching region. Source coordinates and labels can differ between samples. Save these selections before leaving this page.</p>' +
+      '<div class="sr-scroll"><table><thead><tr><th>ROI</th><th>Sample</th><th>Selection</th><th>Observations</th><th>Recorded groups</th><th></th></tr></thead><tbody></tbody></table></div>' +
+      '<button data-native-save>Save all source regions (TSV)</button>';
+    for (const r of nativeRegions) {
+      const groups = new Map();
+      for (const row of r.rows) {
+        const label = row.domain || row.compartment || row.condition_group || 'Unassigned';
+        groups.set(label, (groups.get(label) || 0) + 1);
+      }
+      const tr = $(host, 'tbody').insertRow();
+      const summary = [...groups].map(([name, n]) => name + ' (' + n + ')').join(', ');
+      for (const value of [r.id, r.dataset, r.description, r.rows.length, summary]) tr.insertCell().textContent = value;
+      const remove = add(tr.insertCell(), 'button');
+      remove.textContent = 'Remove';
+      remove.onclick = () => {
+        nativeRegions.splice(nativeRegions.indexOf(r), 1);
+        regionSummary();
+      };
+    }
+    $(host, '[data-native-save]').onclick = () => {
+      const fields = uniq(nativeRegions.flatMap((r) => Object.keys(r.rows[0])));
+      const lines = [tabLine(['roi_id', 'dataset_id', 'selection', 'filters', ...fields])];
+      for (const r of nativeRegions)
+        for (const row of r.rows)
+          lines.push(tabLine([r.id, r.dataset, r.description, r.filters, ...fields.map((k) => row[k])]));
+      save(lines.join('\n') + '\n', 'ST-HOLD-source-regions.tsv', 'text/tab-separated-values');
+    };
+  }
+
+  function nativeSelection(out, data, query, signal) {
+    const xy = data.columns.includes('x') && data.columns.includes('y');
+    const form = document.createElement('form');
+    form.dataset.native = '';
+    form.innerHTML = '<h3>Source region selection</h3><p>' +
+      (xy ? 'Enter inclusive bounds in native units, or pick two observations on the map or table as opposite corners. Leave a bound blank to include that side.'
+          : 'This sample has area IDs without registered coordinates. Select areas by exact observation ID, one per line, or leave blank to include all matching areas.') +
+      ' Selection uses all rows matching the applied filters, including observations omitted from the chart.</p>' +
+      '<div class="sr-line">' + (xy
+        ? ['xMin', 'xMax', 'yMin', 'yMax'].map((name) => `<label>${name}<input type="number" step="any" name="${name}" class="sr-small"></label>`).join('')
+        : '<label>Area IDs<textarea name="ids" rows="2"></textarea></label>') +
+      '<button class="sr-primary">Add source region</button><button type="reset">Reset selection</button></div><p role="status"></p>';
+    out.prepend(form);
+    const status = $(form, '[role="status"]');
+    let corner;
+    form.onreset = () => { corner = null; status.textContent = ''; };
+    out.addEventListener('st-pick', ({ detail: row }) => {
+      if (!form.isConnected) return;
+      if (!xy) {
+        const ids = form.elements.ids;
+        ids.value = uniq([...ids.value.split('\n').filter(Boolean), row.obs_id]).join('\n');
+      } else if (num(row.x) !== null && num(row.y) !== null) {
+        if (!corner) {
+          corner = row;
+          status.textContent = `First corner (${row.x}, ${row.y}). Pick the opposite corner.`;
+        } else {
+          for (const axis of ['x', 'y']) {
+            form.elements[axis + 'Min'].value = Math.min(+corner[axis], +row[axis]);
+            form.elements[axis + 'Max'].value = Math.max(+corner[axis], +row[axis]);
+          }
+          corner = null;
+          status.textContent = 'Bounds set. Check the selection before adding it.';
+        }
+      }
+    }, { signal });
+    form.onsubmit = async (event) => {
+      event.preventDefault();
+      const params = { ...query };
+      const bounds = Object.fromEntries(new FormData(form));
+      const ids = new Set((bounds.ids || '').split('\n').map((s) => s.trim()).filter(Boolean));
+      const [x0, x1, y0, y1] = ['xMin', 'xMax', 'yMin', 'yMax'].map((k, i) => num(bounds[k]) ?? (i % 2 ? Infinity : -Infinity));
+      if (x0 > x1 || y0 > y1) { status.textContent = 'Minimum bounds must not exceed maximum bounds.'; return; }
+      if (xy && !params.f_fov && data.facets.fov?.length > 1) {
+        status.textContent = 'Apply a single field of view first. Different fields can reuse local coordinates.';
+        return;
+      }
+      const button = $(form, 'button');
+      if (button.disabled) return;
+      button.disabled = true;
+      const selected = [], seen = new Set();
+      try {
+        await batches(params, data, signal, (offset) => {
+          status.textContent = `Reading all matching observations (${offset.toLocaleString()} / ${data.count.toLocaleString()})…`;
+        }, (batch) => {
+          for (const row of records(data.columns, batch)) {
+            if (xy ? (num(row.x) === null || num(row.y) === null || +row.x < x0 || +row.x > x1 || +row.y < y0 || +row.y > y1)
+                   : ids.size && !ids.has(row.obs_id)) continue;
+            selected.push(row);
+            if (!xy) seen.add(row.obs_id);
+          }
+        });
+        if (signal.aborted || !form.isConnected) return;
+        if ([...ids].some((id) => !seen.has(id))) throw Error('One or more area IDs are absent from the filtered sample. Check the IDs and filters.');
+        if (!selected.length) throw Error('No observations match this selection.');
+        const filters = Object.entries(params).filter(([k, v]) => (k === 'q' || k.startsWith('f_')) && v);
+        const description = (xy ? `x [${x0}, ${x1}], y [${y0}, ${y1}]` : ids.size ? 'Exact area IDs' : 'All matching areas') +
+          filters.map(([k, v]) => ' · ' + k.replace(/^f_/, '') + ' = ' + v).join('');
+        nativeRegions.push({ id: ++nativeSerial, dataset: params.dataset, description, filters: JSON.stringify(filters), rows: selected });
+        regionSummary();
+        status.textContent = `Region ${nativeSerial} added with ${selected.length.toLocaleString()} observations. Compare and export below.`;
+      } catch (error) {
+        if (!signal.aborted) status.textContent = error.message;
+      } finally {
+        button.disabled = false;
+      }
+    };
+  }
+
   function switchSample(id) {
     const next = new URL(location.href);
     next.searchParams.set('dataset', id);
@@ -786,10 +923,35 @@
     const candidates = samples.filter((s) => s.available.includes(group[0]));
     const label = features[0]?.feature || group[0];
     root.innerHTML = `<div class="sr-line sr-select">${chooser(samples, meta.dataset, 'Sample / Technology')}${all.length ? `<label class="sr-grow">${id === 'deg' ? 'Comparison' : 'Analysis view'}<select data-result>${all.map((o) => opt(o.id, o.title)).join('')}</select></label>` : ''}${held}</div><div data-content></div>`;
-    $(root, '[data-choose]').onchange = (e) => switchSample(e.target.value);
+    $(root, '[data-choose]').onchange = (e) => {
+      if (id !== 'roi-selection') return switchSample(e.target.value);
+      // Change the review sample without discarding drawn or saved regions.
+      const select = e.target;
+      const request = new AbortController();
+      pending.get(root)?.abort();
+      pending.set(root, request);
+      select.disabled = true;
+      api({ view: 'review-index', dataset: select.value }, request.signal)
+        .then((next) => { if (!request.signal.aborted) render(root, id, next); })
+        .catch((err) => {
+          if (request.signal.aborted) return;
+          select.disabled = false;
+          select.value = meta.dataset;
+          render(root, id, meta);
+          const warning = add(root, 'p');
+          warning.textContent = err.message;
+        });
+    };
     const body = $(root, '[data-content]');
     if (!all.length) {
-      body.innerHTML = `<p class="sr-hint">No connected ${esc(label)} table for this sample. ${esc(features.map((f) => [f.status, f.limitations, f.result_detail].filter(Boolean).join(' · ')).join(' '))}</p><div class="sr-line">${chooser(candidates, '', candidates.length + ' samples indexed for ' + label)}</div>`;
+      const reasons = {
+        not_applicable: 'This analysis does not apply to this sample.',
+        not_estimable: 'The available design does not support an estimate.',
+        screened_zero: 'Screening was completed. No candidates passed.',
+        computed_no_FDR_hits: 'The analysis was completed. No results passed the recorded FDR cutoff.',
+      };
+      const reason = reasons[features[0]?.status] || 'No ' + label + ' table is connected for this sample.';
+      body.innerHTML = `<p class="sr-hint">${esc(reason)} ${esc(features.map((f) => [f.status, f.limitations, f.result_detail].filter(Boolean).join(' · ')).join(' '))}</p><div class="sr-line">${chooser(candidates, '', candidates.length + ' samples indexed for ' + label)}</div>`;
       if (id === 'deg') {
         const row = $(body, '.sr-line'),
           sample = $(row, '[data-choose]');
@@ -889,6 +1051,10 @@
               data.fdr && query.fdr && !query.q && !query.effect && !query.direction && !Object.keys(query).some(k => k.startsWith('f_') && query[k]) && data.testedFdr
                 ? 'No adjusted values meet this cutoff among ' + data.testedFdr + ' rows with reported values.'
                 : 'No rows match these filters. Missing statistics are not treated as non-significant.';
+          if (o.status === 'computed_no_FDR_hits')
+            status.textContent += ' No hits passed the original FDR cutoff. Displayed rows are tested results.';
+          if (o.status === 'screened_zero')
+            status.textContent += ' No candidates passed the original screen.';
           if (!page.length) return;
           out.innerHTML = `<div data-chart></div><div data-selected></div>
             <div class="sr-line"><button data-prev ${data.offset ? '' : 'disabled'}>Previous</button><button data-next ${end < data.count ? '' : 'disabled'}>Next</button>
@@ -978,6 +1144,7 @@
             num(query.fdr) ?? 0.05,
             num(query.effect) ?? 0,
           );
+          if (id === 'roi-selection' && o.feature === 'Region Explorer') nativeSelection(out, data, query, signal);
           if (page[0].hit_genes) inspect(page[0]);
           out.querySelectorAll('[data-row]').forEach((tr) => {
             tr.onclick = () => inspect(page[+tr.dataset.row]);
@@ -1006,17 +1173,13 @@
           $(out, '[data-export]').onclick = async (e) => {
             const b = e.currentTarget;
             b.disabled = true;
-            const tsv = [data.columns.join('\t')],
-              params = { ...query, plot: '0', limit: '2500' };
+            const tsv = [tabLine(data.columns)];
             try {
-              for (let offset = 0; offset < data.count; offset += 2500) {
+              await batches(query, data, signal, (offset) => {
                 b.textContent = `Saving ${offset.toLocaleString()} / ${data.count.toLocaleString()}`;
-                const batch = await api({ ...params, offset }, signal);
-                if (batch.count !== data.count || batch.rows.length !== Math.min(2500, data.count - offset))
-                  throw Error('The selected table changed. Refresh and retry.');
-                for (const row of batch.rows)
-                  tsv.push(row.map((v) => v.replace(/[\t\r\n]/g, ' ')).join('\t'));
-              }
+              }, (rows) => {
+                for (const row of rows) tsv.push(tabLine(row));
+              });
               save(
                 tsv.join('\n') + '\n',
                 ('ST-HOLD-' + meta.dataset + '-' + o.title).replace(/[^\w.-]/g, '_') + '.tsv',
@@ -1063,10 +1226,17 @@
     box.innerHTML = `${held}<p>Use the two samples and gene above to view source expression on each native coordinate system. Scales are independent. Check panel coverage, units, species and orthology before comparison.</p><button>Compare source maps</button><div class="sr-split" data-pair></div>`;
     section.querySelector('.st-legacy').append(box);
     const result = $(box, '[data-pair]');
+    const compare = $(box, 'button');
+    const selects = ['st-cross-first', 'st-cross-second'].map((id) => document.getElementById(id));
+    const available = () => { compare.disabled = selects.some((el) => !el.value); };
+    const watcher = new MutationObserver(available);
+    for (const el of selects) watcher.observe(el, { childList: true });
+    available();
     let request;
     const reset = () => {
       request?.abort();
       result.replaceChildren();
+      available();
     };
     for (const id of ['st-cross-first', 'st-cross-second', 'st-cross-gene']) {
       document.getElementById(id).addEventListener('input', reset);
@@ -1177,6 +1347,11 @@
             'Use the 2 Dec review for preferred results. Earlier displays can use different observation sets.';
           summary.after(note);
         }
+      }
+      if (id === 'roi-selection') {
+        const summary = add(section, 'div', 'st-review');
+        summary.dataset.nativeSummary = '';
+        summary.hidden = true;
       }
       if (id === 'cross-study-comparison') pairedReview(section);
       mounts.set(id, box);

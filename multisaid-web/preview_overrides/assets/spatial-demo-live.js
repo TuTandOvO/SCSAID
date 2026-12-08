@@ -671,8 +671,11 @@
         const download = node("st-roi-download");
         const caption = document.querySelector("#roi-selection .analysis-note");
         const selected = [];
-        const shape = node("st-roi-shape"), finish = node("st-roi-finish"), undo = node("st-roi-undo");
-        const status = node("st-roi-status");
+        // Older cached pages can still draw rectangles without polygon controls.
+        const shape = node("st-roi-shape") || document.createElement("select");
+        const finish = node("st-roi-finish") || document.createElement("button");
+        const undo = node("st-roi-undo") || document.createElement("button");
+        const status = node("st-roi-status") || document.createElement("span");
         let vertices = [];
         function inside({x, y}) {
             let hit = false;

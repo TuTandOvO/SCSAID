@@ -226,6 +226,15 @@
         const sorts = [...table.querySelectorAll('[data-st-sort]')];
         const sortable = sorts.map(item => item.dataset.stSort);
         const facetKeys = ['species', 'condition', 'tissue', 'study', 'platform'];
+        // Keep the original broad review category searchable and visible.
+        const category = {
+            '发育': 'Development', '健康/解剖': 'Healthy / anatomy', '肿瘤': 'Tumor',
+            '创伤/先天免疫': 'Wound / innate immunity', '纤维化': 'Fibrosis',
+            '创伤/炎症': 'Wound / inflammation', '创伤/修复': 'Wound / repair',
+            '毛囊/再生': 'Hair follicle / regeneration', '肿瘤/免疫抑制': 'Tumor / immunosuppression',
+        };
+        const facetValue = (key, value) => ['condition', 'tissue'].includes(key) && value && value !== unknown
+            ? value.toLowerCase() : value;
         const pageSize = 10;
         const chosen = new Set();
         const sampleMetadata = new Map();
@@ -360,10 +369,10 @@
         function draw() {
             const terms = search.value.trim().toLowerCase().split(/\s+/).filter(Boolean);
             const matches = records.filter(record => {
-                const text = [...sortable.map(key => record[key]), record.label, record.sample, record.reference].join(' ').toLowerCase();
+                const text = [...sortable.map(key => record[key]), record.label, record.sample, record.reference, category[record.condition]].join(' ').toLowerCase();
                 return terms.every(term => text.includes(term)) && facetKeys.every(key => {
                     const value = form.elements[key].value;
-                    return !value || value === (record[key] || unknown);
+                    return !value || value === facetValue(key, record[key] || unknown);
                 }) && (!form.elements.viewer.value || record.slide);
             }).sort(compare);
             const pages = Math.max(1, Math.ceil(matches.length / pageSize));
@@ -461,10 +470,17 @@
                     records = rows.map(record => recordFields(record, reviewSlide(catalog, record), published.get(record.id)));
                     for (const key of facetKeys) {
                         const control = form.elements[key];
-                        const values = [...new Set(records.map(row => row[key]).filter(Boolean))].sort(collator.compare);
-                        for (const value of values) control.add(new Option(value, value));
-                        if (records.some(record => !record[key])) control.add(new Option('Metadata unavailable', unknown));
-                        const value = initial.get(key);
+                        const labels = new Map();
+                        for (const row of records) {
+                            const raw = row[key];
+                            if (raw) labels.set(facetValue(key, raw), category[raw] ? category[raw] + ' · ' + raw : raw);
+                        }
+                        control.disabled = !labels.size;
+                        if (!labels.size) control.options[0].text = internal ? 'No annotations available' : 'No released annotations';
+                        for (const [value, label] of [...labels].sort((a, b) => collator.compare(a[1], b[1])))
+                            control.add(new Option(label, value));
+                        if (labels.size && records.some(record => !record[key])) control.add(new Option('Metadata unavailable', unknown));
+                        const value = facetValue(key, initial.get(key));
                         if (value && [...control.options].some(option => option.value === value)) control.value = value;
                     }
                     form.elements.viewer.disabled = viewerUnavailable;

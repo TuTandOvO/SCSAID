@@ -103,19 +103,18 @@ window.renderHistoneArchive = async function (ctx, jump, refs, ui) {
   function pages(container, config, render) {
     let current = 0,
       serial = 0;
-    async function run(offset = 0) {
+    async function run(offset = 0, args = config()) {
       current = offset;
       const token = ++serial;
       container.replaceChildren(state('Loading reviewed records…'));
       try {
-        const args = config();
         const result = await read({ ...args, offset });
         if (token !== serial || signal.aborted) return;
         const content = el('div');
         render(content, result, args);
         if (result.total) {
-          const prev = button('Previous', () => run(Math.max(0, current - result.pageSize)));
-          const next = button('Next', () => run(current + result.pageSize));
+          const prev = button('Previous', () => run(Math.max(0, current - result.pageSize), args));
+          const next = button('Next', () => run(current + result.pageSize, args));
           prev.disabled = !offset;
           next.disabled = offset + result.rows.length >= result.total;
           content.append(
@@ -541,30 +540,136 @@ window.renderHistoneArchive = async function (ctx, jump, refs, ui) {
             d.degree_BH,
             d.genes,
           ]);
+          function geneButtons(raw) {
+            const genes = el('div', null, 'chip-archive-genes');
+            if (!raw) genes.append(note('No overlapping genes.'));
+            for (const symbol of raw.split(',').filter(Boolean)) {
+              genes.append(
+                button(symbol, () => find(symbol)),
+                ' ',
+              );
+            }
+            return genes;
+          }
+          const shown = x.rows.slice(0, 12),
+            max = Math.max(1, ...shown.map((d) => +d.fold)),
+            largest = Math.max(1, ...shown.map((d) => +d.k));
+          const height = shown.length * 28 + 72;
+          const plot = svg('svg', {
+            viewBox: '0 0 800 ' + height,
+            xmlns: 'http://www.w3.org/2000/svg',
+            role: 'group',
+            'aria-label': 'Term enrichment',
+            class: 'chip-chart',
+          });
+          const selected = el('div');
+          selected.setAttribute('aria-live', 'polite');
+          plot.append(
+            svg('path', { d: 'M310 6V' + (height - 49) + 'H764', fill: 'none', stroke: '#8b98a1' }),
+          );
+          for (let i = 0; i <= 4; i++)
+            plot.append(
+              svg(
+                'text',
+                { x: 310 + 113.5 * i, y: height - 30, 'text-anchor': 'middle' },
+                num((max * i) / 4),
+              ),
+            );
+          plot.append(svg('text', { x: 537, y: height - 7, 'text-anchor': 'middle' }, 'Fold enrichment'));
+          const nodes = [];
+          shown.forEach((d, i) => {
+            const y = 20 + i * 28;
+            const label = (s.collection === 'KEGG' ? d.description_or_URL : d.term)
+              .replace(/^GOBP_/, '')
+              .replaceAll('_', ' ');
+            const desc =
+              d.term + ' · ' + d.k + ' genes · fold ' + num(d.fold) + ' · stratified BH ' + num(d.degree_BH);
+            const g = svg('g', { role: 'button', tabindex: 0, 'aria-label': desc, 'aria-pressed': 'false' });
+            const bg = svg('rect', {
+              x: 1,
+              y: y - 13,
+              width: 798,
+              height: 26,
+              fill: '#e6f1fb',
+              'fill-opacity': 0,
+            });
+            g.append(
+              svg('title', {}, desc),
+              bg,
+              svg(
+                'text',
+                { x: 297, y: y + 4, 'text-anchor': 'end' },
+                label.length > 31 ? label.slice(0, 30) + '…' : label,
+              ),
+              svg('circle', {
+                cx: 310 + (454 * d.fold) / max,
+                cy: y,
+                r: Math.max(2, 10 * Math.sqrt(d.k / largest)),
+                fill: +d.degree_BH < 0.05 ? '#245f8f' : '#8799a6',
+              }),
+            );
+            const pick = () => {
+              for (const [group, shade] of nodes) {
+                group.setAttribute('aria-pressed', String(group === g));
+                shade.setAttribute('fill-opacity', group === g ? '.7' : '0');
+              }
+              selected.replaceChildren(note(desc), geneButtons(d.genes));
+            };
+            nodes.push([g, bg]);
+            g.addEventListener('click', pick);
+            g.addEventListener('keydown', (e) => {
+              if (e.key === 'Enter' || e.key === ' ') {
+                e.preventDefault();
+                pick();
+              }
+            });
+            plot.append(g);
+          });
+          const frame = el('div', null, 'chip-chart-frame');
+          frame.append(plot);
+          const svgDownload = button('Save term plot', () =>
+            save(value + '-' + s.key + '.svg', new XMLSerializer().serializeToString(plot), 'image/svg+xml'),
+          );
+          const context = [value, model.version, s.map, s.direction, s.collection, s.universe, s.foreground];
           out.append(
-            tsv('Terms page', cols, data),
+            note(
+              'First ' +
+                shown.length +
+                ' terms on this page. Larger dots indicate more overlapping genes. Blue indicates stratified BH below 0.05. Select a term, then a gene to inspect its linked regions.',
+            ),
+            frame,
+            selected,
+            controls(
+              svgDownload,
+              tsv(
+                'Terms page',
+                [
+                  'Contrast',
+                  'Version',
+                  'Mapping',
+                  'Direction',
+                  'Collection',
+                  'Background',
+                  'Foreground',
+                  ...cols,
+                ],
+                data.map((row) => [...context, ...row]),
+              ),
+            ),
             table(
               'Enrichment results',
               cols,
-              data.map((row, i) => {
-                const genes = el('div');
-                genes.className = 'chip-archive-genes';
-                for (const symbol of row[9].split(',').filter(Boolean))
-                  genes.append(
-                    button(symbol, () => find(symbol)),
-                    ' ',
-                  );
-                return [
-                  row[0],
-                  row[1],
-                  row[2],
-                  row[3],
-                  ...row.slice(4, 9).map(num),
-                  row[9] ? details('Inspect genes and linked regions', genes) : '—',
-                ];
+              data.map((row) => {
+                const box = el('div'),
+                  group = details('Inspect genes and linked regions', box);
+                group.addEventListener('toggle', () => {
+                  if (group.open && !box.childElementCount) box.append(geneButtons(row[9]));
+                });
+                return [row[0], row[1], row[2], row[3], ...row.slice(4, 9).map(num), row[9] ? group : '—'];
               }),
             ),
           );
+          nodes[0][0].dispatchEvent(new Event('click'));
         },
       );
       terms.append(

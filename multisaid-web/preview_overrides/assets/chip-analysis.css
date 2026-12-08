@@ -49,3 +49,6 @@
 .chip-card .chip-archive-genes button { padding: 2px 5px; min-height: 24px; margin: 2px; }
 .chip-card[data-histone-review] select { max-width: 100%; }
 .chip-card .chip-details img { max-width: 100%; height: auto; }
+
+.chip-card .chip-chart [role="button"] { cursor: pointer; }
+.chip-card .chip-chart [role="button"]:focus-visible { outline: 2px solid #245f8f; }
