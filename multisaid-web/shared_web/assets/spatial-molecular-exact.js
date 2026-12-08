@@ -275,13 +275,14 @@
     const map = new Map(rows.map((r) => [JSON.stringify([getY(r), getX(r)]), r]));
     const [low, high] = bounds(rows.map(getValue)),
       l = opts.min ?? low,
-      h = opts.max ?? high;
+      h = opts.max ?? high,
+      extent = Math.max(Math.abs(l), Math.abs(h), 1e-12);
     const left = opts.left || 100,
       dx = opts.dot ? 38 : Math.max(44, Math.min(110, 450 / xs.length)),
       dy = 38,
       top = opts.dot ? 135 : 16;
-    const w = left + xs.length * dx + 14,
-      hgt = top + dy * ys.length + (opts.dot ? 18 : 145);
+    const w = left + xs.length * dx + (opts.pathway ? 144 : 14),
+      hgt = top + dy * ys.length + (opts.dot ? 18 : opts.pathway ? 184 : 145);
     const scroll = div(box, 'mx-wrap'),
       s = chart(scroll, w, hgt, opts.title || 'Heatmap');
     s.style.minWidth = Math.min(w, Math.max(340, w * 0.83)) + 'px';
@@ -289,8 +290,8 @@
       const a = left + (i + 0.55) * dx,
         b = opts.dot ? top - 9 : top + ys.length * dy + 14;
       const e = label(s, a, b, String(x).slice(0, 28), {
-        'text-anchor': opts.dot ? 'start' : 'end',
-        transform: 'rotate(-50 ' + a + ' ' + b + ')',
+        'text-anchor': opts.dot || opts.pathway ? 'start' : 'end',
+        transform: 'rotate(' + (opts.pathway ? 48 : -50) + ' ' + a + ' ' + b + ')',
       });
       interactive(
         e,
@@ -337,7 +338,7 @@
         if (r) interactive(g, y + ' · ' + x + ' · ' + fmt(v), () => click(r));
       });
     });
-    scale(box, l, h, opts.title || 'Recorded value');
+    scale(box, opts.diverge ? -extent : l, opts.diverge ? extent : h, opts.title || 'Recorded value');
     if (opts.diverge)
       box.querySelector('.mx-key').style.background = 'linear-gradient(90deg,#245d91,#fff,#ed5473)';
   }
@@ -998,7 +999,7 @@
     });
     const plot = div(panel, 'sg-scroll'),
       legend = div(panel, 'sg-scale');
-    let visible = [];
+    let visible = [], plotted = [];
     const result = card(root, 'sg', 'GO Results Table'),
       status = note(result, ''),
       list = div(result),
@@ -1011,8 +1012,10 @@
         detail,
         pretty(r.term) + ' · ' + r.go_id + ' · ' + r.hit_n + ' overlapping genes · adjusted P ' + fmt(fdr(r)),
       );
+      for (const point of plot.querySelectorAll('[data-term]'))
+        point.setAttribute('stroke', point.dataset.term === r.go_id ? '#173f5e' : 'white');
       if (r.hit_genes && window.STReview.network)
-        window.STReview.network(div(detail), r, visible, (name, box) => genePanel(ctx, box)(name));
+        window.STReview.network(div(detail), r, plotted.includes(r) ? plotted : visible, (name, box) => genePanel(ctx, box)(name));
       else geneList(detail, ctx, String(r.hit_genes || '').split(/[|;,]/));
       net.scrollIntoView({ block: 'start' });
     }
@@ -1040,8 +1043,17 @@
             const ratio = (r) => +r.hit_n / +r.input_n,
               max = Math.max(0.001, ...rows.map(ratio)),
               size = Math.max(1, ...rows.map((r) => +r.hit_n));
-            const strength = (r) => -Math.log10(Math.max(1e-300, +fdr(r))),
-              maxP = Math.max(1, ...rows.map(strength));
+            plotted = d.rows;
+            const radius = (n) => 4 + 10 * Math.sqrt(n / size);
+            // Keep the Demo's fixed adjusted-P scale across searches and studies.
+            const color = (r) => {
+              if (!valid(fdr(r))) return '#aaa';
+              const t = Math.max(0, Math.min(1, (-Math.log10(+fdr(r)) - 1) / 5));
+              const mid = [152, 122, 174];
+              const a = t < 0.5 ? [57, 127, 186] : mid;
+              const b = t < 0.5 ? mid : [214, 107, 128];
+              return 'rgb(' + a.map((v, i) => Math.round(v + (b[i] - v) * (2 * t - (t < 0.5 ? 0 : 1)))).join(',') + ')';
+            };
             for (let i = 0; i <= 5; i++) {
               const x = 460 + i * 98;
               svg(s, 'line', { x1: x, x2: x, y1: 8, y2: rows.length * 33 + 10, stroke: '#e6eaef' });
@@ -1054,13 +1066,21 @@
               svg(g, 'circle', {
                 cx: 460 + (490 * ratio(r)) / max,
                 cy: y,
-                r: 4 + 10 * Math.sqrt(+r.hit_n / size),
-                fill: blue(0.25 + (0.75 * strength(r)) / maxP),
+                r: radius(+r.hit_n),
+                fill: color(r), stroke: 'white', 'stroke-width': 2, 'data-term': r.go_id,
               });
               interactive(g, r.go_id + ' · ' + r.term + ' · ' + fmt(fdr(r)), () => choose(r));
             });
-            label(s, 706, rows.length * 33 + 56, 'Gene ratio', { 'text-anchor': 'middle' });
-            scale(legend, 0, maxP, '−log10(adjusted P) · dot size indicates overlapping genes');
+            label(s, 706, rows.length * 33 + 56, 'Gene ratio · overlapping genes / input genes', { 'text-anchor': 'middle' });
+            el(legend, 'i', 'sg-q-scale');
+            el(legend, 'span', '', 'Adjusted P (log scale)   ≥ 0.1  →  3.16 × 10⁻⁴  →  ≤ 10⁻⁶');
+            const counts = div(legend, 'mx-row sg-counts');
+            counts.append('Overlapping genes');
+            for (const n of new Set([1, Math.max(1, Math.round(size / 2)), size])) {
+              const icon = chart(counts, 75, 32, n + ' overlapping genes');
+              svg(icon, 'circle', { cx: 16, cy: 16, r: radius(n), fill: '#987aae' });
+              label(icon, 35, 21, n);
+            }
           } else note(plot, 'No terms meet these filters.');
         }
         status.textContent =
@@ -1293,7 +1313,7 @@
     if (path) {
       const panel = card(lower, 'sv', 'Pathway × Region Heatmap'),
         tools = div(panel, 'sv-tools');
-      const top = select(tools, 'Top pathways', [10, 15, 20], 10, () => redrawHeat()),
+      const top = select(tools, 'Top pathways', [10, 15, 20], 15, () => redrawHeat()),
         order = select(
           tools,
           'Column order',
@@ -1336,7 +1356,7 @@
             choose(rows.find((x) => x.pathway === r.pathway));
             right.scrollIntoView({ block: 'center' });
           },
-          { diverge: true, title: 'Relative activity across regions' },
+          { pathway: true, diverge: true, title: 'Relative activity across regions (z score)' },
         );
       };
       redrawHeat();

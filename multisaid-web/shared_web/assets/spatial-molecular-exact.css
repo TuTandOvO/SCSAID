@@ -1071,3 +1071,7 @@ body.st-analysis-page .st-analysis-section details.mx-extra > summary {
 }
 
 .mx svg text.mx-heat-value[fill="white"] { fill: white; }
+
+.sg .sg-scale .sg-q-scale { background: linear-gradient(90deg, #397fba, #987aae, #d66b80); }
+.sg .sg-scale > span { max-width: 100%; }
+.sg .sg-counts { flex-basis: 100%; }
