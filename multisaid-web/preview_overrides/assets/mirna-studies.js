@@ -1,0 +1,1815 @@
+(() => {
+  'use strict';
+  const $ = (id) => document.getElementById(id);
+  if (!document.querySelector('meta[name="multisaid-internal"][content="enabled"]')) return;
+  $('mr-study-style').media = 'all';
+  const main = $('main');
+  // The released sample tracker treats every .mi-index nav anchor as a
+  // scrolling section. Keep study links outside its anchor list.
+  const nav = document.createElement('div');
+  nav.setAttribute('role', 'navigation');
+  nav.id = 'mr-nav';
+  nav.setAttribute('aria-label', 'Reviewed study analyses');
+  const work = document.createElement('section');
+  work.id = 'mr-work';
+  work.hidden = true;
+  const esc = (v) =>
+    String(v ?? '').replace(
+      /[&<>"']/g,
+      (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c],
+    );
+  const tabs = {
+    browser: 'Sample Browser',
+    expression: 'Expression Explorer',
+    differential: 'Differential miRNA Expression',
+    targets: 'Target & Functional Analysis',
+    'cross-study': 'Cross-study & validation',
+  };
+  const path = '/assays/mirna/';
+  const link = (params) => path + '?' + esc(new URLSearchParams(params));
+  const initial = new URLSearchParams(location.search);
+  const tab = initial.has('dataset') ? 'browser' : initial.get('tab') || 'browser';
+  const records = Object.values(window.MultiSAIDMirnaMetadata?.samples || {});
+  if (initial.has('sample') && !initial.has('dataset') && (!initial.has('tab') || tab === 'browser')) {
+    const redirected = new URL(location.href);
+    redirected.searchParams.set('dataset', initial.get('sample'));
+    redirected.searchParams.delete('sample');
+    location.replace(redirected);
+    return;
+  }
+  const sample = records.find((r) => r.id === initial.get('dataset'));
+  const study = sample?.study || initial.get('study') || '';
+  nav.innerHTML = Object.entries(tabs)
+    .map(([key, label]) => {
+      const params = { tab: key };
+      if (study && ['expression', 'differential', 'targets'].includes(key)) params.study = study;
+      if (key === 'expression' && sample) params.sample = sample.sample;
+      if (['targets', 'differential'].includes(key) && initial.has('contrast'))
+        params.contrast = initial.get('contrast');
+      return (
+        '<a href="' +
+        (key === 'browser' ? path : link(params)) +
+        '" ' +
+        (key === tab ? 'aria-current="page"' : '') +
+        '>' +
+        esc(label) +
+        '</a>'
+      );
+    })
+    .join('');
+  if (sample || initial.has('dataset')) {
+    const side = document.querySelector('.mi-index');
+    if (side) {
+      nav.firstElementChild.remove();
+      const group = document.createElement('details');
+      group.className = 'mr-links';
+      group.innerHTML = '<summary>Study analyses · Internal</summary>';
+      group.open = innerWidth >= 1200;
+      group.append(nav);
+      side.append(group);
+      matchMedia('(min-width:1200px)').addEventListener('change',event=>{group.open=event.matches;});
+      document.addEventListener('click',event=>{
+        if(innerWidth<1200&&!group.contains(event.target))group.open=false;
+      });
+      group.addEventListener('keydown',event=>{
+        if(event.key==='Escape'){group.open=false;group.querySelector('summary').focus();}
+      });
+    }
+    return;
+  }
+  main.prepend(nav,work);
+  if (tab === 'browser' || !Object.hasOwn(tabs, tab)) return;
+  // Detach the catalog before its script normalizes the URL. The study view
+  // owns its own query parameters, including study and layer identifiers.
+  main.querySelector('[data-mirna-catalog]')?.remove();
+  main.classList.add('mr-study');
+  const current=nav.querySelector('[aria-current]');
+  if(current)nav.scrollLeft=Math.max(0,current.offsetLeft-nav.clientWidth/3);
+  work.hidden = false;
+  document.title = tabs[tab] + ' | microRNA | MultiSAID';
+  const events = work;
+  const num = (v) => v !== null && v !== undefined && String(v).trim() !== '' && Number.isFinite(Number(v));
+  // Identifiers such as Entrez IDs are stored as strings. Never round their digits.
+  const fmt = (v) =>
+    typeof v === 'string' && /^[-+]?\d+$/.test(v)
+      ? v
+      : !num(v)
+        ? v || '—'
+        : String(+Number(v).toPrecision(5));
+  const unique = (arr) => [...new Set(arr)];
+  const pretty = (v) => String(v).replaceAll('_', ' ');
+  const short = (v, n = 25) => (v.length > n ? v.slice(0, n - 1) + '…' : v);
+  const contains = (s, q) => String(s).toLowerCase().includes(q.toLowerCase().trim());
+  const note = (s) => '<p class="mr-note">' + s + '</p>';
+  const empty = (s) => '<p class="mr-empty">' + s + '</p>';
+  const panel = (title, s) => '<section class="mr-panel"><h2>' + esc(title) + '</h2>' + s + '</section>';
+  const tools = (...parts) => '<div class="mr-tools">' + parts.join('') + '</div>';
+  const flag = (s) => '<span class="mr-flag">' + esc(s) + '</span>';
+  const set = (k, v) => 'data-set="' + esc(k) + '" data-value="' + esc(v) + '"';
+  const action = (k, v, text) => '<button type="button" ' + set(k, v) + '>' + esc(text) + '</button>';
+  const opt = (v, t, p) =>
+    '<option value="' +
+    esc(v) +
+    '" ' +
+    (String(p) === String(v) ? 'selected' : '') +
+    '>' +
+    esc(t) +
+    '</option>';
+  const menu = (key, title, pairs, value) =>
+    '<label>' +
+    esc(title) +
+    '<select data-key="' +
+    key +
+    '">' +
+    pairs.map((x) => (Array.isArray(x) ? opt(...x, value) : opt(x, x, value))).join('') +
+    '</select></label>';
+  const field = (key, title, value, attrs = 'type="search"') =>
+    '<label>' +
+    esc(title) +
+    '<input ' +
+    attrs +
+    ' data-key="' +
+    key +
+    '" value="' +
+    esc(value) +
+    '"></label>';
+  const cutoff = (key, title, value, max = 1) =>
+    field(key, title, value, 'type="number" min="0" max="' + max + '" step="any" required');
+  const svg = (title, w, h, body, scale = 1) =>
+    '<div class="mr-scroll" tabindex="0" aria-label="' +
+    esc(title) +
+    '"><svg role="img" aria-label="' +
+    esc(title) +
+    '" viewBox="0 0 ' +
+    w +
+    ' ' +
+    h +
+    '" style="min-width:' +
+    w * scale +
+    'px;width:' +
+    100 * scale +
+    '%">' +
+    body +
+    '</svg></div>';
+  const txt = (x, y, t, anchor = 'middle', attrs = '') =>
+    '<text x="' + x + '" y="' + y + '" text-anchor="' + anchor + '" ' + attrs + '>' + esc(t) + '</text>';
+  const line = (x, y, X, Y, c = '#d9e3ea') =>
+    '<line x1="' + x + '" y1="' + y + '" x2="' + X + '" y2="' + Y + '" stroke="' + c + '"/>';
+  const dot = (x, y, r, c, title, attrs = '') =>
+    '<circle cx="' +
+    x +
+    '" cy="' +
+    y +
+    '" r="' +
+    r +
+    '" fill="' +
+    c +
+    '" ' +
+    attrs +
+    '><title>' +
+    esc(title) +
+    '</title></circle>';
+  const palette = ['#1f719c', '#ba5946', '#19846e', '#7756a6', '#aa7031', '#397fc4', '#bb568a'];
+  const cache = new Map();
+  async function read(view, params = {}) {
+    const url = '/api/review/mirna/analysis?' + new URLSearchParams({ view, ...params });
+    if (cache.has(url)) return cache.get(url);
+    const response = await fetch(url, { headers: { Accept: 'application/json' } });
+    if (!response.ok || !response.headers.get('content-type')?.includes('json'))
+      throw Error(
+        'This review result is unavailable in the current preview. The sample browser remains available.',
+      );
+    const data = await response.json();
+    if (cache.size >= 12) cache.delete(cache.keys().next().value);
+    cache.set(url, data);
+    return data;
+  }
+  function csv(name, rows, keys = Object.keys(rows[0] || {})) {
+    const quote = (value) => {
+      let s = String(value ?? '');
+      if (!num(s) && /^\s*[=+@-]/.test(s)) s = "'" + s;
+      return '"' + s.replaceAll('"', '""') + '"';
+    };
+    const body = [keys, ...rows.map((r) => keys.map((k) => r[k]))]
+      .map((r) => r.map(quote).join(','))
+      .join('\r\n');
+    const a = document.createElement('a');
+    a.href = URL.createObjectURL(new Blob([body], { type: 'text/csv;charset=utf-8' }));
+    a.download = name + '.csv';
+    a.click();
+    setTimeout(() => URL.revokeObjectURL(a.href), 30000);
+  }
+  const tableState = new Map();
+  function table(id, rows, options = {}) {
+    const host = $(id);
+    if (!rows.length) {
+      host.innerHTML = empty('No rows match this selection.');
+      return;
+    }
+    const keys = options.keys || Object.keys(rows[0]);
+    const state = tableState.get(id) || { page: 0, sort: null, dir: 1 };
+    tableState.set(id, state);
+    const size = options.size || 15;
+    function draw() {
+      const sorted = rows.slice(),
+        k = state.sort;
+      if (k)
+        sorted.sort(
+          (a, b) =>
+            state.dir *
+            (num(a[k]) && num(b[k])
+              ? a[k] - b[k]
+              : String(a[k] ?? '').localeCompare(String(b[k] ?? ''), undefined, { numeric: true })),
+        );
+      const pages = Math.ceil(rows.length / size);
+      state.page = Math.min(state.page, pages - 1);
+      const start = state.page * size;
+      const th = keys
+        .map(
+          (key) =>
+            '<th scope="col" aria-sort="' +
+            (key !== k ? 'none' : state.dir > 0 ? 'ascending' : 'descending') +
+            '"><button data-sort="' +
+            esc(key) +
+            '">' +
+            esc(options.labels?.[key] || pretty(key)) +
+            (key !== k ? '' : state.dir > 0 ? ' ↑' : ' ↓') +
+            '</button></th>',
+        )
+        .join('');
+      const body = sorted
+        .slice(start, start + size)
+        .map(
+          (r) =>
+            '<tr class="' +
+            (options.active?.(r) ? 'mr-selected' : '') +
+            '">' +
+            keys.map((key) => '<td>' + (options.render?.[key]?.(r) ?? esc(fmt(r[key]))) + '</td>').join('') +
+            '</tr>',
+        )
+        .join('');
+      host.innerHTML =
+        tools(
+          '<small>' +
+            (start + 1) +
+            '–' +
+            Math.min(start + size, rows.length) +
+            ' of ' +
+            rows.length.toLocaleString() +
+            '</small>',
+          pages > 1
+            ? '<button data-page="-1" ' +
+                (!state.page ? 'disabled' : '') +
+                '>Previous</button><button data-page="1" ' +
+                (state.page + 1 === pages ? 'disabled' : '') +
+                '>Next</button>'
+            : '',
+          options.noExport ? '' : '<button data-csv>Download CSV</button>',
+        ) +
+        '<div class="mr-scroll" tabindex="0"><table aria-label="' +
+        esc(pretty(id)) +
+        '"><thead><tr>' +
+        th +
+        '</tr></thead><tbody>' +
+        body +
+        '</tbody></table></div>';
+      host.onclick = (e) => {
+        const b = e.target.closest('button');
+        if (!b) return;
+        if (b.hasAttribute('data-csv')) csv(id, sorted);
+        else if (b.dataset.sort) {
+          state.dir = k === b.dataset.sort ? -state.dir : 1;
+          state.sort = b.dataset.sort;
+          state.page = 0;
+          draw();
+        } else if (b.dataset.page) {
+          state.page += +b.dataset.page;
+          draw();
+        }
+      };
+    }
+    draw();
+  }
+  const params = () => Object.fromEntries(new URLSearchParams(location.search));
+  let revision = 0;
+  function change(key, value, replace = false) {
+    const p = params();
+    if (!p.study && p.cohort) p.study = p.cohort;
+    delete p.cohort;
+    const clears = {
+      wound: 'start edge',
+      metric: 'start edge',
+      family: 'start edge',
+      cutoff: 'start edge',
+      needle: 'start edge',
+      reference: 'gene mirnas score picked term offset',
+      study: 'layer sample scale contrast mirna condition direction mirnas offset gene picked term',
+      layer: 'sample scale mirna condition',
+      condition: 'sample',
+      contrast: 'mirna direction mirnas gene picked term offset',
+      direction: 'mirnas picked term offset',
+      evidence: 'score picked term offset',
+      mirnas: 'picked term offset',
+      gene: 'picked term offset',
+      score: 'picked term offset',
+      collection: 'term',
+      analysis: 'axis search focus',
+      reset: 'gene mirnas score picked term offset termSearch qcut',
+    };
+    for (const k of (clears[key] || '').split(' ')) delete p[k];
+    if (
+      key === 'sample' &&
+      p.condition &&
+      !Array.from(work.querySelector('[data-key=sample]')?.options || []).some((o) => o.value === value)
+    )
+      delete p.condition;
+    if (value === '' || key === 'reset') delete p[key];
+    else p[key] = value;
+    if (key === 'contrast' && !p.study) p.study = work.querySelector('[data-key=study]')?.value || '';
+    history[replace ? 'replaceState' : 'pushState'](
+      null,
+      '',
+      path + '?' + new URLSearchParams(p) + location.hash,
+    );
+    if (!['mirna', 'picked', 'term', 'focus', 'zoom', 'termZoom'].includes(key)) tableState.clear();
+    render();
+  }
+  let timer;
+  events.addEventListener('click', (e) => {
+    const b = e.target.closest('[data-set]');
+    if (!b) return;
+    clearTimeout(timer);
+    change(b.dataset.set, b.dataset.value);
+  });
+  events.addEventListener('change', (e) => {
+    const el = e.target;
+    if (el.hasAttribute('data-choice')) {
+      const choices = [...(el.closest('.mr-inline') || work).querySelectorAll('[data-choice]:checked')].map(
+        (x) => x.value,
+      );
+      if (choices.length > 6) {
+        el.checked = false;
+        return;
+      }
+      change('mirnas', choices.join(','));
+      return;
+    }
+    if (!el.dataset.key || el.type === 'search' || !el.reportValidity()) return;
+    clearTimeout(timer);
+    change(el.dataset.key, el.value);
+  });
+  events.addEventListener('input', (e) => {
+    const el = e.target;
+    if (el.type !== 'search' || !el.dataset.key) return;
+    clearTimeout(timer);
+    timer = setTimeout(() => change(el.dataset.key, el.value, true), 250);
+  });
+  window.addEventListener('popstate', (event) => {
+    clearTimeout(timer);
+    tableState.clear();
+    render();
+  });
+  const quantile = (sorted, p) => {
+    if (!sorted.length) return null;
+    const i = (sorted.length - 1) * p,
+      a = Math.floor(i);
+    return sorted[a] + (sorted[Math.ceil(i)] - sorted[a]) * (i - a);
+  };
+  function extent(values) {
+    let lo = Infinity,
+      hi = -Infinity;
+    for (const v of values)
+      if (num(v)) {
+        lo = Math.min(lo, +v);
+        hi = Math.max(hi, +v);
+      }
+    return !Number.isFinite(lo) ? [0, 1] : lo === hi ? [lo - 1, hi + 1] : [lo, hi];
+  }
+  function scatter(points, xLabel, yLabel, limits = {}) {
+    if (!points.length) return empty('No finite coordinates are available.');
+    const [xmin, xmax] = extent(points.map((r) => r.x).concat(limits.x || [])),
+      [ymin, ymax] = extent(points.map((r) => r.y).concat(limits.y || []));
+    const narrow = innerWidth < 620,
+      width = narrow ? 302 : 755,
+      left = narrow ? 61 : 84,
+      right = narrow ? 285 : 709;
+    const tick = (v) => (narrow ? String(Number(v.toPrecision(2))) : fmt(v));
+    const X = (x) => left + ((right - left) * (x - xmin)) / (xmax - xmin),
+      Y = (y) => 326 - (296 * (y - ymin)) / (ymax - ymin);
+    let s = '';
+    for (let i = 0; i <= 4; i++) {
+      const x = xmin + ((xmax - xmin) * i) / 4,
+        y = ymin + ((ymax - ymin) * i) / 4;
+      s += line(left, Y(y), right, Y(y)) + txt(left - 8, Y(y) + 4, tick(y), 'end') + txt(X(x), 349, tick(x));
+    }
+    for (const x of limits.x || []) s += line(X(x), 30, X(x), 326, '#8398a5');
+    for (const y of limits.y || []) s += line(left, Y(y), right, Y(y), '#8398a5');
+    for (const r of points)
+      s += dot(
+        X(r.x),
+        Y(r.y),
+        r.active ? 6 : narrow ? 2.5 : 3.6,
+        r.c || palette[0],
+        r.label + ' · ' + fmt(r.x) + ' / ' + fmt(r.y),
+        (r.attr || '') + (r.active ? ' stroke="#132b39" stroke-width="2"' : ' opacity=".78"'),
+      );
+    return svg(
+      xLabel + ' and ' + yLabel,
+      width,
+      390,
+      s +
+        txt((left + right) / 2, 378, narrow ? short(xLabel, 35) : xLabel) +
+        txt(0, 0, yLabel, 'middle', 'transform="translate(15 174) rotate(-90)"'),
+    );
+  }
+  function boxes(groups, title, key) {
+    const values = groups.flatMap((g) => g.values.map((v) => v.y));
+    if (!values.length) return empty('No measured values in this selection.');
+    const [lo, hi] = extent(values),
+      Y = (v) => 275 - ((v - lo) * 244) / (hi - lo);
+    const w = Math.max(540, 100 + groups.length * 72),
+      X = (i) => 94 + ((i + 0.5) * (w - 113)) / groups.length;
+    let grid = '',
+      marks = '',
+      pairs = '';
+    const donors = new Map();
+    for (let i = 0; i < 5; i++) {
+      const value = lo + ((hi - lo) * i) / 4;
+      grid += line(76, Y(value), w - 18, Y(value)) + txt(69, Y(value) + 4, fmt(value), 'end');
+    }
+    groups.forEach((g, i) => {
+      const sorted = g.values
+        .map((v) => v.y)
+        .filter(num)
+        .sort((a, b) => a - b);
+      if (!sorted.length) return;
+      const q = [0, 0.25, 0.5, 0.75, 1].map((p) => quantile(sorted, p)),
+        x = X(i),
+        color = palette[i % palette.length];
+      const label = esc(g.name + ' · min / Q1 / median / Q3 / max  ' + q.map(fmt).join(' / '));
+      marks +=
+        '<g ' +
+        (g.attr || '') +
+        '><title>' +
+        label +
+        '</title>' +
+        line(x, Y(q[0]), x, Y(q[4]), color) +
+        '<rect x="' +
+        (x - 18) +
+        '" y="' +
+        Y(q[3]) +
+        '" width="36" height="' +
+        Math.max(1, Y(q[1]) - Y(q[3])) +
+        '" fill="#e9f1f6" stroke="' +
+        color +
+        '"/>' +
+        line(x - 18, Y(q[2]), x + 18, Y(q[2]), '#1b2b3a') +
+        txt(0, 0, short(g.name, 22), 'end', 'transform="translate(' + x + ' 294) rotate(-43)"') +
+        '</g>';
+      if (key)
+        g.values.forEach((v, j) => {
+          if (!num(v.y)) return;
+          const xx = x + ((j * 13) % 19) - 9,
+            yy = Y(v.y);
+          marks += dot(xx, yy, 4, color, v.name + ' · ' + fmt(v.y), set(key, v.name));
+          if (v.donor && !/^(NA|unknown|none|-)$/i.test(v.donor)) {
+            if (!donors.has(v.donor)) donors.set(v.donor, []);
+            donors.get(v.donor).push([xx, yy, i]);
+          }
+        });
+    });
+    for (const pair of donors.values())
+      if (pair.length === 2 && pair[0][2] !== pair[1][2])
+        pairs += line(...pair[0].slice(0, 2), ...pair[1].slice(0, 2), '#748c9c');
+    return svg(title, w, 414, grid + pairs + marks);
+  }
+  function tree(ord) {
+    if (!ord.tree.length) return empty('No verified linkage order is available for this matrix.');
+    const n = ord.points.length,
+      xy = [],
+      max = Math.max(...ord.tree.map((t) => t[2]), 1);
+    let y = 16,
+      body = '';
+    function visit(i) {
+      if (i < n) {
+        const name = ord.points[i].gsm;
+        xy[i] = [585, y];
+        body += txt(594, y + 4, name, 'start', set('sample', name));
+        y += 20;
+      } else {
+        const [a, b, d] = ord.tree[i - n];
+        visit(a);
+        visit(b);
+        const x = 585 - (d / max) * 562;
+        body +=
+          line(x, xy[a][1], ...xy[a], '#54788a') +
+          line(x, xy[b][1], ...xy[b], '#54788a') +
+          line(x, xy[a][1], x, xy[b][1], '#54788a') +
+          '<title>' +
+          esc(fmt(d)) +
+          '</title>';
+        xy[i] = [x, (xy[a][1] + xy[b][1]) / 2];
+      }
+    }
+    visit(n + ord.tree.length - 1);
+    return svg(
+      'Archived sample clustering',
+      715,
+      y + 32,
+      body + txt(310, y + 15, 'Euclidean height · ' + fmt(max) + ' (left) to 0 (right)'),
+    );
+  }
+  function heat(rows, samples, p) {
+    const means = p.group === 'mean',
+      z = p.color !== 'value';
+    const labels = unique(samples.map((r) => (means ? r.condition : r.gsm)));
+    const cols = labels.map((label) => samples.filter((s) => (means ? s.condition : s.gsm) === label));
+    const matrix = rows.map((row) => {
+      const values = cols.map((group) => {
+        const xs = group.map((s) => row.values[s.i]).filter(num);
+        return xs.length ? xs.reduce((a, b) => a + b, 0) / xs.length : null;
+      });
+      if (!z) return values;
+      const xs = values.filter(num),
+        mean = xs.reduce((a, b) => a + b, 0) / xs.length;
+      const sd = Math.sqrt(xs.reduce((a, b) => a + (b - mean) ** 2, 0) / xs.length);
+      return values.map((v) => (v === null ? null : sd ? (v - mean) / sd : 0));
+    });
+    const [lo, hi] = z ? [-3, 3] : extent(matrix.flat());
+    const narrow = innerWidth < 620;
+    const left = narrow ? 130 : 202;
+    const w = Math.max(narrow ? 300 : 680, left + 30 + labels.length * 25),
+      step = (w - left - 30) / labels.length;
+    let body = '';
+    labels.forEach((label, i) => {
+      body += txt(
+        0,
+        0,
+        short(label, 16),
+        'start',
+        'transform="translate(' + (left + (i + 0.42) * step) + ' 108) rotate(-68)"',
+      );
+    });
+    rows.forEach((r, j) => {
+      const y = 117 + j * 24;
+      body += txt(left - 10, y + 16, short(r.name, narrow ? 17 : 26), 'end', set('mirna', r.id));
+      matrix[j].forEach((v, i) => {
+        const t = Math.min(1, Math.max(0, (v - lo) / (hi - lo))),
+          a = t < 0.5 ? [41, 110, 167] : [191, 72, 53];
+        const fill =
+          v === null
+            ? '#b6bfc7'
+            : 'rgb(' + a.map((c) => Math.round(248 + (c - 248) * Math.abs(t * 2 - 1))).join(',') + ')';
+        body +=
+          '<rect ' +
+          set('mirna', r.id) +
+          ' x="' +
+          (left + i * step) +
+          '" y="' +
+          y +
+          '" width="' +
+          (step - 0.8) +
+          '" height="23" fill="' +
+          fill +
+          '"><title>' +
+          esc(r.name + ' · ' + labels[i] + ' · ' + fmt(v)) +
+          '</title></rect>';
+      });
+    });
+    return (
+      note(
+        'Blue ' +
+          fmt(lo) +
+          ' · white ' +
+          fmt((lo + hi) / 2) +
+          ' · red ' +
+          fmt(hi) +
+          ' · gray missing. ' +
+          (z ? 'Row z-scores use population SD, constant rows are zero and colors saturate at ±3. ' : '') +
+          'Select a row to inspect its profile.',
+      ) + svg('Expression heatmap', w, 132 + rows.length * 24, body)
+    );
+  }
+  const byName = (r, q) => contains([r.name, r.accession, r.id, r.feature, r.cluster].join(' '), q);
+  const exact = (r, q) =>
+    [
+      r.id,
+      r.name,
+      r.accession,
+      r.cluster,
+      r.feature,
+      ...String(r.accession || '').split(/[,;] */),
+      ...String(r.name || '').split(/[,;] */),
+    ].includes(q);
+  const sampleCell = (r) =>
+    records.some((x) => x.id === r.gsm)
+      ? '<a href="' + link({ dataset: r.gsm }) + '">' + esc(r.gsm) + '</a>'
+      : esc(r.gsm);
+  const studyMenu = (list, key) =>
+    menu(
+      'study',
+      'Study',
+      list.map((s) => [
+        s.study,
+        s.study + ' · ' + pretty(s.domain) + ' · ' + (s.species || 'Study screening'),
+      ]),
+      key,
+    );
+  async function expression(c, p) {
+    const id = p.study || c.studies[0].study,
+      study = c.studies.find((s) => s.study === id);
+    if (!study) throw Error('Unknown study. Reset Expression Explorer to select an indexed study.');
+    const layers = c.layers.filter((l) => l.study === id);
+    const layer = p.layer
+      ? layers.find((l) => l.id === p.layer)
+      : layers.find((l) => l.samples?.includes(p.sample)) || layers[0];
+    const qc = await read('qc', { study: id });
+    const controls = tools(
+      studyMenu(c.studies, id),
+      layers.length
+        ? menu(
+            'layer',
+            'Expression source',
+            layers.map((l) => [l.id, pretty(l.layer) + ' · ' + l.count + ' columns · ' + l.unit]),
+            layer?.id,
+          )
+        : '',
+    );
+    let html = panel(
+      'Study and sample coverage',
+      controls +
+        '<p>' +
+        esc(study.study_title) +
+        '</p>' +
+        note(
+          esc(study.GSM) +
+            ' catalog records · ' +
+            esc(study.measurement_units) +
+            ' measurement units. QC counts refer to the core pipeline. A blank is unreported. Separate layers can describe the same samples.',
+        ) +
+        '<details ' +
+        (!layer ? 'open' : '') +
+        '><summary>Sample metadata, QC and exclusions</summary><div id="mr-qc"></div></details>',
+    );
+    const after = [() => table('mr-qc', qc.rows, { render: { gsm: sampleCell } })];
+    if (!layer)
+      return {
+        html:
+          html +
+          empty('No matching expression matrix is indexed. See the sample records for scope and exclusions.'),
+        after,
+      };
+    const data = await read('matrix', { layer: layer.id, scale: p.scale || 'source' });
+    const all = data.samples.map((s, i) => ({
+      ...s,
+      i,
+      condition: s.model_condition || s.stratum || 'Unspecified',
+    }));
+    const samples = all.filter((s) => !p.condition || s.condition === p.condition);
+    const focus = samples.find((s) => s.gsm === p.sample) || samples[0];
+    html += panel(
+      'Expression matrix',
+      tools(
+        menu(
+          'scale',
+          'Measurement scale',
+          [
+            ['source', layer.unit],
+            ...(data.alternate
+              ? [['normalized', layer.layer === 'author64' ? 'TMM log₂ CPM' : 'CPM from mature counts']]
+              : []),
+          ],
+          p.scale,
+        ),
+        menu(
+          'condition',
+          'Condition',
+          [['', 'All conditions'], ...unique(all.map((s) => s.condition))],
+          p.condition,
+        ),
+        menu(
+          'sample',
+          'Library',
+          samples.map((s) => [s.gsm, s.gsm + ' · ' + s.title]),
+          focus?.gsm,
+        ),
+        field('search', 'miRNA, accession or source ID', p.search || ''),
+      ) +
+        note(
+          esc(data.unit) +
+            ' · ' +
+            samples.length +
+            ' columns · ' +
+            data.rows.length.toLocaleString() +
+            ' features. Values retain the selected source scale. Shared mature sequences may have several names. Source-specific features retain their original identifiers.',
+        ) +
+        (p.sample && focus?.gsm !== p.sample
+          ? empty(
+              'The requested library is unavailable in this layer. The selector shows the displayed library.',
+            )
+          : '') +
+        '<div id="mr-rank"></div><button id="mr-matrix-export">Download matching matrix</button>',
+    );
+    if (!focus) {
+      after.push(() => {
+        $('mr-matrix-export').disabled = true;
+      });
+      return { html: html + empty('No libraries in this condition.'), after };
+    }
+    const ranked = data.rows
+      .filter((r) => byName(r, p.search || ''))
+      .sort((a, b) => (b.values[focus.i] ?? -Infinity) - (a.values[focus.i] ?? -Infinity));
+    const chosen = ranked.find((r) => exact(r, p.mirna)) || ranked[0];
+    const matrix = ranked.map((r) => ({
+      id: r.id,
+      name: r.name,
+      accession: r.accession,
+      ...Object.fromEntries(samples.map((s) => [s.gsm, r.values[s.i]])),
+    }));
+    after.push(() => {
+      table(
+        'mr-rank',
+        ranked.map((r) => ({
+          name: r.name,
+          accession: r.accession,
+          id: r.id,
+          value: r.values[focus.i],
+        })),
+        {
+          labels: { value: focus.gsm },
+          active: (r) => r.id === chosen.id,
+          render: { name: (r) => action('mirna', r.id, r.name) },
+        },
+      );
+      $('mr-matrix-export').disabled = !matrix.length;
+      $('mr-matrix-export').onclick = () => csv(id + '-' + (p.scale || 'source'), matrix);
+    });
+    if (chosen) {
+      const groups = unique(samples.map((s) => s.condition));
+      const identifiers = (chosen.accession || '').split(/[,;] */).filter((k) => /^MIMAT\d+$/.test(k));
+      const targetLink =
+        identifiers.length && identifiers.length <= 6
+          ? '<a href="' +
+            link({
+              tab: 'targets',
+              study: id,
+              reference: layer.species,
+              mirnas: identifiers.join(','),
+            }) +
+            '">Explore reference targets and enrichment</a>'
+          : '';
+      const reference = identifiers.length
+        ? targetLink +
+          note(
+            'miRBase 23.1 · ' +
+              identifiers
+                .map(
+                  (k) =>
+                    '<a target="_blank" rel="noopener" href="https://www.mirbase.org/mature/' +
+                    k +
+                    '">' +
+                    k +
+                    '</a>',
+                )
+                .join(' · ') +
+              (chosen.sequence ? ' · <code>' + esc(chosen.sequence) + '</code>' : ''),
+          )
+        : '';
+      const selected = samples.map((s) => ({
+        gsm: s.gsm,
+        condition: s.condition,
+        donor_or_block: s.donor_or_block,
+        value: chosen.values[s.i],
+      }));
+      const bars = ranked.slice(0, 10);
+      if (!bars.includes(chosen)) bars.push(chosen);
+      const [min, max] = extent([0, ...bars.map((r) => r.values[focus.i])]),
+        X = (v) => 196 + (326 * (v - min)) / (max - min);
+      html += panel(
+        'Expression profile',
+        (p.mirna && !exact(chosen, p.mirna)
+          ? empty('The requested feature does not match this selection. Showing the first matching row.')
+          : '') +
+          '<h3>' +
+          esc(chosen.name) +
+          '</h3>' +
+          reference +
+          note(esc([chosen.accession, chosen.id, data.unit].filter(Boolean).join(' · '))) +
+          '<div class="mr-grid"><div><h3>Highest values in ' +
+          esc(focus.gsm) +
+          '</h3>' +
+          svg(
+            'Top ten features and selection',
+            625,
+            bars.length * 29 + 15,
+            bars
+              .map((r, i) => {
+                const y = 6 + i * 29,
+                  v = r.values[focus.i],
+                  x = X(v ?? 0);
+                return (
+                  '<g ' +
+                  set('mirna', r.id) +
+                  '><title>' +
+                  esc(r.name + ' · ' + fmt(v)) +
+                  '</title>' +
+                  txt(188, y + 14, short(r.name), 'end') +
+                  '<rect x="' +
+                  Math.min(x, X(0)) +
+                  '" y="' +
+                  y +
+                  '" width="' +
+                  Math.abs(x - X(0)) +
+                  '" height="20" fill="' +
+                  (r === chosen ? '#17639a' : '#8ab8d3') +
+                  '"/>' +
+                  txt(532, y + 14, fmt(v), 'start') +
+                  '</g>'
+                );
+              })
+              .join(''),
+          ) +
+          '</div><div><h3>Across conditions</h3>' +
+          boxes(
+            groups.map((g) => ({
+              name: g,
+              values: selected
+                .filter((s) => s.condition === g)
+                .map((s) => ({ name: s.gsm, y: s.value, donor: s.donor_or_block })),
+            })),
+            'Condition profiles',
+            'sample',
+          ) +
+          '</div></div>' +
+          note(
+            'Boxes show quartiles and median, with whiskers to observed extremes. Lines join an annotated donor or block only when exactly two observations span different conditions. Select a point to inspect its library.',
+          ) +
+          '<details><summary>Profile values by library</summary><div id="mr-profile"></div></details>',
+      );
+      after.push(() =>
+        table('mr-profile', selected, { render: { gsm: (r) => action('sample', r.gsm, r.gsm) } }),
+      );
+      const top = Number(p.top) || 20,
+        shown = ranked.slice(0, Math.min(top, 100));
+      if (!shown.includes(chosen)) shown.push(chosen);
+      html += panel(
+        'Expression heatmap',
+        tools(
+          menu(
+            'group',
+            'Columns',
+            [
+              ['sample', 'Libraries'],
+              ['mean', 'Condition means'],
+            ],
+            p.group,
+          ),
+          menu(
+            'color',
+            'Color scale',
+            [
+              ['z', 'Row z-score'],
+              ['value', data.unit],
+            ],
+            p.color,
+          ),
+          menu('top', 'Top features', [10, 20, 50, 100], top),
+        ) +
+          note(
+            'Ranked in ' +
+              esc(focus.gsm) +
+              ', plus the selected feature. Means use available values on the displayed scale.',
+          ) +
+          heat(shown, samples, p),
+      );
+    }
+    html += panel(
+      'Expression distribution',
+      note(
+        'All measured features per library on the displayed scale, including zeros. Select a box to inspect its library.',
+      ) +
+        boxes(
+          samples.map((s) => ({
+            name: s.gsm,
+            attr: set('sample', s.gsm),
+            values: data.rows.map((r) => ({ y: r.values[s.i] })),
+          })),
+          'Library distributions',
+        ),
+    );
+    const o = data.ordination;
+    if (o) {
+      const colors = unique(all.map((s) => s.condition));
+      const points = o.points
+        .filter((r) => num(r.x) && num(r.y))
+        .map((r) => ({ ...r, condition: all.find((s) => s.gsm === r.gsm)?.condition || 'Unspecified' }));
+      const axis = (i) =>
+        'PC' + (i + 1) + (num(o.variance[i]) ? ' (' + (100 * o.variance[i]).toFixed(1) + '%)' : '');
+      html += panel(
+        'PCA and sample clustering',
+        note(
+          esc(o.scope) +
+            '. These saved analyses retain the original sample set and preprocessing when display filters change.',
+        ) +
+          '<div class="mr-grid"><div><h3>Principal components</h3>' +
+          scatter(
+            points.map((r) => ({
+              ...r,
+              c: palette[colors.indexOf(r.condition) % palette.length],
+              label: r.gsm + ' · ' + r.condition,
+              active: r.gsm === focus.gsm,
+              attr: set('sample', r.gsm),
+            })),
+            axis(0),
+            axis(1),
+          ) +
+          note(
+            colors
+              .map((g, i) => '<span style="color:' + palette[i % palette.length] + '">●</span> ' + esc(g))
+              .join(' &nbsp; '),
+          ) +
+          '</div><div><h3>Hierarchical clustering</h3>' +
+          tree(o) +
+          '</div></div><details><summary>Coordinates</summary><div id="mr-pca"></div></details>',
+      );
+      after.push(() => table('mr-pca', points, { render: { gsm: (r) => action('sample', r.gsm, r.gsm) } }));
+    } else
+      html += panel(
+        'PCA and sample clustering',
+        empty('No matching study-wide coordinates or linkage were verified for this layer.'),
+      );
+    return { html, after };
+  }
+  function comparison(c, p) {
+    const supplied = c.contrasts.find((r) => r.version === p.contrast);
+    const id = p.study || supplied?.study || 'GSE245676';
+    const list = c.contrasts.filter((r) => r.study === id);
+    const item = p.contrast ? list.find((r) => r.version === p.contrast) : list[0];
+    const choices = list.map((r) => [r.version, r.case + ' vs ' + r.reference + ' · ' + r.version]);
+    const controls = tools(
+      menu(
+        'study',
+        'Study',
+        c.studies.map((s) => [
+          s.study,
+          s.study +
+            ' · ' +
+            pretty(s.domain) +
+            ' · ' +
+            c.contrasts.filter((r) => r.study === s.study).length +
+            ' comparisons',
+        ]),
+        id,
+      ),
+      choices.length ? menu('contrast', 'Reviewed comparison', choices, item?.version) : '',
+    );
+    let html = controls;
+    if (!item)
+      return {
+        html: panel(
+          'Study design',
+          controls +
+            empty('No matching preferred comparison. Select an indexed study and design.') +
+            (list.length ? action('contrast', list[0].version, 'Open the first available comparison') : ''),
+        ),
+      };
+    html +=
+      flag(item.level) +
+      ' <b>' +
+      esc(item.case) +
+      ' (' +
+      esc(item.n_case) +
+      ') vs ' +
+      esc(item.reference) +
+      ' (' +
+      esc(item.n_ref) +
+      ')</b>' +
+      note(
+        esc(item.version) +
+          ' · ' +
+          esc(item.species) +
+          ' · ' +
+          esc(item.model) +
+          ' · ' +
+          esc(pretty(item.effect_unit)),
+      ) +
+      note(
+        esc(item.tested) +
+          ' tested · ' +
+          esc(item.BH05) +
+          ' at archived BH &lt; 0.05 · ' +
+          esc(item.up) +
+          ' up · ' +
+          esc(item.down) +
+          ' down. ' +
+          esc(item.original_design_note),
+      ) +
+      '<details><summary>Original review note</summary><p lang="zh">' +
+      esc(item.note) +
+      '</p></details>';
+    return { item, html: panel('Study design', html) };
+  }
+  async function differential(c, p) {
+    const base = comparison(c, p),
+      item = base.item;
+    if (!item) return base;
+    const data = await read('differential', { contrast: item.version });
+    const reversed = p.reverse === 'yes',
+      sign = reversed ? -1 : 1,
+      q = +(p.q ?? 0.05),
+      threshold = +(p.fold ?? 0);
+    const all = data.rows.map((r, i) => ({
+      ...r,
+      index: i,
+      effect: num(r.effect) ? sign * r.effect : null,
+    }));
+    const pass = (r) => num(r.q) && num(r.effect) && r.q <= q && Math.abs(r.effect) >= threshold;
+    const filtered = all
+      .filter(
+        (r) =>
+          byName(r, p.search || '') &&
+          (p.show !== 'hits' || pass(r)) &&
+          (!p.sign || (p.sign === 'up' ? num(r.effect) && r.effect > 0 : num(r.effect) && r.effect < 0)),
+      )
+      .sort((a, b) => (a.q ?? 2) - (b.q ?? 2));
+    const selected = filtered.find((r) => String(r.index) === p.mirna || exact(r, p.mirna)) || filtered[0];
+    const Y = (v) => -Math.log10(Math.max(1e-300, v));
+    const points = filtered
+      .filter((r) => num(r.q) && num(r.effect))
+      .map((r) => ({
+        x: r.effect,
+        y: Y(r.q),
+        label: r.name,
+        c: pass(r) ? (r.effect > 0 ? '#b74939' : '#196694') : '#9baab5',
+        active: r === selected,
+        attr: set('mirna', r.index),
+      }));
+    const hit = filtered.filter(pass);
+    let detail = '';
+    if (selected) {
+      const direction = selected.effect * sign > 0 ? 'up' : 'down';
+      const accessions = (selected.accession || '').split(/[,;] */).filter((x) => /^MIMAT\d+$/.test(x));
+      const links = [
+        '<a href="' +
+          link({
+            tab: 'expression',
+            study: item.study,
+            mirna: selected.accession?.split(/[,;] */)[0] || selected.name,
+          }) +
+          '">Inspect expression</a>',
+      ];
+      if (
+        accessions.length &&
+        accessions.length <= 6 &&
+        num(selected.q) &&
+        selected.q < 0.05 &&
+        selected.effect
+      )
+        links.push(
+          '<a href="' +
+            link({
+              tab: 'targets',
+              study: item.study,
+              contrast: item.version,
+              direction,
+              mirnas: accessions.join(','),
+            }) +
+            '">Inspect archived targets</a>',
+        );
+      detail =
+        '<h3>' +
+        esc(selected.name) +
+        '</h3>' +
+        note(
+          esc(selected.accession || selected.feature || selected.cluster) +
+            ' · effect ' +
+            fmt(selected.effect) +
+            ' · P ' +
+            fmt(selected.p) +
+            ' · adjusted P ' +
+            fmt(selected.q),
+        ) +
+        tools(...links);
+    }
+    const html =
+      base.html +
+      panel(
+        'Differential expression',
+        tools(
+          menu(
+            'reverse',
+            'Direction',
+            [
+              ['no', 'Case vs reference'],
+              ['yes', 'Reference vs case'],
+            ],
+            p.reverse,
+          ),
+          cutoff('q', 'Maximum adjusted P', q),
+          cutoff('fold', 'Minimum |effect|', threshold, 1000),
+          menu(
+            'show',
+            'Rows',
+            [
+              ['all', 'All tested'],
+              ['hits', 'Passing thresholds'],
+            ],
+            p.show,
+          ),
+          menu(
+            'sign',
+            'Effect sign',
+            [
+              ['', 'Both'],
+              ['up', 'Positive'],
+              ['down', 'Negative'],
+            ],
+            p.sign,
+          ),
+          field('search', 'Feature or accession', p.search || ''),
+        ) +
+          note(
+            'Reversing the contrast negates the saved effect. P values and the original multiple-testing family stay fixed. Only reviewed designs are selectable. Targets use the archived direction and eligibility rules.',
+          ) +
+          flag(hit.length + ' passing in view') +
+          note(
+            'Red · ' +
+              hit.filter((r) => r.effect > 0).length +
+              ' positive &nbsp; Blue · ' +
+              hit.filter((r) => r.effect < 0).length +
+              ' negative &nbsp; Gray · outside thresholds. Missing coordinates are omitted. Zero adjusted P is plotted at 300.',
+          ) +
+          scatter(points, 'Effect · ' + pretty(item.effect_unit), '−log₁₀ adjusted P', {
+            x: [-threshold, threshold],
+            y: [0, Y(q)],
+          }) +
+          detail +
+          '<div id="mr-differential"></div>',
+      ) +
+      panel('Comparison samples', '<div id="mr-design"></div>');
+    return {
+      html,
+      after: [
+        () => {
+          table('mr-differential', filtered, {
+            keys: ['name', 'accession', 'cluster', 'feature', 'effect', 'se', 'p', 'q'],
+            labels: { p: 'P', q: 'Adjusted P', se: 'SE' },
+            active: (r) => r === selected,
+            render: { name: (r) => action('mirna', r.index, r.name) },
+          });
+          table('mr-design', data.samples, {
+            keys: Object.keys(data.samples[0] || {}).filter((k) => data.samples.some((r) => r[k])),
+            render: { gsm: sampleCell },
+          });
+        },
+      ],
+    };
+  }
+  function zoom(key, value) {
+    return tools(
+      action(key, Math.max(0.75, value - 0.25), 'Zoom out'),
+      action(key, 1, 'Reset zoom'),
+      action(key, Math.min(3, value + 0.25), 'Zoom in'),
+      '<small>' + Math.round(value * 100) + '%</small>',
+    );
+  }
+  function networkGraph(rows, p) {
+    if (!rows.length) return empty('No edges match the selected direction, evidence and filters.');
+    const limit = [12, 24, 40, 100].includes(+p.edgeCount) ? +p.edgeCount : 12;
+    const shown = rows.slice(0, limit);
+    const left = unique(shown.map(r => r.MIMAT));
+    const right = unique(shown.map(r => r.target_entrez));
+    const narrow = innerWidth < 620;
+    const w = narrow ? 300 : 810, x = narrow ? 116 : 245, X = narrow ? 213 : 557;
+    const h = Math.max(220, Math.max(left.length, right.length) * 25 + 46);
+    const pos = (keys,k) => 34 + (keys.indexOf(k)+.5)*(h-46)/keys.length;
+    let body = txt(x-11,18,'Mature miRNA','end') + txt(X+10,18,'Target gene','start');
+    for (const r of shown) {
+      const y = pos(left,r.MIMAT), Y = pos(right,r.target_entrez);
+      const path = 'M'+x+' '+y+' C'+(x+(X-x)*.4)+' '+y+' '+(X-(X-x)*.4)+' '+Y+' '+X+' '+Y;
+      body += '<g '+set('picked',r.target_entrez)+'><title>'+esc(r.mature_name+' → '+(r.target_symbol||r.target_entrez))+'</title>'+
+        '<path d="'+path+'" fill="none" stroke="'+(p.picked===r.target_entrez?'#125f9c':'#78a0b2')+'"/>'+
+        '<path d="'+path+'" fill="none" stroke="transparent" stroke-width="8"/></g>';
+    }
+    for (const k of left) {
+      const y = pos(left,k), name = shown.find(r=>r.MIMAT===k).mature_name;
+      body += '<g '+set('mirnas',k)+'>'+dot(x,y,6,palette[0],name+' · '+k)+
+        txt(x-11,y+4,short(name,narrow?15:32),'end')+'</g>';
+    }
+    for (const k of right) {
+      const y = pos(right,k), name = shown.find(r=>r.target_entrez===k).target_symbol||k;
+      body += '<g '+set('picked',k)+'>'+dot(X,y,6,k===p.picked?palette[1]:palette[2],name+' · '+k)+
+        txt(X+10,y+4,short(name,narrow?10:32),'start')+'</g>';
+    }
+    const scale = Math.max(.75,Math.min(+p.zoom||1,3));
+    return note('First '+shown.length+' edges on this page. Select a miRNA to narrow the query or a gene to inspect evidence. The full filtered set drives enrichment.')+
+      tools(menu('edgeCount','Edges in graph',[12,24,40,100],limit),zoom('zoom',scale))+
+      svg('miRNA and target gene network',w,h,body,scale);
+  }
+  function termPlot(rows, p) {
+    if (!rows.length) return '';
+    const narrow = window.innerWidth < 620;
+    const shown = rows.slice(0, 20),
+      count = Math.max(...shown.map((r) => +r.overlap));
+    const max = Math.max(1, ...shown.map((r) => +r.fold_enrichment));
+    const score = (r) => -Math.log10(Math.max(+r.bh_fdr, 1e-300));
+    const darkest = Math.max(1, ...shown.map(score));
+    const scale = Math.max(0.75, Math.min(+p.termZoom || 1, 3));
+    const w = narrow ? 309 : 925,
+      start = narrow ? 162 : 407,
+      span = w - start - 24;
+    const step = narrow ? 32 : 34,
+      h = shown.length * step + 68;
+    let body = '';
+    for (let i = 0; i <= 4; i++) {
+      const x = start + (span * i) / 4;
+      body += line(x, 7, x, h - 44) + txt(x, h - 25, Number(((max * i) / 4).toPrecision(2)));
+    }
+    shown.forEach((r, i) => {
+      const y = 21 + i * step,
+        t = score(r) / darkest;
+      const color =
+        'rgb(' + [207, 231, 240].map((v, j) => Math.round(v + ([35, 89, 136][j] - v) * t)).join(',') + ')';
+      body +=
+        '<g ' +
+        set('term', r.term) +
+        '><title>' +
+        esc(r.term + ' · ' + r.name + ' · BH ' + fmt(r.bh_fdr)) +
+        '</title>' +
+        '<rect x="0" y="' +
+        (y - step / 2) +
+        '" width="' +
+        w +
+        '" height="' +
+        step +
+        '" fill="transparent"/>' +
+        txt(start - 12, y + 4, short(pretty(r.name), narrow ? 19 : 51), 'end') +
+        dot(
+          start + (span * r.fold_enrichment) / max,
+          y,
+          3 + 9 * Math.sqrt(r.overlap / count),
+          color,
+          r.term + ' · ' + r.name + ' · BH ' + fmt(r.bh_fdr),
+          p.term === r.term ? 'stroke="#123345" stroke-width="2"' : '',
+        ) +
+        '</g>';
+    });
+    return (
+      note(
+        'Top ' +
+          shown.length +
+          ' terms by adjusted P. Dot size shows overlapping genes. Darker blue means smaller adjusted P (−log₁₀ scale).',
+      ) +
+      svg('Term enrichment', w, h, body + txt(start + span / 2, h - 4, 'Fold enrichment'), scale) +
+      zoom('termZoom', scale)
+    );
+  }
+  const backgroundPanel =
+    '<details id="mr-background"><summary>View eligible background genes</summary><div></div></details>';
+  function bindBackground(query, expected) {
+    const box = $('mr-background');
+    if (!box) return;
+    const host = box.querySelector('div');
+    const params = { collection: query.collection, evidence: query.evidence };
+    if (query.reference) params.reference = query.reference;
+    else Object.assign(params, { contrast: query.contrast, direction: query.direction });
+    const load = async () => {
+      if (!box.open || host.dataset.loaded) return;
+      host.dataset.loaded = 'yes';
+      host.innerHTML = note('Reading archived background membership…');
+      try {
+        const data = await read('background', params);
+        if (!box.isConnected) return;
+        if (expected != null && data.rows.length !== Number(expected))
+          throw Error('The membership count differs from the reviewed background.');
+        host.innerHTML =
+          note(
+            data.rows.length.toLocaleString() +
+              ' eligible Entrez genes. Symbols come from the archived species annotation. Missing symbols retain the original ID.',
+          ) +
+          '<label>Search background genes<input type="search" placeholder="Gene symbol or Entrez ID"></label><div id="mr-background-genes"></div>';
+        const input = host.querySelector('input');
+        const draw = () => {
+          tableState.delete('mr-background-genes');
+          table(
+            'mr-background-genes',
+            data.rows.filter((r) => contains(r.symbol + ' ' + r.entrez, input.value)),
+            {
+              labels: { entrez: 'Entrez ID', symbol: 'Gene symbol' },
+              render: {
+                entrez: (r) =>
+                  '<a href="https://www.ncbi.nlm.nih.gov/gene/' +
+                  encodeURIComponent(r.entrez) +
+                  '" target="_blank" rel="noopener">' +
+                  esc(r.entrez) +
+                  '</a>',
+              },
+            },
+          );
+        };
+        input.oninput = draw;
+        draw();
+      } catch (error) {
+        delete host.dataset.loaded;
+        host.innerHTML = empty(esc(error.message));
+      }
+    };
+    box.ontoggle = load;
+    load();
+  }
+  async function targets(c, p) {
+    const ref = p.reference || '';
+    const source = tools(
+      menu(
+        'reference',
+        'Target source',
+        [
+          ['', 'Reviewed differential set'],
+          ['human', 'Human mature reference'],
+          ['mouse', 'Mouse mature reference'],
+        ],
+        ref,
+      ),
+    );
+    const base = ref
+        ? {
+            html: panel(
+              'Species reference',
+              note(
+                'Choose one to six mature identifiers. This lookup spans reference interactions across studies and is independent of expression and differential significance.',
+              ),
+            ),
+            item: { version: ref },
+          }
+        : comparison(c, p),
+      item = base.item;
+    if (!item) return { html: source + base.html };
+    const query = {
+      reference: ref,
+      contrast: item.version,
+      direction: p.direction || 'up',
+      evidence: p.evidence || 'experimental_reporter',
+      gene: p.gene || '',
+      mirnas: p.mirnas || '',
+      score: p.score || 0,
+    };
+    const collection = p.collection || 'GO',
+      offset = Number(p.offset) || 0;
+    const [first, edges, terms] = await Promise.all([
+      read('network', query),
+      offset ? read('network', { ...query, offset }) : null,
+      read('terms', { ...query, collection }),
+    ]);
+    const page = edges || first,
+      selected = query.mirnas.split(',').filter(Boolean),
+      pred = query.evidence === 'computational_prediction';
+    const missing = selected.filter((id) => !first.choices.some(([k]) => k === id));
+    const choices = first.choices
+      .map(
+        ([k, name]) =>
+          '<label><input type="checkbox" data-choice value="' +
+          esc(k) +
+          '" ' +
+          (selected.includes(k) ? 'checked' : selected.length >= 6 ? 'disabled' : '') +
+          '>' +
+          esc(name + ' · ' + k) +
+          '</label>',
+      )
+      .join('');
+    const labels = selected.map((k) =>
+      action('mirnas', selected.filter((x) => x !== k).join(','), 'Remove ' + k),
+    );
+    const filters =
+      tools(
+        ref
+          ? ''
+          : menu(
+              'direction',
+              'Archived direction',
+              [
+                ['up', 'Up in case'],
+                ['down', 'Down in case'],
+              ],
+              query.direction,
+            ),
+        menu(
+          'evidence',
+          'Evidence family',
+          [
+            ['experimental_reporter', 'Reporter-supported · curated'],
+            ['computational_prediction', 'Predicted · miRDB v6'],
+          ],
+          query.evidence,
+        ),
+        pred ? cutoff('score', 'Minimum prediction score', query.score, 100) : '',
+        field('gene', 'Gene symbol or Entrez ID', query.gene),
+        action('reset', '', 'Reset filters'),
+      ) +
+      '<details id="mr-choices" ' +
+      (ref && !selected.length ? 'open' : '') +
+      '><summary>Choose up to six mature miRNAs · ' +
+      (selected.length || (ref ? 'None' : 'All')) +
+      ' of ' +
+      first.choices.length +
+      '</summary><label>Find a mature name or accession<input type="search" id="mr-choice-search"></label><div class="mr-selection">' +
+      (choices || 'No mapped mature identifiers.') +
+      '</div></details>' +
+      tools(...labels) +
+      (missing.length ? empty('Some selected accessions have no edges in this evidence family.') : '') +
+      note(
+        'Reporter assays from miRTarBase v11 and, for human, miRVerified v4 provide experimental support in their original context. miRDB v6 predictions retain archived MirTarget v4 scores above 80. Predictions have a separate background. Neither establishes regulation in this tissue.',
+      );
+    const chosen = page.rows.filter((r) => r.target_entrez === p.picked);
+    const selectedGene = chosen[0] || page.rows[0];
+    const detail = selectedGene
+      ? '<h3>' +
+        esc(selectedGene.target_symbol || selectedGene.target_entrez) +
+        '</h3>' +
+        tools(
+          '<a target="_blank" rel="noopener" href="https://www.ncbi.nlm.nih.gov/gene/' +
+            encodeURIComponent(selectedGene.target_entrez) +
+            '">Entrez ' +
+            esc(selectedGene.target_entrez) +
+            '</a>',
+          action('gene', selectedGene.target_entrez, 'Filter to this gene'),
+        ) +
+        note(
+          esc(
+            unique(
+              page.rows
+                .filter((r) => r.target_entrez === selectedGene.target_entrez)
+                .map(
+                  (r) =>
+                    r.mature_name +
+                    ' · ' +
+                    r.source +
+                    (r.pmids ? ' · PMID ' + r.pmids : '') +
+                    (r.score ? ' · score ' + r.score : ''),
+                ),
+            ).join(' / '),
+          ),
+        )
+      : '';
+    const rows = terms.rows
+      .filter(
+        (r) =>
+          +r.bh_fdr <= +(p.qcut ?? 1) &&
+          contains(r.name + ' ' + r.term + ' ' + r.overlap_entrez, p.termSearch || ''),
+      )
+      .sort((a, b) => a.bh_fdr - b.bh_fdr || a.p - b.p);
+    const term = rows.find((r) => r.term === p.term) || rows[0],
+      summary = terms.summary;
+    const termDetail = term
+      ? '<h3>' +
+        esc(term.term + ' · ' + pretty(term.name)) +
+        '</h3>' +
+        note(
+          'Overlap ' +
+            term.overlap +
+            ' of ' +
+            term.query_n +
+            ' query genes · ' +
+            term.term_n +
+            ' of ' +
+            term.background_n +
+            ' background genes · BH ' +
+            fmt(term.bh_fdr),
+        ) +
+        '<details><summary>Overlapping genes · choose an Entrez ID to filter the network</summary><div class="mr-selection">' +
+        term.overlap_entrez
+          .split(',')
+          .map((k) => action('gene', k, k))
+          .join('') +
+        '</div></details>'
+      : '';
+    const html =
+      source +
+      base.html +
+      panel(
+        'Target gene identification',
+        filters + flag(page.total.toLocaleString() + ' of ' + page.unfiltered.toLocaleString() + ' edges'),
+      ) +
+      panel(
+        'Regulatory network',
+        networkGraph(page.rows, p) +
+          detail +
+          tools(
+            offset ? action('offset', Math.max(0, offset - 100), 'Previous 100') : '',
+            offset + 100 < page.total ? action('offset', offset + 100, 'Next 100') : '',
+            page.total
+              ? '<small>Edges ' +
+                  (offset + 1) +
+                  '–' +
+                  (offset + page.rows.length) +
+                  ' · sorted within this page</small><button id="mr-edges-export">Download all matching edges</button>'
+              : '',
+          ) +
+          '<div id="mr-edges"></div>',
+      ) +
+      panel(
+        'Functional enrichment',
+        tools(
+          menu('collection', 'Collection', ['GO', 'KEGG'], collection),
+          cutoff('qcut', 'Maximum BH FDR', p.qcut ?? 1),
+          field('termSearch', 'Term, ID or overlap gene', p.termSearch || ''),
+        ) +
+          flag(terms.interactive ? 'Exploratory · filtered query' : 'Archived enrichment') +
+          note(
+            esc(summary.annotated_targets) +
+              ' unique annotated targets · ' +
+              esc(summary.annotated_background) +
+              ' background genes · ' +
+              esc(summary.tested_terms) +
+              ' tested terms · ' +
+              esc(summary.terms_BH05) +
+              ' at BH < 0.05.',
+          ) +
+          note(
+            'GO uses the archived species-specific MSigDB collections. KEGG uses archived pathway membership. Review source licenses before redistribution.',
+          ) +
+          note(
+            'Upper-tail hypergeometric enrichment uses the species, evidence and collection background of annotated targets linked to ' +
+              (ref ? 'all eligible reference miRNAs' : 'tested miRNAs') +
+              '. BH includes eligible zero-overlap terms. Only positive overlaps appear below. Narrowing the network updates the query against the same background. Term display filters leave P values unchanged.',
+          ) +
+          backgroundPanel +
+          (summary.reason ? empty(esc(pretty(summary.reason))) : '') +
+          termPlot(rows, p) +
+          termDetail +
+          '<div id="mr-terms"></div>',
+      );
+    return {
+      html,
+      after: [
+        () => {
+          bindBackground({ ...query, collection }, summary.annotated_background);
+          const lookup = $('mr-choice-search');
+          lookup.oninput = () => {
+            for (const label of $('mr-choices').querySelectorAll('.mr-selection label'))
+              label.hidden = !contains(label.textContent, lookup.value);
+          };
+          table('mr-edges', page.rows, {
+            noExport: true,
+            keys: [
+              'mature_name',
+              'MIMAT',
+              'target_symbol',
+              'target_entrez',
+              'source',
+              ...(pred ? ['score', 'score_type'] : ['pmids']),
+              'source_records',
+            ],
+            active: (r) => r.target_entrez === selectedGene?.target_entrez,
+            render: {
+              mature_name: (r) => action('mirnas', r.MIMAT, r.mature_name),
+              target_symbol: (r) => action('picked', r.target_entrez, r.target_symbol || r.target_entrez),
+              pmids: (r) =>
+                r.pmids
+                  .split(',')
+                  .filter((k) => /^\d+$/.test(k))
+                  .map(
+                    (k) =>
+                      '<a href="https://pubmed.ncbi.nlm.nih.gov/' +
+                      k +
+                      '/" target="_blank" rel="noopener">' +
+                      k +
+                      '</a>',
+                  )
+                  .join(', ') || '—',
+            },
+          });
+          table('mr-terms', rows, {
+            keys: ['term', 'name', 'overlap', 'fold_enrichment', 'p', 'bh_fdr'],
+            active: (r) => r === term,
+            render: { term: (r) => action('term', r.term, r.term), name: (r) => esc(pretty(r.name)) },
+          });
+          const b = $('mr-edges-export');
+          if (b)
+            b.onclick = async () => {
+              b.disabled = true;
+              try {
+                csv(
+                  item.version + '-' + query.direction + '-' + query.evidence,
+                  (await read('network', { ...query, export: 'all' })).rows,
+                );
+              } catch {
+                b.textContent = 'Download failed · retry';
+              } finally {
+                b.disabled = false;
+              }
+            };
+        },
+      ],
+    };
+  }
+  async function cross(c, p) {
+    const analysis = c.cross.find((r) => r.id === (p.analysis || c.cross[0].id));
+    if (!analysis) throw Error('Unknown or retired analysis.');
+    const data = await read('cross', { analysis: analysis.id });
+    const rows = data.rows.filter((r) => contains(Object.values(r).join(' '), p.search || ''));
+    const keys = Object.keys(data.rows[0] || {}),
+      axes = keys.filter((k) => k.endsWith('_logFC') && k !== 'anchor_logFC');
+    const axis = axes.includes(p.axis) ? p.axis : axes[0];
+    const label = (r) => r.mature_id || r.cluster_id || r.accession;
+    const points = axis
+      ? rows
+          .filter((r) => num(r.anchor_logFC) && num(r[axis]))
+          .map((r) => ({
+            x: +r.anchor_logFC,
+            y: +r[axis],
+            label: label(r),
+            attr: set('focus', label(r)),
+            active: p.focus === label(r),
+            c: r.anchor_logFC * r[axis] > 0 ? palette[2] : palette[1],
+          }))
+      : [];
+    const selected = p.focus ? rows.find((r) => label(r) === p.focus) : null;
+    const html = panel(
+      'Cross-study evidence and paper checks',
+      tools(
+        menu(
+          'analysis',
+          'Archived analysis',
+          c.cross.map((r) => [
+            r.id,
+            r.id === 'wounds' ? 'Wounds · paired miRNA–mRNA evidence' : pretty(r.id),
+          ]),
+          analysis.id,
+        ),
+        field('search', 'Search all fields', p.search || ''),
+        axis ? menu('axis', 'Comparison axis', axes, axis) : '',
+      ) +
+        flag(analysis.level) +
+        '<details><summary>Original review note</summary><p lang="zh">' +
+        esc(analysis.note) +
+        '</p></details>' +
+        note(
+          'Each table retains its original population, feature definitions and adjustment family. Shared direction alone does not establish independent replication or causal regulation. The wounds view reports the archived joint-analysis counts.',
+        ) +
+        (axis
+          ? scatter(points, 'Anchor logFC', pretty(axis), { x: [0], y: [0] }) +
+            note(
+              'Green · same nonzero sign &nbsp; Red · other. Select a point or table entry to inspect a feature.',
+            )
+          : '') +
+        (selected
+          ? '<h3>' +
+            esc(label(selected)) +
+            '</h3>' +
+            note(
+              esc(
+                Object.entries(selected)
+                  .map(([k, v]) => pretty(k) + ' = ' + v)
+                  .join(' · '),
+              ),
+            )
+          : '') +
+        '<div id="mr-cross"></div>',
+    );
+    const after = [
+      () =>
+        table('mr-cross', rows, {
+          active: (r) => r === selected,
+          render: axis ? { mature_id: (r) => action('focus', label(r), label(r)) } : {},
+        }),
+    ];
+    if (analysis.id !== 'wounds') return { html, after };
+    const designs = unique(data.rows.map((r) => r.contrast));
+    const args = {
+      wound: p.wound || designs[0],
+      family: p.family || 'reporter',
+      metric: p.metric || 'BH',
+      cutoff: p.cutoff || 0.05,
+      needle: p.needle || '',
+      start: +p.start || 0,
+    };
+    const edges = await read('wounds', args);
+    const pair = (r) => r.mature_id + ' / ' + r.GeneSymbol;
+    const pointsJoint = edges.rows
+      .filter((r) => num(r.logFC_mir) && num(r.logFC_mrna))
+      .map((r) => ({
+        x: +r.logFC_mir,
+        y: +r.logFC_mrna,
+        label: pair(r),
+        active: p.edge === pair(r),
+        attr: set('edge', pair(r)),
+      }));
+    const detail = edges.rows.find((r) => p.edge === pair(r));
+    const joint = panel(
+      'Matched miRNA and mRNA specimens · GSE174661',
+      note(
+        'These are tissue-level contrast effects from matched specimens. Opposite signs do not establish within-patient correlation or direct regulation. No venous ulcer edges remained robust in the age and sex sensitivity check.',
+      ) +
+        tools(
+          menu('wound', 'Contrast', designs, args.wound),
+          menu('family', 'Evidence', ['reporter', 'predicted'], args.family),
+          menu('metric', 'Adjustment', ['BH', 'BY'], args.metric),
+          cutoff('cutoff', 'Maximum adjusted P', args.cutoff),
+          field('needle', 'miRNA, gene or ID', args.needle),
+        ) +
+        note(
+          edges.total.toLocaleString() +
+            ' matching edges. Plot, sortable table and CSV cover this block of up to 100 edges, starting at ' +
+            (edges.total ? args.start + 1 : 0) +
+            ' in archived BH order.',
+        ) +
+        tools(
+          args.start ? action('start', Math.max(0, args.start - 100), 'Previous 100') : '',
+          args.start + 100 < edges.total ? action('start', args.start + 100, 'Next 100') : '',
+        ) +
+        scatter(pointsJoint, 'miRNA logFC', 'mRNA logFC', { x: [0], y: [0] }) +
+        (detail
+          ? note(
+              esc(pair(detail)) +
+                ' · joint P ' +
+                fmt(detail.p_joint) +
+                ' · BH ' +
+                fmt(detail.BH) +
+                ' · BY ' +
+                fmt(detail.BY),
+            )
+          : '') +
+        '<div id="mr-joint"></div>',
+    );
+    after.push(() =>
+      table('mr-joint', edges.rows, {
+        active: (r) => r === detail,
+        render: { mature_id: (r) => action('edge', pair(r), r.mature_id) },
+      }),
+    );
+    return { html: html + joint, after };
+  }
+  async function render() {
+    const token = ++revision,
+      p = params();
+    if (!p.study && p.cohort) p.study = p.cohort;
+    work.setAttribute('aria-busy', 'true');
+    if (!work.innerHTML) work.innerHTML = note('Loading reviewed microRNA results…');
+    try {
+      const c = await read('catalog');
+      const result = await { expression, differential, targets, 'cross-study': cross }[tab](c, p);
+      if (token !== revision) return;
+      const active = document.activeElement,
+        key = active?.dataset.key,
+        position = active?.selectionStart;
+      const lookup = $('mr-choice-search')?.value;
+      const open = [...work.querySelectorAll('details[open]')].map(
+        (d) => d.querySelector('summary')?.textContent.split(' · ')[0],
+      );
+      work.innerHTML =
+        '<div class="mr-heading"><h1>' +
+        esc(tabs[tab]) +
+        '</h1><small>Internal review · 2 Dec 2026</small></div>' +
+        result.html;
+      for (const fn of result.after || []) fn();
+      if (lookup && $('mr-choice-search')) {
+        $('mr-choice-search').value = lookup;
+        $('mr-choice-search').oninput();
+      }
+      for (const d of work.querySelectorAll('details'))
+        if (open.includes(d.querySelector('summary')?.textContent.split(' · ')[0])) d.open = true;
+      let next = key && work.querySelector('[data-key="' + key + '"]');
+      if (!next && active?.hasAttribute('data-choice'))
+        next = [...work.querySelectorAll('[data-choice]')].find((x) => x.value === active.value);
+      if (!next && active?.dataset.set)
+        next = [...work.querySelectorAll('button[data-set]')].find(
+          (x) => x.dataset.set === active.dataset.set && x.dataset.value === active.dataset.value,
+        );
+      if (next) {
+        next.focus({ preventScroll: true });
+        if (position != null && next.type === 'search') next.setSelectionRange(position, position);
+      }
+      const current = params();
+      for (const a of nav.querySelectorAll('a')) {
+        const url = new URL(a.href),
+          dest = url.searchParams.get('tab');
+        if (['expression', 'differential', 'targets'].includes(dest)) {
+          const id =
+            current.study ||
+            c.contrasts.find((r) => r.version === current.contrast)?.study ||
+            (tab === 'expression' ? c.studies[0].study : tab === 'cross-study' ? '' : 'GSE245676');
+          if (id) url.searchParams.set('study', id);
+          url.searchParams.delete('contrast');
+          if (dest !== 'expression' && current.contrast) url.searchParams.set('contrast', current.contrast);
+          a.href = url;
+        }
+      }
+    } catch (error) {
+      if (token === revision)
+        work.innerHTML =
+          '<h1>' +
+          esc(tabs[tab]) +
+          '</h1>' +
+          empty(esc(error.message)) +
+          '<a href="' +
+          link({ tab }) +
+          '">Reset view</a> · <a href="' +
+          path +
+          '">Sample Browser</a>';
+    } finally {
+      if (token === revision) work.setAttribute('aria-busy', 'false');
+    }
+  }
+  render();
+  matchMedia('(max-width:619px)').addEventListener('change', render);
+})();
