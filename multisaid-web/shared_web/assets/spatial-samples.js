@@ -60,7 +60,7 @@
     }
 
     async function read(path, parameters, signal) {
-        const response = await fetch(address(path, parameters), {
+        const response = await window.readSpatialResource(address(path, parameters), {
             signal,
             headers: {Accept: 'application/json'},
             redirect: 'error',
@@ -257,18 +257,28 @@
         form.elements.viewer.add(new Option('Area IDs only', 'areas'));
         form.elements.viewer.value = initial.get('viewer') || '';
         if (!form.elements.viewer.value) form.elements.viewer.value = '';
-        extraFilters.open = !matchMedia('(max-width: 640px)').matches ||
-            ['q', 'study', 'platform', 'viewer'].some(key => initial.has(key));
+        extraFilters.open = ['q', 'study', 'platform', 'viewer'].some(key => initial.has(key));
         const headerSearch = byId('inventory-find-dataset');
+        const extraHome = extraFilters.parentElement;
+        function positionExtra() {
+            if (extraFilters.open) form.after(extraFilters);
+            else extraHome.append(extraFilters);
+        }
+        positionExtra();
         function updateSearchState() {
             headerSearch?.setAttribute('aria-expanded', String(extraFilters.open));
         }
         headerSearch?.addEventListener('click', () => {
             extraFilters.open = true;
+            positionExtra();
             updateSearchState();
             search.focus();
         });
-        extraFilters.addEventListener('toggle', updateSearchState);
+        extraFilters.addEventListener('toggle', () => {
+            positionExtra();
+            updateSearchState();
+            if (extraFilters.open) extraFilters.scrollIntoView({block:'nearest'});
+        });
         updateSearchState();
 
         function currentFilters() {
@@ -342,7 +352,7 @@
                     if (value === 'human' || value === 'mouse') badge.classList.add(`species-badge--${value}`);
                     cell.append(badge);
                 } else {
-                    cell.textContent = value === '' ? '—' : display(value);
+                    cell.textContent = key === 'observations' && value != null ? String(value) : display(value);
                     if (value == null || value === '') cell.textContent = '—';
                     if (key === 'observations' && record.observation_unit) cell.title = record.observation_unit;
                     if (['observations', 'condition', 'tissue'].includes(key) && (value == null || value === '')) {
@@ -476,7 +486,6 @@
                     const [rows, catalog, metadata] = await Promise.all([
                         catalogRows(), reviewCatalog().catch(() => null), publishedMetadata(),
                     ]);
-                    form.elements.condition.previousElementSibling.textContent = 'Disease / condition';
                     viewerUnavailable = !catalog;
                     published = metadata;
                     records = rows.map(record => recordFields(record, reviewSlide(catalog, record), published.get(record.id)));
@@ -490,7 +499,7 @@
                         control.disabled = !labels.size;
                         if (!labels.size) control.options[0].text = 'No annotations available';
                         for (const [value, label] of [...labels].sort((a, b) => collator.compare(a[1], b[1])))
-                            control.add(new Option(label, value));
+                            control.add(new Option(key === 'species' ? label[0].toUpperCase() + label.slice(1) : label, value));
                         if (labels.size && records.some(record => !record[key])) control.add(new Option('Metadata unavailable', unknown));
                         const value = facetValue(key, initial.get(key));
                         if (value && [...control.options].some(option => option.value === value)) control.value = value;
@@ -619,14 +628,17 @@
         const state = returnState();
         const slide = reviewSlide(catalog, record);
         const sample = recordFields(record, slide, metadata.get(record.id));
-        const unit = sample.observation_unit ?? observationUnit(record.platform);
+        const unit = observationUnit(record.platform);
+        const publication = window.SpatialStudyMetadata?.[record.study] || {};
+        const reviewed = metadata.get(record.id);
         const species = record.species ? record.species.charAt(0).toUpperCase() + record.species.slice(1) : '';
         const title = species && sample.condition && sample.tissue
             ? `${species} · ${sample.condition} — ${sample.tissue}` : record.label;
-        byId('detailId').textContent = record.id;
+        byId('detailId').textContent = record.sample || record.id;
+        byId('detailId').title = record.id;
         byId('detailTitle').textContent = title;
         document.title = `${record.label} | MultiSAID Spatial Transcriptomics`;
-        byId('detailSubtitle').textContent = record.study_title || [species, record.study, record.platform].filter(Boolean).join(' · ');
+        byId('detailSubtitle').textContent = publication.title || record.study_title || [species, record.study, record.platform].filter(Boolean).join(' · ');
         const masthead = byId('detailMeta');
         for (const [label, value] of [
             [unit, sample.observations], ['Study ID', record.study], ['Species', species],
@@ -638,11 +650,35 @@
             masthead.append(item);
         }
         masthead.hidden = false;
-        const studyItems = [['Study', record.study_title || accessionLink(record.study)], ['Sample', record.sample]];
-        if (record.study_summary) studyItems.push(['Summary', record.study_summary]);
-        if (record.study_design) studyItems.push(['Overall Design', record.study_design]);
-        if (slide?.geo_sample) studyItems.push(['GEO sample accession', accessionLink(slide.geo_sample)]);
         const study = byId('study-information');
+        const references = publication.references || [];
+        const studyItems = [['Study', publication.title || record.study_title || accessionLink(record.study)]];
+        function links(entries) {
+            const list = document.createDocumentFragment();
+            for (const entry of entries) {
+                if (list.childNodes.length) list.append(' · ');
+                list.append(entry);
+            }
+            return list;
+        }
+        function external(label, href) {
+            const a = element('a', label);
+            a.href = href;
+            a.target = '_blank';
+            a.rel = 'noopener';
+            return a;
+        }
+        if (references.length) studyItems.push(['Authors / Journal / Year', references.map(r => r.citation).filter(Boolean).join(' · ')]);
+        if (publication.summary || record.study_summary) studyItems.push(['Summary', publication.summary || record.study_summary]);
+        if (publication.design || record.study_design) studyItems.push(['Overall Design', publication.design || record.study_design]);
+        if (references.length) studyItems.push(['PubMed', links(references.map(r =>
+            external('PMID ' + r.pmid, 'https://pubmed.ncbi.nlm.nih.gov/' + r.pmid + '/')))]);
+        const dois = references.map(r => r.doi).filter(Boolean);
+        if (record.study === 'S-BIAD2376') dois.push('10.6019/S-BIAD2376');
+        if (dois.length) studyItems.push(['DOI', links(dois.map(id => external(id, 'https://doi.org/' + id)))]);
+        const gsm = slide?.geo_sample || (/^GSM\d+$/.test(record.sample) ? record.sample : '');
+        const accessions = [record.study, gsm].filter(Boolean).map(id => accessionLink(id));
+        studyItems.push([record.study.startsWith('GSE') ? 'GEO Accession' : 'Study accession', links(accessions)]);
         for (const [label, value] of studyItems) {
             const item = element('div', undefined, 'study-brief__item');
             const entry = element('div', undefined, 'study-brief__value' + (label === 'Study' ? ' study-brief__value--title' : ''));
@@ -651,12 +687,50 @@
             study.append(item);
         }
         const {'Source bytes': bytes, 'Source SHA-256': digest, 'Public visualization': archivedQC, ...metrics} = record.metrics ?? {};
-        const qc = [['Sample ID', record.id], ['Technology', record.platform], ['Reference', record.reference]];
+        const compact = [['Sample ID', record.sample || record.id], ['Study ID', accessionLink(record.study)],
+            ['Technology', record.platform], [unit, sample.observations],
+            ['Stored features', metrics['Stored features']], ['Reference', record.reference],
+            ['QC status', archivedQC], ['Spatial coordinates', metrics['Spatial coordinates']],
+            ['Measurement', metrics['Feature measurement']]];
+        if (slide && catalog?.normalization) compact.push(['Normalization', 'log(1 + UMI per 10,000 panel UMIs)']);
+        const qcGrid = byId('st-qc-metadata');
+        const hasMetric = ([,value]) => value != null && value !== '';
+        facts(qcGrid, compact.filter(hasMetric));
+        // The reviewed QC receipt has the source measurement scale and medians.
+        // Keep catalog fields if the object has no such receipt.
+        async function reviewedQC(meta) {
+            if (meta?.dataset !== record.id) return;
+            const qcOption = meta.options.find(o => o.feature === 'QC');
+            if (!qcOption) return;
+            const table = await read(reviewPath, {view:'review-table', dataset:record.id, id:qcOption.id, limit:100});
+            if (table.dataset !== record.id || table.columns.join(',') !== 'metric,value') return;
+            const fields = Object.fromEntries(table.rows);
+            function median(key, percent=false) {
+                const raw = fields['quantitative_qc / ' + key + ' / median'];
+                if (!raw || !Number.isFinite(Number(raw))) return null;
+                return Number(raw).toLocaleString('en-US',{maximumFractionDigits:2}) + (percent ? '%' : '');
+            }
+            const method = fields.normalization_method && window.STReview.english(fields.normalization_method);
+            const quality = fields.internal_expression_qc?.replaceAll('_',' ').toLowerCase();
+            const summary = [...compact.slice(0,4),
+                ['Median detected features', median('detected_features')],
+                ['Median library total', median('library_total')],
+                ['Median mitochondrial fraction', median('mt_percent',true)],
+                ['Eligible observations', /^\d+$/.test(fields.eligible_axis_n) ? observationCount(Number(fields.eligible_axis_n)) : null],
+                ['Expression QC', quality], ['Review status', archivedQC], ['Normalization', method]];
+            if (slide && catalog?.normalization) summary.push(['Tissue panel display', compact.at(-1)[1]]);
+            const grid = document.createDocumentFragment();
+            facts(grid, summary.filter(hasMetric));
+            qcGrid.replaceChildren(grid);
+        }
+        if (window.STReview?.meta) reviewedQC(window.STReview.meta).catch(() => {});
+        else document.addEventListener('st:review-ready', e => reviewedQC(e.detail.meta).catch(() => {}), {once:true});
+        const qc = [['Dataset key', record.id]];
         if (archivedQC != null) qc.push(['Archived visualization QC', archivedQC]);
         qc.push(...Object.entries(metrics));
+        qc.push(['Reference', record.reference]);
         if (slide) qc.push(['Panel', slide.panel], ['Targeted features', slide.targeted_genes], ['Author tissue spots', slide.author_tissue_spots]);
         if (catalog?.normalization && slide) qc.push(['Reviewer normalization', 'log(1 + UMI per 10,000 panel UMIs)']);
-        const reviewed = metadata.get(record.id);
         if (reviewed?.publicSource) {
             const {accession, evidence, condition, tissue, site} = reviewed.publicSource;
             qc.push(['Public annotation source', accessionLink(accession)], ['Sample match', evidence],
@@ -674,8 +748,8 @@
                 ['Review condition evidence', reviewed.evidence], ['Review tissue evidence', reviewed.tissueEvidence],
                 ['Reviewed observation axis', reviewed.reviewedAxis], ['Axis scope', reviewed.axisScope]);
         }
-        facts(byId('st-qc-metadata'), qc);
-        const source = [['Source bytes', bytes], ['Source SHA-256', digest]].filter(([, value]) => value != null);
+
+        const source = [...qc, ['Source bytes', bytes], ['Source SHA-256', digest]].filter(([, value]) => value != null);
         if (source.length) {
             facts(byId('st-source-metadata'), source);
             byId('st-source-details').hidden = false;
@@ -701,7 +775,7 @@
             : reviewed?.map?.kind === 'areas' ? 'This sample has area identifiers without point coordinates.'
             : 'Feature summaries are available. Map availability could not be confirmed.';
         window.SpatialOverview.open({record, slide, read, address}).catch(() => {
-            byId('st-sample-map-status').textContent = 'The spatial map could not be loaded. Metadata and available feature summaries remain below.';
+            byId('st-sample-map-status').textContent = 'The spatial map could not be loaded. Metadata and available feature summaries remain accessible.';
         });
         for (const tool of record.tools ?? []) {
             if (tool.kind === 'feature' || tool.kind === 'table') byId('st-sample-tools').append(reportTool(record.id, tool));

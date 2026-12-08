@@ -15,7 +15,7 @@
     }
 
     async function inventory(route, params, signal) {
-        const response = await fetch(`${inventoryPath}${route}?${new URLSearchParams(params)}`, {
+        const response = await window.readSpatialResource(`${inventoryPath}${route}?${new URLSearchParams(params)}`, {
             headers: {Accept: 'application/json'}, signal,
         });
         if (!response.ok) throw new Error('The spatial inventory could not be loaded.');
@@ -32,7 +32,7 @@
                 group.label = label;
                 studies.set(label, group);
             }
-            const sampleLabel = [record.sample, record.platform, record.species].filter(Boolean).join(' · ');
+            const sampleLabel = [record.sample, record.platform].filter(Boolean).join(' · ');
             studies.get(label).append(new Option(sampleLabel, record.id));
         });
         select.replaceChildren(...studies.values());
@@ -167,109 +167,228 @@
         if (gene instanceof HTMLSelectElement && ![...gene.options].some(option => option.value === requested)) {
             gene.add(new Option(requested, requested));
         }
-        gene.value = requested.slice(0, 128);
-        let suggestions = gene.list;
-        if (gene instanceof HTMLInputElement) gene.maxLength = 128;
-        if (gene instanceof HTMLInputElement && !suggestions) {
-            suggestions = element('datalist');
-            suggestions.id = 'st-cross-gene-options';
-            gene.setAttribute('list', suggestions.id);
-            gene.after(suggestions);
-        }
-        controls.forEach(control => { control.disabled = false; });
 
-        let pending;
-        let timer;
-        async function compare() {
-            pending?.abort();
-            const request = new AbortController();
-            pending = request;
-            const query = gene.value.trim();
-            const pair = [records.get(first.value), records.get(second.value)];
-            result.replaceChildren();
-            delete result.dataset.mode;
-            if (first.value === second.value || !query) {
-                status.textContent = first.value === second.value ? 'Select two different samples.' : 'Enter a measured gene or feature ID.';
-                return;
+        const form = document.getElementById('st-feature-search');
+        const input = document.getElementById('st-cross-query');
+        const root = '/data/spatial-panels-20261208/';
+        const cache = new Map();
+        const json = async (path, signal) => {
+            const r = await window.readSpatialResource(path,{signal});
+            if (!r.ok) throw Error('The measured panel is temporarily unavailable.');
+            return r.json();
+        };
+        async function panel(id,signal) {
+            if (!cache.has('index')) cache.set('index',await json(root+'index.json',signal));
+            const key=cache.get('index')[id];
+            if (!key) return [];
+            if (!/^[a-f0-9]{64}$/.test(key)) throw Error('Invalid panel.');
+            if (!cache.has(key)) {
+                const names=await json(root+key+'.json',signal);
+                if (cache.size>7) cache.delete([...cache.keys()][1]);
+                cache.set(key,names);
             }
-            const address = new URL(location.href);
-            address.searchParams.set('dataset', pair[0].id);
-            address.searchParams.set('compare', pair[1].id);
-            address.searchParams.set('gene', query);
-            if (address.href !== location.href) history.replaceState(history.state, '', address);
-            document.dispatchEvent(new CustomEvent('multisaid:spatial-slide', {detail: {sample: pair[0].id}}));
-            status.textContent = 'Reading feature measurements…';
-            const finish = window.MultiSAIDLoading?.start('Reading feature measurements…', {signal: request.signal, announce: false});
-            try {
-                const summaries = Promise.allSettled(pair.map(record => featureSummary(record, query, request.signal)));
-                const maps = compatiblePair(live, pair, pair.map(registeredRecord), query).catch(() => null);
-                const [native, paired] = await Promise.all([summaries, maps]);
-                if (request.signal.aborted) return;
-
-                const reports = native.map(item => item.status === 'fulfilled' ? item.value : null);
-                const proposed = new Map();
-                reports.forEach(report => report?.rows.forEach(([symbol, id]) => {
-                    for (const name of [symbol, id]) {
-                        if (typeof name === 'string' && name && !proposed.has(name)) proposed.set(name, `${symbol} · ${id}`);
+            return cache.get(key);
+        }
+        const lower=s=>s.toLowerCase();
+        const chosen=new Map();
+        let lists=[], shared=[], request, last=requested, currentPair='';
+        const api=(view,dataset,signal,more={})=>window.STReview.api({view,dataset,...more},signal);
+        function more(parent,label) {
+            const d=element('details',undefined,'st-method');
+            d.append(element('summary',label)); parent.append(d);return d;
+        }
+        function setGene(value) {
+            if (![...gene.options].some(o=>lower(o.value)===lower(value))) gene.prepend(new Option(value,value));
+            gene.value=[...gene.options].find(o=>lower(o.value)===lower(value)).value;
+        }
+        function options(names,value) {
+            const fragment=document.createDocumentFragment();
+            const order=[...new Set([value,...names].filter(Boolean))];
+            if (value) fragment.append(new Option(value,value));
+            fragment.append(new Option('Search by name or ID…',''));
+            for (const name of order) if (name!==value) fragment.append(new Option(name,name));
+            gene.replaceChildren(fragment);gene.value=value;
+        }
+        function draw(host,record,map,expr,feature,change) {
+            if (map.kind!=='points'||!expr||expr.axis_key!==map.axis_key||expr.values.length!==map.ids.length)
+                throw Error('This sample has no matching spatial measurements for this feature.');
+            const title=element('a',record.sample);
+            title.href=comparisonPath+'?'+new URLSearchParams({dataset:record.id,gene:feature})+'#spatial-map';
+            title.title=[record.study,record.platform,record.species].join(' · ');
+            host.append(title);
+            const fields=[...new Set(map.fov)];
+            const figure=element('div'), caption=element('p',undefined,'analysis-note'), readout=element('output');
+            const selected=chosen.get(record.id);
+            let field=fields.includes(selected)?selected:fields[0];
+            if(fields.length>1){
+                const select=element('select',undefined,'filter-select');
+                select.setAttribute('aria-label',record.sample+' field');
+                for(const f of fields) select.add(new Option(f||'Unlabelled field',f));
+                select.value=field;
+                select.onchange=()=>{field=select.value;chosen.set(record.id,field);paint();change();};
+                host.append(select);
+            }
+            host.append(figure,caption,readout);
+            const frame={map,indices:[]};
+            function paint(){
+                figure.replaceChildren();readout.textContent='';
+                let left=Infinity,right=-Infinity,top=Infinity,bottom=-Infinity,max=0,min=0,n=0;
+                const ids=frame.indices=[];
+                map.ids.forEach((_,i)=>{
+                    if(map.fov[i]!==field)return;
+                    ids.push(i);left=Math.min(left,map.x[i]);right=Math.max(right,map.x[i]);
+                    top=Math.min(top,map.y[i]);bottom=Math.max(bottom,map.y[i]);
+                    const v=expr.values[i];if(Number.isFinite(v)){n++;max=Math.max(max,v);min=Math.min(min,v);}
+                });
+                const w=right-left,h=bottom-top,scale=Math.min(508/(w||1),308/(h||1));
+                const r=Math.min(6,Math.max(.8,125/Math.sqrt(ids.length)));
+                const dense=ids.length>7000;
+                const ns='http://www.w3.org/2000/svg';
+                const plot=dense?element('canvas'):document.createElementNS(ns,'svg');
+                plot.setAttribute('role','img');plot.setAttribute('aria-label',record.sample+' · '+feature+' spatial expression');
+                plot.classList.add('st-pair-map');
+                let ctx;
+                if(dense){plot.width=1120;plot.height=720;ctx=plot.getContext('2d');ctx.scale(2,2);}
+                else plot.setAttribute('viewBox','0 0 560 360');
+                const dots=[];
+                for(const i of ids){
+                    const x=280+(map.x[i]-left-w/2)*scale,y=180+(map.y[i]-top-h/2)*scale,v=expr.values[i];
+                    const fill=Number.isFinite(v)?'hsl('+(240-240*(v-min)/(max-min||1))+' 65% 48%)':'#cbd1d6';
+                    const label=()=>map.ids[i]+' · '+feature+' '+(Number.isFinite(v)?number.format(v):'not measured');
+                    if(dense){
+                        ctx.fillStyle=fill;ctx.beginPath();ctx.arc(x,y,r,0,Math.PI*2);ctx.fill();dots.push({x,y,label});
+                    }else{
+                        const dot=document.createElementNS(ns,'circle'),tip=document.createElementNS(ns,'title');
+                        for(const [k,value] of Object.entries({cx:x,cy:y,r,fill,stroke:'white','stroke-width':Math.min(1,r*.22)}))dot.setAttribute(k,value);
+                        tip.textContent=label();dot.append(tip);plot.append(dot);
                     }
-                }));
-                if (suggestions) {
-                    suggestions.replaceChildren(...[...proposed].slice(0, 50).map(([name, title]) => new Option(title, name)));
-                } else if (gene instanceof HTMLSelectElement) {
-                    gene.replaceChildren(new Option(query, query), ...[...proposed]
-                        .filter(([name]) => name !== query).slice(0, 50).map(([name, title]) => new Option(title, name)));
-                    gene.value = query;
                 }
-                const comparison = element('div', undefined, 'pair');
-                if (paired) {
-                    result.dataset.mode = 'registered';
-                    status.textContent = `Paired maps share a 0–${number.format(paired.maximum)} scale in log(1 + UMI per 10,000 panel UMIs).`;
-                    comparison.append(...paired.cards);
-                } else {
-                    result.dataset.mode = 'native';
-                    status.textContent = pair[0].species === pair[1].species
-                        ? 'Each sample’s feature summary uses its own reported units.'
-                        : 'Each sample’s feature summary uses its own species-specific identifiers and reported units. Cross-species comparison requires ortholog mapping.';
-                    comparison.append(...pair.map((record, index) => nativeCard(record, reports[index], query)));
-                }
-                result.replaceChildren(comparison);
-                const button = element('button', 'Compare cell labels', 'btn');
-                button.type = 'button';
-                const labels = element('div', undefined, 'pair st-label-comparison');
-                button.onclick = () => {
-                    labels.hidden = !labels.hidden;
-                    button.setAttribute('aria-expanded', String(!labels.hidden));
-                    if (labels.childElementCount) return;
-                    for (const record of pair) {
-                        const card = sampleCard(record);
-                        const body = element('div');
-                        card.append(body);
-                        labels.append(card);
-                        void live.showLabels(body, record.id);
-                    }
+                plot.onclick=e=>{
+                    if(!dense){readout.textContent=e.target.closest('circle')?.textContent||'';return;}
+                    const rect=plot.getBoundingClientRect(),x=(e.clientX-rect.left)*560/rect.width,y=(e.clientY-rect.top)*360/rect.height;
+                    let best=36,hit;
+                    for(const d of dots){const dist=(x-d.x)**2+(y-d.y)**2;if(dist<best){best=dist;hit=d;}}
+                    readout.textContent=hit?hit.label():'';
                 };
-                labels.hidden = true;
-                button.setAttribute('aria-expanded','false');
-                result.append(button,labels);
-                result.dispatchEvent(new CustomEvent('st-comparison-ready', {bubbles:true, detail:{registered:!!paired}}));
-            } finally {
-                finish?.();
+                figure.append(plot);
+                caption.textContent=feature+' expression · '+(n?'blue '+number.format(min)+' to '+(max===min?'blue ':'red ')+number.format(max):'no measured values')+
+                    ' · '+n.toLocaleString()+' of '+ids.length.toLocaleString()+' measured.';
+                if(map.notes?.gene)caption.append(' '+window.STReview.english(map.notes.gene));
+                if(n!==ids.length)caption.append(' Gray marks missing values.');
             }
+            paint();return frame;
         }
-
-        const update = () => { clearTimeout(timer); void compare(); };
-        controls.forEach(control => control.addEventListener('change', update));
-        gene.addEventListener('input', () => {
-            pending?.abort();
-            clearTimeout(timer);
-            timer = setTimeout(update, 350);
-        });
-        gene.addEventListener('keydown', event => {
-            if (event.key === 'Enter') {
-                event.preventDefault();
-                update();
+        function composition(host,pair,frames){
+            host.replaceChildren();
+            if(!pair.every((r,i)=>/Xenium|CosMx|MERFISH|single.cell|seqFISH/i.test(r.platform)&&frames[i]?.map.layers.cell)){
+                host.append(element('p','Cell composition is unavailable for mixtures or regions without validated abundance.'));return;
             }
-        });
-        await compare();
+            const counts=frames.map(({map,indices})=>{
+                const {labels,codes}=map.layers.cell;
+                const tally=new Map();
+                for(const i of indices){
+                    const name=window.STReview.english(labels[codes[i]]||'Unassigned');
+                    tally.set(name,(tally.get(name)||0)+1);
+                }
+                return tally;
+            });
+            const scroll=element('div',undefined,'detail-table-wrap'),table=element('table',undefined,'detail-table');
+            const head=table.createTHead().insertRow();
+            for(const label of ['Cell type',...pair.map(r=>r.sample+' %')])head.append(element('th',label));
+            const body=table.createTBody();
+            for(const name of [...new Set(counts.flatMap(m=>[...m.keys()]))].sort(collator.compare)){
+                const row=body.insertRow();row.append(element('td',name));
+                counts.forEach((m,i)=>row.append(element('td',(100*(m.get(name)||0)/frames[i].indices.length).toFixed(1))));
+            }
+            scroll.append(table);host.append(scroll,element('p','Recorded labels in the displayed fields. Annotation methods and label sets can differ.','analysis-note'));
+        }
+        function extras(pair,query,signal){
+            const extra=more(result,'Source measurements and registered tissue');
+            extra.ontoggle=async()=>{
+                if(!extra.open||extra.dataset.loaded)return;
+                extra.dataset.loaded='1';
+                const cards=element('div',undefined,'pair');extra.append(cards);
+                const summaries=await Promise.allSettled(pair.map(r=>featureSummary(r,query,signal)));
+                if(signal.aborted)return;
+                pair.forEach((r,i)=>cards.append(nativeCard(r,summaries[i].value,query)));
+                const paired=await compatiblePair(live,pair,pair.map(registeredRecord),query).catch(()=>null);
+                if(signal.aborted)return;
+                if(paired){
+                    const images=element('div',undefined,'pair');images.append(...paired.cards);
+                    extra.append(element('p','Registered tissue · shared scale from 0 to '+number.format(paired.maximum)+' in log(1 + UMI per 10,000 panel UMIs).'),images);
+                }
+                const button=element('button','Compare cell labels','btn'),labels=element('div',undefined,'pair st-label-comparison');
+                button.type='button';labels.hidden=true;button.setAttribute('aria-expanded','false');
+                button.onclick=()=>{
+                    labels.hidden=!labels.hidden;button.setAttribute('aria-expanded',String(!labels.hidden));
+                    if(labels.childElementCount)return;
+                    for(const record of pair){const card=sampleCard(record),body=element('div');card.append(body);labels.append(card);void live.showLabels(body,record.id);}
+                };
+                extra.append(button,labels);
+            };
+        }
+        async function compare(value,auto=false){
+            request?.abort();request=new AbortController();const {signal}=request;
+            const pair=[records.get(first.value),records.get(second.value)];
+            result.replaceChildren();form.hidden=true;gene.disabled=true;
+            if(first.value===second.value){status.textContent='Select two different samples.';return;}
+            status.textContent='Reading measured panels…';
+            try{
+                const key=JSON.stringify(pair.map(r=>r.id));
+                if(key!==currentPair){
+                    const next=await Promise.all(pair.map(r=>panel(r.id,signal)));
+                    if(signal.aborted)return;
+                    lists=next;
+                    const right=new Set(lists[1].flat().map(lower));
+                    shared=pair[0].species===pair[1].species?lists[0].map(row=>row.find(s=>right.has(lower(s)))).filter(Boolean):[];
+                    currentPair=key;
+                    if(auto&&shared.length&&!shared.some(x=>matches(value,x)))value=shared[0];
+                    options([...shared,...lists[0].map(row=>row[0])],value);
+                }
+                setGene(value);last=value;
+                const url=new URL(location.href);
+                for(const [k,v] of Object.entries({dataset:first.value,compare:second.value,gene:value}))url.searchParams.set(k,v);
+                history.replaceState(history.state,'',url);
+                document.dispatchEvent(new CustomEvent('multisaid:spatial-slide',{detail:{sample:first.value}}));
+                document.dispatchEvent(new CustomEvent('multisaid:spatial-feature',{detail:{gene:value}}));
+                status.textContent='';
+                const mixed=pair[0].species!==pair[1].species;
+                if(mixed)result.append(element('p','Cross-species comparison requires ortholog mapping. Inspect the separate source measurements below.','warn'));
+                else if(lists.some(list=>!list.length))result.append(element('p','A selected sample has area identifiers only. Source measurements are available below.'));
+                else if(!lists.every(list=>list.some(row=>row.some(x=>matches(value,x)))))result.append(element('p','The selected gene is outside the shared measured panel. Choose a shared gene or inspect the individual summaries.'));
+                else{
+                    const grid=element('div',undefined,'pair'),table=element('div'),frames=[];
+                    result.append(grid,table);
+                    status.textContent='Reading spatial measurements…';
+                    await Promise.all(pair.map(async(record,i)=>{
+                        const host=element('div');grid.append(host);
+                        try{
+                            const [map,expr]=await Promise.all([api('overview-map',record.id,signal),api('overview-gene',record.id,signal,{target:value})]);
+                            if(!signal.aborted)frames[i]=draw(host,record,map,expr,value,()=>composition(table,pair,frames));
+                        }catch(err){if(!signal.aborted)host.textContent=record.sample+' · '+err.message;}
+                    }));
+                    if(signal.aborted)return;
+                    status.textContent='';
+                    if(frames[0]&&frames[1])composition(table,pair,frames);
+                }
+                if(shared.length){
+                    const line=element('p','Shared genes: '+shared.slice(0,6).join(', '));
+                    if(shared.length>6)line.append(' and '+(shared.length-6).toLocaleString()+' more in the gene menu');
+                    line.append('. Each map uses its own source expression scale. Matched donors, tissues, assays and normalization are required for statistical comparisons.');
+                    result.append(line);
+                }
+                extras(pair,value,signal);
+                if(!result.querySelector('.st-pair-map'))result.querySelector('details').open=true;
+            }catch(err){
+                if(!signal.aborted){status.textContent='The measured panels could not be loaded. Source summaries remain available.';options([],value);extras(pair,value,signal);result.querySelector('details').open=true;}
+            }finally{if(!signal.aborted)gene.disabled=false;}
+        }
+        for(const control of [first,second]){control.disabled=false;control.onchange=()=>compare(last,true);}
+        gene.onchange=()=>{
+            if(gene.value)void compare(gene.value);
+            else{form.hidden=false;input.value='';input.focus();}
+        };
+        form.onsubmit=e=>{e.preventDefault();if(input.value.trim())void compare(input.value.trim());};
+        await compare(requested,!initial.has('gene'));
     };
 })();

@@ -5,7 +5,7 @@
     const $ = id => document.getElementById(id);
     const count = n => n.toLocaleString('en-US');
     const fmt = n => n == null ? 'Missing' : Number(n.toPrecision(5)).toString();
-    const palette = ['#176ab2','#c14e2c','#078575','#905bb3','#b47d0a','#c25280','#497d32','#516689','#a83949','#218b9f','#695343','#84893a'];
+    const palette = ['#337ab7','#e96479','#20b486','#905bb3','#b47d0a','#c25280','#497d32','#516689','#a83949','#218b9f','#695343','#84893a'];
     const missing = '#c0c8ce';
     const review = '/api/review/spatial/analysis';
     const tissue = '/api/review/spatial/';
@@ -38,6 +38,8 @@
             slide ? read(tissue + 'slide', {slide: slide.sample}).catch(() => null) : null
         ]);
         $('ov-scope').textContent = data ? 'Scientific review' : '';
+        const markerNote = $('ov-marker-note');
+        markerNote.textContent = data ? 'No regional marker index is available for this object.' : 'The regional marker index could not be loaded.';
         if (data?.kind === 'areas') {
             status.textContent = 'This assay reports areas by ID without point coordinates. Select an area in the Region Explorer.';
             const box = $('ov-areas');
@@ -60,7 +62,7 @@
         const layers = {...source.layers};
         const mode = $('ov-layer'), field = $('ov-field'), gene = $('ov-gene');
         const canvas = $('ov-canvas'), ctx = canvas.getContext('2d');
-        const imageToggle = $('tissueVisible'), spotsToggle = $('regionVisible');
+        const imageToggle = $('tissueVisible'), annotationToggle = $('regionVisible'), spotsToggle = $('ov-points-visible');
         const url = new URL(location.href);
         let fullImage = false, imageReady = false, feature = '', geneTicket = 0, suggest, searchTimer;
         let active = source, geometry = source, rows = [], shown = [], selected = -1;
@@ -85,7 +87,8 @@
         status.textContent = matched ? 'Spot centers are registered to the tissue image by barcode.'
             : 'Native coordinates. No registered tissue image is available for this map.';
         $('ov-tools').hidden = false;
-        $('ov-overlay-control').hidden = !matched;
+        $('ov-visibility-control').hidden = !matched;
+        if (layers.domain) mode.value = 'domain';
         const pointAt = i => [width/2 + dx + (geometry.x[i]-cx)*fit*zoom, height/2 + dy + (geometry.y[i]-cy)*fit*zoom];
         const radius = () => (matched && active === source ? slide.spot_diameter * fit * zoom / 2 :
             Math.max(1,Math.min(8, 0.31*Math.sqrt(width*height/Math.max(1,rows.length)))) * Math.sqrt(zoom)) * +$('ov-size').value/100;
@@ -96,7 +99,7 @@
             frame = 0;
             ctx.setTransform(pixel,0,0,pixel,0,0);
             ctx.globalAlpha = 1;
-            ctx.fillStyle = '#fff'; ctx.fillRect(0,0,width,height);
+            ctx.fillStyle = '#fafafa'; ctx.fillRect(0,0,width,height);
             const overlay = matched && active === source;
             if (overlay && imageReady && imageToggle.checked)
                 ctx.drawImage(image,width/2+dx-cx*fit*zoom,height/2+dy-cy*fit*zoom,slide.image_width*fit*zoom,slide.image_height*fit*zoom);
@@ -108,10 +111,10 @@
                 const [x,y] = pointAt(i);
                 if (x < -r || y < -r || x > width+r || y > height+r) continue;
                 const v = layer.values?.[i];
-                ctx.fillStyle = layer.codes ? colors(layer.codes[i]) : v == null ? missing :
+                ctx.fillStyle = layer.codes ? (annotationToggle.checked ? colors(layer.codes[i]) : '#a4afb9') : v == null ? missing :
                     ramp[Math.round(255*(v-low)/(high-low || 1))];
                 if (r <= 1.3) ctx.fillRect(x-r,y-r,2*r,2*r);
-                else { ctx.beginPath(); ctx.arc(x,y,r,0,Math.PI*2); ctx.fill(); }
+                else { ctx.beginPath(); ctx.arc(x,y,r,0,Math.PI*2); ctx.fill(); if (r>=3 && layer.codes) {ctx.strokeStyle='#fff';ctx.lineWidth=.5;ctx.stroke();} }
             }
             if (selected >= 0) {
                 const [x,y] = pointAt(selected);
@@ -143,7 +146,7 @@
         function inspect(i) {
             selected=i;
             const detail=$('ov-point'), layer=layers[mode.value];
-            if (i < 0) detail.textContent='Select a point for its coordinates and recorded value.';
+            if (i < 0) detail.textContent='';
             else {
                 const value=layer.codes ? layer.labels[layer.codes[i]] || 'Unassigned' : fmt(layer.values[i]);
                 detail.textContent=`${active.ids[i]}\n${layer.title}: ${value}\nx ${fmt(geometry.x[i])} · y ${fmt(geometry.y[i])}`;
@@ -161,7 +164,7 @@
             if (layer.codes) {
                 const entries=new Map();
                 for (const i of rows) entries.set(layer.codes[i],(entries.get(layer.codes[i]) || 0)+1);
-                for (const [code,n] of [...entries].sort((a,b) => b[1]-a[1])) {
+                for (const [code,n] of [...entries].sort((a,b) => (a[0]<0)-(b[0]<0) || String(layer.labels[a[0]]).localeCompare(String(layer.labels[b[0]]),'en',{numeric:true}))) {
                     const b=node('button','');
                     b.type='button'; b.setAttribute('aria-pressed',String(code===selectedLabel));
                     const swatch=node('i',''); swatch.style.backgroundColor=colors(code);
@@ -199,7 +202,13 @@
             const axisNote=active!==source ? 'Separate pooled coordinates. Assignments are shown only on their recorded grid.'
                 : matched ? 'Registered image pixels.' : source.unit.replaceAll('_',' ')+'.';
             const note=layer.note || source.notes[mode.value] || '';
-            $('ov-note').textContent=[axisNote,note,'Drag to pan. Scroll to zoom. Select a legend label to isolate it.'].filter(Boolean).join(' ');
+            $('ov-note').textContent=axisNote+' Drag to pan. Scroll to zoom. Select a point to inspect it.';
+            $('ov-method').textContent=note;
+            $('ov-overlay-control').hidden = !layer.codes;
+            $('ov-visibility-control').hidden = !(matched && active===source);
+            $('ov-image-control').hidden = !imageReady || active!==source;
+            $('ov-fit-image').hidden = !imageReady || active!==source;
+            status.textContent='';
             legend(); inspect(-1); resize();
             if (changeAxis || previous!==active) reset();
         }
@@ -209,12 +218,25 @@
             dy=y-height/2-(y-height/2-dy)*next/zoom;
             zoom=next; draw();
         }
+        $('ov-expand').onclick=()=>{
+            const large=canvas.classList.toggle('ov-large');
+            $('ov-expand').textContent=large ? 'Standard height' : 'Enlarge map';
+            $('ov-expand').setAttribute('aria-pressed',String(large));
+        };
         $('detailZoom').onclick=()=>magnify(1.4);
         $('detailZoomOut').onclick=()=>magnify(1/1.4);
         $('detailReset').onclick=()=>{fullImage=false;resize();reset();};
         $('ov-fit-image').onclick=()=>{fullImage=true;imageToggle.checked=true;resize();reset();};
-        for (const id of ['tissueVisible','regionVisible','ov-size','ov-opacity']) $(id).oninput=draw;
+        for (const id of ['tissueVisible','regionVisible','ov-points-visible','ov-size','ov-opacity']) $(id).oninput=draw;
+        function rememberLayer() {
+            const next=new URL(location.href);
+            next.searchParams.set('layer',mode.value);
+            if (['gene','raw'].includes(mode.value) && feature) next.searchParams.set('gene',feature);
+            history.replaceState(history.state,'',next);
+            document.dispatchEvent(new CustomEvent('multisaid:spatial-feature',{detail:{gene:next.searchParams.get('gene')}}));
+        }
         mode.onchange=()=>{
+            rememberLayer();
             // A slow initial expression query must not override a manually chosen layer.
             geneTicket++;
             status.textContent = matched ? 'Registered spot coordinates.' : 'Native coordinates from the reviewed sample.';
@@ -235,24 +257,42 @@
             } else return;
             e.preventDefault();
         };
-        let drag;
+        function nearest(event) {
+            const box=canvas.getBoundingClientRect();
+            const px=event.clientX-box.left, py=event.clientY-box.top;
+            let closest=-1, distance=Math.max(10,radius()+3);
+            if (matched && active===source && !spotsToggle.checked) return closest;
+            for (const i of shown) {
+                const deltaX=width/2+dx+(geometry.x[i]-cx)*fit*zoom-px;
+                if (Math.abs(deltaX)>=distance) continue;
+                const deltaY=height/2+dy+(geometry.y[i]-cy)*fit*zoom-py;
+                const d=Math.hypot(deltaX,deltaY);
+                if (d<distance) {distance=d;closest=i;}
+            }
+            return closest;
+        }
+        let drag,hover=0;
+        canvas.onpointerleave=()=>{cancelAnimationFrame(hover);canvas.title='';};
         canvas.onpointerdown=e=>{
             drag={x:e.clientX,y:e.clientY,dx,dy}; canvas.setPointerCapture(e.pointerId);
         };
         canvas.onpointermove=e=>{
-            if (!drag) return;
+            if (!drag) {
+                cancelAnimationFrame(hover);
+                hover=requestAnimationFrame(()=>{
+                    const i=nearest(e), layer=layers[mode.value];
+                    if (i<0) {canvas.title='';return;}
+                    const v=layer.codes ? layer.labels[layer.codes[i]] || 'Unassigned' : fmt(layer.values[i]);
+                    canvas.title=active.ids[i]+' · '+layer.title+' '+v+' · x '+fmt(geometry.x[i])+' · y '+fmt(geometry.y[i]);
+                });
+                return;
+            }
             dx=drag.dx+e.clientX-drag.x; dy=drag.dy+e.clientY-drag.y; draw();
         };
         canvas.onpointerup=e=>{
             if (!drag) return;
             if (Math.hypot(e.clientX-drag.x,e.clientY-drag.y)<5) {
-                const box=canvas.getBoundingClientRect();
-                let closest=-1, distance=Math.max(10,radius()+3);
-                for (const i of shown) {
-                    const [x,y]=pointAt(i),d=Math.hypot(x-e.clientX+box.left,y-e.clientY+box.top);
-                    if (d<distance) { distance=d; closest=i; }
-                }
-                inspect(closest);
+                inspect(nearest(e));
             }
             drag=null;
         };
@@ -263,7 +303,7 @@
             link.href=canvas.toDataURL('image/png'); link.click();
         };
         const queryPublic=async q=>(await read(tissue+'search',{slide:slide.sample,q})).matches.filter(m=>m.targeted);
-        async function expression() {
+        async function expression(activate=true) {
             const ticket=++geneTicket, target=gene.value.trim();
             if (!target) {status.textContent='Enter a measured gene or feature ID.';return;}
             status.textContent='Reading measured expression…';
@@ -289,8 +329,10 @@
                     feature=target;
                     layer={title:target+' · expression',values:result.values,note:source.notes.gene};
                 }
-                layers.gene=layer; addLayer('gene',layer.title); mode.value='gene'; refresh();
-                status.textContent='Showing '+feature+' on the recorded observation axis. Missing measurements remain unassigned.';
+                layers.gene=layer; addLayer('gene',layer.title);
+                if (!activate) {status.textContent='';return;}
+                mode.value='gene'; refresh(); rememberLayer();
+                status.textContent='';
                 for (const id of ['st-native-viewer','st-sample-map-viewer']) {
                     const link=$(id); if (!link.href) continue;
                     const next=new URL(link.href); next.searchParams.set('gene',feature); link.href=next.href;
@@ -314,27 +356,47 @@
             },240);
         };
         if (Object.keys(source.markers).length) {
-            const section=$('ov-markers'), list=section.querySelector('div');
+            const section=$('ov-markers'), list=section.querySelector('tbody');
             section.hidden=false;
-            list.append(node('p','Leading genes in each recorded domain marker table. '+(source.notes.markers || '')));
+            markerNote.textContent='Representative genes from the recorded domain marker table. Select a gene for detailed analysis.';
             for (const [name,genes] of Object.entries(source.markers)) {
-                const line=node('div',''); line.append(node('strong',name));
+                const row=list.insertRow();
+                row.insertCell().textContent=name;
+                const cell=row.insertCell();
                 for (const symbol of genes) {
-                    const b=node('button',symbol); b.type='button'; b.className='btn';
-                    b.onclick=()=>{gene.value=symbol;expression();canvas.scrollIntoView({block:'center'});};
-                    line.append(b);
+                    const a=node('a',symbol+' ↗');
+                    const next=new URL('molecular.html',url);
+                    next.search=url.search;
+                    next.searchParams.set('dataset',dataset);
+                    next.searchParams.set('gene',symbol);
+                    next.searchParams.delete('layer');
+                    next.hash='svg-go';
+                    a.href=next.href;
+                    if (cell.childNodes.length) cell.append(' · ');
+                    cell.append(a);
                 }
-                list.append(line);
             }
         }
-        if (data?.pmid && /^\d+$/.test(data.pmid)) {
-            const link=node('a','PubMed '+data.pmid);
-            link.href='https://pubmed.ncbi.nlm.nih.gov/'+data.pmid+'/';
-            $('study-information').append(link);
+        for (const [label,id,pattern,prefix] of [
+            ['PubMed',data?.pmid,/^\d+$/,'https://pubmed.ncbi.nlm.nih.gov/'],
+            ['DOI',data?.doi,/^10\.\d{4,9}\/\S+$/,'https://doi.org/'],
+        ]) {
+            const study=$('study-information');
+            if (!pattern.test(id || '') || [...study.querySelectorAll('a')].some(a=>a.href.toLowerCase().replace(/\/$/,'')===(prefix+id).toLowerCase())) continue;
+            const link=node('a',label==='PubMed' ? 'PMID '+id : id);
+            link.href=prefix+id; link.target='_blank'; link.rel='noopener';
+            const group=node('div',''), title=node('span',label), value=node('div','');
+            group.className='study-brief__item'; title.className='study-brief__label'; value.className='study-brief__value';
+            value.append(link); group.append(title,value); study.append(group);
         }
         new ResizeObserver(resize).observe(canvas);
         refresh(true);
-        if (matched || url.searchParams.has('gene')) await expression();
+        const requested = url.searchParams.get('layer');
+        if (requested && Object.hasOwn(layers,requested)) { mode.value=requested; refresh(); }
+        if (matched || url.searchParams.has('gene') || ['gene','raw'].includes(requested)) {
+            await expression(requested ? ['gene','raw'].includes(requested) : url.searchParams.has('gene') || !layers.domain);
+            if (requested==='raw' && layers.raw && mode.value==='gene') {mode.value='raw';refresh();rememberLayer();}
+        }
     }
     window.SpatialOverview={open};
 })();

@@ -1,0 +1,1822 @@
+/* ST molecular and architecture workspaces follow the original Demo.
+   All values come from reviewed queries. View transformations never join by position. */
+(() => {
+  'use strict';
+  const palette = [
+    '#377eb8',
+    '#e86276',
+    '#28ae88',
+    '#9765ca',
+    '#df962f',
+    '#1b9eb8',
+    '#ab5577',
+    '#78883a',
+    '#927158',
+    '#538dda',
+    '#5a548f',
+  ];
+  const labels = ['deg', 'svg-go', 'pathways', 'domains', 'niches', 'cell-distribution'];
+  const style = ['dg', 'sg', 'sv', 'dm', 'nc', 'dm'];
+  const valid = (x) => x !== null && x !== undefined && x !== '' && Number.isFinite(+x);
+  const fmt = (x) =>
+    valid(x)
+      ? +x === 0
+        ? '0'
+        : Math.abs(+x) < 0.001
+          ? (+x).toExponential(2)
+          : Number((+x).toPrecision(4)).toString()
+      : '—';
+  const first = (r, ...keys) => keys.map((k) => r?.[k]).find((x) => x != null && x !== '');
+  const gene = (r) => first(r, 'gene', 'symbol', 'feature', 'feature_id');
+  const fdr = (r) => first(r, 'fdr_bh', 'FDR', 'padj', 'q_value', 'BH');
+  const moran = (r) => first(r, 'moran_i', 'morans_I', 'Moran_I');
+  const pretty = (s) =>
+    String(s ?? '')
+      .replace(/^(HALLMARK|GO[PMCBF]{2})_/, '')
+      .replaceAll('_', ' ');
+  const unique = (a) => [...new Set(a.filter((x) => x !== null && x !== undefined && x !== ''))];
+  const cmp = (a, b) =>
+    valid(a) && valid(b) ? a - b : String(a ?? '').localeCompare(String(b ?? ''), 'en', { numeric: true });
+  const bounds = (a) =>
+    a.reduce(([l, h], v) => (valid(v) ? [Math.min(l, +v), Math.max(h, +v)] : [l, h]), [Infinity, -Infinity]);
+  const blue = (t) => {
+    t = Math.max(0, Math.min(1, t));
+    return 'rgb(' + [237 - 201 * t, 243 - 150 * t, 248 - 103 * t].map(Math.round).join(',') + ')';
+  };
+  const diverge = (t) =>
+    t >= 0 ? 'rgb(255,' + Math.round(247 - 165 * t) + ',' + Math.round(247 - 154 * t) + ')' : blue(-t);
+  const el = (p, t, c = '', s) => {
+    const e = document.createElement(t);
+    if (c) e.className = c;
+    if (s != null) e.textContent = s;
+    p?.append(e);
+    return e;
+  };
+  const div = (p, c = '') => el(p, 'div', c),
+    note = (p, s) => el(p, 'p', 'mx-note', s);
+  const warn = (p, s) => el(p, 'p', 'mx-warn', s);
+  const btn = (p, s, fn) => {
+    const e = el(p, 'button', '', s);
+    e.type = 'button';
+    e.onclick = fn;
+    return e;
+  };
+  const card = (p, c, s) => {
+    const e = div(p, c + '-card mx-card');
+    if (s) el(e, 'h3', '', s);
+    return e;
+  };
+  function choices(e, values, v) {
+    e.replaceChildren(
+      ...values.map((item) => {
+        const [k, s] = Array.isArray(item) ? item : [item, item];
+        return new Option(s, k, false, String(v) === String(k));
+      }),
+    );
+  }
+  function select(p, s, values, v, fn) {
+    const e = el(el(p, 'label', '', s), 'select');
+    choices(e, values, v);
+    e.onchange = fn;
+    return e;
+  }
+  function input(p, s, ph, fn) {
+    const e = el(el(p, 'label', '', s), 'input');
+    e.type = 'search';
+    e.placeholder = ph;
+    e.oninput = fn;
+    return e;
+  }
+  function details(p, s, wide = false) {
+    const e = el(p, 'details', 'mx-method' + (wide ? ' mx-wide' : ''));
+    el(e, 'summary', '', s);
+    return e;
+  }
+  function methods(p, ctx, name, title = 'Methodology', wide = false) {
+    const d = details(p, title, wide),
+      f = ctx.meta.features.find((x) => x.feature === name);
+    if (f)
+      for (const key of ['method', 'analysis_denominator', 'limitations', 'status'])
+        if (f[key]) note(d, window.STReview.english(f[key]));
+    d.insertAdjacentHTML('beforeend', window.STReview.referenceNote(name));
+    note(
+      d,
+      'Original scientific review: HOLD. Interpret the recorded design, evidence and coverage for this result.',
+    );
+    return d;
+  }
+  const describe = (s) => {
+    const [, study, ...id] = s.id.split(':');
+    return id.join(':') + ' · ' + s.platform + ' · ' + study;
+  };
+  function sample(p, ctx, title = 'Sample / Technology') {
+    const e = select(
+      p,
+      title,
+      window.STReview.samples.map((s) => [s.id, describe(s)]),
+      ctx.id,
+    );
+    e.onchange = () => window.STReview.switchSample(e.value);
+    return e;
+  }
+  const raw = (p, sig) => window.STReview.api(p, sig);
+  function guard(box, fn) {
+    return Promise.resolve()
+      .then(fn)
+      .catch((e) => {
+        if (e.name !== 'AbortError' && box.isConnected) {
+          box.replaceChildren();
+          warn(box, e.message);
+          console.error(e);
+        }
+      });
+  }
+  function context(meta, signal) {
+    const memo = new Map(),
+      id = meta.dataset;
+    function read(view, opts = {}) {
+      const key = JSON.stringify([view, opts]);
+      if (!memo.has(key)) {
+        memo.set(
+          key,
+          raw({ view, dataset: id, ...opts }, signal).catch((e) => {
+            memo.delete(key);
+            throw e;
+          }),
+        );
+        if (memo.size > 35) memo.delete(memo.keys().next().value);
+      }
+      return memo.get(key);
+    }
+    const entry = (title) => meta.options.find((t) => t.title === title);
+    async function table(title, opts = {}) {
+      const item = typeof title === 'string' ? entry(title) : title;
+      if (!item) throw Error('No archived ' + title + ' table for this sample.');
+      const d = await read('review-table', { id: item.id, limit: 2500, plot: 0, ...opts });
+      const records = (rows, cols) => rows.map((r) => Object.fromEntries(cols.map((k, i) => [k, r[i]])));
+      return { ...d, rows: records(d.rows, d.columns), chart: records(d.chart, d.projection) };
+    }
+    async function all(title, opts = {}) {
+      const d = await table(title, opts),
+        rows = [...d.rows];
+      while (rows.length < d.count) {
+        const more = await table(title, { ...opts, offset: rows.length });
+        if (!more.rows.length) throw Error('Incomplete result page.');
+        rows.push(...more.rows);
+      }
+      return rows;
+    }
+    return { id, signal, meta, read, entry, table, all };
+  }
+  function gridTable(box, rows, cols, choose, selected, limit = 100) {
+    box.replaceChildren();
+    if (!rows.length) return note(box, 'No matching records.');
+    let ordered = [...rows],
+      page = 0,
+      key = -1,
+      sign = 1,
+      active = selected;
+    const nav = div(box, 'mx-row'),
+      wrap = div(box, 'mx-scroll'),
+      t = el(wrap, 'table'),
+      tr = t.createTHead().insertRow(),
+      body = t.createTBody();
+    const value = (r, c) => (typeof c[1] === 'function' ? c[1](r) : r[c[1]]);
+    const heads = cols.map((c, i) =>
+      btn(el(tr, 'th'), c[0], () => {
+        sign = i === key ? -sign : 1;
+        key = i;
+        page = 0;
+        ordered.sort((a, b) => sign * cmp(value(a, c), value(b, c)));
+        paint();
+      }),
+    );
+    function paint() {
+      heads.forEach((h, i) => {
+        h.textContent = cols[i][0] + (key === i ? (sign === 1 ? ' ↑' : ' ↓') : '');
+      });
+      nav.replaceChildren();
+      nav.hidden = ordered.length <= limit;
+      if (!nav.hidden) {
+        btn(nav, 'Previous', () => {
+          page--;
+          paint();
+        }).disabled = !page;
+        el(
+          nav,
+          'span',
+          '',
+          page * limit + 1 + '–' + Math.min(ordered.length, (page + 1) * limit) + ' of ' + ordered.length,
+        );
+        btn(nav, 'Next', () => {
+          page++;
+          paint();
+        }).disabled = (page + 1) * limit >= ordered.length;
+      }
+      body.replaceChildren();
+      wrap.scrollTop = 0;
+      for (const r of ordered.slice(page * limit, (page + 1) * limit)) {
+        const row = body.insertRow();
+        cols.forEach((c) => {
+          const v = value(r, c);
+          row.insertCell().textContent = c[2] ? c[2](v) : (v ?? '—');
+        });
+        if (choose) {
+          row.tabIndex = 0;
+          row.setAttribute('aria-selected', r === active);
+          row.onclick = () => {
+            active = r;
+            [...body.rows].forEach((x) => x.setAttribute('aria-selected', x === row));
+            choose(r);
+          };
+          row.onkeydown = (e) => {
+            if (e.key === 'Enter') row.click();
+          };
+        }
+      }
+    }
+    paint();
+  }
+  function svg(p, t, attrs = {}, s) {
+    const e = document.createElementNS('http://www.w3.org/2000/svg', t);
+    for (const [k, v] of Object.entries(attrs)) e.setAttribute(k, v);
+    if (s != null) e.textContent = s;
+    p.append(e);
+    return e;
+  }
+  function interactive(e, desc, fn) {
+    svg(e, 'title', {}, desc);
+    if (fn) {
+      e.setAttribute('data-pick', '');
+      e.setAttribute('tabindex', '0');
+      e.setAttribute('role', 'button');
+      e.setAttribute('aria-label', desc);
+      e.onclick = fn;
+      e.onkeydown = (ev) => {
+        if (ev.key === 'Enter') fn();
+      };
+    }
+    return e;
+  }
+  function label(p, x, y, s, a = {}) {
+    return svg(p, 'text', { x, y, fill: '#263746', ...a }, s);
+  }
+  function chart(box, w, h, title) {
+    return svg(box, 'svg', { viewBox: '0 0 ' + w + ' ' + h, 'aria-label': title, role: 'group' });
+  }
+  function scale(p, l, h, s = '') {
+    const line = div(p, 'mx-note');
+    el(line, 'i', 'mx-key');
+    el(line, 'span', '', fmt(l) + ' → ' + fmt((l + h) / 2) + ' → ' + fmt(h) + ' · ' + s);
+  }
+  function heat(box, rows, ys, xs, getY, getX, getValue, click, opts = {}) {
+    box.replaceChildren();
+    if (!xs.length || !ys.length) return note(box, 'No matching values.');
+    const map = new Map(rows.map((r) => [JSON.stringify([getY(r), getX(r)]), r]));
+    const [low, high] = bounds(rows.map(getValue)),
+      l = opts.min ?? low,
+      h = opts.max ?? high;
+    const left = opts.left || 100,
+      dx = opts.dot ? 38 : Math.max(44, Math.min(110, 450 / xs.length)),
+      dy = 38,
+      top = opts.dot ? 135 : 16;
+    const w = left + xs.length * dx + 14,
+      hgt = top + dy * ys.length + (opts.dot ? 18 : 145);
+    const scroll = div(box, 'mx-wrap'),
+      s = chart(scroll, w, hgt, opts.title || 'Heatmap');
+    s.style.minWidth = Math.min(w, Math.max(340, w * 0.83)) + 'px';
+    xs.forEach((x, i) => {
+      const a = left + (i + 0.55) * dx,
+        b = opts.dot ? top - 9 : top + ys.length * dy + 14;
+      const e = label(s, a, b, String(x).slice(0, 28), {
+        'text-anchor': opts.dot ? 'start' : 'end',
+        transform: 'rotate(-50 ' + a + ' ' + b + ')',
+      });
+      interactive(
+        e,
+        x,
+        click
+          ? () => {
+              const r = rows.find((r) => getX(r) === x);
+              if (r) click(r);
+            }
+          : null,
+      );
+    });
+    ys.forEach((y, i) => {
+      label(s, left - 10, top + dy * (i + 0.6), String(y).slice(0, 25), { 'text-anchor': 'end' });
+      xs.forEach((x, j) => {
+        const r = map.get(JSON.stringify([y, x])),
+          v = r ? getValue(r) : null,
+          t = valid(v) ? (+v - l) / (h - l || 1) : 0,
+          fill = !valid(v)
+            ? '#eee'
+            : opts.diverge
+              ? diverge(+v / Math.max(Math.abs(l), Math.abs(h), 1e-12))
+              : blue(t);
+        const g = svg(s, 'g'),
+          a = left + j * dx,
+          b = top + i * dy;
+        if (opts.dot) {
+          if (valid(v))
+            svg(g, 'circle', {
+              cx: a + dx / 2,
+              cy: b + dy / 2,
+              r: 3 + 12 * Math.sqrt(Math.min(1, +opts.dot(r) || 0)),
+              fill,
+            });
+        } else {
+          svg(g, 'rect', { x: a, y: b, width: dx - 1, height: dy - 1, fill });
+          if (opts.numbers)
+            label(g, a + dx / 2, b + dy * 0.6, valid(v) ? (+v).toFixed(1) : '—', {
+              'text-anchor': 'middle',
+              style: 'fill:' + (t > 0.52 ? 'white' : '#24445b'),
+            });
+        }
+        if (r) interactive(g, y + ' · ' + x + ' · ' + fmt(v), () => click(r));
+      });
+    });
+    scale(box, l, h, opts.title || 'Recorded value');
+    if (opts.diverge)
+      box.querySelector('.mx-key').style.background = 'linear-gradient(90deg,#245d91,#fff,#ed5473)';
+  }
+  const layer = (a, k) =>
+    a.layers[k]?.codes.map((i) => a.layers[k].labels[i] ?? null) || a.ids.map(() => null);
+  const counts = (a) => {
+    const m = new Map();
+    for (const v of a) if (v != null) m.set(v, (m.get(v) || 0) + 1);
+    return m;
+  };
+  async function geometry(ctx) {
+    if (ctx.geometry) return ctx.geometry;
+    return (ctx.geometry = (async () => {
+      const a = await ctx.read('overview-map');
+      if (a.kind !== 'points') throw Error('This sample records areas without spatial coordinates.');
+      const base = '/api/review/spatial/',
+        sid = ctx.id.split(':').slice(2).join(':');
+      try {
+        const get = async (url) => {
+          for (let attempt = 0; attempt < 3; attempt++) {
+            const r = await fetch(base + url, { signal: ctx.signal });
+            if (r.ok) return r.json();
+            if (r.status !== 429) break;
+            await new Promise((resolve) => setTimeout(resolve, 700 * (attempt + 1)));
+          }
+          throw Error();
+        };
+        const catalog = await get('catalog');
+        if (catalog.slides.some((r) => [r.species, r.study, r.sample].join(':') === ctx.id)) {
+          const d = await get('slide?slide=' + encodeURIComponent(sid)),
+            m = new Map(d.spots.map((r) => [r.barcode, r]));
+          if (m.size === a.ids.length && a.ids.every((k) => m.has(k))) {
+            const img = new Image();
+            img.src = base + 'histology?slide=' + encodeURIComponent(sid);
+            await img.decode();
+            a.registered = {
+              img,
+              diameter: d.slide.spot_diameter,
+              x: a.ids.map((k) => m.get(k).x),
+              y: a.ids.map((k) => m.get(k).y),
+            };
+          }
+        }
+      } catch {
+        /* Native coordinates remain usable if the optional registered image is unavailable. */
+      }
+      return a;
+    })());
+  }
+  async function expression(ctx, name) {
+    const [a, d] = await Promise.all([geometry(ctx), ctx.read('overview-gene', { target: name })]);
+    if (a.axis_key !== d.axis_key || a.ids.length !== d.values.length)
+      throw Error('The measured feature and map use different axes.');
+    return d.values;
+  }
+  function spatialMap(p, a, opts = {}) {
+    const top = div(p, 'mx-row'),
+      zoomBar = top;
+    const display = opts.continuous
+      ? select(opts.path ? top : p, opts.path ? 'Display' : 'Display Mode', [
+          ['spot', 'Spot View'],
+          ['hex', 'Hexagon View'],
+          ['smooth', 'Smoothed View'],
+        ])
+      : null;
+    let zoom = 1,
+      dx = 0,
+      dy = 0,
+      mode = 'spot',
+      points = [],
+      drag = null,
+      values = [],
+      selected = null,
+      focus = null,
+      range = [0, 1],
+      paletteMap = new Map(),
+      density = false;
+    const zoomBy = (f) => {
+      const z = Math.max(0.5, Math.min(18, zoom * f));
+      dx *= z / zoom;
+      dy *= z / zoom;
+      zoom = z;
+      draw();
+    };
+    btn(zoomBar, 'Zoom +', () => zoomBy(1.3));
+    btn(zoomBar, 'Zoom −', () => zoomBy(1 / 1.3));
+    const reset = () => {
+      zoom = 1;
+      dx = dy = 0;
+      draw();
+    };
+    btn(zoomBar, opts.niche ? 'Reset View' : 'Reset', reset);
+    if (opts.path)
+      btn(zoomBar, 'Clear Region', () => {
+        selected = null;
+        draw();
+        opts.clear?.();
+      });
+    if (opts.niche)
+      btn(zoomBar, 'Clear cell-type highlight', () => {
+        focus = null;
+        draw();
+      });
+    const fieldNames = unique(a.fov);
+    const field = fieldNames.length > 1 ? select(top, 'Field', fieldNames, fieldNames[0], reset) : null;
+    let background;
+    if (opts.domain) {
+      choices(
+        opts.domain,
+        a.registered
+          ? [
+              ['yes', 'H&E + Domain Overlay'],
+              ['no', 'Domain Overlay'],
+            ]
+          : [['no', 'Domain Overlay']],
+      );
+      background = opts.domain;
+    } else if (a.registered)
+      background = select(top, 'Tissue', [
+        ['yes', 'H&E overlay'],
+        ['no', 'Coordinates'],
+      ]);
+    if (background) background.onchange = reset;
+    const canvas = el(p, 'canvas');
+    canvas.setAttribute('aria-label', opts.title || 'Spatial map');
+    canvas.tabIndex = 0;
+    const g = canvas.getContext('2d'),
+      legend = div(p, 'mx-legend'),
+      read = div(p, 'mx-read');
+    const info = note(
+      p,
+      a.registered
+        ? 'Registered H&E and matched spot coordinates.'
+        : 'Native spatial coordinates. No registered tissue image for this sample.',
+    );
+    if (display)
+      display.onchange = () => {
+        mode = display.value;
+        info.textContent = {
+          spot: 'Measured values at original coordinates.',
+          hex: 'Hexagonal glyphs at original coordinates. No rebinning.',
+          smooth: 'Visual blur only. Select a point to inspect its recorded value.',
+        }[mode];
+        draw();
+      };
+    function draw() {
+      const W = canvas.clientWidth,
+        H = canvas.clientHeight;
+      if (!W || !H || !values.length) return;
+      const pixel = Math.min(2, devicePixelRatio || 1);
+      canvas.width = W * pixel;
+      canvas.height = H * pixel;
+      g.scale(pixel, pixel);
+      const axis = a.registered || a,
+        ids = a.ids.map((_, i) => i).filter((i) => !field || a.fov[i] === field.value);
+      const [xmin, xmax] = bounds(ids.map((i) => axis.x[i])),
+        [ymin, ymax] = bounds(ids.map((i) => axis.y[i]));
+      const span = Math.min((W - 28) / (xmax - xmin || 1), (H - 28) / (ymax - ymin || 1)) * zoom;
+      const ox = W / 2 + dx - ((xmin + xmax) * span) / 2,
+        oy = H / 2 + dy - ((ymin + ymax) * span) / 2;
+      const r = Math.max(
+        1,
+        axis.diameter
+          ? (axis.diameter * span) / 2
+          : Math.min(10, Math.sqrt((W * H) / (ids.length || 1)) * 0.29) * zoom,
+      );
+      if (background?.value === 'yes') {
+        g.globalAlpha = 0.52;
+        g.drawImage(axis.img, ox, oy, axis.img.width * span, axis.img.height * span);
+        g.globalAlpha = 1;
+      }
+      points = [];
+      const [lo, hi] = range;
+      if (mode === 'smooth' || density) g.filter = 'blur(' + Math.min(14, Math.max(2, r * 0.7)) + 'px)';
+      for (const i of ids) {
+        const x = axis.x[i] * span + ox,
+          y = axis.y[i] * span + oy,
+          v = values[i];
+        if (x < -r || x > W + r || y < -r || y > H + r) continue;
+        const missing = v == null || (opts.continuous && !valid(v));
+        g.fillStyle = missing
+          ? '#bec6cc'
+          : opts.continuous
+            ? blue((v - lo) / (hi - lo || 1))
+            : paletteMap.get(v);
+        const faded =
+          (selected != null && !opts.domain && (opts.path ? domain[i] !== selected : v !== selected)) ||
+          (focus != null && cell[i] !== focus);
+        g.globalAlpha = faded ? 0.19 : missing ? 0.32 : background?.value === 'yes' ? 0.83 : 1;
+        const size = r * (opts.niche ? 0.73 : 1);
+        g.beginPath();
+        if (mode === 'hex') {
+          for (let j = 0; j < 6; j++)
+            g.lineTo(x + size * Math.cos((j * Math.PI) / 3), y + size * Math.sin((j * Math.PI) / 3));
+          g.closePath();
+        } else g.arc(x, y, density ? size * 1.9 : size, 0, Math.PI * 2);
+        g.fill();
+        if (opts.domain && selected === v) {
+          g.strokeStyle = '#193955';
+          g.lineWidth = 1.2;
+          g.stroke();
+        }
+        points.push({ x, y, i, r: size });
+      }
+      g.globalAlpha = 1;
+      g.filter = 'none';
+    }
+    const domain = layer(a, 'domain'),
+      cell = layer(a, 'cell');
+    const ro = new ResizeObserver(draw);
+    ro.observe(canvas);
+    opts.signal?.addEventListener('abort', () => ro.disconnect(), { once: true });
+    function pick(e) {
+      let best = null,
+        min = Infinity;
+      for (const b of points) {
+        const d = Math.hypot(e.offsetX - b.x, e.offsetY - b.y);
+        if (d < Math.max(6, b.r) && d < min) {
+          best = b.i;
+          min = d;
+        }
+      }
+      if (best != null)
+        read.textContent =
+          a.ids[best] +
+          ' · ' +
+          (opts.continuous ? fmt(values[best]) : (values[best] ?? 'Unassigned')) +
+          ' · ' +
+          a.x[best] +
+          ', ' +
+          a.y[best];
+      return best;
+    }
+    canvas.onpointerdown = (e) => {
+      canvas.setPointerCapture(e.pointerId);
+      drag = { x: e.clientX, y: e.clientY, dx, dy };
+    };
+    canvas.onpointermove = (e) => {
+      if (!drag) {
+        pick(e);
+        return;
+      }
+      dx = drag.dx + e.clientX - drag.x;
+      dy = drag.dy + e.clientY - drag.y;
+      draw();
+    };
+    canvas.onpointerup = (e) => {
+      if (drag && Math.hypot(dx - drag.dx, dy - drag.dy) < 4) {
+        const i = pick(e);
+        if (i != null) opts.pick?.(values[i], i);
+      }
+      drag = null;
+    };
+    canvas.onpointercancel = () => (drag = null);
+    canvas.addEventListener(
+      'wheel',
+      (e) => {
+        if (e.ctrlKey || e.metaKey) {
+          e.preventDefault();
+          zoomBy(e.deltaY > 0 ? 0.85 : 1.18);
+        }
+      },
+      { passive: false },
+    );
+    canvas.onkeydown = (e) => {
+      if (['+', '=', '-', '0'].includes(e.key)) e.key === '0' ? reset() : zoomBy(e.key === '-' ? 0.8 : 1.25);
+    };
+    return {
+      set(v, s = '') {
+        values = v;
+        range = bounds(v);
+        read.textContent = '';
+        legend.replaceChildren();
+        if (opts.continuous) {
+          if (range[0] === Infinity) note(legend, 'No measured values on this axis.');
+          else scale(legend, ...range, s);
+        } else {
+          const n = counts(v);
+          paletteMap = new Map([...n.keys()].sort(cmp).map((k, i) => [k, palette[i % palette.length]]));
+          for (const [k, color] of paletteMap) {
+            const b = btn(legend, (opts.name?.(k) || k) + (opts.niche ? ' · ' + n.get(k) : ''), () =>
+              opts.pick?.(k),
+            );
+            b.dataset.key = k;
+            const dot = el(null, 'i', 'mx-led');
+            dot.style.background = color;
+            b.prepend(dot);
+          }
+        }
+        draw();
+      },
+      highlight(k) {
+        selected = k;
+        for (const b of legend.querySelectorAll('button'))
+          b.setAttribute('aria-pressed', b.dataset.key === String(k));
+        draw();
+      },
+      focus(k) {
+        focus = k;
+        draw();
+      },
+      density(v) {
+        density = v;
+        draw();
+      },
+      colors: () => paletteMap,
+    };
+  }
+  function genePanel(ctx, p) {
+    let ticket = 0;
+    return async (name) => {
+      if (!name) return;
+      const id = ++ticket;
+      p.replaceChildren();
+      const c = card(p, 'sg', name + ' · Spatial Expression');
+      await guard(c, async () => {
+        const [a, v] = await Promise.all([geometry(ctx), expression(ctx, name)]);
+        if (ticket !== id) return;
+        spatialMap(c, a, { continuous: true, title: name, signal: ctx.signal }).set(
+          v,
+          a.notes?.expression || 'Recorded expression',
+        );
+      });
+    };
+  }
+  function dots(box, rows, x, y, name, xlabel, ylabel, color, click, cut = {}) {
+    box.replaceChildren();
+    rows = rows.filter((r) => valid(x(r)) && valid(y(r)));
+    if (!rows.length) return note(box, 'No plottable values for this selection.');
+    const [xl, xh] = bounds(rows.map(x)),
+      [yl, yh] = bounds(rows.map(y)),
+      s = chart(box, 940, 485, ylabel + ' by ' + xlabel);
+    const xm = Math.max(Math.abs(xl), Math.abs(xh), cut.x || 0, 0.1) * 1.08;
+    const a = cut.symmetric ? -xm : Math.min(xl, 0),
+      b = cut.symmetric ? xm : Math.max(xh, 0.1) * 1.06,
+      c = Math.min(0, yl),
+      d = Math.max(0.1, yh, cut.y || 0) * 1.05;
+    const X = (v) => 85 + ((v - a) / (b - a)) * 800,
+      Y = (v) => 419 - ((v - c) / (d - c)) * 365;
+    const line = (x1, y1, x2, y2, stroke = '#dbe3ea', dash = '') =>
+      svg(s, 'line', { x1, y1, x2, y2, stroke, 'stroke-dasharray': dash });
+    for (let i = 0; i <= 5; i++) {
+      const u = a + ((b - a) * i) / 5,
+        v = c + ((d - c) * i) / 5;
+      line(85, Y(v), 885, Y(v));
+      label(s, 76, Y(v) + 4, fmt(v), { 'text-anchor': 'end' });
+      label(s, X(u), 441, fmt(u), { 'text-anchor': 'middle' });
+    }
+    line(85, 54, 85, 419, '#697987');
+    line(85, 419, 885, 419, '#697987');
+    if (cut.x != null) for (const z of [-cut.x, cut.x]) line(X(z), 54, X(z), 419, '#658aba', '5 4');
+    if (cut.y != null) {
+      line(85, Y(cut.y), 885, Y(cut.y), '#658aba', '5 4');
+      label(s, 887, Y(cut.y), cut.label || '', { 'font-size': 10 });
+    }
+    label(s, 485, 470, xlabel, { 'text-anchor': 'middle' });
+    label(s, 0, 0, ylabel, { transform: 'translate(20 230) rotate(-90)', 'text-anchor': 'middle' });
+    rows.forEach((r) => {
+      const e = svg(s, 'circle', { cx: X(x(r)), cy: Y(y(r)), r: 4, fill: color(r), opacity: 0.8 });
+      interactive(e, name(r) + ' · ' + fmt(x(r)) + ' · ' + fmt(y(r)), () => click(r));
+      e.tabIndex = -1;
+    });
+  }
+  function download(p, title, rows) {
+    btn(p, 'Download TSV', () => {
+      if (!rows.length) return;
+      const fields = Object.keys(rows[0]),
+        clean = (v) =>
+          String(v ?? '')
+            .replace(/[\t\r\n]/g, ' ')
+            .replace(/^[=+@-](?=\D)/, "'$&");
+      const text = [fields.join('\t'), ...rows.map((r) => fields.map((k) => clean(r[k])).join('\t'))].join(
+        '\n',
+      );
+      const link = el(null, 'a');
+      link.download = title + '.tsv';
+      link.href = URL.createObjectURL(new Blob([text], { type: 'text/tab-separated-values' }));
+      link.click();
+      setTimeout(() => URL.revokeObjectURL(link.href), 30000);
+    });
+  }
+  async function deg(root, ctx) {
+    const candidates = window.STReview.samples.filter((s) => s.available.includes('DEG'));
+    const own = candidates.some((s) => s.id === ctx.id),
+      fallback = candidates.find((s) => s.id === 'human:GSE314158:CosMx_TMA2') || candidates[0];
+    if (!candidates.length) return warn(root, 'No eligible comparisons.');
+    el(root, 'h2', '', 'Differential Expression by Study');
+    const method = div(root),
+      filter = card(root, 'dg', 'Analysis Filters');
+    filter.classList.add('mx-filter');
+    const tools = div(filter, 'dg-tools'),
+      cohort = select(
+        tools,
+        'Study / Cohort',
+        candidates.map((s) => [s.id, s.id.split(':').slice(1).join(' · ') + ' · ' + s.platform]),
+        own ? ctx.id : fallback.id,
+      );
+    const comparison = select(tools, 'Comparison', []),
+      search = input(tools, 'Gene Search', 'KRT14, COL1A1…', () => paint());
+    const cutoff = select(tools, 'FDR cutoff', [0.001, 0.01, 0.05, 0.1, 1], 0.05, () => paint()),
+      effect = select(tools, '|log2FC| cutoff', [0, 0.5, 1, 1.5, 2], 1, () => paint());
+    const extra = div(filter),
+      summary = div(filter, 'dg-summary'),
+      plot = card(root, 'dg', 'Volcano Plot'),
+      chartBox = div(plot, 'dg-volcano'),
+      key = div(plot, 'dg-legend');
+    const result = card(root, 'dg', 'DEG Table'),
+      controls = div(result, 'dg-controls');
+    const names = ['Upregulated', 'Downregulated', 'Not Significant', 'Untested'],
+      colors = ['#e76a7d', '#347ec1', '#ccd1d6', '#8b7a5b'];
+    const direction = select(controls, 'Regulation', ['All', ...names], 'All', () => paint()),
+      save = div(controls),
+      list = div(result),
+      detail = div(root);
+    let active,
+      rows = [],
+      epoch = 0;
+    const fc = (r) =>
+      first(
+        r,
+        'logFC',
+        'log2FC',
+        'log2_fold_change',
+        'mean_difference_log2',
+        'difference_log2_1p_cp10k',
+        'difference',
+      );
+    const group = (r) =>
+      !valid(fdr(r)) || !valid(fc(r))
+        ? 3
+        : +fdr(r) <= +cutoff.value && Math.abs(+fc(r)) >= +effect.value
+          ? +fc(r) > 0
+            ? 0
+            : +fc(r) < 0
+              ? 1
+              : 2
+          : 2;
+    function choose(r) {
+      detail.replaceChildren();
+      const c = card(detail, 'dg', 'Gene Details · ' + gene(r) + ' · ' + comparison.selectedOptions[0].text);
+      const pair = div(c, 'dg-grid'),
+        left = card(pair, 'dg', 'Expression Comparison'),
+        right = card(pair, 'dg', 'Spatial Expression Maps');
+      const means = Object.entries(r).filter(
+        ([key, v]) => /(case_mean|reference_mean|mean_case|mean_reference)/.test(key) && valid(v),
+      );
+      if (means.length)
+        gridTable(left, means, [
+          ['Archived group measure', (x) => pretty(x[0])],
+          ['Value', (x) => x[1], fmt],
+        ]);
+      else
+        note(
+          left,
+          'Donor-level expression values were not supplied in this result. See the model statistics and design below.',
+        );
+      gridTable(left, Object.entries(r), [
+        ['Model field', (x) => pretty(x[0])],
+        ['Value', (x) => (valid(x[1]) ? fmt(x[1]) : x[1])],
+      ]);
+      note(c, 'Effect ' + fmt(fc(r)) + ' · Adjusted P ' + fmt(fdr(r)) + ' · ' + names[group(r)]);
+      const info = div(right);
+      note(
+        right,
+        'Recorded expression for ' +
+          active.id +
+          '. The map covers the sample and does not isolate the model groups.',
+      );
+      if (active.entry('Spatial Expression')) genePanel(active, info)(gene(r));
+      else note(info, 'No spatial coordinates for this object.');
+      const linked = active.meta.options.filter(
+        (o) => o.feature === 'DEG' && o.title.startsWith(comparison.selectedOptions[0].text + ' · '),
+      );
+      for (const item of linked) {
+        const d = details(c, item.title);
+        d.ontoggle = () => {
+          if (d.open && !d.querySelector('.mx-wrap')) {
+            const slot = div(d, 'mx-wrap');
+            guard(slot, async () => {
+              const t = await active.table(item);
+              gridTable(
+                slot,
+                t.rows,
+                t.columns.map((k) => [pretty(k), k]),
+              );
+              note(
+                slot,
+                t.rows.length + ' of ' + t.count + ' rows. Use full result tables for additional pages.',
+              );
+            });
+          }
+        };
+      }
+    }
+    function paint() {
+      if (!comparison.selectedOptions[0] || !rows.length) return;
+      const searchText = search.value.trim().toLowerCase(),
+        matched = rows.filter(
+          (r) =>
+            String(gene(r)).toLowerCase().includes(searchText) &&
+            (direction.value === 'All' || names[group(r)] === direction.value),
+        );
+      const tested = rows.some((r) => valid(fdr(r)));
+      cutoff.disabled = !tested;
+      effect.disabled = !tested;
+      summary.replaceChildren();
+      key.replaceChildren();
+      save.replaceChildren();
+      detail.replaceChildren();
+      names.forEach((name, i) => {
+        const n = rows.filter((r) => group(r) === i).length;
+        if ((i === 3 && !n) || (!tested && i !== 3)) return;
+        const stat = div(summary, 'dg-stat');
+        stat.style.borderLeft = '4px solid ' + colors[i];
+        stat.append(name + ': ');
+        el(stat, 'b', '', n);
+        const k = el(key, 'span');
+        el(k, 'i', 'mx-led').style.cssText = 'width:10px;height:10px;background:' + colors[i];
+        k.append(name);
+      });
+      el(
+        summary,
+        'div',
+        'dg-stat',
+        rows.length.toLocaleString() +
+          ' measured genes · ' +
+          matched.length.toLocaleString() +
+          ' match filters',
+      );
+      plot.firstChild.textContent = tested ? 'Volcano Plot' : 'Descriptive effects';
+      if (tested) {
+        const min = rows.reduce((m, r) => (+fdr(r) > 0 ? Math.min(m, +fdr(r)) : m), 1);
+        dots(
+          chartBox,
+          rows,
+          fc,
+          (r) => (valid(fdr(r)) ? -Math.log10(+fdr(r) || Math.max(Number.MIN_VALUE, min / 10)) : null),
+          gene,
+          'log2 fold change',
+          '−log10(adjusted P)',
+          (r) =>
+            searchText && String(gene(r)).toLowerCase().includes(searchText) ? '#181f29' : colors[group(r)],
+          choose,
+          { symmetric: true, x: +effect.value, y: -Math.log10(+cutoff.value), label: 'FDR ' + cutoff.value },
+        );
+        if (rows.some((r) => valid(fdr(r)) && +fdr(r) === 0))
+          note(key, 'Recorded zeros use one tenth of the smallest positive adjusted P for plotting.');
+      } else
+        chartBox.textContent =
+          'This comparison has no adjusted P values. The table shows descriptive effects.';
+      gridTable(
+        list,
+        matched,
+        [
+          ['Gene', gene],
+          ['Effect', fc, fmt],
+          ['P', (r) => first(r, 'P', 'PValue', 'p'), fmt],
+          ['Adjusted P', fdr, fmt],
+          ['Regulation', (r) => names[group(r)]],
+        ],
+        choose,
+        null,
+        12,
+      );
+      download(save, comparison.selectedOptions[0].text, matched);
+    }
+    function clearComparison() {
+      rows = [];
+      for (const element of [summary, chartBox, list, key, save, detail, extra]) element.replaceChildren();
+      plot.firstChild.textContent = 'Volcano Plot';
+    }
+    function failed(n, error) {
+      if (n !== epoch || ctx.signal.aborted) return;
+      clearComparison();
+      warn(extra, 'Could not load the selected comparison. ' + error.message);
+      btn(extra, 'Retry', active ? load : change);
+    }
+    async function load() {
+      const n = ++epoch;
+      clearComparison();
+      const item = active.meta.options.find((o) => o.id === comparison.value);
+      if (!item) return warn(extra, 'No applicable differential model.');
+      summary.textContent = 'Loading comparison…';
+      const d = details(extra, 'Methodology');
+      note(d, window.STReview.english(item.note + ' · ' + item.status));
+      try {
+        const all = await active.all(item);
+        if (n !== epoch) return;
+        rows = all;
+        if (!rows.length) {
+          summary.textContent = 'No recorded genes for this comparison.';
+          return;
+        }
+        paint();
+      } catch (error) {
+        failed(n, error);
+      }
+    }
+    async function change() {
+      const n = ++epoch, id = cohort.value;
+      clearComparison();
+      active = null;
+      method.replaceChildren();
+      comparison.replaceChildren();
+      comparison.disabled = true;
+      summary.textContent = 'Loading study…';
+      try {
+        const current = id === ctx.id
+          ? ctx
+          : context(await raw({ view: 'review-index', dataset: id }, ctx.signal), ctx.signal);
+        if (n !== epoch) return;
+        active = current;
+      } catch (error) {
+        return failed(n, error);
+      }
+      comparison.disabled = false;
+      if (id !== ctx.id)
+        note(
+          method,
+          (own ? 'Separate cohort selected.' : 'No indexed DEG comparison for ' + ctx.id + '.') +
+            ' The comparison below belongs to ' +
+            id +
+            '. Other sections keep the current sample.',
+        );
+      methods(method, active, 'DEG');
+      const models = active.meta.options.filter(
+        (o) => o.feature === 'DEG' && !/ · (design|enrichment)/i.test(o.title),
+      );
+      choices(
+        comparison,
+        models.map((o) => [o.id, o.title]),
+      );
+      await load();
+    }
+    cohort.onchange = () => guard(extra, change);
+    comparison.onchange = () => guard(extra, load);
+    await change();
+  }
+  function geneList(p, ctx, genes) {
+    const links = div(p, 'mx-row'),
+      target = div(p),
+      open = genePanel(ctx, target);
+    for (const g of unique(genes)) btn(links, g, () => open(g));
+  }
+  async function go(root, ctx) {
+    const panel = card(root, 'sg', 'GO Enrichment · gene-set overview');
+    methods(panel, ctx, 'GO Enrichment');
+    if (!ctx.entry('GO Enrichment')) return warn(panel, 'No archived enrichment for this sample.');
+    const tools = div(panel, 'sg-controls'),
+      ont = select(tools, 'Ontology', ['ALL', 'BP', 'CC', 'MF'], 'ALL', update),
+      cutoff = select(tools, 'GO FDR cutoff', [0.001, 0.01, 0.05, 0.1, 1], 0.05, update),
+      top = select(tools, 'Top N Terms', [10, 15, 20, 30], 15, update);
+    let timer,
+      epoch = 0;
+    const search = input(tools, 'Search GO term / ID', 'Term or GO ID', () => {
+      clearTimeout(timer);
+      timer = setTimeout(update, 300);
+    });
+    const plot = div(panel, 'sg-scroll'),
+      legend = div(panel, 'sg-scale');
+    let visible = [];
+    const result = card(root, 'sg', 'GO Results Table'),
+      status = note(result, ''),
+      list = div(result),
+      nav = div(result, 'mx-row');
+    const net = card(root, 'sg', 'Interactive Gene–GO Network'),
+      detail = div(net, 'mx-network');
+    function choose(r) {
+      detail.replaceChildren();
+      note(
+        detail,
+        pretty(r.term) + ' · ' + r.go_id + ' · ' + r.hit_n + ' overlapping genes · adjusted P ' + fmt(fdr(r)),
+      );
+      if (r.hit_genes && window.STReview.network)
+        window.STReview.network(div(detail), r, visible, (name, box) => genePanel(ctx, box)(name));
+      else geneList(detail, ctx, String(r.hit_genes || '').split(/[|;,]/));
+      net.scrollIntoView({ block: 'start' });
+    }
+    function update(e, offset = 0) {
+      const n = ++epoch;
+      guard(list, async () => {
+        const d = await ctx.table('GO Enrichment', {
+          fdr: cutoff.value,
+          q: search.value.trim(),
+          f_ontology: ont.value === 'ALL' ? '' : ont.value,
+          offset,
+          limit: 100,
+        });
+        if (n !== epoch) return;
+        visible = d.rows;
+        detail.replaceChildren();
+        note(detail, 'Select a GO term in the plot or results table to inspect its linked genes.');
+        if (!offset) {
+          plot.replaceChildren();
+          legend.replaceChildren();
+          const rows = d.rows.slice(0, +top.value);
+          if (rows.length) {
+            const s = chart(plot, 990, 70 + rows.length * 33, 'GO term enrichment');
+            s.style.minWidth = '780px';
+            const ratio = (r) => +r.hit_n / +r.input_n,
+              max = Math.max(0.001, ...rows.map(ratio)),
+              size = Math.max(1, ...rows.map((r) => +r.hit_n));
+            const strength = (r) => -Math.log10(Math.max(1e-300, +fdr(r))),
+              maxP = Math.max(1, ...rows.map(strength));
+            for (let i = 0; i <= 5; i++) {
+              const x = 460 + i * 98;
+              svg(s, 'line', { x1: x, x2: x, y1: 8, y2: rows.length * 33 + 10, stroke: '#e6eaef' });
+              label(s, x, rows.length * 33 + 30, fmt((max * i) / 5), { 'text-anchor': 'middle' });
+            }
+            rows.forEach((r, i) => {
+              const y = 25 + i * 33,
+                g = svg(s, 'g');
+              label(g, 442, y + 4, pretty(r.term).slice(0, 52), { 'text-anchor': 'end' });
+              svg(g, 'circle', {
+                cx: 460 + (490 * ratio(r)) / max,
+                cy: y,
+                r: 4 + 10 * Math.sqrt(+r.hit_n / size),
+                fill: blue(0.25 + (0.75 * strength(r)) / maxP),
+              });
+              interactive(g, r.go_id + ' · ' + r.term + ' · ' + fmt(fdr(r)), () => choose(r));
+            });
+            label(s, 706, rows.length * 33 + 56, 'Gene ratio', { 'text-anchor': 'middle' });
+            scale(legend, 0, maxP, '−log10(adjusted P) · dot size indicates overlapping genes');
+          } else note(plot, 'No terms meet these filters.');
+        }
+        status.textContent =
+          d.count +
+          ' matching terms. GO uses the archived gene set and background. SVG table filters do not change this analysis.';
+        gridTable(
+          list,
+          d.rows,
+          [
+            ['GO ID', 'go_id'],
+            ['Term', (r) => pretty(r.term)],
+            ['Ontology', 'ontology'],
+            ['Hits', 'hit_n'],
+            ['Background', 'background_n'],
+            ['Adjusted P', fdr, fmt],
+          ],
+          choose,
+        );
+        nav.replaceChildren();
+        btn(nav, 'Previous', () => update(null, offset - 100)).disabled = !offset;
+        el(nav, 'span', '', d.count ? offset + 1 + '–' + (offset + d.rows.length) : '0');
+        btn(nav, 'Next', () => update(null, offset + 100)).disabled = offset + 100 >= d.count;
+        download(nav, 'GO-page', d.rows);
+      });
+    }
+    update();
+  }
+  async function ranking(root, ctx, path) {
+    const k = path ? 'sv' : 'sg',
+      title = path ? 'Spatially Variable Pathways' : 'SVG';
+    if (!path) methods(root, ctx, title);
+    const tools = div(root, path ? 'sv-tools' : 'sg-controls');
+    sample(tools, ctx, path ? 'Sample' : 'Sample / Technology');
+    const requested = !path && new URL(location.href).searchParams.get('gene')?.trim();
+    let queryNote;
+    if (requested) {
+      queryNote = note(root, '');
+      const link = new URL('details.html', location.href);
+      link.search = location.search;
+      link.searchParams.set('dataset', ctx.id);
+      link.searchParams.set('gene', requested);
+      link.searchParams.set('layer', 'gene');
+      link.hash = 'spatial-map';
+      el(queryNote, 'a', '', 'Check ' + requested + ' expression in Sample Overview').href = link.href;
+    }
+    if (!ctx.entry(title)) return warn(root, 'No ' + title + ' result for this sample.');
+    if (path) select(tools, 'Pathway score display', ['Archived gene-set activity']);
+    select(tools, path ? 'Spatial variability method' : 'SVG Method', ['Moran’s I · recorded graph']);
+    const cutoff = select(
+      tools,
+      path ? 'FDR cutoff' : 'SVG FDR cutoff',
+      [
+        [0.001, '.001'],
+        [0.01, '.01'],
+        [0.05, '.05'],
+        [0.1, '.1'],
+        ['all', 'All'],
+      ],
+      0.05,
+      paint,
+    );
+    const evidence = path
+      ? select(
+          tools,
+          'Evidence filter',
+          [
+            ['all', 'Include untested candidates'],
+            ['tested', 'Tested FDR-pass only'],
+            ['any', 'All ranked pathways'],
+          ],
+          'all',
+          paint,
+        )
+      : null;
+    methods(root, ctx, title, path ? 'Methodology · activity vs spatial variability' : 'Methodology', path);
+    const pair = div(root, k + '-grid'),
+      left = card(pair, k, path ? 'SVP Ranking Table' : 'SVG Ranking Table'),
+      right = card(pair, k, 'Spatial map');
+    const heading = right.firstChild;
+    heading.className = 'mx-map-title';
+    let rows = [];
+    let ready = false;
+    const search = input(
+      left,
+      path ? 'Search pathway' : 'Search candidate gene',
+      path ? 'Pathway name' : 'KRT14, COL1A1…',
+      paint,
+    );
+    const count = note(left, ''),
+      list = div(left),
+      slot = div(right),
+      read = note(right, '');
+    const lower = div(root);
+    if (!path) go(lower, ctx);
+    count.textContent = 'Loading the ranking and spatial coordinates…';
+    const [a, records] = await Promise.all([geometry(ctx), ctx.all(title)]);
+    rows = records;
+    ready = true;
+    rows.sort((r, s) => cmp(moran(s), moran(r)));
+    let selected = null,
+      ticket = 0,
+      region = null,
+      regions = [],
+      redrawHeat = () => {};
+    const map = spatialMap(slot, a, {
+      continuous: true,
+      path,
+      signal: ctx.signal,
+      clear: () => {
+        region = null;
+        map.highlight(null);
+      },
+      pick: (_, i) => {
+        if (path) {
+          region = layer(a, 'domain')[i];
+          map.highlight(region);
+        }
+      },
+    });
+    if (!path) methods(right, ctx, 'Spatial Expression');
+    const key = (r) => (path ? r.pathway : gene(r));
+    async function choose(r) {
+      const n = ++ticket;
+      selected = r;
+      heading.textContent = pretty(key(r)) + (path ? ' · Activity' : ' · Spatial Expression');
+      read.textContent = 'Loading measured values…';
+      slot.hidden = true;
+      try {
+        let values,
+          coverage = '',
+          sampled = false;
+        if (path) {
+          const d = await ctx.table('Activity map', { target: r.pathway, limit: 1, plot: 1 }),
+            byId = new Map(d.chart.map((x) => [x.obs_id || x.cell_id, x.activity]));
+          if (byId.has(undefined) || byId.size !== d.chart.length)
+            throw Error('The activity map has ambiguous observation IDs.');
+          values = a.ids.map((id) => byId.get(id) ?? null);
+          if (!values.some(valid))
+            throw Error('No measured activity aligned to this map. See the full result table.');
+          if (d.stride > 1) sampled = true;
+          if (sampled)
+            coverage =
+              ' The archive displays a sampled activity layer (' + d.chart.length + ' of ' + d.count + ').';
+        } else values = await expression(ctx, key(r));
+        if (n !== ticket) return;
+        slot.hidden = false;
+        map.set(values, path ? 'Archived pathway activity' : 'Recorded expression');
+        read.textContent =
+          values.filter(valid).length.toLocaleString() +
+          ' measured positions. Grey indicates missing or undisplayed values.' +
+          coverage;
+        if (sampled)
+          btn(read, 'Load all recorded positions', async (e) => {
+            const button = e.currentTarget;
+            button.disabled = true;
+            button.textContent = 'Loading archived pages…';
+            try {
+              const all = await ctx.all('Activity map', { target: r.pathway });
+              if (n !== ticket) return;
+              const pairs = new Map(all.map((row) => [row.obs_id || row.cell_id, row.activity]));
+              if (pairs.has(undefined) || pairs.size !== all.length) throw Error();
+              const full = a.ids.map((id) => pairs.get(id) ?? null);
+              map.set(full, 'Archived pathway activity');
+              read.firstChild.textContent =
+                full.filter(valid).length.toLocaleString() +
+                ' measured positions. Grey indicates missing values.';
+              button.remove();
+            } catch {
+              button.textContent = 'Retry loading all positions';
+              button.disabled = false;
+            }
+          });
+        if (path && r.symbols) {
+          const d = details(read, 'Detected members');
+          geneList(d, ctx, r.symbols.split('|'));
+        }
+      } catch (e) {
+        if (n === ticket) read.textContent = e.message;
+      }
+    }
+    function paint() {
+      if (!ready || !rows.length) return;
+      const q = search.value.toLowerCase().trim();
+      const shown = rows.filter((r) => {
+        const tested = valid(fdr(r));
+        return (
+          String(key(r)).toLowerCase().includes(q) &&
+          (evidence?.value === 'any' ||
+            (tested ? cutoff.value === 'all' || +fdr(r) <= +cutoff.value : evidence?.value !== 'tested'))
+        );
+      });
+      count.textContent =
+        shown.length +
+        ' shown / ' +
+        rows.length +
+        ' candidates.' +
+        (path ? '' : ' Search affects the table only.');
+      if (!shown.includes(selected)) choose(shown[0] || rows[0]);
+      if (!shown.length) count.textContent += ' The map shows the leading unfiltered candidate.';
+      gridTable(
+        list,
+        shown,
+        [
+          [path ? 'Pathway Name' : 'Gene', (r) => pretty(key(r))],
+          ['Moran’s I', moran, fmt],
+          path ? ['Gene Count', (r) => r.detected_members] : ['Adjusted P', fdr, fmt],
+        ],
+        choose,
+        selected,
+        1000,
+      );
+      redrawHeat();
+    }
+    if (!rows.length) {
+      count.textContent = 'No archived candidates.';
+      return warn(left, 'The recorded screen contains no candidates.');
+    }
+    if (requested) {
+      const match = rows.find((r) => gene(r) === requested) ||
+        rows.find((r) => String(gene(r)).toLowerCase() === requested.toLowerCase());
+      if (match) {
+        if (valid(fdr(match)) && +fdr(match) > +cutoff.value) cutoff.value = 'all';
+        choose(match);
+        queryNote.prepend('Requested gene selected at initial load. Check its adjusted P value in the ranking. ');
+      } else {
+        queryNote.prepend(requested + ' is outside this SVG ranking. The map below follows the ranked table. ');
+      }
+    }
+    paint();
+    if (path) {
+      const panel = card(lower, 'sv', 'Pathway × Region Heatmap'),
+        tools = div(panel, 'sv-tools');
+      const top = select(tools, 'Top pathways', [10, 15, 20], 10, () => redrawHeat()),
+        order = select(
+          tools,
+          'Column order',
+          [
+            ['rank', 'Moran’s I descending'],
+            ['peak', 'Activity pattern (peak domain)'],
+          ],
+          'rank',
+          () => redrawHeat(),
+        );
+      if (!ctx.entry('Region means'))
+        return warn(
+          panel,
+          'No compatible regional activity means were archived. Individual activity maps remain available.',
+        );
+      const h = div(panel);
+      regions = await ctx.all('Region means');
+      redrawHeat = () => {
+        const names = rows
+          .filter((r) => regions.some((x) => x.pathway === r.pathway))
+          .slice(0, +top.value)
+          .map(key);
+        if (order.value === 'peak') {
+          const peak = (k) =>
+            regions.filter((r) => r.pathway === k).sort((a, b) => +b.mean_activity - +a.mean_activity)[0]
+              ?.region;
+          names.sort((a, b) => cmp(peak(a), peak(b)));
+        }
+        heat(
+          h,
+          regions.filter((r) => names.includes(r.pathway)),
+          unique(regions.map((r) => r.region)),
+          names.map(pretty),
+          (r) => r.region,
+          (r) => pretty(r.pathway),
+          (r) => r.relative_z_across_regions_ddof0,
+          (r) => {
+            region = r.region;
+            map.highlight(region);
+            choose(rows.find((x) => x.pathway === r.pathway));
+            right.scrollIntoView({ block: 'center' });
+          },
+          { diverge: true, title: 'Relative activity across regions' },
+        );
+      };
+      redrawHeat();
+      methods(panel, ctx, title, 'Heatmap methodology & annotation provenance');
+    }
+  }
+  async function domains(root, ctx) {
+    const tools = div(root, 'dm-tools');
+    sample(tools, ctx);
+    const display = select(tools, 'Domain display', ['Domain Overlay']);
+    methods(root, ctx, 'Spatial Domains', 'Methodology · Labels and descriptive markers', true);
+    if (!ctx.entry('Spatial Domains')) return warn(root, 'No spatial domain assignments for this sample.');
+    const [a, rows] = await Promise.all([
+      geometry(ctx),
+      ctx.entry('Cluster Markers') ? ctx.all('Cluster Markers') : [],
+    ]);
+    const values = layer(a, 'domain'),
+      n = counts(values),
+      keys = [...n.keys()].sort(cmp),
+      group = (r) => first(r, 'domain', 'internal_domain');
+    if (!keys.length) return warn(root, 'No spatial domain labels on this observation axis.');
+    const pair = div(root, 'dm-top'),
+      left = card(pair, 'dm', 'Spatial Domain Map'),
+      right = card(pair, 'dm', 'Domain Information'),
+      info = div(right);
+    const map = spatialMap(left, a, {
+      domain: display,
+      signal: ctx.signal,
+      pick: (k) => {
+        if (k != null) choose(k);
+      },
+    });
+    map.set(values);
+    methods(left, ctx, 'Spatial Domains');
+    const below = div(root, 'dm-bottom'),
+      ranking = card(below, 'dm', 'Domain-specific Marker Ranking'),
+      plot = card(below, 'dm', 'Domain × Marker Gene Dot Plot');
+    const search = input(ranking, 'Search marker', 'Gene name', paint),
+      list = div(ranking),
+      matrix = div(plot),
+      legend = note(
+        plot,
+        'Dot area indicates detection where recorded. Blank cells have no archived marker value.',
+      );
+    const open = genePanel(ctx, div(root));
+    let current;
+    function choose(k) {
+      current = k;
+      map.highlight(k);
+      info.replaceChildren();
+      const filtered = rows.filter((r) => group(r) === k);
+      gridTable(
+        info,
+        [
+          ['Domain ID', k],
+          ['Biological Annotation', 'Recorded spatial domain'],
+          ['Observation Count', n.get(k)],
+          ['Percentage of Sample', ((100 * n.get(k)) / a.ids.length).toFixed(1) + '%'],
+          ['Top Marker Genes', filtered.slice(0, 5).map(gene).join(', ') || 'Unavailable'],
+          ['Clustering Method', window.STReview.english(a.notes.domain || 'See methodology')],
+          ['Annotation Confidence', 'Interpret with the sample-specific evidence.'],
+          ['Evidence / Crosswalk', 'Matched on the reviewed observation axis.'],
+        ],
+        [
+          ['', (r) => r[0]],
+          ['', (r) => r[1]],
+        ],
+      );
+      const head = info.querySelector('thead');
+      if (head) head.hidden = true;
+      paint();
+    }
+    function paint() {
+      const q = search.value.trim().toLowerCase(),
+        local = rows.filter((r) => group(r) === current && String(gene(r)).toLowerCase().includes(q));
+      gridTable(
+        list,
+        local,
+        [
+          ['Rank', 'rank'],
+          ['Gene', gene],
+          ['Mean in', 'mean_in', fmt],
+          ['Mean out', 'mean_out', fmt],
+          ['Difference', 'difference', fmt],
+          ['Detected', 'fraction_detected_in', fmt],
+        ],
+        (r) => open(gene(r)),
+      );
+      const names = unique(
+        [...local.slice(0, 6), ...keys.flatMap((k) => rows.filter((r) => group(r) === k).slice(0, 2))].map(
+          gene,
+        ),
+      ).slice(0, 20);
+      heat(
+        matrix,
+        rows.filter((r) => names.includes(gene(r))),
+        keys,
+        names,
+        group,
+        gene,
+        (r) => first(r, 'mean_in', 'difference'),
+        (r) => {
+          choose(group(r));
+          open(gene(r));
+        },
+        { dot: (r) => r.fraction_detected_in ?? 0.35, title: 'Mean expression in domain where available' },
+      );
+    }
+    choose(keys[0]);
+  }
+  function composition(a, group) {
+    const n = layer(a, group),
+      cell = layer(a, 'cell'),
+      by = new Map();
+    for (let i = 0; i < n.length; i++) {
+      if (n[i] == null || cell[i] == null) continue;
+      if (!by.has(n[i])) by.set(n[i], new Map());
+      const m = by.get(n[i]);
+      m.set(cell[i], (m.get(cell[i]) || 0) + 1);
+    }
+    const names = unique(cell);
+    return [...by].flatMap(([group, m]) => {
+      const weight = [...m.values()].reduce((a, b) => a + b, 0);
+      return names.map((type) => ({ group, type, weight, value: (m.get(type) || 0) / weight }));
+    });
+  }
+  function relative(rows) {
+    const sums = new Map(),
+      weights = new Map();
+    for (const r of rows) {
+      sums.set(r.type, (sums.get(r.type) || 0) + r.value * r.weight);
+      weights.set(r.group, r.weight);
+    }
+    const total = [...weights.values()].reduce((a, b) => a + b, 0);
+    return (r) => (sums.get(r.type) > 0 ? (r.value * total) / sums.get(r.type) : null);
+  }
+  async function niches(root, ctx) {
+    const tools = div(root, 'nc-tools');
+    sample(tools, ctx, 'Sample');
+    methods(root, ctx, 'Niche Discovery', 'Methodology & interpretation', true);
+    if (!ctx.entry('Niche Discovery')) return warn(root, 'No applicable niche assignment for this sample.');
+    const a = await geometry(ctx),
+      values = layer(a, 'niche'),
+      keys = unique(values).sort(cmp);
+    if (!keys.length) return warn(root, 'No niche labels on this observation axis.');
+    const pair = div(root, 'nc-top'),
+      left = card(pair, 'nc', 'Niche Spatial Map'),
+      right = card(pair, 'nc', 'Niche × Cell-type Composition');
+    let current = keys[0],
+      markerSelect,
+      drawMarkers = () => {};
+    function choose(k) {
+      if (k == null) return;
+      current = k;
+      map.highlight(k);
+      if (markerSelect) markerSelect.value = k;
+      drawMarkers();
+    }
+    const map = spatialMap(left, a, {
+      niche: true,
+      signal: ctx.signal,
+      name: (k) => 'Niche ' + k,
+      pick: choose,
+    });
+    map.set(values);
+    map.highlight(current);
+    const options = div(right, 'nc-tools'),
+      view = select(options, 'View', ['Heatmap', 'Stacked Bar Plot'], 'Heatmap', draw),
+      metric = select(options, 'Metric', ['Composition', 'Enrichment ratio'], 'Composition', draw);
+    const plot = div(right);
+    let rows = [];
+    if (ctx.entry('Composition')) {
+      const raw = await ctx.all('Composition');
+      rows = raw
+        .map((r) => ({
+          group: r.niche,
+          type: first(r, 'cell_type', 'lineage', 'marker_group', 'label'),
+          weight: +r.observations,
+          value: +first(r, 'fraction', 'mean_RNA_fraction'),
+        }))
+        .filter((r) => r.type && valid(r.value));
+    }
+    if (rows.length)
+      note(
+        right,
+        'Archived composition. The ratio uses an observation-weighted reference across niches. A selected cell label highlights matching top assignments where available.',
+      );
+    else {
+      rows = composition(a, 'niche');
+      note(
+        right,
+        'Shares of recorded top cell labels among assigned observations. These summaries do not estimate cell fractions in mixed samples.',
+      );
+    }
+    function draw() {
+      plot.replaceChildren();
+      const ratio = metric.value === 'Enrichment ratio',
+        value = ratio ? relative(rows) : (r) => 100 * r.value;
+      const types = unique(rows.map((r) => r.type)),
+        pick = (r) => {
+          choose(r.group);
+          map.focus(r.type);
+        };
+      if (view.value === 'Heatmap' || !rows.length)
+        heat(
+          plot,
+          rows,
+          keys,
+          types,
+          (r) => r.group,
+          (r) => r.type,
+          value,
+          pick,
+          {
+            numbers: true,
+            min: 0,
+            max: ratio ? undefined : 100,
+            title: ratio ? 'Enrichment ratio' : 'Composition (%)',
+          },
+        );
+      else {
+        const s = chart(plot, 510, keys.length * 38 + 35, 'Composition by niche');
+        const totals = keys.map((k) =>
+            rows.filter((r) => r.group === k).reduce((a, r) => a + (value(r) || 0), 0),
+          ),
+          max = Math.max(...totals, 1);
+        keys.forEach((k, i) => {
+          let x = 88;
+          label(s, 4, 34 + 38 * i, 'Niche ' + k);
+          rows
+            .filter((r) => r.group === k)
+            .forEach((r) => {
+              const w = (400 * (value(r) || 0)) / max;
+              interactive(
+                svg(s, 'rect', {
+                  x,
+                  y: 16 + 38 * i,
+                  width: w,
+                  height: 26,
+                  fill: palette[types.indexOf(r.type) % palette.length],
+                }),
+                r.type + ' · ' + fmt(value(r)),
+                () => pick(r),
+              );
+              x += w;
+            });
+        });
+        const legend = div(plot, 'mx-legend');
+        types.forEach((k, i) => {
+          const b = btn(legend, k, () => map.focus(k));
+          b.style.borderLeft = '5px solid ' + palette[i % palette.length];
+        });
+      }
+    }
+    draw();
+    const panel = card(
+        root,
+        'nc',
+        a.layers.cluster ? 'Cell-type-specific Niche Marker Comparison' : 'Niche-associated Markers',
+      ),
+      toolbar = div(panel, 'nc-tools');
+    markerSelect = select(
+      toolbar,
+      'Niche',
+      keys.map((k) => [k, 'Niche ' + k]),
+      current,
+      () => choose(markerSelect.value),
+    );
+    select(toolbar, 'Comparison', ['Archived contrast']);
+    const search = input(toolbar, 'Gene search', 'Gene name', () => drawMarkers()),
+      sort = select(
+        toolbar,
+        'Sort',
+        ['Effect size ↓', 'Gene A–Z', 'Mean expression ↓'],
+        'Effect size ↓',
+        () => drawMarkers(),
+      );
+    const pair2 = div(panel, 'nc-bottom'),
+      list = div(pair2),
+      side = div(pair2),
+      heading = el(side, 'h3', '', 'Effect size vs Mean Expression'),
+      scatter = div(side),
+      open = genePanel(ctx, div(root));
+    const entry = ctx.entry('Niche markers') || ctx.entry('Markers');
+    if (!entry) return note(list, 'No archived niche marker ranking.');
+    const markers = await ctx.all(entry),
+      groups = unique(markers.map((r) => r.marker_group));
+    const type = groups.length
+      ? select(toolbar, 'Cell type', [['', 'All recorded types'], ...groups], '', () => drawMarkers())
+      : null;
+    const effect = (r) =>
+        first(r, 'difference_log2_1p_cp10k', 'mean_donor_delta_log2_1p_CP10k', 'difference', 'logFC'),
+      mean = (r) => first(r, 'selected_cp10k', 'mean_in', 'mean_expression');
+    drawMarkers = () => {
+      const filtered = markers.filter(
+        (r) =>
+          (!type?.value || r.marker_group === type.value) &&
+          String(r.niche) === String(current) &&
+          String(gene(r)).toLowerCase().includes(search.value.toLowerCase().trim()),
+      );
+      filtered.sort((a, b) =>
+        sort.selectedIndex === 1
+          ? cmp(gene(a), gene(b))
+          : sort.selectedIndex === 2
+            ? cmp(mean(b), mean(a))
+            : cmp(effect(b), effect(a)),
+      );
+      const hasMean = filtered.some((r) => valid(mean(r))),
+        cols = [
+          ['Gene', gene],
+          ['Effect', effect, fmt],
+        ];
+      if (hasMean) cols.push(['Mean', mean, fmt], ['Other', 'other_cp10k', fmt]);
+      if (filtered.some((r) => r.marker_group))
+        cols.push(['Group', 'marker_group'], ['Matched donors', 'matched_donors']);
+      gridTable(list, filtered, cols, (r) => open(gene(r)));
+      heading.textContent = hasMean ? 'Effect size vs Mean Expression' : 'Effect size vs Matched Donors';
+      dots(
+        scatter,
+        filtered,
+        hasMean ? mean : (r) => r.matched_donors,
+        effect,
+        gene,
+        hasMean ? 'Mean expression' : 'Matched donors',
+        'Effect size',
+        () => map.colors().get(current),
+        (r) => open(gene(r)),
+      );
+    };
+    drawMarkers();
+    methods(panel, ctx, 'Niche Discovery');
+  }
+  async function cells(root, ctx) {
+    const tools = div(root, 'mx-tools');
+    sample(tools, ctx, 'Sample');
+    const view = select(
+      tools,
+      'View',
+      ['Spatial Map', 'Density Map', 'Composition', 'Enrichment'],
+      'Spatial Map',
+      draw,
+    );
+    if (!ctx.entry('Cell-type Mapping')) return warn(root, 'No compatible cell assignments for this sample.');
+    const a = await geometry(ctx),
+      values = layer(a, 'cell'),
+      n = counts(values),
+      types = [...n.keys()].sort(cmp);
+    if (!types.length) return warn(root, 'No recorded cell-type labels on the mapped observation axis.');
+    const which = select(tools, 'Cell type', [['', 'All labels'], ...types], '', draw);
+    note(
+      root,
+      window.STReview.english(a.notes.cell || 'Recorded cell labels') +
+        '. Mixed-spot labels are assignments and cannot be interpreted as measured cell counts.',
+    );
+    const pair = div(root, 'mx-pair'),
+      left = card(pair, 'dm', 'Spatial Map'),
+      right = card(pair, 'dm', 'Cell-type Composition'),
+      other = div(root);
+    function pick(k) {
+      which.value = which.value === k ? '' : k || '';
+      if (view.selectedIndex >= 2) view.value = 'Spatial Map';
+      draw();
+    }
+    const map = spatialMap(left, a, { signal: ctx.signal, pick });
+    map.set(values);
+    const bars = div(right, 'mx-scroll');
+    for (const k of types) {
+      const b = btn(
+        bars,
+        k + ' · ' + n.get(k) + ' (' + ((100 * n.get(k)) / a.ids.length).toFixed(1) + '%)',
+        () => pick(k),
+      );
+      b.style.cssText =
+        'display:block;width:100%;text-align:left;margin-bottom:6px;border-left:5px solid ' +
+        map.colors().get(k);
+      b.dataset.key = k;
+    }
+    function draw() {
+      pair.hidden = view.selectedIndex >= 2;
+      which.parentElement.hidden = pair.hidden;
+      other.replaceChildren();
+      for (const b of bars.children) b.setAttribute('aria-pressed', b.dataset.key === which.value);
+      if (!pair.hidden) {
+        left.firstChild.textContent = view.value;
+        map.highlight(which.value || null);
+        map.density(view.value === 'Density Map');
+        if (view.value === 'Density Map')
+          note(
+            other,
+            'Density is a visual overlay of recorded label positions. Blur does not represent a fitted probability.',
+          );
+        return;
+      }
+      if (view.value === 'Composition') {
+        const s = chart(other, 900, types.length * 42 + 24, 'Cell-type composition');
+        types.forEach((k, i) => {
+          const v = (100 * n.get(k)) / a.ids.length,
+            g = svg(s, 'g');
+          label(g, 5, 34 + i * 42, k);
+          svg(g, 'rect', { x: 280, y: 15 + i * 42, width: 5.3 * v, height: 25, fill: map.colors().get(k) });
+          label(g, 288 + 5.3 * v, 34 + i * 42, v.toFixed(1) + '%');
+          interactive(g, k, () => pick(k));
+        });
+      } else {
+        const rows = composition(a, 'domain'),
+          regions = unique(rows.map((r) => r.group));
+        if (!regions.length) return warn(other, 'No compatible domain and cell labels.');
+        const region = select(div(other, 'mx-tools'), 'Region', regions),
+          table = div(other),
+          ratio = relative(rows);
+        region.onchange = () =>
+          gridTable(
+            table,
+            rows.filter((r) => r.group === region.value),
+            [
+              ['Cell type', 'type'],
+              ['Region proportion / whole-sample proportion', ratio, fmt],
+            ],
+            (r) => pick(r.type),
+          );
+        region.onchange();
+        heat(
+          div(other),
+          rows,
+          unique(rows.map((r) => r.group)),
+          types,
+          (r) => r.group,
+          (r) => r.type,
+          relative(rows),
+          (r) => pick(r.type),
+          { numbers: true, title: 'Domain label share / pooled label share' },
+        );
+        note(
+          other,
+          'Descriptive ratio among observations with both labels. No significance test is implied.',
+        );
+      }
+    }
+    draw();
+    methods(root, ctx, 'Cell-type Mapping', 'Precomputed / On-demand / Required Data');
+  }
+  let controller;
+  function mount(meta) {
+    if (!meta) return;
+    controller?.abort();
+    controller = new AbortController();
+    const ctx = context(meta, controller.signal);
+    labels.forEach((id, i) => {
+      const section = document.getElementById(id);
+      if (!section) return;
+      const review = section.querySelector('.st-review[data-panel]');
+      if (!review) return;
+      let extra = section.querySelector(':scope > .mx-extra');
+      if (!extra) {
+        extra = el(section, 'details', 'mx-extra');
+        el(extra, 'summary', '', 'Full result tables, downloads and additional views');
+        const legacy = section.querySelector(':scope > .st-legacy');
+        extra.append(review);
+        if (legacy) {
+          extra.append(legacy);
+          if (legacy.open) extra.open = true;
+        }
+      }
+      const open = () => {
+        if (extra.open) review.dispatchEvent(new Event('st:open-review'));
+      };
+      extra.ontoggle = open;
+      open();
+      section.querySelector(':scope > .mx')?.remove();
+      const root = div(null, 'mx ' + style[i]);
+      section.insertBefore(root, extra);
+      const loading = el(root, 'p', 'mx-pending', 'Loading reviewed results…');
+      guard(root, () =>
+        [deg, (r, c) => ranking(r, c, false), (r, c) => ranking(r, c, true), domains, niches, cells][i](
+          root,
+          ctx,
+        ),
+      ).finally(() => loading.remove());
+    });
+  }
+  document.addEventListener('st:review-changing', () => controller?.abort());
+  document.addEventListener('st:review-ready', (e) => mount(e.detail.meta));
+  if (window.STReview?.meta) mount(window.STReview.meta);
+})();

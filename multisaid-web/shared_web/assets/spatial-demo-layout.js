@@ -254,7 +254,10 @@ sub:'<path d="M5 4v8h14m-4-4 4 4-4 4"/>'
             }
             const target = new URL(`${base}${destination}.html`, url);
             if (currentDataset) target.searchParams.set('dataset', currentDataset);
-            if (gene && destination !== 'details') target.searchParams.set('gene', gene);
+            if (gene) target.searchParams.set('gene', gene);
+            for (const key of ['assembly','chrom','start','end','library','experiment','methylome','compare']) {
+                if (url.searchParams.has(key)) target.searchParams.set(key,url.searchParams.get(key));
+            }
             if (returnUrl) target.searchParams.set('return', returnUrl.pathname + returnUrl.search);
             target.hash = section;
             anchor.href = target.href;

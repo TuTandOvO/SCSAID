@@ -1,0 +1,48 @@
+"""Run with Playwright and the site origin. Only the test browser interrupts requests."""
+from playwright.sync_api import sync_playwright, expect
+import os, sys, re
+base = sys.argv[1].rstrip('/') + '/assays/spatial/'
+query = '?dataset=human%3AGSE312129%3ASSC1&gene=KRT14'
+with sync_playwright() as pw:
+    b = pw.chromium.launch(executable_path=os.getenv('CHROMIUM_PATH'))
+    p = b.new_page()
+    p.set_default_timeout(60000)
+    q = p.locator
+    errors = []
+    p.on('pageerror', lambda e: errors.append(str(e)))
+    link = q('aside a[href*="molecular.html"]').first
+    p.goto(base + 'details.html' + query)
+    expect(q('#ov-layer')).to_have_value('gene', timeout=60000)
+    q('#ov-gene').fill('COL1A1')
+    q('#ov-apply').click()
+    expect(link).to_have_attribute('href', re.compile('gene=COL1A1'), timeout=30000)
+    assert 'gene=COL1A1' in p.url and '#svg-go' in q('#ov-markers tbody a').first.get_attribute('href')
+    p.goto(base + 'regions.html' + query)
+    q('.sx-panel').first.select_option('COL1A1')
+    expect(link).to_have_attribute('href', re.compile('gene=COL1A1'), timeout=30000)
+    print('Overview and ROI links passed')
+    p.goto(base + 'molecular.html' + query)
+    q('#svg-go a[href*="layer=gene"]').first.wait_for()
+    expect(q('.dg-summary')).to_contain_text('measured genes', timeout=70000)
+    cohort = q('.dg-tools select').first
+    p.route('**/*review-index*GSE166120*', lambda r: r.abort())
+    cohort.select_option('human:GSE166120:GSE166120')
+    q('.dg-tools').locator('..').get_by_text('Retry', exact=True).wait_for()
+    assert not q('.dg-volcano *').count() and (not q('.dg-controls button').count()) and (not q('.dg-summary').inner_text())
+    p.unroute('**/*review-index*GSE166120*')
+    q('.dg-tools').locator('..').get_by_text('Retry', exact=True).click()
+    expect(q('.dg-summary')).to_contain_text('measured genes', timeout=70000)
+    assert not errors, errors
+    print('DEG failed cohort switch, stale data removal and retry passed')
+    p.goto(base + 'interactions.html' + query)
+    q('#neighborhood .sx g[data-choose]').first.wait_for()
+    p.route('**/*review-index*GSE166120*', lambda r: r.abort())
+    q('.sx-sample').first.select_option('human:GSE166120:GSE166120')
+    retry = q('#neighborhood [data-sample-status] button')
+    retry.wait_for()
+    assert not q('#neighborhood .sx g[data-choose]').count()
+    p.unroute('**/*review-index*GSE166120*')
+    retry.click()
+    expect(q('#neighborhood .sx-sample')).to_have_value('human:GSE166120:GSE166120', timeout=30000)
+    assert not q('#neighborhood .sx g[data-choose]').count() and (not errors), errors
+    print('Sample change, stale network removal and retry passed')

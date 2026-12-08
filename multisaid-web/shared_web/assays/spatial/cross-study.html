@@ -11,14 +11,16 @@
     <link rel="stylesheet" href="/assets/spatial-demo-figures.css?v=20261201-st-fidelity">
     <link rel="stylesheet" href="/assets/spatial-demo-live.css?v=20261208-analysis">
     <link rel="stylesheet" href="/assets/multisaid-loading.css?v=20261203-ux">
+    <script defer src="/assets/spatial-request.js?v=20261208-st2"></script>
     <script defer src="/assets/multisaid-loading.js?v=20261203-ux"></script>
     <script defer src="/assets/multisaid-loading-navigation.js?v=20261203-ux"></script>
     <script defer src="/assets/site-header.js?v=20261208"></script>
-    <script defer src="/assets/spatial-demo-layout.js?v=20261208"></script>
-    <script defer src="/assets/spatial-demo-compare.js?v=20261208-public"></script>
-    <script defer src="/assets/spatial-demo-live.js?v=20261208-public"></script>
-    <script defer src="/assets/spatial-results.js?v=20261208-public"></script>
+    <script defer src="/assets/spatial-demo-layout.js?v=20261208-st2"></script>
+    <script defer src="/assets/spatial-demo-compare.js?v=20261208-st2"></script>
+    <script defer src="/assets/spatial-demo-live.js?v=20261208-st2"></script>
+    <script defer src="/assets/spatial-results.js?v=20261208-st2"></script>
     <link rel="stylesheet" href="/assets/multisaid-header.css?v=20261208">
+    <link rel="stylesheet" href="/assets/spatial-reference.css?v=20261208-st2">
 </head>
 <body class="st-expanded-index st-analysis-page" data-omics="spatial" data-module="cross-study">
 <a class="skip-link" href="#main-content">Skip to main content</a>
@@ -46,11 +48,13 @@
     </label>
     <label>
      Measured gene
-     <input class="filter-select" id="st-cross-gene" list="st-cross-genes" maxlength="64" type="search"/>
-     <datalist id="st-cross-genes">
-     </datalist>
+     <select class="filter-select" id="st-cross-gene" aria-label="Measured gene"></select>
     </label>
    </div>
+   <form id="st-feature-search" hidden>
+    <label>Gene symbol or feature ID <input type="search" id="st-cross-query" maxlength="512" required></label>
+    <button type="submit" class="btn">Show expression</button>
+   </form>
    <div id="st-cross-result">
     <p>
      Loading spatial study catalog…
@@ -62,7 +66,7 @@
     Precomputed / On-demand / Required Data
    </summary>
    <p>
-    Precomputed results use the sample’s measured gene panel, assay and coordinates. Lookup, recoloring and region summaries run on demand. Differential expression requires independent biological replicates. Enrichment uses the measured gene background.
+    The measured panels, coordinates and annotations come from the selected samples. The viewer matches unambiguous feature names within species. Each map uses its own source values and scale. Gray marks missing measurements. Cell percentages describe annotated observations in the displayed field. Comparable tissue, assay, normalization and independent biological replicates are required for inference. Registered slide comparisons use a separate shared scale.
    </p>
   </details>
  </section>

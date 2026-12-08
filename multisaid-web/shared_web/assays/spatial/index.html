@@ -10,13 +10,15 @@
     <link rel="stylesheet" href="/assets/spatial-demo-samples.css?v=20261201-demo">
     <link rel="stylesheet" href="/assets/concept-icons.css">
     <link rel="stylesheet" href="/assets/multisaid-loading.css?v=20261203-ux">
+    <script defer src="/assets/spatial-request.js?v=20261208-st2"></script>
     <script defer src="/assets/multisaid-loading.js?v=20261203-ux"></script>
     <script defer src="/assets/multisaid-loading-navigation.js?v=20261203-ux"></script>
     <script defer src="/assets/site-header.js?v=20261208"></script>
-    <link rel="stylesheet" href="/assets/spatial-overview.css?v=20261208">
-    <script defer src="/assets/spatial-overview-metadata.js?v=20261208"></script>
-    <script defer src="/assets/spatial-samples.js?v=20261208-public"></script>
+    <link rel="stylesheet" href="/assets/spatial-overview.css?v=20261208-st2">
+    <script defer src="/assets/spatial-overview-metadata.js?v=20261208-st2"></script>
+    <script defer src="/assets/spatial-samples.js?v=20261208-st2"></script>
     <link rel="stylesheet" href="/assets/multisaid-header.css?v=20261208">
+    <link rel="stylesheet" href="/assets/spatial-reference.css?v=20261208-st2">
 </head>
 <body data-browser="spatial" data-release="public-data">
     <a class="skip" href="#main-content">Skip to main content</a>
@@ -71,19 +73,10 @@
                 </header>
                 <form class="filter-bar" id="st-dataset-filters" aria-label="Filter datasets">
                     <label class="filter-group"><span class="filter-group__label">Species</span><select class="filter-group__select" name="species"><option value="">All Species</option></select></label>
-                    <label class="filter-group"><span class="filter-group__label">Disease / condition</span><select class="filter-group__select" name="condition"><option value="">All Conditions</option></select></label>
+                    <label class="filter-group"><span class="filter-group__label">Condition</span><select class="filter-group__select" name="condition"><option value="">All Conditions</option></select></label>
                     <label class="filter-group"><span class="filter-group__label">Tissue</span><select class="filter-group__select" name="tissue"><option value="">All Tissues</option></select></label>
                     <div class="filter-bar__actions"><button class="filter-bar__btn filter-bar__btn--clear" type="reset">Clear Filters</button></div>
                 </form>
-            <details class="spatial-demo-extra-filters" id="st-extra-filters" open>
-                <summary>Search and additional filters</summary>
-                <div class="filter-bar">
-                    <label class="filter-group"><span class="filter-group__label">Search datasets</span><input class="filter-group__select spatial-demo-search" form="st-dataset-filters" name="q" id="st-dataset-search" type="search" maxlength="128" placeholder="Dataset, study or sample"></label>
-                    <label class="filter-group"><span class="filter-group__label">Study</span><select class="filter-group__select" form="st-dataset-filters" name="study"><option value="">All Studies</option></select></label>
-                    <label class="filter-group"><span class="filter-group__label">Technology</span><select class="filter-group__select" form="st-dataset-filters" name="platform"><option value="">All Technologies</option></select></label>
-                    <label class="filter-group"><span class="filter-group__label">Spatial map</span><select class="filter-group__select" form="st-dataset-filters" name="viewer"><option value="">All Datasets</option><option value="registered">Registered tissue</option></select></label>
-                </div>
-            </details>
                 <div class="data-table-wrapper" tabindex="0" aria-label="Spatial datasets">
                     <table class="browse-table" id="st-dataset-table" aria-labelledby="preview-title">
                         <thead><tr>
@@ -114,6 +107,16 @@
                     <p class="filter-count spatial-demo-catalog-status" id="st-dataset-status" role="status">Loading the spatial dataset catalog…</p>
                     <button class="filter-bar__btn filter-bar__btn--clear" id="st-retry-catalog" type="button" hidden>Retry catalog</button>
                 </footer>
+            <details class="spatial-demo-extra-filters" id="st-extra-filters">
+                <summary>Search and additional filters</summary>
+                <div class="filter-bar">
+                    <label class="filter-group"><span class="filter-group__label">Search datasets</span><input class="filter-group__select spatial-demo-search" form="st-dataset-filters" name="q" id="st-dataset-search" type="search" maxlength="128" placeholder="Dataset, study or sample"></label>
+                    <label class="filter-group"><span class="filter-group__label">Study</span><select class="filter-group__select" form="st-dataset-filters" name="study"><option value="">All Studies</option></select></label>
+                    <label class="filter-group"><span class="filter-group__label">Technology</span><select class="filter-group__select" form="st-dataset-filters" name="platform"><option value="">All Technologies</option></select></label>
+                    <label class="filter-group"><span class="filter-group__label">Spatial map</span><select class="filter-group__select" form="st-dataset-filters" name="viewer"><option value="">All Datasets</option><option value="registered">Registered tissue</option></select></label>
+                </div>
+            </details>
+
             </section>
 
         </div>

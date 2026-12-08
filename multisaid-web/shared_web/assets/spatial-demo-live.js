@@ -41,7 +41,7 @@
     }
 
     async function read(root, path, params) {
-        const response = await fetch(requestUrl(root, path, params), { headers: { Accept: "application/json" } });
+        const response = await window.readSpatialResource(requestUrl(root, path, params), { headers: { Accept: "application/json" } });
         const data = await response.json().catch(() => null);
         if (!response.ok || !data) throw new Error(data?.error || "The spatial service could not complete this request.");
         return data;

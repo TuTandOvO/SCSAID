@@ -1,0 +1,58 @@
+/* ST uses the original Demo's Nunito weights and sidebar geometry.
+   The site's global navigation stays outside this scope. */
+body[data-omics="spatial"] main, body[data-browser="spatial"] main {
+  --multisaid-parameter-font: var(--multisaid-font);
+  --multisaid-control-weight: 400;
+}
+body[data-omics="spatial"] main :is(h1,h2,h3,h4,.dataset-hero__subtitle,label,select,input,button),
+body[data-browser="spatial"] main :is(h1,h2,h3,h4,label,select,input,button) {
+  --multisaid-role-weight: 400;
+}
+body[data-omics="spatial"] main .st-reference-sidebar .details-nav-item {
+  --multisaid-role-weight: 400;
+  color: #555;
+  line-height: 20px;
+}
+body[data-omics="spatial"] main .st-reference-sidebar .st-module-name {
+  --multisaid-role-weight: 600;
+}
+body[data-omics="spatial"] main .st-reference-sidebar .st-subnav .details-nav-item {
+  line-height: 19px;
+  color: #54616a;
+}
+body[data-omics="spatial"] main .st-reference-sidebar .details-nav-item:is(.active,[aria-current],:hover) {
+  color: #245d91;
+  background: #eaf1f8;
+}
+body[data-omics="spatial"] .details-content {min-width:0}
+body.st-analysis-page main .st-module-heading .dataset-hero__subtitle {color:#657883}
+body.st-analysis-page main .st-analysis-section > h2 {color:#333}
+body.st-analysis-page main .st-method summary {color:#377fb5}
+body.st-analysis-page main .st-analysis-section > h2,
+body.st-analysis-page main .st-module-heading h1 {letter-spacing:normal}
+
+/* The Demo comparison places the two samples directly below the three selectors. */
+#cross-study-comparison .toolbar {display:flex;align-items:end;flex-wrap:wrap;gap:.8rem;margin:1rem 0}
+#cross-study-comparison .toolbar label {display:block;color:#777;font-size:12px;line-height:1.428}
+#cross-study-comparison .toolbar select {
+  display:block;height:34px;margin:0;padding:6px 12px;color:#555;font-size:12px;
+  background-color:white;border:1px solid #ccc;border-radius:4px;box-shadow:inset 0 1px 1px rgb(0 0 0 / 7.5%);
+}
+#cross-study-comparison #st-cross-gene {width:108px}
+#st-cross-result .pair {display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:1rem}
+#st-cross-result .pair>div {min-width:0;overflow-wrap:anywhere}
+#st-cross-result .pair>div>a {color:#333;text-decoration:none}
+#st-cross-result .pair>div>a:hover {color:#337ab7;text-decoration:underline}
+#st-cross-result .pair>div>select {margin-left:.6rem;max-width:80%;font-size:12px;height:28px}
+#st-cross-result .st-pair-map {width:100%;height:auto;aspect-ratio:560/360;background:#fff;vertical-align:middle}
+#st-cross-result .analysis-note {font-size:.82rem;line-height:1.6;color:#777;margin:.8rem 0}
+#st-cross-result output {font-size:13px}
+#st-cross-status:empty {display:none}
+#st-cross-result .st-method,#cross-study-comparison>.st-method {margin-block:.65rem}
+#st-feature-search {margin:0 0 1rem}
+#st-feature-search input {padding:6px 10px;border:1px solid #ccc;border-radius:4px}
+@media(max-width:740px){
+  #st-cross-result .pair {grid-template-columns:minmax(0,1fr)}
+  #cross-study-comparison .toolbar>label {min-width:0;flex:1 1 145px}
+  #cross-study-comparison .toolbar select.filter-select {width:100%!important}
+}

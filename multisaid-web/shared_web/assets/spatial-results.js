@@ -85,7 +85,7 @@
   const mounts = new Map(),
     pending = new WeakMap();
   async function api(params, signal) {
-    const result = await fetch(endpoint + '?' + new URLSearchParams(params), {
+    const result = await window.readSpatialResource(endpoint + '?' + new URLSearchParams(params), {
       signal,
       cache: 'no-store',
     });
@@ -1460,70 +1460,13 @@
     select();
   }
 
-  function pairedReview(section) {
-    const box = document.createElement('div');
-    box.className = 'st-review';
-    box.innerHTML = `${reviewBadge}<p>Use the two samples and gene above to view source expression on each native coordinate system. Scales are independent. Check panel coverage, units, species and orthology before comparison.</p><button>Compare source maps</button><div class="sr-split" data-pair></div>`;
-    section.querySelector('.st-legacy').append(box);
-    const result = $(box, '[data-pair]');
-    const compare = $(box, 'button');
-    const selects = ['st-cross-first', 'st-cross-second'].map((id) => document.getElementById(id));
-    const available = () => { compare.disabled = selects.some((el) => !el.value); };
-    const watcher = new MutationObserver(available);
-    for (const el of selects) watcher.observe(el, { childList: true });
-    available();
-    document.addEventListener('st-comparison-ready', e => {
-      if (!e.detail.registered) compare.click();
-    });
-    if (document.getElementById('st-cross-result')?.dataset.mode === 'native')
-      queueMicrotask(() => compare.click());
-    let request;
-    const reset = () => {
-      request?.abort();
-      result.replaceChildren();
-      available();
-    };
-    for (const id of ['st-cross-first', 'st-cross-second', 'st-cross-gene']) {
-      document.getElementById(id).addEventListener('input', reset);
-      document.getElementById(id).addEventListener('change', reset);
-    }
-    $(box, 'button').onclick = () => {
-      reset();
-      request = new AbortController();
-      const { signal } = request,
-        gene = document.getElementById('st-cross-gene').value.trim();
-      const pair = ['st-cross-first', 'st-cross-second'].map((id) => document.getElementById(id).value);
-      if (!gene || !pair[0] || !pair[1] || pair[0] === pair[1]) {
-        result.textContent = 'Select two different samples and one measured feature.';
-        return;
-      }
-      for (const dataset of pair) {
-        const card = document.createElement('div');
-        card.style.minWidth = '0';
-        result.append(card);
-        card.innerHTML = `<h4>${esc(dataset)} · ${esc(gene)}</h4><p>Reading source values…</p><div></div><p data-obs></p>`;
-        (async () => {
-          const meta = await api({ view: 'review-index', dataset }, signal);
-          const expr = meta.options.find((o) => o.feature === 'Spatial Expression');
-          if (!expr) throw Error('No compatible source matrix for this sample.');
-          const data = await api(
-            { view: 'review-table', dataset, id: expr.id, target: gene, limit: 1 },
-            signal,
-          );
-          $(card, 'p').textContent =
-            `${data.chart.length} of ${data.count} observations in this map. ${english(meta.features.find((f) => f.feature === 'Spatial Expression').method)}`;
-          graph(
-            $(card, 'div'),
-            records(data.projection, data.chart),
-            data.projection,
-            (r) => ($(card, '[data-obs]').textContent = describe(r)),
-          );
-        })().catch((e) => {
-          if (!signal.aborted) $(card, 'p').textContent = e.message;
-        });
-      }
-    };
-  }
+  window.STReview = Object.freeze({
+    api, english, switchSample, referenceNote, network,
+    get samples() { return samples; },
+    get active() { return active; },
+    get meta() { return currentMeta; },
+  });
+  let currentMeta = null;
 
   async function show(id) {
     const exact = samples.find((s) => s.id === id),
@@ -1531,21 +1474,60 @@
     const sample = exact?.id || (matches.length === 1 ? matches[0].id : null);
     if (!sample || sample === active) return;
     active = sample;
+    currentMeta = null;
     const token = ++revision;
-    for (const [, box] of mounts) {
+    document.dispatchEvent(new Event('st:review-changing'));
+    const notices = [];
+    for (const [id, box] of mounts) {
+      const section = document.getElementById(id);
+      if (section && document.querySelector('script[src*="-exact.js"]')) {
+        section.querySelector(':scope > [data-sample-status]')?.remove();
+        section.querySelector(':scope > .mx, :scope > .sx')?.replaceChildren();
+        const more = section.querySelector(':scope > .mx-extra, :scope > .sx-more');
+        if (more) more.hidden = true;
+        const notice = document.createElement('p');
+        notice.dataset.sampleStatus = '';
+        notice.setAttribute('role', 'status');
+        notice.textContent = 'Opening ' + sample + '…';
+        section.firstElementChild.after(notice);
+        notices.push({ notice, more });
+      }
       pending.get(box)?.abort();
       box.textContent = 'Opening ' + sample + '…';
     }
     try {
       const meta = await api({ view: 'review-index', dataset: sample });
       if (token !== revision) return;
+      for (const { notice, more } of notices) {
+        notice.remove();
+        if (more) more.hidden = false;
+      }
       for (const [id, box] of mounts) {
-        render(box,id,meta);
+        if ((['deg','svg-go','pathways','domains','niches','cell-distribution'].includes(id) &&
+            document.querySelector('script[src*="spatial-molecular-exact"]')) ||
+            (['neighborhood','cci','gradients','roi-selection','region-comparison'].includes(id) &&
+            document.querySelector('script[src*="spatial-interactions-exact"]'))) {
+          box.replaceChildren();
+          box.addEventListener('st:open-review', () => {
+            if (token === revision) render(box,id,meta);
+          }, {once:true});
+        } else render(box,id,meta);
         const legacy = document.getElementById(id)?.querySelector(':scope > details.st-legacy');
         if (legacy && id === 'domains' && initial.searchParams.get('layer') === 'coverage') legacy.open = true;
       }
+      currentMeta = meta;
+      document.dispatchEvent(new CustomEvent('st:review-ready', {detail:{dataset:sample, meta}}));
     } catch (e) {
-      if (token === revision) for (const [, box] of mounts) box.textContent = e.message;
+      if (token !== revision) return;
+      active = '';
+      for (const [, box] of mounts) box.textContent = e.message;
+      for (const { notice } of notices) {
+        notice.textContent = 'Unable to open ' + sample + '. ' + e.message + ' ';
+        const retry = add(notice, 'button');
+        retry.type = 'button';
+        retry.textContent = 'Retry';
+        retry.onclick = () => show(sample);
+      }
     }
   }
   async function start() {
@@ -1562,17 +1544,14 @@
       const box = document.createElement('div');
       box.className = 'st-review';
       box.dataset.panel = id;
-      if (id === 'metadata-qc') {
-        const heading = document.createElement('h2');
-        heading.textContent = 'Review QC and expression';
-        const review = document.createElement('section');
-        review.className = 'analysis-panel';
-        review.append(heading, box);
-        document.getElementById('spatial-map').after(review);
+      if (id === 'cross-study-comparison') {
+        const more = add(section,'details','st-method');
+        add(more,'summary').textContent = 'Study summaries and source tables';
+        more.append(box);
+      } else if (id === 'metadata-qc') {
+        document.getElementById('ov-qc-full').append(box);
       } else if (id === 'region-markers') {
-        const fallback = section.querySelector('.analysis-panel__body');
-        if (fallback) fallback.hidden = true;
-        section.append(box);
+        document.getElementById('ov-markers-full').append(box);
       } else {
         const title = section.firstElementChild,
           earlier = document.createElement('details');
@@ -1603,7 +1582,6 @@
         summary.dataset.nativeSummary = '';
         summary.hidden = true;
       }
-      if (id === 'cross-study-comparison') pairedReview(section);
       mounts.set(id, box);
     }
     document.addEventListener('multisaid:spatial-slide', (e) => show(e.detail.sample));
@@ -1616,6 +1594,10 @@
     note.className = 'analysis-note';
     note.setAttribute('role', 'status');
     note.textContent = 'Reviewed spatial results are unavailable. Existing tissue and inventory tools remain available.';
+    const retry = add(note, 'button');
+    retry.type = 'button';
+    retry.textContent = 'Reload spatial results';
+    retry.onclick = () => location.reload();
     document.querySelector('main')?.prepend(note);
   });
 })();

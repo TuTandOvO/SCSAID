@@ -1,0 +1,361 @@
+.sx {
+  color: #333;
+  font-size: 14px;
+  line-height: 1.45;
+  min-width: 0;
+}
+.sx *,
+.sx *::before,
+.sx *::after {
+  box-sizing: border-box;
+}
+.sx .sx-tools {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: end;
+  gap: 8px 13px;
+  margin-bottom: 16px;
+}
+.sx .sx-tools label {
+  display: grid;
+  font-size: 12px;
+  color: #555;
+  gap: 0;
+  min-width: 0;
+  max-width: 100%;
+}
+.sx :is(select, input, button) {
+  font: inherit;
+  color: #333;
+  max-width: 100%;
+  min-width: 0;
+}
+.sx .sx-tools :is(select, input:not([type='range'])),
+.sx button {
+  font: inherit;
+  background: #fff;
+  border: 1px solid #ccc;
+  border-radius: 4px;
+  min-height: 34px;
+  padding: 6px 12px;
+  box-shadow: none;
+}
+.sx .sx-tools select,
+.sx .sx-tools input {
+  width: 169px;
+}
+.sx .sx-tools input[type='search'] {
+  width: 135px;
+}
+.sx button {
+  cursor: pointer;
+  font-size: 14px;
+}
+.sx button:hover,
+.sx button[aria-pressed='true'] {
+  background: #e9f2fa;
+  border-color: #337ab7;
+}
+.sx button:disabled {
+  opacity: 0.6;
+  cursor: default;
+}
+.sx summary,
+.sx-more > summary {
+  color: #337ab7;
+  font-size: 12px;
+  cursor: pointer;
+}
+.sx details,
+.sx-more {
+  margin: 8px 0;
+  padding: 0;
+  background: transparent;
+  border: 0;
+}
+.sx details.sx-note {
+  background: #f5f5f5;
+  color: #555;
+  padding: 14px;
+  margin: 16px 0;
+}
+.sx details.sx-note summary {
+  color: inherit;
+}
+.sx .sx-ref {
+  border: 1px solid #ddd;
+  font-size: 12px;
+}
+.sx .sx-ref summary {
+  font-size: 14px;
+  color: #333;
+}
+.sx .sx-ref th,
+.sx .sx-ref td {
+  background: none;
+  border: none;
+  padding: 5px;
+  font-size: 13px;
+  text-align: left;
+  vertical-align: top;
+}
+.sx .sx-ref th {
+  width: 180px;
+}
+.sx .sx-grid {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1.15fr);
+  gap: 16px;
+  align-items: start;
+}
+.sx .sx-even {
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 18px;
+}
+.sx .sx-grid > div {
+  padding: 14px;
+  border: 1px solid #ddd;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.sx .sx-grid.sx-pairs {
+  align-items: stretch;
+  margin-top: 10px;
+}
+.sx h3 {
+  font-size: 16px;
+  line-height: 1.3;
+  font-weight: 600;
+  margin: 16px 0;
+}
+.sx h4 {
+  font-size: 14px;
+  font-weight: 600;
+  margin: 0 0 16px;
+}
+.sx p {
+  margin: 12px 0;
+}
+.sx .sx-help {
+  font-size: 12px;
+  color: #536474;
+}
+.sx .sx-scroll {
+  overflow: auto;
+  max-width: 100%;
+}
+.sx .sx-plot {
+  display: block;
+  width: 100%;
+  height: auto;
+  max-height: none;
+  max-width: none;
+  font:
+    12px Arial,
+    sans-serif;
+  fill: #222;
+}
+.sx .sx-plot [data-choose] {
+  cursor: pointer;
+}
+.sx .sx-plot [data-choose]:is(:hover, :focus-visible) > :is(circle, rect, path) {
+  stroke: #111;
+  stroke-width: 1.6;
+}
+.sx .sx-key {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+  color: #333;
+  font-size: 12px;
+  margin: 8px 0;
+}
+.sx .sx-key i {
+  display: inline-block;
+  width: 16px;
+  height: 10px;
+  margin-right: 4px;
+}
+.sx .sx-key i.sx-scale {
+  width: 145px;
+}
+.sx .sx-key i.sx-dot {
+  border-radius: 50%;
+  vertical-align: middle;
+}
+.sx .sx-map {
+  width: 100%;
+  height: 400px;
+  display: block;
+  touch-action: none;
+  cursor: crosshair;
+}
+.sx .sx-legend {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin: 12px 0;
+}
+.sx .sx-legend button {
+  border-left: 5px solid var(--group, #ccc);
+}
+.sx table {
+  border-collapse: collapse;
+  font-size: 13px;
+  width: 100%;
+  margin: 10px 0;
+}
+.sx :is(th, td) {
+  text-align: left;
+  padding: 8px;
+  border-bottom: 1px solid #ddd;
+  vertical-align: top;
+  overflow-wrap: anywhere;
+}
+.sx th {
+  font-weight: 600;
+}
+.sx .sx-inline {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin: 10px 0;
+}
+.sx .sx-inline label {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  max-width: 100%;
+}
+.sx .sx-tip {
+  position: fixed;
+  z-index: 5000;
+  pointer-events: none;
+  color: white;
+  background: #243748;
+  padding: 5px 9px;
+  font-size: 12px;
+  border-radius: 3px;
+  max-width: 260px;
+}
+.sx .sx-tip[hidden] {
+  display: none;
+}
+.sx .sx-error {
+  color: #944516;
+}
+.sx-more {
+  margin: 14px 0;
+}
+.sx-more > .st-review {
+  margin-top: 12px;
+}
+.sx .sx-choice {
+  display: flex;
+  gap: 6px;
+  align-items: center;
+  flex-wrap: wrap;
+  margin: 10px 0;
+}
+.sx .sx-choice select {
+  max-width: min(100%, 260px);
+}
+.sx .sx-table-wrap {
+  overflow: auto;
+  max-height: 460px;
+}
+.sx .sx-table-wrap table {
+  min-width: 580px;
+}
+.sx .sx-map.sx-roi {
+  height: 420px;
+}
+@media (max-width: 930px) {
+  .sx .sx-grid {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .sx .sx-map,
+  .sx .sx-map.sx-roi {
+    height: 310px;
+  }
+  .sx .sx-ref th {
+    width: 34%;
+  }
+  .sx .sx-tools input[type='search'] {
+    width: 115px;
+  }
+}
+.sx .sx-tools select.sx-panel {
+  width: 115px;
+}
+.sx .sx-tools .sx-find {
+  font-size: 12px;
+  padding: 0;
+  color: #337ab7;
+  border: none;
+  background: none;
+}
+.sx [hidden] {
+  display: none !important;
+}
+.sx .sx-ref thead {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(100%);
+}
+.sx .sx-ref tbody td:first-child {
+  width: 180px;
+  font-weight: 700;
+  color: #333;
+}
+.sx .sx-table-wrap table {
+  min-width: 760px;
+}
+.sx .sx-table-wrap th {
+  white-space: nowrap;
+}
+.sx .sx-table-wrap td {
+  min-width: 78px;
+  overflow-wrap: normal;
+  word-break: normal;
+}
+.sx .sx-table-wrap td:last-child {
+  min-width: 215px;
+}
+.sx .sx-controls {
+  margin: 0 0 0 6px;
+}
+.sx .sx-controls[open] {
+  flex-basis: 100%;
+  margin: 6px 0;
+}
+.sx .sx-expression {
+  margin: 14px 0;
+  color: #666;
+  font-size: 13px;
+}
+.sx .sx-expression span {
+  flex-basis: 100%;
+  margin-top: 6px;
+  color: #333;
+  font-size: 14px;
+}
+.sx .sx-note.sx-ref td {
+  color: #333;
+}
+.sx .sx-grid [data-net] svg[viewBox='0 82 490 240'] {
+  min-height: 215px;
+}
+@media (max-width: 930px) {
+  .sx .sx-ref tbody td:first-child {
+    width: 34%;
+  }
+  .sx .sx-scroll .sx-plot {
+    font-size: 13px;
+  }
+}
