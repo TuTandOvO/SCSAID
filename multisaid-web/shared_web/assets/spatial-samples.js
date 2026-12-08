@@ -135,6 +135,14 @@
                 }
             }
         }
+        // Public facts have an independent source and may be more specific
+        // than a broad internal review category. Keep both provenances.
+        for (const [id, [accession, condition, tissue, site, evidence]] of Object.entries(window.SpatialPublicMetadata || {})) {
+            const prior = index.get(id) || {};
+            index.set(id, {...prior, publicSource: {accession, evidence, condition, tissue, site},
+                reviewCondition: prior.condition, reviewTissue: prior.tissue,
+                condition: condition || prior.condition, tissue: tissue || prior.tissue, site: site || prior.site});
+        }
         return index;
     }
 
@@ -411,9 +419,8 @@
             previous.disabled = page <= 1;
             next.disabled = page >= pages;
             status.textContent = `${number.format(matches.length)} of ${number.format(records.length)} spatial datasets.` +
-                (internal ? (records.some(r => published.get(r.id)?.internal)
-                    ? ' Disease and tissue annotations are internal review metadata (HOLD).'
-                    : ' Internal annotations unavailable.') : '') +
+                ' Public annotations are linked to the source records in each overview. Unverified fields remain blank.' +
+                (internal ? ' Additional review annotations and maps are internal only.' : '') +
                 (viewerUnavailable ? ' Tissue viewer availability could not be checked.' : '');
             syncSelection();
         }
@@ -656,9 +663,21 @@
         if (slide) qc.push(['Panel', slide.panel], ['Targeted features', slide.targeted_genes], ['Author tissue spots', slide.author_tissue_spots]);
         if (catalog?.normalization && slide) qc.push(['Reviewer normalization', 'log(1 + UMI per 10,000 panel UMIs)']);
         const reviewed = metadata.get(record.id);
+        if (reviewed?.publicSource) {
+            const {accession, evidence, condition, tissue, site} = reviewed.publicSource;
+            qc.push(['Public annotation source', accessionLink(accession)], ['Sample match', evidence],
+                ['Reported condition', condition], ['Reported tissue', tissue], ['Anatomic site', site]);
+            if (accession === 'S-BIAD2376') {
+                const table = element('a', 'Author sample table (Table S1)');
+                table.href = 'https://zenodo.org/records/16795569';
+                qc.push(['Specimen metadata', table]);
+            }
+        }
         if (reviewed?.internal) {
-            qc.push(['Metadata access', 'Internal review · HOLD'], ['Condition evidence', reviewed.evidence],
-                ['Tissue evidence', reviewed.tissueEvidence], ['Anatomic site', reviewed.site],
+            qc.push(['Additional annotations', 'Internal review · HOLD'],
+                ['Review category', reviewed.reviewCondition || reviewed.condition],
+                ['Review tissue', reviewed.reviewTissue || reviewed.tissue],
+                ['Review condition evidence', reviewed.evidence], ['Review tissue evidence', reviewed.tissueEvidence],
                 ['Reviewed observation axis', reviewed.reviewedAxis], ['Axis scope', reviewed.axisScope]);
         }
         facts(byId('st-qc-metadata'), qc);
