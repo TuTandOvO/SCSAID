@@ -36,6 +36,11 @@ jobs:
           find multisaid-web -type f \( -name '*.js' -o -name '*.cjs' -o -name '*.mjs' \) \
             -exec bash -e -c 'for source; do node --check "$source"; done' bash {} +
 
+      - name: Test transfer validation and failure handling
+        run: |
+          python3 .github/scripts/test_send_preview.py
+          python3 .github/scripts/test_preview_transport.py
+
       - name: Build the private preview
         run: |
           release="$RUNNER_TEMP/multisaid-preview-release"

@@ -2,6 +2,8 @@
     'use strict';
 
     const folder = '/assays/spatial/';
+    const internal = Boolean(document.querySelector('meta[name="multisaid-internal"][content="enabled"]'));
+    const reviewPath = '/api/review/spatial/analysis';
     const catalogPath = '/api/review/spatial/catalog';
     const current = new URL(location.href);
     const shell = document.querySelector('[data-st-shell]');
@@ -101,8 +103,7 @@
     async function publishedMetadata() {
         const data = await read(catalogPath, {view: 'metadata'}).catch(() => null);
         const index = new Map();
-        if (!Array.isArray(data?.datasets)) return index;
-        for (const row of data.datasets) {
+        for (const row of Array.isArray(data?.datasets) ? data.datasets : []) {
             if (typeof row?.dataset_id !== 'string' || !row.dataset_id) continue;
             if (index.has(row.dataset_id)) return new Map();
             index.set(row.dataset_id, {
@@ -111,6 +112,20 @@
                 observations: observationCount(row.observations),
                 observation_unit: metadataText(row.observation_unit),
             });
+        }
+        if (internal) {
+            const review = await read(reviewPath, {view: 'review-metadata'}).catch(() => null);
+            if (review?.access === 'internal_preview_only' && review.public_admission === 'HOLD') {
+                for (const row of review.datasets) {
+                    const base = index.get(row.dataset_id) || {};
+                    index.set(row.dataset_id, {...base, internal: true,
+                        condition: metadataText(row.condition) ?? base.condition,
+                        tissue: metadataText(row.tissue) ?? base.tissue,
+                        site: metadataText(row.anatomic_site), evidence: metadataText(row.condition_evidence),
+                        tissueEvidence: metadataText(row.tissue_evidence), reviewedAxis: row.current_object_axis_n,
+                        axisScope: row.current_axis_scope});
+                }
+            }
         }
         return index;
     }
@@ -211,6 +226,15 @@
         const sorts = [...table.querySelectorAll('[data-st-sort]')];
         const sortable = sorts.map(item => item.dataset.stSort);
         const facetKeys = ['species', 'condition', 'tissue', 'study', 'platform'];
+        // Keep the original broad review category searchable and visible.
+        const category = {
+            '发育': 'Development', '健康/解剖': 'Healthy / anatomy', '肿瘤': 'Tumor',
+            '创伤/先天免疫': 'Wound / innate immunity', '纤维化': 'Fibrosis',
+            '创伤/炎症': 'Wound / inflammation', '创伤/修复': 'Wound / repair',
+            '毛囊/再生': 'Hair follicle / regeneration', '肿瘤/免疫抑制': 'Tumor / immunosuppression',
+        };
+        const facetValue = (key, value) => ['condition', 'tissue'].includes(key) && value && value !== unknown
+            ? value.toLowerCase() : value;
         const pageSize = 10;
         const chosen = new Set();
         const sampleMetadata = new Map();
@@ -345,10 +369,10 @@
         function draw() {
             const terms = search.value.trim().toLowerCase().split(/\s+/).filter(Boolean);
             const matches = records.filter(record => {
-                const text = [...sortable.map(key => record[key]), record.label, record.sample, record.reference].join(' ').toLowerCase();
+                const text = [...sortable.map(key => record[key]), record.label, record.sample, record.reference, category[record.condition]].join(' ').toLowerCase();
                 return terms.every(term => text.includes(term)) && facetKeys.every(key => {
                     const value = form.elements[key].value;
-                    return !value || value === (record[key] || unknown);
+                    return !value || value === facetValue(key, record[key] || unknown);
                 }) && (!form.elements.viewer.value || record.slide);
             }).sort(compare);
             const pages = Math.max(1, Math.ceil(matches.length / pageSize));
@@ -376,6 +400,9 @@
             previous.disabled = page <= 1;
             next.disabled = page >= pages;
             status.textContent = `${number.format(matches.length)} of ${number.format(records.length)} spatial datasets.` +
+                (internal ? (records.some(r => published.get(r.id)?.internal)
+                    ? ' Disease and tissue annotations are internal review metadata (HOLD).'
+                    : ' Internal annotations unavailable.') : '') +
                 (viewerUnavailable ? ' Tissue viewer availability could not be checked.' : '');
             syncSelection();
         }
@@ -437,15 +464,23 @@
                     const [rows, catalog, metadata] = await Promise.all([
                         catalogRows(), reviewCatalog().catch(() => null), publishedMetadata(),
                     ]);
+                    if (internal) form.elements.condition.previousElementSibling.textContent = 'Disease / condition';
                     viewerUnavailable = !catalog;
                     published = metadata;
                     records = rows.map(record => recordFields(record, reviewSlide(catalog, record), published.get(record.id)));
                     for (const key of facetKeys) {
                         const control = form.elements[key];
-                        const values = [...new Set(records.map(row => row[key]).filter(Boolean))].sort(collator.compare);
-                        for (const value of values) control.add(new Option(value, value));
-                        if (records.some(record => !record[key])) control.add(new Option('Metadata unavailable', unknown));
-                        const value = initial.get(key);
+                        const labels = new Map();
+                        for (const row of records) {
+                            const raw = row[key];
+                            if (raw) labels.set(facetValue(key, raw), category[raw] ? category[raw] + ' · ' + raw : raw);
+                        }
+                        control.disabled = !labels.size;
+                        if (!labels.size) control.options[0].text = internal ? 'No annotations available' : 'No released annotations';
+                        for (const [value, label] of [...labels].sort((a, b) => collator.compare(a[1], b[1])))
+                            control.add(new Option(label, value));
+                        if (labels.size && records.some(record => !record[key])) control.add(new Option('Metadata unavailable', unknown));
+                        const value = facetValue(key, initial.get(key));
                         if (value && [...control.options].some(option => option.value === value)) control.value = value;
                     }
                     form.elements.viewer.disabled = viewerUnavailable;
@@ -678,6 +713,12 @@
         qc.push(...Object.entries(metrics));
         if (slide) qc.push(['Panel', slide.panel], ['Targeted features', slide.targeted_genes], ['Author tissue spots', slide.author_tissue_spots]);
         if (catalog?.normalization && slide) qc.push(['Reviewer normalization', 'log(1 + UMI per 10,000 panel UMIs)']);
+        const reviewed = metadata.get(record.id);
+        if (reviewed?.internal) {
+            qc.push(['Metadata access', 'Internal review · HOLD'], ['Condition evidence', reviewed.evidence],
+                ['Tissue evidence', reviewed.tissueEvidence], ['Anatomic site', reviewed.site],
+                ['Reviewed observation axis', reviewed.reviewedAxis], ['Axis scope', reviewed.axisScope]);
+        }
         facts(byId('st-qc-metadata'), qc);
         const source = [['Source bytes', bytes], ['Source SHA-256', digest]].filter(([, value]) => value != null);
         if (source.length) {

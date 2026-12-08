@@ -15,7 +15,7 @@
     <script defer src="/assets/multisaid-loading.js?v=20261203-ux"></script>
     <script defer src="/assets/multisaid-loading-navigation.js?v=20261203-ux"></script>
     <script defer src="/assets/spatial-demo-layout.js?v=20261203-ux"></script>
-    <script defer src="/assets/spatial-demo-live.js?v=20261207-regions"></script>
+    <script defer src="/assets/spatial-demo-live.js?v=20261207-polygon"></script>
 </head>
 <body class="st-expanded-index st-analysis-page" data-omics="spatial" data-module="regions">
 <a class="skip-link" href="#main-content">Skip to main content</a>
@@ -44,13 +44,19 @@
     </label>
    </div>
    <div>
+    <div class="toolbar">
+     <label>Selection <select class="filter-select" id="st-roi-shape"><option value="rect">Rectangle</option><option value="polygon">Polygon</option></select></label>
+     <button class="btn" type="button" id="st-roi-undo" disabled>Undo vertex</button>
+     <button class="btn" type="button" id="st-roi-finish" disabled>Finish polygon</button>
+     <span id="st-roi-status" role="status"></span>
+    </div>
     <div id="st-roi-map">
      Loading registered tissue…
     </div>
     <p class="analysis-note">
     </p>
     <p>
-     Drag a rectangle or tap two corners. The CSV includes all selected ROIs across samples, with one row per spot per ROI. Overlapping spots appear in each matching ROI. Unavailable expression is blank and labelled.
+     Drag a rectangle or tap two corners. For a polygon, tap at least three vertices and select Finish polygon. The CSV includes all selected ROIs across samples, with one row per spot per ROI. Overlapping spots appear in each matching ROI. Unavailable expression is blank and labelled.
     </p>
     <button class="btn" id="st-roi-clear" type="button">
      Clear ROIs

@@ -671,6 +671,39 @@
         const download = node("st-roi-download");
         const caption = document.querySelector("#roi-selection .analysis-note");
         const selected = [];
+        // Older cached pages can still draw rectangles without polygon controls.
+        const shape = node("st-roi-shape") || document.createElement("select");
+        const finish = node("st-roi-finish") || document.createElement("button");
+        const undo = node("st-roi-undo") || document.createElement("button");
+        const status = node("st-roi-status") || document.createElement("span");
+        let vertices = [];
+        function inside({x, y}) {
+            let hit = false;
+            for (let i = 0, j = vertices.length - 1; i < vertices.length; j = i++) {
+                const a = vertices[i], b = vertices[j];
+                if ((a.y > y) !== (b.y > y) && x < (b.x-a.x)*(y-a.y)/(b.y-a.y)+a.x) hit = !hit;
+            }
+            return hit;
+        }
+        function draft() {
+            finish.disabled = vertices.length < 3;
+            undo.disabled = !vertices.length;
+            status.textContent = vertices.length ? vertices.length + " vertices selected" : "";
+            const world = target.querySelector("[data-map-coordinates]");
+            if (!world) return;
+            world.querySelectorAll("[data-draft]").forEach(el => el.remove());
+            if (vertices.length) world.append(outline(vertices, true));
+        }
+        function outline(points, drawing) {
+            const poly = svgNode("polygon", {points: points.map(p => [p.x, p.y].join(",")).join(" "),
+                fill: "#337ab72e", stroke: "#07518d", "stroke-width": 2, "vector-effect": "non-scaling-stroke"});
+            if (drawing) poly.setAttribute("data-draft", "");
+            const group = svgNode("g", {});
+            if (drawing) group.setAttribute("data-draft", "");
+            group.append(poly);
+            if (drawing) for (const p of points) group.append(svgNode("circle", {cx:p.x,cy:p.y,r:section.slide.spot_diameter/3,fill:"#07518d"}));
+            return group;
+        }
         let section;
         let currentFeature;
         let generation = 0;
@@ -752,14 +785,29 @@
         function render() {
             if (!section) return;
             const id = section.slide.sample;
-            const map = drawMap(target, section, currentFeature, { regions: selected.filter(region => region.id === id).map(region => region.bounds) });
+            const map = drawMap(target, section, currentFeature, { regions: selected.filter(region => region.id === id && region.bounds).map(region => region.bounds) });
             measuredNote(caption, currentFeature);
-            enableRoiPointer(map, section.slide, roi);
+            const plane = map.querySelector("[data-map-coordinates]");
+            for (const r of selected) if (r.id === id && r.polygon) plane.append(outline(r.polygon, false));
+            roi.details.hidden = shape.value === "polygon";
+            if (shape.value === "polygon") {
+                map.addEventListener("click", event => {
+                    const point = mapPosition(map, event);
+                    vertices.push({
+                        x: Math.max(0, Math.min(section.slide.image_width, point.x)),
+                        y: Math.max(0, Math.min(section.slide.image_height, point.y))
+                    });
+                    draft();
+                });
+            } else enableRoiPointer(map, section.slide, roi);
+            draft();
         }
 
         async function update() {
             const issued = ++generation;
             invalidate();
+            vertices = [];
+            draft();
             finishLoading?.();
             const id = registeredSample(sample.value);
             const q = input.value.trim();
@@ -785,8 +833,21 @@
                 finish?.();
             }
         }
+        shape.addEventListener("change", () => { vertices = []; render(); });
+        undo.addEventListener("click", () => { vertices.pop(); draft(); });
+        finish.addEventListener("click", () => {
+            if (!section || vertices.length < 3) return;
+            const indices = section.spots.flatMap((spot, i) => inside(spot) ? [i] : []);
+            if (!indices.length) { status.textContent = "No spot centers inside this polygon. Adjust the vertices."; return; }
+            selected.push({id:section.slide.sample, section, polygon:vertices, indices});
+            vertices = [];
+            render();
+            void summarize();
+            roi.announce("Polygon added. " + count.format(indices.length) + " retained observations.");
+        });
         clear.addEventListener("click", () => {
             selected.length = 0;
+            vertices = [];
             render();
             void summarize();
             roi.announce("All regions cleared.");
