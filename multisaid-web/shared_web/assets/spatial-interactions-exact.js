@@ -1705,7 +1705,7 @@
             let canvas;
             function drawCurve() {
               let s = '<path d="M64 32V322H514" fill="none" stroke="#777"/>',
-                prev;
+                points = '', prev;
               for (let i = 0; i <= 4; i++)
                 s +=
                   text(59, 325 - i * 69, fmt(lo + ((hi - lo) * i) / 4), 'text-anchor="end"') +
@@ -1719,7 +1719,7 @@
                   y = 322 - 276 * fraction(d.v, lo, hi);
                 if (prev)
                   s +=
-                    '<path d="M' +
+                    '<path pointer-events="none" d="M' +
                     prev +
                     ' L' +
                     x +
@@ -1728,10 +1728,11 @@
                     '" fill="none" stroke="' +
                     color(region) +
                     '" stroke-width="2"/>';
-                s += hit(
+                points += hit(
                   j,
                   'Bin ' + j + ' · ' + fmt(d.v),
-                  circle(x, y, focus === j ? 7 : 4, focus === j ? '#151515' : color(region)),
+                  circle(x, y, 8, 'transparent') +
+                    circle(x, y, focus === j ? 7 : 4, focus === j ? '#151515' : color(region)),
                 );
                 prev = x + ' ' + y;
               }
@@ -1739,7 +1740,7 @@
                 svg(
                   550,
                   386,
-                  s +
+                  s + points +
                     text(
                       285,
                       371,
