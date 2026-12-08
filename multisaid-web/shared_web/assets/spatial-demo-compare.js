@@ -233,26 +233,24 @@
                     comparison.append(...pair.map((record, index) => nativeCard(record, reports[index], query)));
                 }
                 result.replaceChildren(comparison);
-                if (live.reviewed()) {
-                    const button = element('button', 'Compare cell labels', 'btn');
-                    button.type = 'button';
-                    const labels = element('div', undefined, 'pair st-label-comparison');
-                    button.onclick = () => {
-                        labels.hidden = !labels.hidden;
-                        button.setAttribute('aria-expanded', String(!labels.hidden));
-                        if (labels.childElementCount) return;
-                        for (const record of pair) {
-                            const card = sampleCard(record);
-                            const body = element('div');
-                            card.append(body);
-                            labels.append(card);
-                            void live.showLabels(body, record.id);
-                        }
-                    };
-                    labels.hidden = true;
-                    button.setAttribute('aria-expanded','false');
-                    result.append(button,labels);
-                }
+                const button = element('button', 'Compare cell labels', 'btn');
+                button.type = 'button';
+                const labels = element('div', undefined, 'pair st-label-comparison');
+                button.onclick = () => {
+                    labels.hidden = !labels.hidden;
+                    button.setAttribute('aria-expanded', String(!labels.hidden));
+                    if (labels.childElementCount) return;
+                    for (const record of pair) {
+                        const card = sampleCard(record);
+                        const body = element('div');
+                        card.append(body);
+                        labels.append(card);
+                        void live.showLabels(body, record.id);
+                    }
+                };
+                labels.hidden = true;
+                button.setAttribute('aria-expanded','false');
+                result.append(button,labels);
                 result.dispatchEvent(new CustomEvent('st-comparison-ready', {bubbles:true, detail:{registered:!!paired}}));
             } finally {
                 finish?.();

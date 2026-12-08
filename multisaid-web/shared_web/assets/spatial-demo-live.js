@@ -175,9 +175,7 @@
         return svg;
     }
 
-    const reviewed = () => !!document.querySelector('meta[name="multisaid-internal"][content="enabled"]');
     async function showLabels(host, dataset, ids) {
-        if (!reviewed()) return;
         host.textContent = 'Reading matched labels…';
         try {
             const data = await read(spatial, "analysis", {view:"overview-map", dataset});
@@ -211,7 +209,7 @@
         } catch { host.textContent = 'Matched labels are unavailable for this selection.'; }
     }
 
-    window.MultiSAIDSpatialLive = { reviewed, showLabels, catalog, slide, feature, drawMap, registeredSample, inventoryCatalog, stored };
+    window.MultiSAIDSpatialLive = { showLabels, catalog, slide, feature, drawMap, registeredSample, inventoryCatalog, stored };
 
     function pairColor(pair, index) {
         if (pair.first.has(index) && pair.second.has(index)) return "#602d80";
@@ -842,14 +840,14 @@
                 if (issued !== comparison || input.value.trim() !== query) return;
                 const rows = entries.map(({region, feature, values, status}, index) => {
                     const mean = feature ? number.format(region.indices.reduce((sum, id) => sum + (values.get(id)?.[1] ?? 0), 0) / region.indices.length) : status;
-                    return [index + 1, region.id, count.format(region.indices.length), mean, "No released cell labels"];
+                    return [index + 1, region.id, count.format(region.indices.length), mean, "Checking cell labels…"];
                 });
                 const summary = table(["ROI", "Sample", "Observations", `Mean ${query || "expression"} (descriptive)`, "Cell labels", "Selection"], rows);
                 for (const [i, row] of [...summary.querySelectorAll("tbody tr")].entries()) {
                     const {region} = entries[i];
                     const record = region.section.slide;
                     const dataset = [record.species, record.study, record.sample].join(":");
-                    if (reviewed()) void showLabels(row.cells[4], dataset, region.indices.map(j=>region.section.spots[j].barcode));
+                    void showLabels(row.cells[4], dataset, region.indices.map(j=>region.section.spots[j].barcode));
                     const remove = element("button", "Remove", "btn");
                     remove.type = "button";
                     remove.setAttribute("aria-label", "Remove ROI " + (i + 1));

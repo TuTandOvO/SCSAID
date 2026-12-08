@@ -1,5 +1,5 @@
-/* The internal review adapter is opt-in. Public pages keep their original
-   data and interactions if it is absent. No illustrative numerical fallbacks. */
+/* Both sites use the reviewed results endpoint. Registered slides and the
+   inventory remain usable if a reviewed result is unavailable. */
 (() => {
   'use strict';
   const endpoint = '/api/review/spatial/analysis';
@@ -69,7 +69,15 @@
     'region-comparison': 'Compare drawn regions',
     'cross-study-comparison': 'Compare measured features across two samples',
   };
-  let held = '', exportScope = 'reviewed';
+  const ccBy = '<a href="https://creativecommons.org/licenses/by/4.0/">CC BY 4.0</a>';
+  function referenceNote(feature) {
+    if (feature === 'Spatially Variable Pathways')
+      return `<p>Scores use measured members of <a href="https://www.gsea-msigdb.org/gsea/msigdb_license_terms.jsp">MSigDB 2025.1 Hallmarks</a> (© 2004–2025 Broad Institute, MIT and Regents of the University of California, ${ccBy}).</p>`;
+    if (['SVG', 'GO Enrichment', 'DEG'].includes(feature))
+      return `<p>Where available, enrichment results use terms from the <a href="https://geneontology.org/docs/go-citation-policy/">Gene Ontology Consortium</a> (${ccBy}), filtered to the tested genes.</p>`;
+    return '';
+  }
+  const reviewBadge = '<span class="sr-source">Reviewed results</span>', exportScope = 'reviewed';
   const initial = new URL(location.href);
   let samples = [],
     active = '',
@@ -88,8 +96,8 @@
           : 'This result could not be read. The public tissue tools remain available.',
       );
     const data = await result.json();
-    if (data.access !== 'internal_preview_only' || data.public_admission !== 'HOLD')
-      throw Error('Internal collection unavailable.');
+    if (params.dataset && data.dataset !== params.dataset)
+      throw Error('Unexpected spatial dataset.');
     return data;
   }
   function save(text, name, type) {
@@ -1130,7 +1138,7 @@
     const features = meta.features.filter((f) => group.includes(f.feature));
     const candidates = samples.filter((s) => s.available.includes(group[0]));
     const label = features[0]?.feature || group[0];
-    root.innerHTML = `<div class="sr-line sr-select">${chooser(samples, meta.dataset, 'Sample / Technology')}${all.length ? `<label class="sr-grow">${id === 'deg' ? 'Comparison' : 'Analysis view'}<select data-result>${all.map((o) => opt(o.id, o.title)).join('')}</select></label>` : ''}${held}</div><div data-content></div>`;
+    root.innerHTML = `<div class="sr-line sr-select">${chooser(samples, meta.dataset, 'Sample / Technology')}${all.length ? `<label class="sr-grow">${id === 'deg' ? 'Comparison' : 'Analysis view'}<select data-result>${all.map((o) => opt(o.id, o.title)).join('')}</select></label>` : ''}${reviewBadge}</div><div data-content></div>`;
     $(root, '[data-choose]').onchange = (e) => {
       if (!e.target.value) return;
       if (id !== 'roi-selection') return switchSample(e.target.value);
@@ -1224,8 +1232,9 @@
         f.result_detail,
         f.within_file_selector,
         f.feature_version,
+        (meta.review_status || meta.public_admission) === 'HOLD' && 'The original review flagged this collection for follow-up (HOLD). Interpret each result using its design, coverage and limitations.',
       ].filter(Boolean);
-      body.innerHTML = `<details class="sr-method"><summary>Methodology · ${esc(field(o.status))} · ${esc(f.observation_unit)}</summary><p>${esc(o.note)}</p>${evidence.map((t) => `<p>${esc(t)}</p>`).join('')}</details>
+      body.innerHTML = `<details class="sr-method"><summary>Methodology · ${esc(field(o.status))} · ${esc(f.observation_unit)}</summary><p>${esc(o.note)}</p>${evidence.map((t) => `<p>${esc(t)}</p>`).join('')}${referenceNote(o.feature)}</details>
         <form class="sr-line" data-form>${isGene || isMap ? `<label>${isMap ? 'Exact pathway' : 'Measured gene'}<input name="target" value="${esc(query.target)}" placeholder="${isMap ? 'First available pathway' : 'Gene or feature ID'}"></label>` : ''}
         <label>${id === 'deg' ? 'Gene search' : id === 'pathways' ? 'Search pathway' : 'Search'}<input name="q" type="search" placeholder="Gene, term or ID"></label><span data-filters class="sr-line"></span>
         <button class="sr-primary">Apply</button><button type="button" data-clear>Clear</button></form>
@@ -1454,7 +1463,7 @@
   function pairedReview(section) {
     const box = document.createElement('div');
     box.className = 'st-review';
-    box.innerHTML = `${held}<p>Use the two samples and gene above to view source expression on each native coordinate system. Scales are independent. Check panel coverage, units, species and orthology before comparison.</p><button>Compare source maps</button><div class="sr-split" data-pair></div>`;
+    box.innerHTML = `${reviewBadge}<p>Use the two samples and gene above to view source expression on each native coordinate system. Scales are independent. Check panel coverage, units, species and orthology before comparison.</p><button>Compare source maps</button><div class="sr-split" data-pair></div>`;
     section.querySelector('.st-legacy').append(box);
     const result = $(box, '[data-pair]');
     const compare = $(box, 'button');
@@ -1540,16 +1549,11 @@
     }
   }
   async function start() {
-    if (!document.querySelector('meta[name="multisaid-internal"][content="enabled"]')) return;
     const style = document.createElement('link');
     style.rel = 'stylesheet';
     style.href = '/assets/spatial-results.css?v=20261208-analysis';
     document.head.append(style);
     const index = await api({ view: 'review-index' });
-    exportScope = index.public_admission === 'HOLD' ? 'internal-HOLD' : 'reviewed';
-    held = index.public_admission === 'HOLD'
-      ? '<span class="sr-source">Internal review · restricted</span>'
-      : '<span class="sr-source">Reviewed results</span>';
     terms = Object.entries(index.english || {}).sort(([a], [b]) => b.length - a.length);
     samples = index.samples;
     for (const id of Object.keys(groups)) {
@@ -1611,7 +1615,7 @@
     const note = document.createElement('p');
     note.className = 'analysis-note';
     note.setAttribute('role', 'status');
-    note.textContent = 'Internal spatial results are not connected. Existing tissue and inventory tools remain available.';
+    note.textContent = 'Reviewed spatial results are unavailable. Existing tissue and inventory tools remain available.';
     document.querySelector('main')?.prepend(note);
   });
 })();

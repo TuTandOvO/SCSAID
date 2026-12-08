@@ -1,4 +1,4 @@
-// Loaded only by the internal preview. The server also enforces route and socket access.
+// Use the same archived measurements on both sites.
 export async function mount({ r, panels, signal, node }) {
   const assembly = { GRCm38: 'mm10', GRCh38: 'hg38', mm10: 'mm10', hg38: 'hg38' }[r.reference];
   const fmt = (n) =>
@@ -24,7 +24,7 @@ export async function mount({ r, panels, signal, node }) {
       throw Error(
         response.status === 400
           ? (await response.json()).error
-          : 'The private archive is currently unavailable.',
+          : 'The corrected archive is currently unavailable.',
       );
     return response.json();
   }
@@ -63,14 +63,14 @@ export async function mount({ r, panels, signal, node }) {
     box.append(
       node('h3', title),
       note(
-        'Internal review · 2 Dec 2026 · ' +
+        'Scientific review · 2 Dec 2026 · ' +
           r.sample +
           ' · ' +
           assembly +
           ' · Corrected counts. Public QC views retain their original release.',
       ),
     );
-    // Keep released-only notices on the public site. They conflict with internal results here.
+    // Replace obsolete availability notices when the corresponding results load.
     if (key === 'differential' || key === 'enrichment') {
       for (const child of panels[key].querySelectorAll(':scope > .wg-card')) {
         if (/no released replicate-aware|No validated DMR-derived/.test(child.textContent))
@@ -98,6 +98,22 @@ export async function mount({ r, panels, signal, node }) {
     }
     wrap.append(t);
     return wrap;
+  }
+  function sourceNote(data) {
+    const line = note(data.identifier_only
+      ? 'Search by KEGG pathway ID. Project statistics are shown. Pathway names and gene memberships are available at KEGG. '
+      : 'Enrichment adapted from MSigDB 2025.1 GO sets © Broad Institute, MIT and Regents of the University of California. ');
+    const a = document.createElement('a');
+    a.href = data.identifier_only ? 'https://www.kegg.jp/kegg/legal.html' : 'https://www.gsea-msigdb.org/gsea/msigdb_license_terms.jsp';
+    a.textContent = data.identifier_only ? 'KEGG terms' : 'Source and CC BY 4.0 license';
+    line.append(a);
+    return line;
+  }
+  function pathway(id) {
+    const a = document.createElement('a');
+    a.href = 'https://www.kegg.jp/pathway/' + encodeURIComponent(id);
+    a.textContent = 'Open in KEGG';
+    return a;
   }
   function scalar(x) {
     return typeof x === 'object' && x !== null ? JSON.stringify(x) : String(x ?? '');
@@ -175,6 +191,7 @@ export async function mount({ r, panels, signal, node }) {
         const v = await load({ ...p, offset });
         if (token !== revision) return;
         out.replaceChildren();
+        if (v.credit) out.append(sourceNote(v));
         if (v.group) {
           let g = v.group;
           out.append(
@@ -604,7 +621,7 @@ export async function mount({ r, panels, signal, node }) {
     eForm.append(field(label, el));
   terms.append(
     note(
-      'Internal use only. Enrichment uses the tested gene background, matched by tested feature count. BH covers the comparison, feature, mapping and direction family. Stress BH tests sensitivity to a dense genomic cluster. Variable blocks have no independent enrichment. Select a term for all fields and archived candidate members.',
+      'Enrichment uses the tested gene background, matched by tested feature count. BH covers the comparison, feature, mapping and direction family. Stress BH tests sensitivity to a dense genomic cluster. Variable blocks have no independent enrichment. Select a term for the available statistics and supporting information.',
     ),
     eForm,
   );
@@ -672,7 +689,7 @@ export async function mount({ r, panels, signal, node }) {
         'Enrichment results',
         [
           ['Term', (x) => button(x.term_id, () => inspect(x))],
-          ['Description', (x) => x.term],
+          ['Description', (x) => x.pathway_url ? pathway(x.term_id) : x.term],
           ['Hits', (x) => fmt(x.hits)],
           ['Expected', (x) => fmt(x.expected)],
           ['P', (x) => stat(x.p)],

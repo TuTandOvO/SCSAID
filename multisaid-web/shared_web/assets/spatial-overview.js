@@ -24,21 +24,20 @@
         fov: spots.map(() => ''), layers: {}, markers: {}, notes: {}, unit: 'registered image pixels'
     });
 
-    async function open({record, slide, internal, read, address}) {
+    async function open({record, slide, read, address}) {
         const dataset = record.id;
         const status = $('st-sample-map-status');
         const api = async (view, params = {}, signal) => {
-            if (!internal) throw Error('No internal access');
             const result = await read(review, {view, dataset, ...params}, signal);
-            if (result.access !== 'internal_preview_only' || result.public_admission !== 'HOLD' || result.dataset !== dataset)
+            if (result.dataset !== dataset)
                 throw Error('Unexpected map response');
             return result;
         };
         const [data, registered] = await Promise.all([
-            internal ? api('overview-map').catch(() => null) : null,
+            api('overview-map').catch(() => null),
             slide ? read(tissue + 'slide', {slide: slide.sample}).catch(() => null) : null
         ]);
-        $('ov-scope').textContent = data ? 'Internal review · HOLD' : '';
+        $('ov-scope').textContent = data ? 'Scientific review' : '';
         if (data?.kind === 'areas') {
             status.textContent = 'This assay reports areas by ID without point coordinates. Select an area in the Region Explorer.';
             const box = $('ov-areas');
@@ -49,8 +48,7 @@
             return;
         }
         if (!data && !registered) {
-            status.textContent = internal || slide ? 'The map service is unavailable for this sample.'
-                : 'No coordinates are released for this sample. Search measured features below.';
+            status.textContent = 'The map service is unavailable for this sample. Search measured features below.';
             return;
         }
         const source = data || axis(registered.spots);
@@ -217,6 +215,8 @@
         $('ov-fit-image').onclick=()=>{fullImage=true;imageToggle.checked=true;resize();reset();};
         for (const id of ['tissueVisible','regionVisible','ov-size','ov-opacity']) $(id).oninput=draw;
         mode.onchange=()=>{
+            // A slow initial expression query must not override a manually chosen layer.
+            geneTicket++;
             status.textContent = matched ? 'Registered spot coordinates.' : 'Native coordinates from the reviewed sample.';
             refresh();
         };
@@ -259,7 +259,7 @@
         canvas.onlostpointercapture=()=>{drag=null;};
         $('ov-save').onclick=()=>{
             const link=node('a','');
-            link.download=('ST-'+(data?'HOLD-':'')+record.sample+'-'+mode.value+'-'+feature+'.png').replace(/[^\w.-]/g,'_');
+            link.download=('ST-'+(data?'reviewed-':'')+record.sample+'-'+mode.value+'-'+feature+'.png').replace(/[^\w.-]/g,'_');
             link.href=canvas.toDataURL('image/png'); link.click();
         };
         const queryPublic=async q=>(await read(tissue+'search',{slide:slide.sample,q})).matches.filter(m=>m.targeted);

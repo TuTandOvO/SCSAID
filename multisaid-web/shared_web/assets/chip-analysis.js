@@ -898,7 +898,7 @@
         }
         const data=studyEvidence?.experiments?.[experiment.id];
         const differential=block(sections.differential,'Differential regions');
-        if (document.querySelector('meta[name="multisaid-internal"][content="enabled"]')) {
+        {
             const landscapePanel=block(sections.landscape,'Reference TSS profiles and heatmaps');
             const enrichmentPanel=block(sections.enrichment,'GO and KEGG enrichment');
             enrichmentPanel.dataset.histoneReview='true';
@@ -907,10 +907,8 @@
                 window.renderHistoneArchive(ctx,jump,refs,{el,svg,state,note,button,field,select,table,details,locusButton})
                     .catch(error=>{if (!ctx.signal?.aborted) differential.append(state(error.message));});
             } else {
-                for (const box of Object.values(refs)) box.append(state('The internal viewer could not be loaded.'));
+                for (const box of Object.values(refs)) box.append(state('The archive viewer could not be loaded.'));
             }
-        } else {
-            differential.append(state('No replicate-aware differential-binding contrast is included for this experiment in the archived analysis release.'));
         }
         if (!data || experiment.id!==record.id || data.assembly!==experiment.assembly || data.study!==experiment.study) {
             for (const id of ['landscape','matrix','regions','genes']) {

@@ -1,7 +1,6 @@
 (() => {
   'use strict';
   const $ = (id) => document.getElementById(id);
-  if (!document.querySelector('meta[name="multisaid-internal"][content="enabled"]')) return;
   $('mr-study-style').media = 'all';
   const main = $('main');
   // The released sample tracker treats every .mi-index nav anchor as a
@@ -63,7 +62,7 @@
       nav.firstElementChild.remove();
       const group = document.createElement('details');
       group.className = 'mr-links';
-      group.innerHTML = '<summary>Study analyses · Internal</summary>';
+      group.innerHTML = '<summary>Study analyses</summary>';
       group.open = innerWidth >= 1200;
       group.append(nav);
       side.append(group);
@@ -177,14 +176,18 @@
     const response = await fetch(url, { headers: { Accept: 'application/json' } });
     if (!response.ok || !response.headers.get('content-type')?.includes('json'))
       throw Error(
-        'This review result is unavailable in the current preview. The sample browser remains available.',
+        'This review result is currently unavailable. The sample browser remains available.',
       );
     const data = await response.json();
     if (cache.size >= 12) cache.delete(cache.keys().next().value);
     cache.set(url, data);
     return data;
   }
-  function csv(name, rows, keys = Object.keys(rows[0] || {})) {
+  function csv(name, rows, keys = Object.keys(rows[0] || {}), credit) {
+    if (credit) {
+      keys = [...keys, 'source_credit'];
+      rows = rows.map((r) => ({ ...r, source_credit: credit }));
+    }
     const quote = (value) => {
       let s = String(value ?? '');
       if (!num(s) && /^\s*[=+@-]/.test(s)) s = "'" + s;
@@ -276,7 +279,7 @@
       host.onclick = (e) => {
         const b = e.target.closest('button');
         if (!b) return;
-        if (b.hasAttribute('data-csv')) csv(id, sorted);
+        if (b.hasAttribute('data-csv')) csv(id, sorted, undefined, options.credit);
         else if (b.dataset.sort) {
           state.dir = k === b.dataset.sort ? -state.dir : 1;
           state.sort = b.dataset.sort;
@@ -1202,7 +1205,7 @@
         txt(X+10,y+4,short(name,narrow?10:32),'start')+'</g>';
     }
     const scale = Math.max(.75,Math.min(+p.zoom||1,3));
-    return note('First '+shown.length+' edges on this page. Select a miRNA to narrow the query or a gene to inspect evidence. The full filtered set drives enrichment.')+
+    return note('First '+shown.length+' edges on this page. Select a miRNA to narrow the query or a gene to inspect evidence. GO follows the current filters. Archived pathway statistics use the full comparison.')+
       tools(menu('edgeCount','Edges in graph',[12,24,40,100],limit),zoom('zoom',scale))+
       svg('miRNA and target gene network',w,h,body,scale);
   }
@@ -1353,12 +1356,15 @@
       mirnas: p.mirnas || '',
       score: p.score || 0,
     };
-    const collection = p.collection || 'GO',
+    const collection = !ref && p.collection === 'KEGG' ? 'KEGG' : 'GO',
+      archivedPathways = collection === 'KEGG',
       offset = Number(p.offset) || 0;
     const [first, edges, terms] = await Promise.all([
       read('network', query),
       offset ? read('network', { ...query, offset }) : null,
-      read('terms', { ...query, collection }),
+      read('terms', archivedPathways
+        ? { contrast: query.contrast, direction: query.direction, evidence: query.evidence, collection }
+        : { ...query, collection }),
     ]);
     const page = edges || first,
       selected = query.mirnas.split(',').filter(Boolean),
@@ -1417,7 +1423,7 @@
       tools(...labels) +
       (missing.length ? empty('Some selected accessions have no edges in this evidence family.') : '') +
       note(
-        'Reporter assays from miRTarBase v11 and, for human, miRVerified v4 provide experimental support in their original context. miRDB v6 predictions retain archived MirTarget v4 scores above 80. Predictions have a separate background. Neither establishes regulation in this tissue.',
+        'Reporter evidence combines miRTarBase v11 with <a href="https://doi.org/10.5281/zenodo.19744622">miRVerified v4</a> (Haddon, Mahal &amp; Jabbari, <a href="https://creativecommons.org/licenses/by/4.0/">CC BY 4.0</a>). Predictions retain <a href="https://mirdb.org/policy.html">miRDB v6</a> scores above 80 (Chen &amp; Wang 2020, Liu &amp; Wang 2019). Each evidence family has its own background. Neither establishes regulation in this tissue.',
       );
     const chosen = page.rows.filter((r) => r.target_entrez === p.picked);
     const selectedGene = chosen[0] || page.rows[0];
@@ -1450,18 +1456,23 @@
           ),
         )
       : '';
-    const rows = terms.rows
+    const rows = (archivedPathways ? terms.rows.map((r) => ({
+      term: r.term, name: r.term, overlap: r.overlap, query_n: r.query_n,
+      term_n: r.term_n, background_n: r.background_n, fold_enrichment: r.fold_enrichment,
+      p: r.p, bh_fdr: r.bh_fdr, url: 'https://www.kegg.jp/pathway/' + encodeURIComponent(r.term),
+      contrast: query.contrast, direction: query.direction, evidence: query.evidence,
+    })) : terms.rows)
       .filter(
         (r) =>
           +r.bh_fdr <= +(p.qcut ?? 1) &&
-          contains(r.name + ' ' + r.term + ' ' + r.overlap_entrez, p.termSearch || ''),
+          contains(r.name + ' ' + r.term + ' ' + (r.overlap_entrez || ''), p.termSearch || ''),
       )
       .sort((a, b) => a.bh_fdr - b.bh_fdr || a.p - b.p);
     const term = rows.find((r) => r.term === p.term) || rows[0],
       summary = terms.summary;
     const termDetail = term
       ? '<h3>' +
-        esc(term.term + ' · ' + pretty(term.name)) +
+        esc(archivedPathways ? term.term : term.term + ' · ' + pretty(term.name)) +
         '</h3>' +
         note(
           'Overlap ' +
@@ -1475,12 +1486,14 @@
             ' background genes · BH ' +
             fmt(term.bh_fdr),
         ) +
-        '<details><summary>Overlapping genes · choose an Entrez ID to filter the network</summary><div class="mr-selection">' +
+        (archivedPathways
+          ? '<a href="' + esc(term.url) + '" target="_blank" rel="noopener">Open pathway at KEGG</a>'
+          : '<details><summary>Overlapping genes · choose an Entrez ID to filter the network</summary><div class="mr-selection">' +
         term.overlap_entrez
           .split(',')
           .map((k) => action('gene', k, k))
           .join('') +
-        '</div></details>'
+        '</div></details>')
       : '';
     const html =
       source +
@@ -1509,9 +1522,9 @@
       panel(
         'Functional enrichment',
         tools(
-          menu('collection', 'Collection', ['GO', 'KEGG'], collection),
+          menu('collection', 'Collection', ref ? ['GO'] : ['GO', 'KEGG'], collection),
           cutoff('qcut', 'Maximum BH FDR', p.qcut ?? 1),
-          field('termSearch', 'Term, ID or overlap gene', p.termSearch || ''),
+          field('termSearch', archivedPathways ? 'Pathway ID' : 'Term, ID or overlap gene', p.termSearch || ''),
         ) +
           flag(terms.interactive ? 'Exploratory · filtered query' : 'Archived enrichment') +
           note(
@@ -1525,14 +1538,19 @@
               ' at BH < 0.05.',
           ) +
           note(
-            'GO uses the archived species-specific MSigDB collections. KEGG uses archived pathway membership. Review source licenses before redistribution.',
+            archivedPathways
+              ? 'These archived statistics use the full comparison, direction and evidence family. Network filters leave them unchanged. Select an ID to view pathway details at <a href="https://www.kegg.jp/kegg/legal.html">KEGG</a>. Live pathway queries and gene lists require a service license.'
+              : 'GO uses <a href="https://www.gsea-msigdb.org/gsea/msigdb_license_terms.jsp">MSigDB C5/M5 2025.1</a> (© 2004–2025 Broad Institute, MIT and Regents of the University of California, <a href="https://creativecommons.org/licenses/by/4.0/">CC BY 4.0</a>), mapped to species-specific Entrez IDs.' +
+                (ref ? ' Archived KEGG statistics are available for reviewed differential sets.' : ''),
           ) +
           note(
             'Upper-tail hypergeometric enrichment uses the species, evidence and collection background of annotated targets linked to ' +
               (ref ? 'all eligible reference miRNAs' : 'tested miRNAs') +
-              '. BH includes eligible zero-overlap terms. Only positive overlaps appear below. Narrowing the network updates the query against the same background. Term display filters leave P values unchanged.',
+              '. BH includes eligible zero-overlap terms. Only positive overlaps appear below.' +
+              (archivedPathways ? '' : ' Narrowing the network updates the query against the same background.') +
+              ' Term display filters leave P values unchanged.',
           ) +
-          backgroundPanel +
+          (archivedPathways ? '' : backgroundPanel) +
           (summary.reason ? empty(esc(pretty(summary.reason))) : '') +
           termPlot(rows, p) +
           termDetail +
@@ -1579,7 +1597,8 @@
             },
           });
           table('mr-terms', rows, {
-            keys: ['term', 'name', 'overlap', 'fold_enrichment', 'p', 'bh_fdr'],
+            keys: ['term', ...(archivedPathways ? [] : ['name']), 'overlap', 'fold_enrichment', 'p', 'bh_fdr'],
+            credit: terms.credits?.[collection],
             active: (r) => r === term,
             render: { term: (r) => action('term', r.term, r.term), name: (r) => esc(pretty(r.name)) },
           });
@@ -1590,7 +1609,7 @@
               try {
                 csv(
                   item.version + '-' + query.direction + '-' + query.evidence,
-                  (await read('network', { ...query, export: 'all' })).rows,
+                  (await read('network', { ...query, export: 'all' })).rows, undefined, first.credits?.targets,
                 );
               } catch {
                 b.textContent = 'Download failed · retry';
@@ -1759,7 +1778,7 @@
       work.innerHTML =
         '<div class="mr-heading"><h1>' +
         esc(tabs[tab]) +
-        '</h1><small>Internal review · 2 Dec 2026</small></div>' +
+        '</h1><small>Scientific review · 2 Dec 2026</small></div>' +
         result.html;
       for (const fn of result.after || []) fn();
       if (lookup && $('mr-choice-search')) {

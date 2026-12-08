@@ -2,7 +2,6 @@
     'use strict';
 
     const folder = '/assays/spatial/';
-    const internal = Boolean(document.querySelector('meta[name="multisaid-internal"][content="enabled"]'));
     const reviewPath = '/api/review/spatial/analysis';
     const catalogPath = '/api/review/spatial/catalog';
     const current = new URL(location.href);
@@ -119,24 +118,22 @@
                 observation_unit: metadataText(row.observation_unit),
             });
         }
-        if (internal) {
-            const [review, maps] = await Promise.all(['review-metadata', 'overview-index'].map(view =>
-                read(reviewPath, {view}).catch(() => null)));
-            const overview = new Map((maps?.objects || []).map(item => [item.dataset, item]));
-            if (review?.access === 'internal_preview_only' && review.public_admission === 'HOLD') {
-                for (const row of review.datasets) {
-                    const base = index.get(row.dataset_id) || {};
-                    index.set(row.dataset_id, {...base, internal: true, map: overview.get(row.dataset_id),
-                        condition: metadataText(row.condition) ?? base.condition,
-                        tissue: metadataText(row.tissue) ?? base.tissue,
-                        site: metadataText(row.anatomic_site), evidence: metadataText(row.condition_evidence),
-                        tissueEvidence: metadataText(row.tissue_evidence), reviewedAxis: row.current_object_axis_n,
-                        axisScope: row.current_axis_scope});
-                }
+        const [review, maps] = await Promise.all(['review-metadata', 'overview-index'].map(view =>
+            read(reviewPath, {view}).catch(() => null)));
+        const overview = new Map((maps?.objects || []).map(item => [item.dataset, item]));
+        if (Array.isArray(review?.datasets)) {
+            for (const row of review.datasets) {
+                const base = index.get(row.dataset_id) || {};
+                index.set(row.dataset_id, {...base, reviewed: true, map: overview.get(row.dataset_id),
+                    condition: metadataText(row.condition) ?? base.condition,
+                    tissue: metadataText(row.tissue) ?? base.tissue,
+                    site: metadataText(row.anatomic_site), evidence: metadataText(row.condition_evidence),
+                    tissueEvidence: metadataText(row.tissue_evidence), reviewedAxis: row.current_object_axis_n,
+                    axisScope: row.current_axis_scope});
             }
         }
         // Public facts have an independent source and may be more specific
-        // than a broad internal review category. Keep both provenances.
+        // than a broad review category. Keep both provenances.
         for (const [id, [accession, condition, tissue, site, evidence]] of Object.entries(window.SpatialPublicMetadata || {})) {
             const prior = index.get(id) || {};
             index.set(id, {...prior, publicSource: {accession, evidence, condition, tissue, site},
@@ -256,10 +253,8 @@
         let page = Number.isSafeInteger(savedPage) ? savedPage : 1;
         let visible = [];
         search.value = (initial.get('q') || '').slice(0, 128);
-        if (internal) {
-            form.elements.viewer.add(new Option('Reviewed coordinates', 'points'));
-            form.elements.viewer.add(new Option('Area IDs only', 'areas'));
-        }
+        form.elements.viewer.add(new Option('Reviewed coordinates', 'points'));
+        form.elements.viewer.add(new Option('Area IDs only', 'areas'));
         form.elements.viewer.value = initial.get('viewer') || '';
         if (!form.elements.viewer.value) form.elements.viewer.value = '';
         extraFilters.open = !matchMedia('(max-width: 640px)').matches ||
@@ -420,7 +415,6 @@
             next.disabled = page >= pages;
             status.textContent = `${number.format(matches.length)} of ${number.format(records.length)} spatial datasets.` +
                 ' Public annotations are linked to the source records in each overview. Unverified fields remain blank.' +
-                (internal ? ' Additional review annotations and maps are internal only.' : '') +
                 (viewerUnavailable ? ' Tissue viewer availability could not be checked.' : '');
             syncSelection();
         }
@@ -482,7 +476,7 @@
                     const [rows, catalog, metadata] = await Promise.all([
                         catalogRows(), reviewCatalog().catch(() => null), publishedMetadata(),
                     ]);
-                    if (internal) form.elements.condition.previousElementSibling.textContent = 'Disease / condition';
+                    form.elements.condition.previousElementSibling.textContent = 'Disease / condition';
                     viewerUnavailable = !catalog;
                     published = metadata;
                     records = rows.map(record => recordFields(record, reviewSlide(catalog, record), published.get(record.id)));
@@ -494,7 +488,7 @@
                             if (raw) labels.set(facetValue(key, raw), raw);
                         }
                         control.disabled = !labels.size;
-                        if (!labels.size) control.options[0].text = internal ? 'No annotations available' : 'No released annotations';
+                        if (!labels.size) control.options[0].text = 'No annotations available';
                         for (const [value, label] of [...labels].sort((a, b) => collator.compare(a[1], b[1])))
                             control.add(new Option(label, value));
                         if (labels.size && records.some(record => !record[key])) control.add(new Option('Metadata unavailable', unknown));
@@ -673,8 +667,8 @@
                 qc.push(['Specimen metadata', table]);
             }
         }
-        if (reviewed?.internal) {
-            qc.push(['Additional annotations', 'Internal review · HOLD'],
+        if (reviewed?.reviewed) {
+            qc.push(['Additional annotations', 'Scientific review'],
                 ['Review category', reviewed.reviewCondition || reviewed.condition],
                 ['Review tissue', reviewed.reviewTissue || reviewed.tissue],
                 ['Review condition evidence', reviewed.evidence], ['Review tissue evidence', reviewed.tissueEvidence],
@@ -705,8 +699,8 @@
         byId('st-viewer-status').textContent = slide ? 'Registered tissue and measured expression are available.'
             : available ? 'This sample has a reviewed map in native coordinates.'
             : reviewed?.map?.kind === 'areas' ? 'This sample has area identifiers without point coordinates.'
-            : 'The inventory provides feature summaries. No spatial map is released for this sample.';
-        window.SpatialOverview.open({record, slide, internal, read, address}).catch(() => {
+            : 'Feature summaries are available. Map availability could not be confirmed.';
+        window.SpatialOverview.open({record, slide, read, address}).catch(() => {
             byId('st-sample-map-status').textContent = 'The spatial map could not be loaded. Metadata and available feature summaries remain below.';
         });
         for (const tool of record.tools ?? []) {

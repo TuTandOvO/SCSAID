@@ -148,12 +148,12 @@
             };
             window.addEventListener('scroll',highlight,{passive:true,signal});
             await window.renderWgbsAnalysis({r,panels,catalog,masks,signal,read,node,link,status,release});
-            if (document.querySelector('meta[name="multisaid-internal"][content="enabled"]')) {
+            {
                 try {
-                    const internal = await import('/assets/wgbs-internal.js?v=20261207-1');
+                    const internal = await import('/assets/wgbs-internal.js?v=20261208-public');
                     await internal.mount({r,panels,signal,node});
                 } catch (error) {
-                    if (!signal.aborted) qc.append(status('Internal WGBS archive unavailable. Public QC panels remain usable.'));
+                    if (!signal.aborted) qc.append(status('Corrected WGBS results are unavailable. Original QC panels remain usable.'));
                 }
             }
             const initial=panels[location.hash.slice(1)]; if(initial) initial.scrollIntoView();

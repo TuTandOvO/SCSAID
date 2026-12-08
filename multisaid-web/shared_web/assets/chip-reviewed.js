@@ -1,4 +1,4 @@
-// Reviewed experiments are served only through the private preview.
+// The archive supplies study-matched results and scientific review labels.
 window.renderHistoneArchive = async function (ctx, jump, refs, ui) {
   const { el, svg, state, note, button, field, select, table, details, locusButton } = ui;
   const { experiment, signal } = ctx;
@@ -10,14 +10,36 @@ window.renderHistoneArchive = async function (ctx, jump, refs, ui) {
       throw Error(
         response.status === 400
           ? 'Check the selected record and filters.'
-          : 'Internal archive unavailable. Retry after checking the preview connection.',
+          : 'The analysis archive is unavailable. Please retry.',
       );
     const result = await response.json();
-    if (result.scope !== 'internal_hold') throw Error('Unexpected archive scope.');
+    if (!['public', 'internal_hold'].includes(result.scope)) throw Error('Unexpected archive scope.');
     return result;
   }
   const num = (v) =>
     v == null || v === '' || !Number.isFinite(+v) ? '—' : Number((+v).toPrecision(5)).toString();
+  function sourceNote(data) {
+    const line = note(data.identifier_only
+      ? 'Search by KEGG pathway ID. Project statistics are shown. Pathway names and gene memberships are available at KEGG. '
+      : 'Enrichment adapted from MSigDB 2025.1 GO sets © Broad Institute, MIT and Regents of the University of California. ');
+    const a = document.createElement('a');
+    a.href = data.identifier_only ? 'https://www.kegg.jp/kegg/legal.html' : 'https://www.gsea-msigdb.org/gsea/msigdb_license_terms.jsp';
+    a.textContent = data.identifier_only ? 'KEGG terms' : 'Source and CC BY 4.0 license';
+    line.append(a);
+    return line;
+  }
+  function pathway(id) {
+    const a = document.createElement('a');
+    a.href = 'https://www.kegg.jp/pathway/' + encodeURIComponent(id);
+    a.textContent = 'Open in KEGG';
+    return a;
+  }
+  const archive = 'https://skin-multisaid.com/data/histone-20261208-v1/';
+  function download(name, label) {
+    const a = el('a', label);
+    a.href = archive + name;
+    return a;
+  }
   function save(name, content, type) {
     const a = el('a');
     a.download = name;
@@ -148,7 +170,7 @@ window.renderHistoneArchive = async function (ctx, jump, refs, ui) {
   }
   const notice = () =>
     note(
-      'Internal review · HOLD · 3 Dec 2026 · ' +
+      'Scientific review · HOLD · 3 Dec 2026 · ' +
         catalog.study +
         ' · ' +
         catalog.target +
@@ -181,6 +203,16 @@ window.renderHistoneArchive = async function (ctx, jump, refs, ui) {
       q: gene.value.trim(),
     }),
     (out, r, args) => {
+      if (catalog.study === 'GSE226425' && /^GSM70747(?:6[7-9]|7[01])_dedup$/.test(args.library)) {
+        const id = args.library.split('_')[0];
+        out.append(note('Corrected downloads match this profile. The original signal browser retains its historical track.'),
+          controls(download(id + '.dedup.fragment_CPM.bw', 'Corrected BigWig'),
+            download(id + '.native.bed', 'Corrected peaks'),
+            download(id + '.native.annotated.tsv.gz', 'Peak annotations'),
+            download('union.annotated.tsv.gz', 'Union regions'),
+            download('GO_camera.tsv', 'Ranked GO'),
+            download('KEGG_camera.tsv', 'Ranked KEGG statistics')));
+      }
       const xs = r.curve.map((d) => d.x),
         limit = Math.max(...xs);
       const top = Math.max(...r.curve.map((d) => d.mean ?? 0), ...r.curve.map((d) => d.median ?? 0)) || 1;
@@ -272,6 +304,7 @@ window.renderHistoneArchive = async function (ctx, jump, refs, ui) {
   landscape.replaceChildren(
     el('h3', 'Reference TSS profiles and heatmaps'),
     notice(),
+    download('manifest.tsv', 'Download Histone supplement index with links and checksums'),
     controls(
       field('Reviewed library', library),
       field('Reference set', group),
@@ -489,6 +522,7 @@ window.renderHistoneArchive = async function (ctx, jump, refs, ui) {
         () => ({ view: 'terms', contrast: value, set: sets.value, q: term.value.trim(), fdr: cut.value }),
         (out, x) => {
           const s = x.summary;
+          if (x.credit) out.append(sourceNote(x));
           out.append(
             note(
               s.universe +
@@ -542,7 +576,7 @@ window.renderHistoneArchive = async function (ctx, jump, refs, ui) {
           ]);
           function geneButtons(raw) {
             const genes = el('div', null, 'chip-archive-genes');
-            if (!raw) genes.append(note('No overlapping genes.'));
+            if (!raw) { genes.append(note('No overlapping genes.')); return genes; }
             for (const symbol of raw.split(',').filter(Boolean)) {
               genes.append(
                 button(symbol, () => find(symbol)),
@@ -579,7 +613,7 @@ window.renderHistoneArchive = async function (ctx, jump, refs, ui) {
           const nodes = [];
           shown.forEach((d, i) => {
             const y = 20 + i * 28;
-            const label = (s.collection === 'KEGG' ? d.description_or_URL : d.term)
+            const label = (s.collection === 'KEGG' && !x.identifier_only ? d.description_or_URL : d.term)
               .replace(/^GOBP_/, '')
               .replaceAll('_', ' ');
             const desc =
@@ -613,7 +647,7 @@ window.renderHistoneArchive = async function (ctx, jump, refs, ui) {
                 group.setAttribute('aria-pressed', String(group === g));
                 shade.setAttribute('fill-opacity', group === g ? '.7' : '0');
               }
-              selected.replaceChildren(note(desc), geneButtons(d.genes));
+              selected.replaceChildren(note(desc), x.identifier_only ? pathway(d.term) : geneButtons(d.genes));
             };
             nodes.push([g, bg]);
             g.addEventListener('click', pick);
@@ -635,7 +669,8 @@ window.renderHistoneArchive = async function (ctx, jump, refs, ui) {
             note(
               'First ' +
                 shown.length +
-                ' terms on this page. Larger dots indicate more overlapping genes. Blue indicates stratified BH below 0.05. Select a term, then a gene to inspect its linked regions.',
+                ' terms on this page. Larger dots indicate more overlapping genes. Blue indicates stratified BH below 0.05. ' +
+                (x.identifier_only ? 'Select a term to open its KEGG entry.' : 'Select a term, then a gene to inspect its linked regions.'),
             ),
             frame,
             selected,
@@ -665,7 +700,7 @@ window.renderHistoneArchive = async function (ctx, jump, refs, ui) {
                 group.addEventListener('toggle', () => {
                   if (group.open && !box.childElementCount) box.append(geneButtons(row[9]));
                 });
-                return [row[0], row[1], row[2], row[3], ...row.slice(4, 9).map(num), row[9] ? group : '—'];
+                return [row[0], x.identifier_only ? pathway(row[0]) : row[1], row[2], row[3], ...row.slice(4, 9).map(num), x.identifier_only ? 'See KEGG' : row[9] ? group : '—'];
               }),
             ),
           );
