@@ -1,0 +1,81 @@
+body.scrna-page .inventory-topbar {
+    position: fixed;
+    inset: 0 0 auto;
+    z-index: 100;
+}
+
+.scrna-page > .skip-link {
+    position: fixed;
+    top: 6px;
+    left: 12px;
+    z-index: 101;
+    padding: 8px 12px;
+    border-radius: 4px;
+    background: #fff;
+    transform: translateY(-150%);
+}
+
+.scrna-page > .skip-link:focus { transform: none; }
+
+.scrna-page .nav-item > .concept-icon,
+.scrna-page #integrate-button > .concept-icon { margin-inline-end: 0; }
+
+.scrna-page .concept-icon--analysis-heading { display: none; }
+
+/* The upstream analysis rail is hidden at this breakpoint. */
+@media (max-width: 1199px) {
+    .scrna-page .concept-icon--analysis-heading { display: inline-block; }
+}
+
+.scrna-page #filter-form { display: contents; }
+
+.scrna-page .filter-group__select {
+    background-image: linear-gradient(45deg, transparent 49%, #778799 51%),
+                      linear-gradient(135deg, #778799 49%, transparent 51%);
+    background-position: calc(100% - 18px) 52%, calc(100% - 14px) 52%;
+    background-size: 4px 4px;
+    background-repeat: no-repeat;
+}
+
+.scrna-page .pagination__input-group form {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.5rem;
+}
+
+.scrna-page .browse-table .scrna-browse-empty td {
+    display: table-cell;
+    padding: 1.25rem;
+}
+
+.scrna-page .browse-table .scrna-browse-empty td::before { content: none; }
+
+.scrna-page .scrna-browse-back {
+    display: inline-block;
+    padding-block: .25rem;
+    color: var(--color-primary, #22608b);
+    font-size: .9rem;
+    letter-spacing: normal;
+    text-transform: none;
+    text-decoration: underline;
+    text-underline-offset: .16em;
+}
+
+.scrna-page .dataset-hero__eyebrow .scrna-browse-back {
+    color: #fff;
+    margin-inline-end: .75rem;
+}
+
+.scrna-page .scrna-missing-details {
+    max-width: 72rem;
+    margin-inline: auto;
+    padding: 8rem 1.25rem 3rem;
+}
+
+.scrna-page .scrna-footer {
+    padding: 1rem;
+    border-top: 1px solid var(--border-light, #d8dfe7);
+    color: var(--text-muted, #526375);
+    text-align: center;
+    font-size: 0.88rem;
+}

@@ -1,0 +1,173 @@
+<!doctype html>
+<html lang="en">
+<head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    
+    <title>Cross-omics gene search | MultiSAID</title>
+    <link rel="icon" type="image/svg+xml" sizes="any" href="/assets/multisaid-logo.svg">
+    <link rel="stylesheet" href="/assets/site.css?v=20261208">
+    <link rel="stylesheet" href="/assets/concept-icons.css">
+    <link rel="stylesheet" href="/assets/cross-omics.css?v=20261130-cross-omics-v1">
+    <link rel="stylesheet" href="/assets/multisaid-loading.css?v=20261203-ux">
+    <script defer src="/assets/multisaid-loading.js?v=20261203-ux"></script>
+    <script defer src="/assets/multisaid-loading-navigation.js?v=20261203-ux"></script>
+    <script defer src="/assets/site-header.js?v=20261208"></script>
+    <script defer src="/assets/cross-omics.js?v=20261207-context"></script>
+</head>
+<body data-release="public-data">
+    <a class="skip" href="#main">Skip to main content</a>
+    <header class="topbar inventory-topbar inventory-topbar--multiomics">
+        <div class="header-inner">
+            <a class="brand" href="/" aria-label="MultiSAID home"><img class="brand-logo" src="/assets/multisaid-wordmark.svg" width="108" height="38" alt=""></a>
+            <nav class="inventory-primary-nav" aria-label="Main navigation">
+            <a class="inventory-nav-home" href="/">Home</a>
+            <a class="inventory-nav-browse" href="/browse.jsp" data-assay="scrna"><svg class="concept-icon" width="18" height="18" aria-hidden="true" focusable="false"><use href="/assets/vellum-icons.svg#cell-transcript"></use></svg>scRNA-seq</a>
+            <details class="inventory-assay-menu">
+                <summary>Multi-omics</summary>
+                <div class="inventory-assay-options"><a href="/cross-omics/" aria-current="page">Cross-omics</a><a href="/assays/spatial/" data-assay="spatial"><svg class="concept-icon" width="18" height="18" aria-hidden="true" focusable="false"><use href="/assets/vellum-icons.svg#spotted-section"></use></svg>Spatial Transcriptomics</a><div class="inventory-omics-group" role="group" aria-label="Epigenomics"><span class="inventory-omics-label" aria-hidden="true"><svg class="concept-icon" width="18" height="18" aria-hidden="true" focusable="false"><use href="/assets/vellum-icons.svg#modified-strands"></use></svg>Epigenomics</span><a href="/assays/methylation/" data-assay="methylation"><svg class="concept-icon" width="18" height="18" aria-hidden="true" focusable="false"><use href="/assets/vellum-icons.svg#methylated-dna"></use></svg>WGBS</a><a href="/assays/accessibility/" data-assay="accessibility"><svg class="concept-icon" width="18" height="18" aria-hidden="true" focusable="false"><use href="/assets/vellum-icons.svg#open-chromatin"></use></svg>ATAC-seq</a><a href="/assays/chromatin/" data-assay="chromatin"><svg class="concept-icon" width="18" height="18" aria-hidden="true" focusable="false"><use href="/assets/vellum-icons.svg#tagged-nucleosome"></use></svg>Histone ChIP/CUT</a></div><a href="/assays/mirna/" data-assay="mirna"><svg class="concept-icon" width="18" height="18" aria-hidden="true" focusable="false"><use href="/assets/vellum-icons.svg#rna-hairpin"></use></svg>microRNA</a></div>
+            </details>
+            <a class="inventory-nav-download" href="/download.jsp">scRNA-seq Downloads</a>
+            <details class="inventory-assay-menu inventory-help-menu"><summary>scRNA-seq Help</summary><div class="inventory-assay-options"><a href="/help?topic=faq">FAQ</a><a href="/help?topic=methods">Methods</a><a href="/help?topic=markers">Markers</a><a href="/help?topic=pipeline">Pipeline</a><a href="/help?topic=usage">Usage</a><a href="/releases/#programmatic-access">Programmatic data access</a></div></details>
+            <a class="inventory-nav-releases" href="/releases/">Releases</a>
+            </nav>
+            <button id="inventory-find-dataset" class="inventory-quick-search" type="button" aria-haspopup="dialog" aria-controls="header-search-dialog">Search scRNA-seq</button>
+            <details id="inventory-menu-toggle" class="inventory-mobile-menu">
+                <summary aria-label="Menu" aria-controls="multiomics-mobile-navigation"></summary>
+                <button type="button" data-navigation-backdrop aria-label="Close navigation menu" tabindex="-1"></button>
+                <nav aria-label="Main navigation" id="multiomics-mobile-navigation">
+                    <div class="inventory-drawer-heading"><span>Menu</span>
+                        <button type="button" data-close-navigation aria-label="Close navigation menu"><span aria-hidden="true">&times;</span></button>
+                    </div>
+            <a class="inventory-nav-home" href="/">Home</a>
+            <a class="inventory-nav-browse" href="/browse.jsp" data-assay="scrna"><svg class="concept-icon" width="18" height="18" aria-hidden="true" focusable="false"><use href="/assets/vellum-icons.svg#cell-transcript"></use></svg>scRNA-seq</a>
+            <details class="inventory-assay-menu">
+                <summary>Multi-omics</summary>
+                <div class="inventory-assay-options"><a href="/cross-omics/" aria-current="page">Cross-omics</a><a href="/assays/spatial/" data-assay="spatial"><svg class="concept-icon" width="18" height="18" aria-hidden="true" focusable="false"><use href="/assets/vellum-icons.svg#spotted-section"></use></svg>Spatial Transcriptomics</a><div class="inventory-omics-group" role="group" aria-label="Epigenomics"><span class="inventory-omics-label" aria-hidden="true"><svg class="concept-icon" width="18" height="18" aria-hidden="true" focusable="false"><use href="/assets/vellum-icons.svg#modified-strands"></use></svg>Epigenomics</span><a href="/assays/methylation/" data-assay="methylation"><svg class="concept-icon" width="18" height="18" aria-hidden="true" focusable="false"><use href="/assets/vellum-icons.svg#methylated-dna"></use></svg>WGBS</a><a href="/assays/accessibility/" data-assay="accessibility"><svg class="concept-icon" width="18" height="18" aria-hidden="true" focusable="false"><use href="/assets/vellum-icons.svg#open-chromatin"></use></svg>ATAC-seq</a><a href="/assays/chromatin/" data-assay="chromatin"><svg class="concept-icon" width="18" height="18" aria-hidden="true" focusable="false"><use href="/assets/vellum-icons.svg#tagged-nucleosome"></use></svg>Histone ChIP/CUT</a></div><a href="/assays/mirna/" data-assay="mirna"><svg class="concept-icon" width="18" height="18" aria-hidden="true" focusable="false"><use href="/assets/vellum-icons.svg#rna-hairpin"></use></svg>microRNA</a></div>
+            </details>
+            <a class="inventory-nav-download" href="/download.jsp">scRNA-seq Downloads</a>
+            <details class="inventory-assay-menu inventory-help-menu"><summary>scRNA-seq Help</summary><div class="inventory-assay-options"><a href="/help?topic=faq">FAQ</a><a href="/help?topic=methods">Methods</a><a href="/help?topic=markers">Markers</a><a href="/help?topic=pipeline">Pipeline</a><a href="/help?topic=usage">Usage</a><a href="/releases/#programmatic-access">Programmatic data access</a></div></details>
+            <a class="inventory-nav-releases" href="/releases/">Releases</a>
+                </nav>
+            </details>
+        </div>
+        <dialog class="header-search-dialog" id="header-search-dialog" aria-labelledby="header-search-title">
+            <div class="header-search-heading">
+                <h2 id="header-search-title">Search scRNA-seq datasets</h2>
+                <button type="button" data-close-header-search>Close</button>
+            </div>
+            <form action="/site-search" method="get" role="search">
+                <label for="header-search-input">scRNA-seq accession</label>
+                <div class="header-search-controls">
+                    <input id="header-search-input" type="search" name="q" maxlength="128" placeholder="SAID, GSM or GSE" required>
+                    <button type="submit">Search</button>
+                </div>
+            </form>
+            <p class="header-search-status" role="status"></p>
+            <ul class="header-search-results"></ul>
+        </dialog>
+    </header>
+    <main id="main">
+<section class="cross-hero" aria-labelledby="cross-title">
+    <div class="cross-width">
+        <h1 id="cross-title">Cross-omics gene search</h1>
+        <p>Find single-nucleus expression, spatial distribution and nearby epigenomic evidence for a human gene.</p>
+        <form class="cross-search" role="search" action="/cross-omics/" method="get" data-cross-omics-search>
+            <label for="cross-gene">Gene symbol or Ensembl ID</label>
+            <div class="cross-search-controls">
+                <input id="cross-gene" name="gene" type="search" placeholder="KRT14 or ENSG00000186847"
+                       maxlength="64" autocomplete="off" spellcheck="false" required>
+                <button class="primary" type="submit">Search</button>
+            </div>
+        </form>
+        <p class="cross-example">Example <a href="/cross-omics/?gene=KRT14" data-cross-example>KRT14</a></p>
+        <p class="cross-example"><a href="/cross-omics/research/" id="cross-research-link">Open the research workspace <span aria-hidden="true">→</span></a></p>
+    </div>
+</section>
+<section class="cross-width cross-workspace" aria-label="Gene evidence">
+    <p class="cross-status" role="status" data-cross-omics-status></p>
+    <noscript><p>Enable JavaScript to search and view gene evidence.</p></noscript>
+    <div id="cross-evidence" hidden>
+        <header class="cross-result-header">
+            <div>
+                <h2 id="cross-symbol" tabindex="-1"></h2>
+                <p id="cross-identity"></p>
+            </div>
+            <nav aria-label="Gene evidence sections">
+                <a href="#cross-rna">Single-nucleus expression</a>
+                <a href="#cross-spatial">Spatial distribution</a>
+                <a href="#cross-epi">Epigenomics</a>
+            </nav>
+        </header>
+        <p class="cross-cohort">The RNA, spatial and ATAC tracks use participant SSc1 from
+            <a href="https://www.ncbi.nlm.nih.gov/geo/query/acc.cgi?acc=GSE312129">GSE312129</a>.
+            See the <a href="https://insight.jci.org/articles/view/198954#SEC4">study methods</a> for specimen pairing.</p>
+        <div class="cross-expression-grid">
+            <article class="cross-panel" id="cross-rna" data-evidence-layer="scrna">
+                <div class="cross-panel-heading"><h3>Single-nucleus expression</h3></div>
+                <div class="cross-panel-body">
+                    <p class="cross-relation" data-sample-relationship>Same Multiome specimen as ATAC</p>
+                    <p class="cross-source">SSc1 · 10x Multiome RNA · <a href="https://www.ncbi.nlm.nih.gov/geo/query/acc.cgi?acc=GSE312129">GSE312129</a> ·
+                        <a href="https://www.ncbi.nlm.nih.gov/geo/query/acc.cgi?acc=GSM9338143">GSM9338143</a></p>
+                    <dl class="cross-metrics" id="cross-rna-metrics"></dl>
+                    <h4>Raw UMIs per nucleus</h4>
+                    <ul id="cross-rna-bins" class="cross-bars"></ul>
+                    <p class="cross-note">Counts use the author-deposited filtered matrix. Detection requires at least one UMI.</p>
+                </div>
+            </article>
+            <article class="cross-panel" id="cross-spatial" data-evidence-layer="spatial">
+                <div class="cross-panel-heading"><h3>Spatial distribution</h3></div>
+                <div class="cross-panel-body">
+                    <p class="cross-relation" data-sample-relationship>Same donor, separate biopsy</p>
+                    <p class="cross-source">SSC1 · Visium · <a href="https://www.ncbi.nlm.nih.gov/geo/query/acc.cgi?acc=GSE312129">GSE312129</a> ·
+                        <a href="https://www.ncbi.nlm.nih.gov/geo/query/acc.cgi?acc=GSM9338171">GSM9338171</a></p>
+                    <p class="cross-layer-status" id="cross-spatial-status" role="status"></p>
+                    <dl class="cross-metrics" id="cross-spatial-metrics" hidden></dl>
+                    <figure class="cross-map" id="cross-spatial-figure" hidden>
+                        <canvas id="cross-spot-map" role="img"></canvas>
+                        <figcaption><span class="cross-legend"><span>Low</span><span class="cross-ramp" aria-hidden="true"></span><span>High</span></span>
+                            <span>log(1 + UMI per 10,000 panel UMIs). White spots have zero measured UMIs.</span></figcaption>
+                        <label><input id="cross-histology" type="checkbox" checked> Show histology</label>
+                    </figure>
+                    <a class="cross-detail" id="cross-spatial-link" href="/assays/spatial/molecular.html?dataset=SSC1#svg-go" hidden>Open Visium viewer <span aria-hidden="true">→</span></a>
+                </div>
+            </article>
+        </div>
+        <article class="cross-panel" id="cross-epi" data-evidence-layer="epigenomics">
+            <div class="cross-panel-heading"><h3>Nearby epigenomic evidence</h3><p id="cross-window"></p></div>
+            <div class="cross-epi-grid" id="cross-epigenomic-tracks" hidden>
+                <section aria-labelledby="cross-atac-heading">
+                    <h4 id="cross-atac-heading">ATAC-seq</h4>
+                    <p class="cross-relation" data-sample-relationship>Same Multiome specimen as RNA</p>
+                    <p class="cross-source">SSc1 · <a href="https://www.ncbi.nlm.nih.gov/geo/query/acc.cgi?acc=GSE312129">GSE312129</a> ·
+                        <a href="https://www.ncbi.nlm.nih.gov/geo/query/acc.cgi?acc=GSM9338144">GSM9338144</a></p>
+                    <p class="cross-layer-status" id="cross-atac-status" role="status"></p>
+                    <div id="cross-atac-result"></div>
+                    <a class="cross-detail" id="cross-atac-link" hidden>Open ATAC reviewer <span aria-hidden="true">→</span></a>
+                </section>
+                <section aria-labelledby="cross-wgbs-heading">
+                    <h4 id="cross-wgbs-heading">DNA methylation</h4>
+                    <p class="cross-relation cross-independent" data-sample-relationship>Independent study</p>
+                    <p class="cross-source">WGBS · <a href="https://www.ncbi.nlm.nih.gov/geo/query/acc.cgi?acc=GSE127285">GSE127285</a> ·
+                        <a href="https://www.ncbi.nlm.nih.gov/geo/query/acc.cgi?acc=GSM3633635">GSM3633635</a></p>
+                    <p class="cross-layer-status" id="cross-wgbs-status" role="status"></p>
+                    <div id="cross-wgbs-result"></div>
+                    <a class="cross-detail" id="cross-wgbs-link" hidden>Open methylome details <span aria-hidden="true">→</span></a>
+                </section>
+                <section aria-labelledby="cross-chip-heading">
+                    <h4 id="cross-chip-heading">H3K27ac</h4>
+                    <p class="cross-relation cross-independent" data-sample-relationship>Independent study</p>
+                    <p class="cross-source">Differentiated primary human epidermal keratinocytes · ChIP-seq ·
+                        <a href="https://www.ncbi.nlm.nih.gov/geo/query/acc.cgi?acc=GSE68257">GSE68257</a> ·
+                        <a href="https://www.ncbi.nlm.nih.gov/geo/query/acc.cgi?acc=GSM1666386">GSM1666386</a></p>
+                    <p class="cross-layer-status" id="cross-chip-status" role="status"></p>
+                    <div id="cross-chip-result"></div>
+                    <a class="cross-detail" id="cross-chip-link" hidden>Open ChIP-seq reviewer <span aria-hidden="true">→</span></a>
+                </section>
+            </div>
+        </article>
+    </div>
+</section></main>
+    <footer class="wrap footer"><span>MultiSAID · Skin and appendages multi-omics</span></footer>
+</body>
+</html>

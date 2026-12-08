@@ -1,0 +1,213 @@
+<!doctype html>
+<html lang="en">
+<head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    
+    <title>MicroRNA reviewer | MultiSAID</title>
+    <link rel="icon" type="image/svg+xml" sizes="any" href="/assets/multisaid-logo.svg">
+    <link rel="stylesheet" href="/assets/site.css?v=20261208">
+    <link rel="stylesheet" href="/assets/concept-icons.css">
+    <link rel="stylesheet" href="/assets/multisaid-loading.css?v=20261203-ux">
+    <script defer src="/assets/multisaid-loading.js?v=20261203-ux"></script>
+    <script defer src="/assets/multisaid-loading-navigation.js?v=20261203-ux"></script>
+    <script defer src="/assets/site-header.js?v=20261208"></script>
+    <script defer src="/assets/catalog-return.js?v=20261129-mirna-enrichment"></script>
+    <script defer src="/assets/mirna-expression.js?v=20261129-mirna-enrichment"></script>
+    <script defer src="/assets/mirna-target-network.js?v=20261203-ux"></script>
+    <script defer src="/assets/mirna-target-enrichment.js?v=20261203-ux"></script>
+    <script defer src="/assets/mirna-review.js?v=20261203-ux"></script>
+</head>
+<body data-release="public-data">
+    <a class="skip" href="#main">Skip to main content</a>
+    <header class="topbar inventory-topbar inventory-topbar--multiomics">
+        <div class="header-inner">
+            <a class="brand" href="/" aria-label="MultiSAID home"><img class="brand-logo" src="/assets/multisaid-wordmark.svg" width="108" height="38" alt=""></a>
+            <nav class="inventory-primary-nav" aria-label="Main navigation">
+            <a class="inventory-nav-home" href="/">Home</a>
+            <a class="inventory-nav-browse" href="/browse.jsp" data-assay="scrna"><svg class="concept-icon" width="18" height="18" aria-hidden="true" focusable="false"><use href="/assets/vellum-icons.svg#cell-transcript"></use></svg>scRNA-seq</a>
+            <details class="inventory-assay-menu">
+                <summary>Multi-omics</summary>
+                <div class="inventory-assay-options"><a href="/cross-omics/">Cross-omics</a><a href="/assays/spatial/" data-assay="spatial"><svg class="concept-icon" width="18" height="18" aria-hidden="true" focusable="false"><use href="/assets/vellum-icons.svg#spotted-section"></use></svg>Spatial Transcriptomics</a><div class="inventory-omics-group" role="group" aria-label="Epigenomics"><span class="inventory-omics-label" aria-hidden="true"><svg class="concept-icon" width="18" height="18" aria-hidden="true" focusable="false"><use href="/assets/vellum-icons.svg#modified-strands"></use></svg>Epigenomics</span><a href="/assays/methylation/" data-assay="methylation"><svg class="concept-icon" width="18" height="18" aria-hidden="true" focusable="false"><use href="/assets/vellum-icons.svg#methylated-dna"></use></svg>WGBS</a><a href="/assays/accessibility/" data-assay="accessibility"><svg class="concept-icon" width="18" height="18" aria-hidden="true" focusable="false"><use href="/assets/vellum-icons.svg#open-chromatin"></use></svg>ATAC-seq</a><a href="/assays/chromatin/" data-assay="chromatin"><svg class="concept-icon" width="18" height="18" aria-hidden="true" focusable="false"><use href="/assets/vellum-icons.svg#tagged-nucleosome"></use></svg>Histone ChIP/CUT</a></div><a href="/assays/mirna/" data-assay="mirna" aria-current="location"><svg class="concept-icon" width="18" height="18" aria-hidden="true" focusable="false"><use href="/assets/vellum-icons.svg#rna-hairpin"></use></svg>microRNA</a></div>
+            </details>
+            <a class="inventory-nav-download" href="/download.jsp">scRNA-seq Downloads</a>
+            <details class="inventory-assay-menu inventory-help-menu"><summary>scRNA-seq Help</summary><div class="inventory-assay-options"><a href="/help?topic=faq">FAQ</a><a href="/help?topic=methods">Methods</a><a href="/help?topic=markers">Markers</a><a href="/help?topic=pipeline">Pipeline</a><a href="/help?topic=usage">Usage</a><a href="/releases/#programmatic-access">Programmatic data access</a></div></details>
+            <a class="inventory-nav-releases" href="/releases/">Releases</a>
+            </nav>
+            <button id="inventory-find-dataset" class="inventory-quick-search" type="button" aria-haspopup="dialog" aria-controls="header-search-dialog">Search scRNA-seq</button>
+            <details id="inventory-menu-toggle" class="inventory-mobile-menu">
+                <summary aria-label="Menu" aria-controls="multiomics-mobile-navigation"></summary>
+                <button type="button" data-navigation-backdrop aria-label="Close navigation menu" tabindex="-1"></button>
+                <nav aria-label="Main navigation" id="multiomics-mobile-navigation">
+                    <div class="inventory-drawer-heading"><span>Menu</span>
+                        <button type="button" data-close-navigation aria-label="Close navigation menu"><span aria-hidden="true">&times;</span></button>
+                    </div>
+            <a class="inventory-nav-home" href="/">Home</a>
+            <a class="inventory-nav-browse" href="/browse.jsp" data-assay="scrna"><svg class="concept-icon" width="18" height="18" aria-hidden="true" focusable="false"><use href="/assets/vellum-icons.svg#cell-transcript"></use></svg>scRNA-seq</a>
+            <details class="inventory-assay-menu">
+                <summary>Multi-omics</summary>
+                <div class="inventory-assay-options"><a href="/cross-omics/">Cross-omics</a><a href="/assays/spatial/" data-assay="spatial"><svg class="concept-icon" width="18" height="18" aria-hidden="true" focusable="false"><use href="/assets/vellum-icons.svg#spotted-section"></use></svg>Spatial Transcriptomics</a><div class="inventory-omics-group" role="group" aria-label="Epigenomics"><span class="inventory-omics-label" aria-hidden="true"><svg class="concept-icon" width="18" height="18" aria-hidden="true" focusable="false"><use href="/assets/vellum-icons.svg#modified-strands"></use></svg>Epigenomics</span><a href="/assays/methylation/" data-assay="methylation"><svg class="concept-icon" width="18" height="18" aria-hidden="true" focusable="false"><use href="/assets/vellum-icons.svg#methylated-dna"></use></svg>WGBS</a><a href="/assays/accessibility/" data-assay="accessibility"><svg class="concept-icon" width="18" height="18" aria-hidden="true" focusable="false"><use href="/assets/vellum-icons.svg#open-chromatin"></use></svg>ATAC-seq</a><a href="/assays/chromatin/" data-assay="chromatin"><svg class="concept-icon" width="18" height="18" aria-hidden="true" focusable="false"><use href="/assets/vellum-icons.svg#tagged-nucleosome"></use></svg>Histone ChIP/CUT</a></div><a href="/assays/mirna/" data-assay="mirna" aria-current="location"><svg class="concept-icon" width="18" height="18" aria-hidden="true" focusable="false"><use href="/assets/vellum-icons.svg#rna-hairpin"></use></svg>microRNA</a></div>
+            </details>
+            <a class="inventory-nav-download" href="/download.jsp">scRNA-seq Downloads</a>
+            <details class="inventory-assay-menu inventory-help-menu"><summary>scRNA-seq Help</summary><div class="inventory-assay-options"><a href="/help?topic=faq">FAQ</a><a href="/help?topic=methods">Methods</a><a href="/help?topic=markers">Markers</a><a href="/help?topic=pipeline">Pipeline</a><a href="/help?topic=usage">Usage</a><a href="/releases/#programmatic-access">Programmatic data access</a></div></details>
+            <a class="inventory-nav-releases" href="/releases/">Releases</a>
+                </nav>
+            </details>
+        </div>
+        <dialog class="header-search-dialog" id="header-search-dialog" aria-labelledby="header-search-title">
+            <div class="header-search-heading">
+                <h2 id="header-search-title">Search scRNA-seq datasets</h2>
+                <button type="button" data-close-header-search>Close</button>
+            </div>
+            <form action="/site-search" method="get" role="search">
+                <label for="header-search-input">scRNA-seq accession</label>
+                <div class="header-search-controls">
+                    <input id="header-search-input" type="search" name="q" maxlength="128" placeholder="SAID, GSM or GSE" required>
+                    <button type="submit">Search</button>
+                </div>
+            </form>
+            <p class="header-search-status" role="status"></p>
+            <ul class="header-search-results"></ul>
+        </dialog>
+    </header>
+    <main id="main">
+    <section class="wrap review-page mirna-review">
+        <a class="back-link" href="/assays/mirna/">← MicroRNA expression</a>
+        <div class="mirna-viewer-hero">
+            <p class="eyebrow ruled">Human small RNA · GSE36236</p>
+            <h1><svg class="concept-icon" width="24" height="24" aria-hidden="true" focusable="false"><use href="/assets/vellum-icons.svg#rna-hairpin"></use></svg>Mature microRNA profiles</h1>
+            <p class="lead">Inspect mature microRNA expression in individual GSE36236 libraries and matched specimen sets.</p>
+        </div>
+        <p id="mirna-catalog" class="notice" role="status">Loading library evidence…</p>
+        <form id="mirna-form" class="review-form" aria-label="Find a mature microRNA cluster" hidden>
+            <div class="mirna-query">
+                <label>Mature miRNA name, accession or cluster ID<input id="mirna-query" type="search" value="hsa-miR-211-5p" maxlength="64" required></label>
+                <button type="submit" class="primary review-submit">Find microRNA</button>
+            </div>
+            <p id="mirna-search-status" class="muted" role="status"></p>
+            <label class="mirna-matches" id="mirna-match-control" hidden>Matching sequence clusters<select id="mirna-match"></select></label>
+        </form>
+        <noscript><p>Enable JavaScript to use the reviewer.</p></noscript>
+        <p id="mirna-status" role="status"></p>
+        <section id="mirna-result" class="review-results" aria-labelledby="mirna-feature" hidden>
+            <div class="mirna-result-head">
+                <div><h2 id="mirna-feature"></h2><p id="mirna-summary" class="muted"></p></div>
+                <div class="mirna-result-links"><a href="#mirna-target-network">Regulatory Network</a><a href="#mirna-target-enrichment">Enrichment Analysis</a><a href="https://www.ncbi.nlm.nih.gov/geo/query/acc.cgi?acc=GSE36236">GEO study record <span aria-hidden="true">↗</span></a></div>
+            </div>
+            <details class="mirna-aliases"><summary>Names and mature accessions in this sequence cluster</summary><ul id="mirna-aliases"></ul></details>
+            <section id="mirna-expression" class="mirna-expression" aria-labelledby="mirna-expression-heading">
+                <h3 id="mirna-expression-heading"><svg class="concept-icon" width="20" height="20" aria-hidden="true" focusable="false"><use href="/assets/vellum-icons.svg#expression-bars"></use></svg>Expression results</h3>
+                <div class="mirna-view-options">
+                    <label id="mirna-group-control">Specimen set<select id="mirna-group"><option value="all">All specimens</option></select></label>
+                    <label>Library yield review<select id="mirna-yield"><option value="all">All focused libraries</option><option value="clears_threshold">Clears review threshold</option><option value="below_threshold">Below review threshold</option></select></label>
+                    <a id="mirna-matched-link" hidden>View matched specimen set</a>
+                </div>
+                <p id="mirna-filter-status" class="muted" role="status"></p>
+                <figure id="mirna-expression-figure" class="review-figure mirna-expression-figure" aria-labelledby="mirna-expression-context">
+                    <figcaption id="mirna-expression-context">
+                        <span>Counts per million exact-canonical reads</span><span id="mirna-expression-scale"></span>
+                    </figcaption>
+                    <ul id="mirna-expression-rows"></ul>
+                </figure>
+                <section id="mirna-expression-inspector" aria-labelledby="mirna-expression-inspector-heading" hidden>
+                    <h4 id="mirna-expression-inspector-heading">Library details</h4>
+                    <p id="mirna-expression-inspector-status" class="muted" role="status"></p>
+                    <div id="mirna-expression-details" hidden><dl id="mirna-expression-meta"></dl></div>
+                </section>
+            </section>
+            <p id="mirna-normalization" class="muted">CPM uses the library's exact-canonical mature reads as the denominator. Broad mature yield uses the 15–35 nt reads. Exact-canonical yield uses the 18–30 nt reads.</p>
+            <div class="review-table-wrap" tabindex="0" role="region" aria-label="Mature microRNA library profiles">
+                <table class="review-table mirna-table" role="table" aria-describedby="mirna-normalization">
+                    <thead role="rowgroup"><tr role="row"><th scope="col" role="columnheader">Library</th><th scope="col" role="columnheader">Source specimen</th>
+                    <th scope="col" role="columnheader">Cluster reads</th><th scope="col" role="columnheader">CPM</th>
+                    <th scope="col" role="columnheader">Library QC</th></tr></thead>
+                    <tbody id="mirna-rows" role="rowgroup"></tbody>
+                </table>
+            </div>
+            
+            <section id="mirna-target-network" class="mirna-target-network" aria-labelledby="mirna-target-heading" hidden>
+                <div class="mirna-target-heading">
+                    <div><h3 id="mirna-target-heading"><svg class="concept-icon" width="20" height="20" aria-hidden="true" focusable="false"><use href="/assets/vellum-icons.svg#regulatory-network"></use></svg>Regulatory Network</h3>
+                    <p class="muted">Literature targets supported by reporter assays. Experimental cell models are listed for each site.</p></div>
+                    <label id="mirna-target-alias-label" hidden>Mature microRNA<select id="mirna-target-alias"></select></label>
+                </div>
+                <p id="mirna-target-status" class="muted" role="status"></p>
+                <button id="mirna-target-retry" class="secondary" type="button" hidden>Retry target evidence</button>
+                <div id="mirna-target-content" hidden>
+                    <div class="mirna-target-control">
+                        <p id="mirna-target-summary" class="muted" role="status"></p>
+                        <label>Target gene<select id="mirna-target-gene"></select></label>
+                    </div>
+                    <figure class="mirna-target-figure" aria-labelledby="mirna-target-diagram">
+                        <figcaption id="mirna-target-diagram">MicroRNA → reported target genes</figcaption>
+                        <div id="mirna-target-graph">
+                            <div id="mirna-target-source-node"></div>
+                            <ul id="mirna-target-nodes" aria-label="Reported target genes"></ul>
+                        </div>
+                        <nav id="mirna-target-pages" class="review-pages" aria-label="Target network pages" hidden>
+                            <button id="mirna-target-previous" type="button">Previous</button><span id="mirna-target-page" role="status"></span>
+                            <button id="mirna-target-next" type="button">Next</button>
+                        </nav>
+                    </figure>
+                    <section id="mirna-target-evidence" aria-labelledby="mirna-target-evidence-heading" hidden>
+                        <h4 id="mirna-target-evidence-heading"></h4>
+                        <div class="review-table-wrap" tabindex="0" role="region" aria-label="Published reporter evidence">
+                            <table class="review-table mirna-target-table" role="table">
+                                <thead role="rowgroup"><tr role="row"><th scope="col" role="columnheader">Reported target</th>
+                                    <th scope="col" role="columnheader">Site (hg38)</th><th scope="col" role="columnheader">Reporter cell model</th>
+                                    <th scope="col" role="columnheader">Regulation</th><th scope="col" role="columnheader">Seed pattern</th>
+                                    <th scope="col" role="columnheader">Publications</th></tr></thead>
+                                <tbody id="mirna-target-evidence-rows" role="rowgroup"></tbody>
+                            </table>
+                        </div>
+                    </section>
+                </div>
+                <p class="mirna-target-source muted"><a href="https://doi.org/10.5281/zenodo.19744622">miRVerified v4</a> by Haddon, Mahal and Jabbari ·
+                    <a href="https://creativecommons.org/licenses/by/4.0/">CC BY 4.0</a>. MultiSAID groups rows by Ensembl gene and omits records with unresolved identifiers or coordinates.</p>
+            </section>
+            
+            <section id="mirna-target-enrichment" class="mirna-target-enrichment" aria-labelledby="mirna-enrich-heading" hidden>
+                <div class="mirna-enrich-heading">
+                    <h3 id="mirna-enrich-heading"><svg class="concept-icon" width="20" height="20" aria-hidden="true" focusable="false"><use href="/assets/vellum-icons.svg#pathway-enrichment"></use></svg>Enrichment Analysis</h3>
+                    <p class="muted">Over-representation of published microRNA targets in Reactome human pathways.</p>
+                </div>
+                <div class="mirna-enrich-controls">
+                    <label id="mirna-enrich-alias-label" hidden>Mature microRNA<select id="mirna-enrich-alias"></select></label>
+                    <div id="mirna-enrich-controls" class="mirna-enrich-filters" hidden>
+                        <label>Top<select id="mirna-enrich-top"><option value="10">10</option><option value="20">20</option><option value="30">30</option></select></label>
+                        <label>Filter<select id="mirna-enrich-filter"><option value="all">All overlaps</option><option value="significant">FDR &lt; 0.05</option></select></label>
+                    </div>
+                </div>
+                <p id="mirna-enrich-status" class="muted" role="status"></p>
+                <button id="mirna-enrich-retry" class="secondary" type="button" hidden>Retry enrichment</button>
+                <a id="mirna-enrich-example" href="/review/mirna/?cluster=h_mirbase_01910&amp;enrich_mirna=MIMAT0000681&amp;enrich_pathway=R-HSA-3000171#mirna-target-enrichment" hidden>View miR-29c-3p example</a>
+                <p id="mirna-enrich-summary" class="muted"></p>
+                <details id="mirna-enrich-unmapped" hidden><summary>Targets without a Reactome annotation</summary><ul id="mirna-enrich-unmapped-genes"></ul></details>
+                <div id="mirna-enrich-content" hidden>
+                    <figure class="mirna-enrich-figure" aria-labelledby="mirna-enrich-scale">
+                        <figcaption id="mirna-enrich-scale"></figcaption>
+                        <ul id="mirna-enrich-plot" aria-label="Ranked overlapping pathways"></ul>
+                    </figure>
+                    <section id="mirna-enrich-detail" aria-labelledby="mirna-enrich-pathway-label" hidden>
+                        <div class="mirna-enrich-detail-head">
+                            <h4 id="mirna-enrich-pathway-label"></h4>
+                            <a id="mirna-enrich-pathway-link">Open in Reactome <span aria-hidden="true">↗</span></a>
+                        </div>
+                        <dl id="mirna-enrich-metrics"></dl>
+                        <h5>Overlapping genes</h5><ul id="mirna-enrich-overlap"></ul>
+                    </section>
+                </div>
+                <details class="mirna-enrich-method"><summary>Method and background</summary>
+                    <p>The background is the set of distinct miRVerified v4 target genes annotated in any human Reactome v98 pathway. Each test uses the unique annotated targets for one mature accession. A pathway is tested when it contains 5–200 background genes and the accession has at least 5 mapped targets.</p>
+                    <p>The one-sided hypergeometric test measures overlap. Benjamini–Hochberg adjustment includes every eligible pathway, with p = 1 for zero overlap. The plot shows pathways with one or more overlapping genes.</p>
+                </details>
+                <p class="mirna-enrich-source muted">Reactome pathway data · <a href="https://reactome.org/license">CC0</a>.
+                    <a href="https://doi.org/10.5281/zenodo.24067822">Version 98 archive</a> by Adam Wright and Joel Weiser · <a href="https://creativecommons.org/licenses/by/4.0/">CC BY 4.0</a>.
+                    Target evidence <a href="https://doi.org/10.5281/zenodo.19744622">miRVerified v4</a> by Haddon, Mahal and Jabbari · <a href="https://creativecommons.org/licenses/by/4.0/">CC BY 4.0</a>.
+                    MultiSAID joins genes by Ensembl ID and computes enrichment offline.</p>
+            </section>
+        </section>
+    </section></main>
+    <footer class="wrap footer"><span>MultiSAID · Skin and appendages multi-omics</span></footer>
+</body>
+</html>

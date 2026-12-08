@@ -1,0 +1,128 @@
+<!doctype html>
+<html lang="en">
+<head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <title>Sample Overview | MultiSAID Spatial Transcriptomics</title>
+    <link rel="icon" type="image/svg+xml" sizes="any" href="/assets/multisaid-logo.svg">
+    <link rel="stylesheet" href="/assets/spatial-demo/assets/styles.css">
+    <link rel="stylesheet" href="/assets/spatial-demo/st/assets/extensions.css">
+    <link rel="stylesheet" href="/assets/spatial-demo/assets/navigation-layout.css">
+    <link rel="stylesheet" href="/assets/multisaid-header.css?v=20261208">
+    <link rel="stylesheet" href="/assets/spatial-demo/st/assets/details-sidebar.css">
+    <link rel="stylesheet" href="/assets/spatial-demo/st/assets/sample-overview.css">
+    <link rel="stylesheet" href="/assets/spatial-demo-samples.css?v=20261201-demo">
+    <link rel="stylesheet" href="/assets/multisaid-loading.css?v=20261203-ux">
+    <script defer src="/assets/multisaid-loading.js?v=20261203-ux"></script>
+    <script defer src="/assets/multisaid-loading-navigation.js?v=20261203-ux"></script>
+    <script defer src="/assets/site-header.js?v=20261208"></script>
+    <script defer src="/assets/spatial-demo-layout.js?v=20261208"></script>
+    <link rel="stylesheet" href="/assets/spatial-overview.css?v=20261208">
+    <script defer src="/assets/spatial-overview.js?v=20261208"></script>
+    <script defer src="/assets/spatial-samples.js?v=20261208-overview"></script>
+    <script defer src="/assets/spatial-results.js?v=20261207-review"></script>
+</head>
+<body data-omics="spatial" data-release="public-data" class="st-expanded-index">
+    <a class="skip-link" href="#main-content">Skip to main content</a>
+    <header class="site-header" data-st-demo-header></header>
+    <main class="details-page dataset-detail" id="main-content" tabindex="-1" data-st-shell="details">
+        <section class="dataset-hero" id="sample-overview">
+            <div class="dataset-hero__inner">
+                <div class="dataset-hero__eyebrow"><span>Dataset</span><code id="detailId">—</code></div>
+                <h1 class="dataset-hero__title" id="detailTitle">Sample Overview</h1>
+                <p class="dataset-hero__subtitle" id="detailSubtitle"></p>
+                <div class="dataset-hero__meta" id="detailMeta" hidden></div>
+            </div>
+        </section>
+        <aside class="details-sidebar" aria-label="Analyses" data-st-navigation>
+            <p class="details-sidebar__title">Analyses</p>
+            <nav id="detailNav"></nav>
+        </aside>
+        <div class="details-content">
+            <p class="analysis-note" id="st-sample-status" role="status">Loading sample overview…</p>
+            <div id="detailSections" hidden>
+                <section class="analysis-panel" id="spatial-map" aria-labelledby="st-sample-map-heading">
+                    <header class="analysis-panel__header ov-heading">
+                        <h2 id="st-sample-map-heading">Spatial map</h2>
+                        <span id="ov-scope"></span>
+                    </header>
+                    <div class="analysis-panel__body">
+                        <p id="st-sample-map-status" role="status">Checking available coordinates…</p>
+                        <div id="ov-tools" hidden>
+                            <form id="ov-controls" class="ov-row">
+                                <label>Map layer<select id="ov-layer"></select></label>
+                                <label hidden>Field of view<select id="ov-field"></select></label>
+                                <label>Gene or feature ID<input type="search" id="ov-gene" list="ov-genes" maxlength="128" autocomplete="off"></label>
+                                <datalist id="ov-genes"></datalist>
+                                <button class="btn btn--primary" id="ov-apply">Show expression</button>
+                                <label id="ov-image-control" hidden><input type="checkbox" checked id="tissueVisible"> Tissue image</label>
+                                <label id="ov-overlay-control" hidden><input type="checkbox" checked id="regionVisible"> Show spots</label>
+                            </form>
+                            <div class="ov-workspace">
+                                <div class="ov-plot">
+                                    <img id="st-sample-histology" alt="Registered tissue image" hidden>
+                                    <canvas id="ov-canvas" tabindex="0" aria-label="Spatial map. Drag to pan. Use plus, minus or arrow keys to zoom or move. Select a point to inspect it."></canvas>
+                                    <div class="ov-zoom">
+                                        <button type="button" class="btn" id="detailZoom" aria-label="Zoom in">+</button>
+                                        <button type="button" class="btn" id="detailZoomOut" aria-label="Zoom out">−</button>
+                                        <button type="button" class="btn" id="detailReset">Reset</button>
+                                        <button type="button" class="btn" id="ov-fit-image" hidden>Full image</button>
+                                        <button type="button" class="btn" id="ov-save">Save PNG</button>
+                                    </div>
+                                </div>
+                                <aside class="ov-key" aria-label="Map legend and selected observation">
+                                    <h3 id="ov-title"></h3>
+                                    <p id="ov-count"></p>
+                                    <div id="regionLegend"></div>
+                                    <label>Point size<input type="range" min="20" max="300" value="100" id="ov-size"></label>
+                                    <label>Point opacity<input type="range" min="10" max="100" value="88" id="ov-opacity"></label>
+                                    <div id="ov-point" aria-live="polite">Select a point for its coordinates and recorded value.</div>
+                                </aside>
+                            </div>
+                            <p id="ov-note" class="analysis-note"></p>
+                            <details id="ov-markers" hidden><summary>Domain markers · select a gene to map it</summary><div></div></details>
+                        </div>
+                        <div id="ov-areas" hidden></div>
+                        <div class="ov-links"><a class="btn" id="st-sample-map-viewer" hidden>Open tissue architecture</a>
+                            <a href="#metadata-qc">Metadata &amp; QC</a><a href="#region-markers">Markers</a><a href="#dataset-analyses">Sample analyses</a></div>
+                    </div>
+                </section>
+                <section class="study-brief" id="study-information" aria-label="Experimental design"></section>
+                <section class="analysis-panel" id="metadata-qc" aria-labelledby="st-qc-heading">
+                    <header class="analysis-panel__header"><h2 id="st-qc-heading">Metadata &amp; QC</h2></header>
+                    <dl class="analysis-panel__body qc-summary" id="st-qc-metadata"></dl>
+                    <details class="analysis-panel__body spatial-demo-file" id="st-source-details" hidden>
+                        <summary>Source file details</summary>
+                        <dl class="qc-summary" id="st-source-metadata"></dl>
+                    </details>
+                </section>
+                <section class="analysis-panel" id="region-markers" aria-labelledby="st-sample-markers-heading">
+                    <header class="analysis-panel__header"><h2 id="st-sample-markers-heading">Markers</h2></header>
+                    <div class="analysis-panel__body">
+                        <h3 class="analysis-panel__subtitle">Region marker index</h3>
+                        <div class="detail-table-wrap">
+                            <table class="detail-table">
+                                <thead><tr><th scope="col">Region</th><th scope="col">Representative genes / detailed analysis</th></tr></thead>
+                                <tbody><tr><td colspan="2">Data not yet connected for regional markers.</td></tr></tbody>
+                            </table>
+                        </div>
+                    </div>
+                </section>
+                <section class="analysis-panel" id="dataset-analyses" aria-labelledby="st-analyses-heading">
+                    <header class="analysis-panel__header"><h2 id="st-analyses-heading">Available sample analyses</h2></header>
+                    <div class="analysis-panel__body">
+                        <p class="analysis-note" id="st-viewer-status"></p>
+                        <div class="spatial-detail-toolbar" id="st-sample-actions">
+                            <a class="btn btn--primary" id="st-native-viewer" hidden>Open spatial expression</a>
+                            <a class="btn" id="st-original-inventory">View inventory details</a>
+                            <a class="btn" href="/download.jsp">Download center</a>
+                        </div>
+                        <div id="st-sample-tools"></div>
+                    </div>
+                </section>
+            </div>
+            <noscript>Enable JavaScript to load the sample metadata and analysis tools.</noscript>
+        </div>
+    </main>
+</body>
+</html>

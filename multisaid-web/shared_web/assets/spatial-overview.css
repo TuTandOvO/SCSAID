@@ -1,0 +1,62 @@
+/* Keep the existing navigation layout and typeface. Reserve the first viewport
+   for the selected sample and its measured spatial data. */
+[data-st-shell="browser"] .spatial-demo-intro-break { display:none; }
+[data-st-shell="browser"] .browse-content { padding-top:12px; }
+#dataset-preview .spatial-demo-extra-filters { margin:0; border:none; border-radius:0; }
+#dataset-preview .spatial-demo-extra-filters summary { padding:6px 20px; font-size:13px; }
+#dataset-preview .filter-bar { padding-top:10px; padding-bottom:10px; }
+#dataset-preview .ov-availability { display:block; color:#536a7c; font:inherit; font-size:12px; }
+[data-st-shell="details"] > #sample-overview { background:#fff; color:#263641; padding:18px 0 0; margin-bottom:12px; }
+[data-st-shell="details"] > #sample-overview::after { display:none; }
+#sample-overview .dataset-hero__inner { gap:6px; }
+#sample-overview .dataset-hero__eyebrow { margin:0; color:#2868a0; }
+#sample-overview .dataset-hero__eyebrow code { color:#235d90; overflow-wrap:anywhere; }
+#sample-overview .dataset-hero__title { margin:0; color:#233742; font-size:clamp(21px,2vw,29px); line-height:1.25; overflow-wrap:anywhere; }
+#sample-overview .dataset-hero__subtitle { margin:0; color:#4c606d; font-size:14px; }
+#sample-overview .dataset-hero__meta { padding:10px 0 0; margin:0; border-top:1px solid #dae1e6; gap:12px; }
+#sample-overview .dataset-hero__meta-item { gap:3px; }
+#sample-overview .dataset-hero__meta-label { font-size:11px; color:#546672; }
+#sample-overview .dataset-hero__meta-value { color:#273b49; line-height:1.25; font-size:15px; overflow-wrap:anywhere; }
+#sample-overview .dataset-hero__meta-value--large { color:#176ab2; font-weight:500; }
+#spatial-map { margin:0 0 20px; }
+#spatial-map .ov-heading { display:flex; gap:12px; align-items:center; justify-content:space-between; padding:10px 16px; }
+#ov-scope { font-size:12px; color:#785919; }
+#spatial-map .analysis-panel__body { padding:12px 16px; }
+#st-sample-map-status { margin:0 0 10px; font-size:13px; color:#4b606d; }
+#spatial-map .ov-row, #spatial-map .ov-links { display:flex; flex-wrap:wrap; align-items:end; gap:9px 13px; margin:0 0 12px; }
+#spatial-map .ov-links { margin:12px 0 0; align-items:center; }
+#spatial-map label { display:grid; gap:4px; margin:0; font-size:13px; font-weight:400; color:#304553; text-transform:none; letter-spacing:normal; }
+#spatial-map label:has([type=checkbox]) { display:flex; align-items:center; min-height:34px; }
+#spatial-map select, #ov-gene { width:min(220px,100%); height:34px; border:1px solid #bac8d2; border-radius:4px; padding:4px 8px; font:inherit; background:#fff; color:inherit; }
+#spatial-map input[type=checkbox] { width:16px; height:16px; margin:0; }
+#spatial-map .ov-workspace { display:grid; grid-template-columns:minmax(0,1fr) 220px; border:1px solid #d6dfe6; }
+#spatial-map .ov-plot { position:relative; min-width:0; }
+#ov-canvas { width:100%; height:clamp(460px,60vh,790px); display:block; cursor:crosshair; touch-action:none; }
+#ov-canvas:active { cursor:grabbing; }
+#spatial-map .ov-zoom { position:absolute; left:8px; top:8px; display:flex; gap:4px; }
+#spatial-map .ov-zoom button { background:#fff; color:#235a86; padding:5px 10px; border:1px solid #bac8d2; }
+#spatial-map .ov-key { padding:14px; border-left:1px solid #d6dfe6; min-width:0; overflow-wrap:anywhere; }
+#spatial-map .ov-key h3 { margin:0; font-size:17px; font-weight:500; }
+#spatial-map .ov-key p { font-size:13px; margin:6px 0 10px; color:#435a69; }
+#spatial-map .ov-key label { margin-top:14px; }
+#spatial-map .ov-key input { width:100%; }
+#ov-point { margin:15px 0 0; border-top:1px solid #d6dfe6; padding-top:10px; white-space:pre-line; font-size:13px; }
+#spatial-map #regionLegend { display:block; margin:0; max-height:220px; overflow:auto; }
+#spatial-map #regionLegend button { display:flex; align-items:center; gap:7px; text-align:left; background:white; border:1px solid transparent; width:100%; padding:5px 3px; font:inherit; font-size:13px; color:#263b48; cursor:pointer; }
+#spatial-map #regionLegend button:hover, #spatial-map #regionLegend button[aria-pressed=true] { background:#edf5fb; border-color:#9ec1de; }
+#spatial-map #regionLegend button i { flex:none; width:12px; height:12px; border-radius:2px; }
+#spatial-map #regionLegend small { margin-left:auto; font-size:12px; }
+#spatial-map .ov-ramp { height:15px; background:linear-gradient(90deg,#e3edf5,#13519f); }
+#ov-note { margin:9px 0; font-size:13px; overflow-wrap:anywhere; }
+#ov-markers summary { cursor:pointer; color:#2167a2; }
+#ov-markers div div { display:flex; gap:6px; margin:8px 0; align-items:center; flex-wrap:wrap; }
+#ov-markers strong { min-width:44px; font-weight:500; }
+#ov-areas pre { max-height:310px; overflow:auto; font-size:13px; }
+@media (max-width:850px) {
+    #spatial-map .ov-workspace { grid-template-columns:minmax(0,1fr); }
+    #spatial-map .ov-key { border:0; border-top:1px solid #d6dfe6; }
+    #ov-canvas { height:clamp(350px,55vh,530px); }
+    #spatial-map .ov-row label { max-width:100%; }
+    #spatial-map .analysis-panel__body { padding:10px; }
+    #sample-overview .dataset-hero__meta { grid-template-columns:repeat(2,minmax(0,1fr)); }
+}

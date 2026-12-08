@@ -1,0 +1,119 @@
+<!doctype html>
+<html lang="en">
+<head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width,initial-scale=1">
+    <title>Spatial Molecular Patterns | MultiSAID</title>
+    <link rel="stylesheet" href="/assets/spatial-demo/assets/styles.css?v=20261201-st-fidelity">
+    <link rel="stylesheet" href="/assets/spatial-demo/st/assets/extensions.css?v=20261201-st-fidelity">
+    <link rel="stylesheet" href="/assets/spatial-demo/assets/navigation-layout.css?v=20261201-st-fidelity">
+    <link rel="stylesheet" href="/assets/spatial-demo/st/assets/details-sidebar.css?v=20261201-st-fidelity">
+    <link rel="stylesheet" href="/assets/spatial-demo-figures.css?v=20261201-st-fidelity">
+    <link rel="stylesheet" href="/assets/spatial-demo-live.css?v=20261208-analysis">
+    <link rel="stylesheet" href="/assets/multisaid-loading.css?v=20261203-ux">
+    <script defer src="/assets/multisaid-loading.js?v=20261203-ux"></script>
+    <script defer src="/assets/multisaid-loading-navigation.js?v=20261203-ux"></script>
+    <script defer src="/assets/site-header.js?v=20261208"></script>
+    <script defer src="/assets/spatial-demo-layout.js?v=20261208"></script>
+    <script defer src="/assets/spatial-demo-live.js?v=20261208-analysis"></script>
+    <script defer src="/assets/spatial-results.js?v=20261208-analysis"></script>
+    <link rel="stylesheet" href="/assets/multisaid-header.css?v=20261208">
+</head>
+<body class="st-expanded-index st-analysis-page" data-omics="spatial" data-module="molecular">
+<a class="skip-link" href="#main-content">Skip to main content</a>
+<header class="site-header" data-st-demo-header></header>
+<main class="details-page" id="main-content" tabindex="-1" data-st-shell="molecular">
+    <aside class="details-sidebar" data-st-navigation aria-label="Spatial transcriptomics navigation"></aside>
+    <div class="details-content">
+        <section class="dataset-hero st-module-heading"><div class="dataset-hero__inner"><h1 class="dataset-hero__title">Spatial Molecular Patterns</h1><p class="dataset-hero__subtitle" data-st-demo-context>Spatial Transcriptomics</p></div></section>
+<div id="app">
+ <section aria-labelledby="deg-heading" class="st-analysis-section" id="deg">
+  <h2 id="deg-heading">
+   Differentially Expressed Genes (DEGs)
+  </h2>
+  <div>
+<p class="st-availability">No differential comparison is available in this collection. Explore measured expression below.</p>
+  </div>
+ </section>
+ <section aria-labelledby="svg-go-heading" class="st-analysis-section" id="svg-go">
+  <h2 id="svg-go-heading">
+   Spatially Variable Genes → GO
+  </h2>
+  <div>
+   <div class="sg">
+    <div class="sg-controls">
+     <label>
+      Sample / Technology
+      <select data-st-demo-sample="" id="sg-sample">
+      </select>
+     </label>
+    </div>
+    <div id="sg-body">
+     <div class="sg-grid">
+      <div class="sg-card">
+       <h3>
+        Measured Genes
+       </h3>
+       <label>
+        Gene or feature ID
+        <input id="sg-search" list="st-measured-genes" placeholder="KRT14, COL1A1…"/>
+        <datalist id="st-measured-genes">
+        </datalist>
+       </label>
+       <div class="sg-rank" id="sg-rank">
+       </div>
+      </div>
+      <div class="sg-card">
+       <h3 id="sg-map-title">
+        Spatial Expression
+       </h3>
+       <div class="sg-buttons">
+        <button class="btn" disabled="" id="sg-plus">
+         Zoom +
+        </button>
+        <button class="btn" disabled="" id="sg-minus">
+         Zoom −
+        </button>
+        <button class="btn" disabled="" id="sg-reset">
+         Reset
+        </button>
+       </div>
+       <label>
+        Display Mode
+        <select disabled="" id="sg-mode">
+         <option value="spots">
+          Spot View
+         </option>
+         <option value="histology">
+          Registered H&amp;E
+         </option>
+        </select>
+       </label>
+       <div id="sg-map">
+        Loading spatial expression…
+       </div>
+       <p class="sg-note" id="st-sg-scale">
+       </p>
+       <p class="sg-note" id="sg-render-note">
+       </p>
+      </div>
+     </div>
+    </div>
+<p class="st-availability">Spatial variability rankings and GO enrichment are unavailable in this collection. The table reports measured features.</p>
+   </div>
+  </div>
+ </section>
+ <section aria-labelledby="pathways-heading" class="st-analysis-section" id="pathways">
+  <h2 id="pathways-heading">
+   Spatially Variable Pathways
+  </h2>
+  <div>
+<p class="st-availability">No pathway activity scores or regional summaries are available in this collection.</p>
+  </div>
+ </section>
+</div>
+
+    </div>
+</main>
+</body>
+</html>

@@ -1,0 +1,107 @@
+<!doctype html>
+<html lang="en">
+<head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    
+    <title>Release status | MultiSAID</title>
+    <link rel="icon" type="image/svg+xml" sizes="any" href="/assets/multisaid-logo.svg">
+    <link rel="stylesheet" href="/assets/site.css?v=20261208">
+    <link rel="stylesheet" href="/assets/concept-icons.css">
+    <link rel="stylesheet" href="/assets/multisaid-loading.css?v=20261203-ux">
+    <script defer src="/assets/multisaid-loading.js?v=20261203-ux"></script>
+    <script defer src="/assets/multisaid-loading-navigation.js?v=20261203-ux"></script>
+    <script defer src="/assets/site-header.js?v=20261208"></script>
+    
+    <link rel="stylesheet" href="/assets/downstream.css?v=cd9ccd65b6b2">
+</head>
+<body data-release="public-data">
+    <a class="skip" href="#main">Skip to main content</a>
+    <header class="topbar inventory-topbar inventory-topbar--multiomics">
+        <div class="header-inner">
+            <a class="brand" href="/" aria-label="MultiSAID home"><img class="brand-logo" src="/assets/multisaid-wordmark.svg" width="108" height="38" alt=""></a>
+            <nav class="inventory-primary-nav" aria-label="Main navigation">
+            <a class="inventory-nav-home" href="/">Home</a>
+            <a class="inventory-nav-browse" href="/browse.jsp" data-assay="scrna"><svg class="concept-icon" width="18" height="18" aria-hidden="true" focusable="false"><use href="/assets/vellum-icons.svg#cell-transcript"></use></svg>scRNA-seq</a>
+            <details class="inventory-assay-menu">
+                <summary>Multi-omics</summary>
+                <div class="inventory-assay-options"><a href="/cross-omics/">Cross-omics</a><a href="/assays/spatial/" data-assay="spatial"><svg class="concept-icon" width="18" height="18" aria-hidden="true" focusable="false"><use href="/assets/vellum-icons.svg#spotted-section"></use></svg>Spatial Transcriptomics</a><div class="inventory-omics-group" role="group" aria-label="Epigenomics"><span class="inventory-omics-label" aria-hidden="true"><svg class="concept-icon" width="18" height="18" aria-hidden="true" focusable="false"><use href="/assets/vellum-icons.svg#modified-strands"></use></svg>Epigenomics</span><a href="/assays/methylation/" data-assay="methylation"><svg class="concept-icon" width="18" height="18" aria-hidden="true" focusable="false"><use href="/assets/vellum-icons.svg#methylated-dna"></use></svg>WGBS</a><a href="/assays/accessibility/" data-assay="accessibility"><svg class="concept-icon" width="18" height="18" aria-hidden="true" focusable="false"><use href="/assets/vellum-icons.svg#open-chromatin"></use></svg>ATAC-seq</a><a href="/assays/chromatin/" data-assay="chromatin"><svg class="concept-icon" width="18" height="18" aria-hidden="true" focusable="false"><use href="/assets/vellum-icons.svg#tagged-nucleosome"></use></svg>Histone ChIP/CUT</a></div><a href="/assays/mirna/" data-assay="mirna"><svg class="concept-icon" width="18" height="18" aria-hidden="true" focusable="false"><use href="/assets/vellum-icons.svg#rna-hairpin"></use></svg>microRNA</a></div>
+            </details>
+            <a class="inventory-nav-download" href="/download.jsp">scRNA-seq Downloads</a>
+            <details class="inventory-assay-menu inventory-help-menu"><summary>scRNA-seq Help</summary><div class="inventory-assay-options"><a href="/help?topic=faq">FAQ</a><a href="/help?topic=methods">Methods</a><a href="/help?topic=markers">Markers</a><a href="/help?topic=pipeline">Pipeline</a><a href="/help?topic=usage">Usage</a><a href="/releases/#programmatic-access">Programmatic data access</a></div></details>
+            <a class="inventory-nav-releases" href="/releases/" aria-current="page">Releases</a>
+            </nav>
+            <button id="inventory-find-dataset" class="inventory-quick-search" type="button" aria-haspopup="dialog" aria-controls="header-search-dialog">Search scRNA-seq</button>
+            <details id="inventory-menu-toggle" class="inventory-mobile-menu">
+                <summary aria-label="Menu" aria-controls="multiomics-mobile-navigation"></summary>
+                <button type="button" data-navigation-backdrop aria-label="Close navigation menu" tabindex="-1"></button>
+                <nav aria-label="Main navigation" id="multiomics-mobile-navigation">
+                    <div class="inventory-drawer-heading"><span>Menu</span>
+                        <button type="button" data-close-navigation aria-label="Close navigation menu"><span aria-hidden="true">&times;</span></button>
+                    </div>
+            <a class="inventory-nav-home" href="/">Home</a>
+            <a class="inventory-nav-browse" href="/browse.jsp" data-assay="scrna"><svg class="concept-icon" width="18" height="18" aria-hidden="true" focusable="false"><use href="/assets/vellum-icons.svg#cell-transcript"></use></svg>scRNA-seq</a>
+            <details class="inventory-assay-menu">
+                <summary>Multi-omics</summary>
+                <div class="inventory-assay-options"><a href="/cross-omics/">Cross-omics</a><a href="/assays/spatial/" data-assay="spatial"><svg class="concept-icon" width="18" height="18" aria-hidden="true" focusable="false"><use href="/assets/vellum-icons.svg#spotted-section"></use></svg>Spatial Transcriptomics</a><div class="inventory-omics-group" role="group" aria-label="Epigenomics"><span class="inventory-omics-label" aria-hidden="true"><svg class="concept-icon" width="18" height="18" aria-hidden="true" focusable="false"><use href="/assets/vellum-icons.svg#modified-strands"></use></svg>Epigenomics</span><a href="/assays/methylation/" data-assay="methylation"><svg class="concept-icon" width="18" height="18" aria-hidden="true" focusable="false"><use href="/assets/vellum-icons.svg#methylated-dna"></use></svg>WGBS</a><a href="/assays/accessibility/" data-assay="accessibility"><svg class="concept-icon" width="18" height="18" aria-hidden="true" focusable="false"><use href="/assets/vellum-icons.svg#open-chromatin"></use></svg>ATAC-seq</a><a href="/assays/chromatin/" data-assay="chromatin"><svg class="concept-icon" width="18" height="18" aria-hidden="true" focusable="false"><use href="/assets/vellum-icons.svg#tagged-nucleosome"></use></svg>Histone ChIP/CUT</a></div><a href="/assays/mirna/" data-assay="mirna"><svg class="concept-icon" width="18" height="18" aria-hidden="true" focusable="false"><use href="/assets/vellum-icons.svg#rna-hairpin"></use></svg>microRNA</a></div>
+            </details>
+            <a class="inventory-nav-download" href="/download.jsp">scRNA-seq Downloads</a>
+            <details class="inventory-assay-menu inventory-help-menu"><summary>scRNA-seq Help</summary><div class="inventory-assay-options"><a href="/help?topic=faq">FAQ</a><a href="/help?topic=methods">Methods</a><a href="/help?topic=markers">Markers</a><a href="/help?topic=pipeline">Pipeline</a><a href="/help?topic=usage">Usage</a><a href="/releases/#programmatic-access">Programmatic data access</a></div></details>
+            <a class="inventory-nav-releases" href="/releases/" aria-current="page">Releases</a>
+                </nav>
+            </details>
+        </div>
+        <dialog class="header-search-dialog" id="header-search-dialog" aria-labelledby="header-search-title">
+            <div class="header-search-heading">
+                <h2 id="header-search-title">Search scRNA-seq datasets</h2>
+                <button type="button" data-close-header-search>Close</button>
+            </div>
+            <form action="/site-search" method="get" role="search">
+                <label for="header-search-input">scRNA-seq accession</label>
+                <div class="header-search-controls">
+                    <input id="header-search-input" type="search" name="q" maxlength="128" placeholder="SAID, GSM or GSE" required>
+                    <button type="submit">Search</button>
+                </div>
+            </form>
+            <p class="header-search-status" role="status"></p>
+            <ul class="header-search-results"></ul>
+        </dialog>
+    </header>
+    <main id="main">
+    <section class="wrap release-page">
+        <p class="eyebrow">Scientific release</p>
+        <h1>Release status</h1>
+        <p class="lead">Browse the public MultiSAID dataset catalog and run the analyses available for each assay.</p>
+        <div class="workflow" id="scientific-evidence"><h2><svg class="concept-icon" width="20" height="20" aria-hidden="true" focusable="false"><use href="/assets/vellum-icons.svg#evidence-file"></use></svg>Scientific evidence</h2>
+            <p>Dataset records include source and processing details. Archived QC decisions preserve the findings for the uses evaluated in the corresponding QC release.</p>
+        </div>
+        <div class="workflow" id="programmatic-access"><h2><svg class="concept-icon" width="20" height="20" aria-hidden="true" focusable="false"><use href="/assets/vellum-icons.svg#library-stack"></use></svg>Downloads</h2>
+            <p>Chromatin downloads include peaks, their indexes and counts-per-million (CPM) signal tracks. Use the manifest with the MultiSAID R or Python package. Both packages verify each file’s size and SHA-256 checksum.</p><p><a href="/data/20261125-chromatin-v1/release-manifest.json">Chromatin download manifest (JSON)</a></p><p><a href="/packages/multisaid-0.1.0-py3-none-any.whl">Python package (.whl)</a> · <a href="/packages/multisaid_0.1.1.tar.gz">R package (.tar.gz)</a></p><p>Spatial transcriptomics, WGBS and microRNA are available to browse and analyze. Their downloadable source files are being staged.</p>
+        </div>
+        <section class="workflow" id="atac-result-tables" aria-labelledby="atac-tables-heading">
+        <h2 id="atac-tables-heading">ATAC-seq result tables</h2>
+        <p>Use the <a href="/data/20261204-atac-downstream-v1/release-manifest.json">ATAC release manifest</a> to list the full result tables.
+        The examples download the GSE312129 paired RNA and ATAC measurements for each donor.
+        Exploratory analyses retain their scientific review status.</p>
+        <details><summary>Python</summary><p>Install the package in your terminal.</p><pre><code>python -m pip install &quot;https://skin-multisaid.com/packages/multisaid-0.1.0-py3-none-any.whl&quot;</code></pre>
+        <p>Run in Python.</p><pre><code>from multisaid import list_artifacts, download
+
+manifest = &quot;https://skin-multisaid.com/data/20261204-atac-downstream-v1/release-manifest.json&quot;
+tables = list_artifacts(manifest)
+download(manifest, &quot;paired/GSE312129/donor-values&quot;, &quot;GSE312129-donor-values.tsv.gz&quot;)</code></pre></details>
+        <details><summary>R</summary><pre><code>install.packages(c(&quot;curl&quot;, &quot;digest&quot;, &quot;jsonlite&quot;), repos = &quot;https://cloud.r-project.org&quot;)
+install.packages(&quot;https://skin-multisaid.com/packages/multisaid_0.1.1.tar.gz&quot;, repos = NULL, type = &quot;source&quot;)
+library(multisaid)
+
+manifest &lt;- &quot;https://skin-multisaid.com/data/20261204-atac-downstream-v1/release-manifest.json&quot;
+tables &lt;- list_artifacts(manifest)
+download_artifact(manifest, &quot;paired/GSE312129/donor-values&quot;, &quot;GSE312129-donor-values.tsv.gz&quot;)</code></pre></details>
+    </section>
+        <div class="workflow" id="cell-annotations"><h2><svg class="concept-icon" width="20" height="20" aria-hidden="true" focusable="false"><use href="/assets/vellum-icons.svg#cell-clusters"></use></svg>Cell type annotations</h2>
+            <p>Cell labels inherit scSAID’s <code>Gross_Map</code> and <code>Fine_Map</code> hierarchy. The release records label provenance and retains unresolved assignments.</p>
+        </div>
+        <a href="/#assays">Explore assay workflows <span aria-hidden="true">↗</span></a>
+    </section></main>
+    <footer class="wrap footer"><span>MultiSAID · Skin and appendages multi-omics</span></footer>
+</body>
+</html>

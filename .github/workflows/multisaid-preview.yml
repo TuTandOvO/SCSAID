@@ -55,6 +55,7 @@ jobs:
       - name: Verify generated pages and assets
         run: |
           release="$RUNNER_TEMP/multisaid-preview-release"
+          python3 -B multisaid-web/deploy/check_shared_ui.py "$release/web"
           expected=(
             index.html releases/index.html
             assays/{accessibility,spatial,methylation,mirna,chromatin}/index.html

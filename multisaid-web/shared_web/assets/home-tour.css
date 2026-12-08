@@ -1,0 +1,135 @@
+.home-tour {
+    --tour-header-height: 50px;
+    position: relative;
+    isolation: isolate;
+}
+
+.home-tour-panel {
+    position: relative;
+    background: var(--paper);
+    border-top: 1px solid var(--line);
+}
+
+.home-tour-panel[data-tour-step="analyze"] { background: #eef4f9; }
+.home-tour-panel[data-tour-step="discover"] { background: #f7f3f7; }
+
+.home-tour-grid {
+    display: grid;
+    gap: clamp(1.5rem, 5vw, 5rem);
+    align-items: center;
+    padding-block: clamp(2.75rem, 7vh, 5.25rem);
+}
+
+.home-tour-copy { max-width: 35rem; }
+.home-tour-copy .eyebrow { margin-bottom: .9rem; }
+.home-tour-copy h2 {
+    margin-bottom: 1.05rem;
+    font-size: clamp(1.9rem, 3.45vw, 3.45rem);
+    line-height: 1.08;
+    text-wrap: balance;
+}
+.home-tour-copy > p:not(.eyebrow) {
+    max-width: 45ch;
+    margin-bottom: 1.5rem;
+    color: var(--dim);
+    font-size: clamp(1rem, 1.5vw, 1.13rem);
+}
+.home-tour-copy a { min-height: 44px; }
+
+.home-tour-card {
+    min-width: 0;
+    margin: 0;
+    padding: clamp(.85rem, 3vw, 1.75rem);
+    border: 1px solid var(--line);
+    border-radius: var(--radius);
+    background: var(--paper);
+    box-shadow: 0 8px 28px rgb(38 54 71 / .07);
+}
+
+.home-tour-catalog { width: 100%; border-collapse: collapse; }
+.home-tour-catalog caption,
+.home-tour-chart strong,
+.home-tour-micrograph strong { font-size: clamp(1rem, 1.7vw, 1.25rem); font-weight: 750; }
+.home-tour-catalog caption { margin: 0 0 .65rem; text-align: start; }
+.home-tour-catalog :is(th, td) {
+    padding: .7rem .35rem;
+    border-bottom: 1px solid var(--line);
+    font-size: clamp(.76rem, 1.2vw, .95rem);
+    text-align: start;
+}
+.home-tour-catalog thead { background: var(--surface); }
+.home-tour-catalog tbody tr:last-child > * { border-bottom: 0; }
+
+.home-tour-chart figcaption,
+.home-tour-micrograph figcaption { display: grid; gap: .2rem; }
+.home-tour-chart figcaption { margin-bottom: 1.15rem; }
+.home-tour-chart :is(figcaption span, p),
+.home-tour-micrograph figcaption span { color: var(--dim); font-size: .875rem; }
+.home-tour-chart p { margin: 1.1rem 0 0; }
+.home-tour-measurement {
+    display: grid;
+    grid-template-columns: 11em minmax(18px, 1fr) 4.2ch;
+    gap: clamp(.36rem, 1.3vw, .95rem);
+    align-items: center;
+    padding-block: .55rem;
+    font-size: clamp(.72rem, 1.25vw, .95rem);
+    font-variant-numeric: tabular-nums;
+}
+.home-tour-measurement meter {
+    display: block;
+    width: 100%;
+    height: 1.4rem;
+    accent-color: var(--primary);
+    appearance: none;
+}
+.home-tour-measurement meter::-webkit-meter-bar {
+    height: .65rem;
+    border: 0;
+    border-radius: var(--radius);
+    background: var(--selected);
+}
+.home-tour-measurement meter::-webkit-meter-optimum-value { background: var(--primary); }
+.home-tour-measurement meter::-moz-meter-bar { background: var(--primary); }
+.home-tour-measurement > span:last-child { text-align: end; font-weight: 750; }
+
+.home-tour-micrograph { padding: 0; }
+.home-tour-micrograph img {
+    display: block;
+    width: 100%;
+    height: auto;
+    max-height: min(50svh, 22rem);
+    object-fit: contain;
+    border-radius: var(--radius) var(--radius) 0 0;
+    background: #f2edf0;
+}
+.home-tour-micrograph figcaption { padding: .85rem 1.1rem 1rem; }
+.home-tour-legend::before {
+    display: inline-block;
+    width: 2.25em;
+    height: .4em;
+    margin-right: .4em;
+    border-radius: 999px;
+    background: linear-gradient(90deg, #eda8d6, #331043);
+    vertical-align: .13em;
+    content: "";
+}
+
+@media (min-width: 900px) {
+    .home-tour-grid { grid-template-columns: minmax(0, 1fr) minmax(0, 1.2fr); }
+}
+
+@media (min-width: 900px) and (min-height: 660px) and (prefers-reduced-motion: no-preference) {
+    .home-tour-panel {
+        display: grid;
+        align-items: center;
+        min-block-size: calc(100svh - var(--tour-header-height));
+    }
+
+    .home-tour-panel:not([data-tour-step="explore"]) {
+        position: sticky;
+        top: var(--tour-header-height);
+    }
+
+    /* Keep keyboard focus and its section in the same visual reading order. */
+    .home-tour:has(:focus-visible) .home-tour-panel { position: relative; top: auto; }
+}

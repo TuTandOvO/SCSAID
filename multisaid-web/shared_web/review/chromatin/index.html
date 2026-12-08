@@ -1,0 +1,164 @@
+<!doctype html>
+<html lang="en">
+<head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    
+    <title>Native chromatin peaks | MultiSAID</title>
+    <link rel="icon" type="image/svg+xml" sizes="any" href="/assets/multisaid-logo.svg">
+    <link rel="stylesheet" href="/assets/site.css?v=20261208">
+    <link rel="stylesheet" href="/assets/concept-icons.css">
+    <link rel="stylesheet" href="/assets/multisaid-loading.css?v=20261203-ux">
+    <script defer src="/assets/multisaid-loading.js?v=20261203-ux"></script>
+    <script defer src="/assets/multisaid-loading-navigation.js?v=20261203-ux"></script>
+    <script defer src="/assets/site-header.js?v=20261208"></script>
+    <script defer src="/assets/catalog-return.js?v=20261129-chromatin-overlap-v2"></script>
+    <script defer src="/assets/genome-navigation.js?v=20261129-chromatin-overlap-v2"></script>
+    <script defer src="/assets/chromatin-overlap.js?v=20261203-ux"></script>
+    <script defer src="/assets/chromatin-review.js?v=20261203-ux"></script>
+</head>
+<body data-release="public-data">
+    <a class="skip" href="#main">Skip to main content</a>
+    <header class="topbar inventory-topbar inventory-topbar--multiomics">
+        <div class="header-inner">
+            <a class="brand" href="/" aria-label="MultiSAID home"><img class="brand-logo" src="/assets/multisaid-wordmark.svg" width="108" height="38" alt=""></a>
+            <nav class="inventory-primary-nav" aria-label="Main navigation">
+            <a class="inventory-nav-home" href="/">Home</a>
+            <a class="inventory-nav-browse" href="/browse.jsp" data-assay="scrna"><svg class="concept-icon" width="18" height="18" aria-hidden="true" focusable="false"><use href="/assets/vellum-icons.svg#cell-transcript"></use></svg>scRNA-seq</a>
+            <details class="inventory-assay-menu">
+                <summary>Multi-omics</summary>
+                <div class="inventory-assay-options"><a href="/cross-omics/">Cross-omics</a><a href="/assays/spatial/" data-assay="spatial"><svg class="concept-icon" width="18" height="18" aria-hidden="true" focusable="false"><use href="/assets/vellum-icons.svg#spotted-section"></use></svg>Spatial Transcriptomics</a><div class="inventory-omics-group" role="group" aria-label="Epigenomics"><span class="inventory-omics-label" aria-hidden="true"><svg class="concept-icon" width="18" height="18" aria-hidden="true" focusable="false"><use href="/assets/vellum-icons.svg#modified-strands"></use></svg>Epigenomics</span><a href="/assays/methylation/" data-assay="methylation"><svg class="concept-icon" width="18" height="18" aria-hidden="true" focusable="false"><use href="/assets/vellum-icons.svg#methylated-dna"></use></svg>WGBS</a><a href="/assays/accessibility/" data-assay="accessibility"><svg class="concept-icon" width="18" height="18" aria-hidden="true" focusable="false"><use href="/assets/vellum-icons.svg#open-chromatin"></use></svg>ATAC-seq</a><a href="/assays/chromatin/" data-assay="chromatin" aria-current="location"><svg class="concept-icon" width="18" height="18" aria-hidden="true" focusable="false"><use href="/assets/vellum-icons.svg#tagged-nucleosome"></use></svg>Histone ChIP/CUT</a></div><a href="/assays/mirna/" data-assay="mirna"><svg class="concept-icon" width="18" height="18" aria-hidden="true" focusable="false"><use href="/assets/vellum-icons.svg#rna-hairpin"></use></svg>microRNA</a></div>
+            </details>
+            <a class="inventory-nav-download" href="/download.jsp">scRNA-seq Downloads</a>
+            <details class="inventory-assay-menu inventory-help-menu"><summary>scRNA-seq Help</summary><div class="inventory-assay-options"><a href="/help?topic=faq">FAQ</a><a href="/help?topic=methods">Methods</a><a href="/help?topic=markers">Markers</a><a href="/help?topic=pipeline">Pipeline</a><a href="/help?topic=usage">Usage</a><a href="/releases/#programmatic-access">Programmatic data access</a></div></details>
+            <a class="inventory-nav-releases" href="/releases/">Releases</a>
+            </nav>
+            <button id="inventory-find-dataset" class="inventory-quick-search" type="button" aria-haspopup="dialog" aria-controls="header-search-dialog">Search scRNA-seq</button>
+            <details id="inventory-menu-toggle" class="inventory-mobile-menu">
+                <summary aria-label="Menu" aria-controls="multiomics-mobile-navigation"></summary>
+                <button type="button" data-navigation-backdrop aria-label="Close navigation menu" tabindex="-1"></button>
+                <nav aria-label="Main navigation" id="multiomics-mobile-navigation">
+                    <div class="inventory-drawer-heading"><span>Menu</span>
+                        <button type="button" data-close-navigation aria-label="Close navigation menu"><span aria-hidden="true">&times;</span></button>
+                    </div>
+            <a class="inventory-nav-home" href="/">Home</a>
+            <a class="inventory-nav-browse" href="/browse.jsp" data-assay="scrna"><svg class="concept-icon" width="18" height="18" aria-hidden="true" focusable="false"><use href="/assets/vellum-icons.svg#cell-transcript"></use></svg>scRNA-seq</a>
+            <details class="inventory-assay-menu">
+                <summary>Multi-omics</summary>
+                <div class="inventory-assay-options"><a href="/cross-omics/">Cross-omics</a><a href="/assays/spatial/" data-assay="spatial"><svg class="concept-icon" width="18" height="18" aria-hidden="true" focusable="false"><use href="/assets/vellum-icons.svg#spotted-section"></use></svg>Spatial Transcriptomics</a><div class="inventory-omics-group" role="group" aria-label="Epigenomics"><span class="inventory-omics-label" aria-hidden="true"><svg class="concept-icon" width="18" height="18" aria-hidden="true" focusable="false"><use href="/assets/vellum-icons.svg#modified-strands"></use></svg>Epigenomics</span><a href="/assays/methylation/" data-assay="methylation"><svg class="concept-icon" width="18" height="18" aria-hidden="true" focusable="false"><use href="/assets/vellum-icons.svg#methylated-dna"></use></svg>WGBS</a><a href="/assays/accessibility/" data-assay="accessibility"><svg class="concept-icon" width="18" height="18" aria-hidden="true" focusable="false"><use href="/assets/vellum-icons.svg#open-chromatin"></use></svg>ATAC-seq</a><a href="/assays/chromatin/" data-assay="chromatin" aria-current="location"><svg class="concept-icon" width="18" height="18" aria-hidden="true" focusable="false"><use href="/assets/vellum-icons.svg#tagged-nucleosome"></use></svg>Histone ChIP/CUT</a></div><a href="/assays/mirna/" data-assay="mirna"><svg class="concept-icon" width="18" height="18" aria-hidden="true" focusable="false"><use href="/assets/vellum-icons.svg#rna-hairpin"></use></svg>microRNA</a></div>
+            </details>
+            <a class="inventory-nav-download" href="/download.jsp">scRNA-seq Downloads</a>
+            <details class="inventory-assay-menu inventory-help-menu"><summary>scRNA-seq Help</summary><div class="inventory-assay-options"><a href="/help?topic=faq">FAQ</a><a href="/help?topic=methods">Methods</a><a href="/help?topic=markers">Markers</a><a href="/help?topic=pipeline">Pipeline</a><a href="/help?topic=usage">Usage</a><a href="/releases/#programmatic-access">Programmatic data access</a></div></details>
+            <a class="inventory-nav-releases" href="/releases/">Releases</a>
+                </nav>
+            </details>
+        </div>
+        <dialog class="header-search-dialog" id="header-search-dialog" aria-labelledby="header-search-title">
+            <div class="header-search-heading">
+                <h2 id="header-search-title">Search scRNA-seq datasets</h2>
+                <button type="button" data-close-header-search>Close</button>
+            </div>
+            <form action="/site-search" method="get" role="search">
+                <label for="header-search-input">scRNA-seq accession</label>
+                <div class="header-search-controls">
+                    <input id="header-search-input" type="search" name="q" maxlength="128" placeholder="SAID, GSM or GSE" required>
+                    <button type="submit">Search</button>
+                </div>
+            </form>
+            <p class="header-search-status" role="status"></p>
+            <ul class="header-search-results"></ul>
+        </dialog>
+    </header>
+    <main id="main">
+    <section class="wrap review-page chromatin-review">
+        <a class="back-link" href="/assays/chromatin/">← Chromatin profiling</a>
+        <div class="chromatin-viewer-hero">
+            <p class="eyebrow ruled">ChIP-seq · CUT&amp;Tag · CUT&amp;RUN</p>
+            <h1><svg class="concept-icon" width="24" height="24" aria-hidden="true" focusable="false"><use href="/assets/vellum-icons.svg#peak-track"></use></svg>Native chromatin peaks</h1>
+            <p class="lead">Inspect called peaks at a genomic interval and compare compatible peak sets from the same library.</p>
+        </div>
+        <p class="review-hold"><strong>Archived peak sets.</strong> Check the control and duplicate policies for the selected profile.</p>
+        <p id="chromatin-catalog" class="notice" role="status">Loading the experiment archive…</p>
+        <form id="chromatin-form" class="review-form" aria-label="Inspect chromatin peaks" hidden>
+            <div class="chromatin-filters">
+                <label>Species<select id="chromatin-species"><option value="all">All species</option><option value="human">Human</option><option value="mouse">Mouse</option></select></label>
+                <label>Assay<select id="chromatin-assay"><option value="all">All assays</option></select></label>
+                <label>Target, treatment or accession<input type="search" id="chromatin-query" maxlength="180" placeholder="H3K27ac, DMSO or GSE111009"></label>
+            </div>
+            <label class="chromatin-experiment">Experiment<select id="chromatin-experiment"></select></label>
+            <p id="chromatin-match" class="muted" role="status"></p>
+            <div class="chromatin-profile-controls">
+                <label id="chromatin-peak-set-label" hidden>Peak set<select id="chromatin-peak-set">
+                    <option value="archive">Archive · control-free</option>
+                    <option value="matched_input">Matched input</option>
+                </select></label>
+                <label id="chromatin-compare-set-label" hidden>Compare with<select id="chromatin-compare-set">
+                    <option value="">No comparison</option>
+                </select></label>
+            </div>
+            <fieldset class="chromatin-locus" id="chromatin-locus">
+                <legend>Genomic interval</legend>
+                <p id="chromatin-coordinate-note" class="muted">Use zero-based start and exclusive end coordinates. Maximum interval 500,000 bp.</p>
+                <div class="review-coordinates" aria-describedby="chromatin-coordinate-note">
+                    <label>Chromosome<select id="chromatin-chrom" required></select></label>
+                    <label>Start<input id="chromatin-start" required type="number" min="0" step="1"></label>
+                    <label>End<input id="chromatin-end" required type="number" min="1" step="1"></label>
+                    <button type="submit" class="primary review-submit">Inspect peaks</button>
+                </div>
+            </fieldset>
+        </form>
+        <section id="chromatin-details" class="review-results" aria-labelledby="chromatin-title" hidden>
+            <h2 id="chromatin-title"></h2>
+            <p id="chromatin-summary" class="muted"></p>
+            <p id="chromatin-method" class="muted"></p>
+            <p id="chromatin-control-evidence" class="muted" hidden></p>
+            <p class="chromatin-id"><a id="chromatin-study">Source GEO study</a> <span id="chromatin-libraries" class="muted"></span></p>
+        </section>
+        <p id="chromatin-status" role="status"></p>
+        <section id="chromatin-result" class="review-results" aria-labelledby="chromatin-region" hidden>
+            <h2 id="chromatin-region"></h2>
+            <section id="chromatin-overlap" class="chromatin-overlap" aria-labelledby="chromatin-overlap-heading" hidden>
+                <h3 id="chromatin-overlap-heading"><svg class="concept-icon" width="20" height="20" aria-hidden="true" focusable="false"><use href="/assets/vellum-icons.svg#peak-overlap"></use></svg>Peak-set overlap</h3>
+                <p id="chromatin-overlap-status" role="status"></p>
+                <div id="chromatin-overlap-results" hidden>
+                    <p id="chromatin-overlap-provenance" class="muted"></p>
+                    <figure class="review-figure chromatin-overlap-figure">
+                        <ul class="chromatin-overlap-legend" aria-label="Tracks from top to bottom">
+                            <li id="chromatin-overlap-primary"></li>
+                            <li id="chromatin-overlap-secondary"></li>
+                            <li>Shared coverage</li>
+                        </ul>
+                        <canvas id="chromatin-overlap-chart" role="img" aria-label="Peak-covered bases across the interval" aria-describedby="chromatin-overlap-note"></canvas>
+                        <figcaption id="chromatin-overlap-note">The tracks show bases within called peaks. Overlapping spans are merged within each set and clipped to the current interval for this comparison.</figcaption>
+                    </figure>
+                    <table class="chromatin-overlap-counts">
+                        <thead><tr><th scope="col">Within interval</th><th scope="col">Primary</th><th scope="col">Comparison</th></tr></thead>
+                        <tbody>
+                            <tr><th scope="row">Peak records</th><td data-chromatin-overlap="primary-peaks"></td><td data-chromatin-overlap="secondary-peaks"></td></tr>
+                            <tr><th scope="row">Covered bases</th><td data-chromatin-overlap="primary-bp"></td><td data-chromatin-overlap="secondary-bp"></td></tr>
+                            <tr><th scope="row">Bases unique to set</th><td data-chromatin-overlap="primary-only"></td><td data-chromatin-overlap="secondary-only"></td></tr>
+                        </tbody>
+                    </table>
+                    <dl class="chromatin-overlap-metrics">
+                        <div><dt>Shared bases</dt><dd data-chromatin-overlap="shared-bp"></dd></div>
+                        <div><dt>Bases in either set</dt><dd data-chromatin-overlap="union-bp"></dd></div>
+                        <div><dt>Locus Jaccard <small>Shared ÷ either set</small></dt><dd data-chromatin-overlap="jaccard"></dd></div>
+                    </dl>
+                </div>
+            </section>
+            <p id="chromatin-peak-note" class="muted">Scores and signals come from the selected peak caller output. A dash indicates an unavailable value. Summits are zero-based positions.</p>
+            <div id="chromatin-table" class="review-table-wrap" role="region" aria-label="Peak records" tabindex="0">
+                <table class="review-table chromatin-table" aria-describedby="chromatin-peak-note">
+                    <thead><tr><th scope="col">Peak</th><th scope="col">Start</th><th scope="col">End</th><th scope="col">Summit</th>
+                        <th scope="col">Caller score</th><th scope="col">Signal</th><th scope="col">−log₁₀(p)</th><th scope="col">−log₁₀(q)</th></tr></thead>
+                    <tbody id="chromatin-rows"></tbody>
+                </table>
+            </div>
+            <div class="review-pages" id="chromatin-pages">
+                <button id="chromatin-previous" type="button">Previous</button><span id="chromatin-page"></span><button id="chromatin-next" type="button">Next</button>
+            </div>
+        </section>
+    </section></main>
+    <footer class="wrap footer"><span>MultiSAID · Skin and appendages multi-omics</span></footer>
+</body>
+</html>

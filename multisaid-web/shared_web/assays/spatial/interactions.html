@@ -1,0 +1,98 @@
+<!doctype html>
+<html lang="en">
+<head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width,initial-scale=1">
+    <title>Spatial Interactions | MultiSAID</title>
+    <link rel="stylesheet" href="/assets/spatial-demo/assets/styles.css?v=20261201-st-fidelity">
+    <link rel="stylesheet" href="/assets/spatial-demo/st/assets/extensions.css?v=20261201-st-fidelity">
+    <link rel="stylesheet" href="/assets/spatial-demo/assets/navigation-layout.css?v=20261201-st-fidelity">
+    <link rel="stylesheet" href="/assets/spatial-demo/st/assets/details-sidebar.css?v=20261201-st-fidelity">
+    <link rel="stylesheet" href="/assets/spatial-demo-figures.css?v=20261201-st-fidelity">
+    <link rel="stylesheet" href="/assets/spatial-demo-live.css?v=20261208-analysis">
+    <link rel="stylesheet" href="/assets/multisaid-loading.css?v=20261203-ux">
+    <script defer src="/assets/multisaid-loading.js?v=20261203-ux"></script>
+    <script defer src="/assets/multisaid-loading-navigation.js?v=20261203-ux"></script>
+    <script defer src="/assets/site-header.js?v=20261208"></script>
+    <script defer src="/assets/spatial-demo-layout.js?v=20261208"></script>
+    <script defer src="/assets/spatial-demo-live.js?v=20261208-analysis"></script>
+    <script defer src="/assets/spatial-results.js?v=20261208-analysis"></script>
+    <link rel="stylesheet" href="/assets/multisaid-header.css?v=20261208">
+</head>
+<body class="st-expanded-index st-analysis-page" data-omics="spatial" data-module="interactions">
+<a class="skip-link" href="#main-content">Skip to main content</a>
+<header class="site-header" data-st-demo-header></header>
+<main class="details-page" id="main-content" tabindex="-1" data-st-shell="interactions">
+    <aside class="details-sidebar" data-st-navigation aria-label="Spatial transcriptomics navigation"></aside>
+    <div class="details-content">
+        <section class="dataset-hero st-module-heading"><div class="dataset-hero__inner"><h1 class="dataset-hero__title">Spatial Interactions</h1><p class="dataset-hero__subtitle" data-st-demo-context>Spatial Transcriptomics</p></div></section>
+<div id="app">
+ <section aria-labelledby="neighborhood-heading" class="st-analysis-section" id="neighborhood">
+  <h2 id="neighborhood-heading">
+   Neighborhood Enrichment
+  </h2>
+  <div>
+   <div class="toolbar">
+    <label>
+     Sample
+     <select class="filter-select" data-st-demo-sample="">
+     </select>
+    </label>
+   </div>
+   <div>
+<p class="st-availability">Registered slides support gene co-detection and adjacency. Cell-type neighborhood enrichment is unavailable in this collection.</p>
+    <div class="sn-grid">
+     <div class="sn-panel">
+      <h3>
+       Abundance Association Heatmap
+      </h3>
+      <svg aria-label="No released cell-type neighborhood enrichment for this sample." class="st-demo-empty-chart" role="img" viewbox="0 0 490 430">
+       <text text-anchor="middle" x="50%" y="50%">
+        No released cell-type neighborhood enrichment for this sample.
+       </text>
+      </svg>
+     </div>
+     <div class="sn-panel">
+      <h3>
+       Ranked Cell-type Abundance Pairs
+      </h3>
+      <svg aria-label="No released cell-type neighborhood enrichment for this sample." class="st-demo-empty-chart" role="img" viewbox="0 0 620 430">
+       <text text-anchor="middle" x="50%" y="50%">
+        No released cell-type neighborhood enrichment for this sample.
+       </text>
+      </svg>
+     </div>
+    </div>
+    <div id="sn-view">
+     <div id="st-neighborhood-tools">
+     </div>
+     <div id="st-neighborhood-map">
+     </div>
+    </div>
+    <div class="sn-tooltip" hidden="" id="sn-tip">
+    </div>
+   </div>
+  </div>
+ </section>
+ <section aria-labelledby="cci-heading" class="st-analysis-section" id="cci">
+  <h2 id="cci-heading">
+   Spatial CCI
+  </h2>
+  <div>
+<p class="st-availability">No ligand–receptor screen is available in this collection. Gene co-detection alone cannot establish cell communication.</p>
+  </div>
+ </section>
+ <section aria-labelledby="gradients-heading" class="st-analysis-section" id="gradients">
+  <h2 id="gradients-heading">
+   Spatial Gradients
+  </h2>
+  <div>
+<p class="st-availability">No spatial reference axis or gradient profile is available in this collection.</p>
+  </div>
+ </section>
+</div>
+
+    </div>
+</main>
+</body>
+</html>

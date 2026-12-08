@@ -1,0 +1,121 @@
+<!doctype html>
+<html lang="en">
+<head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width,initial-scale=1">
+    <title>Tissue Architecture | MultiSAID</title>
+    <link rel="stylesheet" href="/assets/spatial-demo/assets/styles.css?v=20261201-st-fidelity">
+    <link rel="stylesheet" href="/assets/spatial-demo/st/assets/extensions.css?v=20261201-st-fidelity">
+    <link rel="stylesheet" href="/assets/spatial-demo/assets/navigation-layout.css?v=20261201-st-fidelity">
+    <link rel="stylesheet" href="/assets/spatial-demo/st/assets/details-sidebar.css?v=20261201-st-fidelity">
+    <link rel="stylesheet" href="/assets/spatial-demo-figures.css?v=20261201-st-fidelity">
+    <link rel="stylesheet" href="/assets/spatial-demo-live.css?v=20261208-analysis">
+    <link rel="stylesheet" href="/assets/multisaid-loading.css?v=20261203-ux">
+    <script defer src="/assets/multisaid-loading.js?v=20261203-ux"></script>
+    <script defer src="/assets/multisaid-loading-navigation.js?v=20261203-ux"></script>
+    <script defer src="/assets/site-header.js?v=20261208"></script>
+    <script defer src="/assets/spatial-demo-layout.js?v=20261208"></script>
+    <script defer src="/assets/spatial-demo-live.js?v=20261208-analysis"></script>
+    <script defer src="/assets/spatial-results.js?v=20261208-analysis"></script>
+    <link rel="stylesheet" href="/assets/multisaid-header.css?v=20261208">
+</head>
+<body class="st-expanded-index st-analysis-page" data-omics="spatial" data-module="architecture">
+<a class="skip-link" href="#main-content">Skip to main content</a>
+<header class="site-header" data-st-demo-header></header>
+<main class="details-page" id="main-content" tabindex="-1" data-st-shell="architecture">
+    <aside class="details-sidebar" data-st-navigation aria-label="Spatial transcriptomics navigation"></aside>
+    <div class="details-content">
+        <section class="dataset-hero st-module-heading"><div class="dataset-hero__inner"><h1 class="dataset-hero__title">Tissue Architecture</h1><p class="dataset-hero__subtitle" data-st-demo-context>Spatial Transcriptomics</p></div></section>
+<div id="app">
+ <section aria-labelledby="domains-heading" class="st-analysis-section" id="domains">
+  <h2 id="domains-heading">
+   Spatial Domains
+  </h2>
+  <div>
+   <div class="dm">
+    <div class="dm-tools">
+     <label>
+      Sample / Technology
+      <select data-st-demo-sample="" id="dm-sample">
+      </select>
+     </label>
+     <label>
+      Display
+      <select disabled="" id="dm-mode">
+       <option value="histology">
+        Registered H&amp;E
+       </option>
+       <option value="coverage">
+        Stain Coverage
+       </option>
+      </select>
+     </label>
+    </div>
+    <details>
+     <summary>
+      Tissue registration
+     </summary>
+     <p>
+      A measured H&amp;E image and stain coverage are available for compatible slides. Domain labels require a released annotation aligned to the spots.
+     </p>
+    </details>
+    <div id="dm-body">
+     <div class="dm-top">
+      <div class="dm-card">
+       <h3>
+        Registered Tissue
+       </h3>
+       <div class="dm-tools">
+        <button class="btn" disabled="" id="dm-plus">
+         Zoom +
+        </button>
+        <button class="btn" disabled="" id="dm-minus">
+         Zoom −
+        </button>
+        <button class="btn" disabled="" id="dm-reset">
+         Reset
+        </button>
+       </div>
+       <div id="dm-map">
+        Loading tissue image…
+       </div>
+       <div class="dm-legend" id="dm-domain-legend">
+       </div>
+      </div>
+      <div class="dm-card">
+       <h3>
+        Tissue Information
+       </h3>
+       <div id="dm-info">
+        <dl id="st-domain-facts">
+        </dl>
+       </div>
+      </div>
+     </div>
+    </div>
+   </div>
+<p class="st-availability">No domain assignments or domain-specific markers are available in this collection. Stain coverage describes the registered image.</p>
+  </div>
+ </section>
+ <section aria-labelledby="niches-heading" class="st-analysis-section" id="niches">
+  <h2 id="niches-heading">
+   Niche Discovery
+  </h2>
+  <div>
+<p class="st-availability">No niche assignments, compositions or markers are available in this collection.</p>
+  </div>
+ </section>
+ <section aria-labelledby="cell-distribution-heading" class="st-analysis-section" id="cell-distribution">
+  <h2 id="cell-distribution-heading">
+   Cell-type Distribution
+  </h2>
+  <div>
+<p class="st-availability">No matched cell labels or abundance estimates are available in this collection.</p>
+  </div>
+ </section>
+</div>
+
+    </div>
+</main>
+</body>
+</html>

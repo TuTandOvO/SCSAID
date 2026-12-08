@@ -1,0 +1,130 @@
+<!doctype html>
+<html lang="en">
+<head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    
+    <title>DNA methylation by locus | MultiSAID</title>
+    <link rel="icon" type="image/svg+xml" sizes="any" href="/assets/multisaid-logo.svg">
+    <link rel="stylesheet" href="/assets/site.css?v=20261208">
+    <link rel="stylesheet" href="/assets/concept-icons.css">
+    <link rel="stylesheet" href="/assets/multisaid-loading.css?v=20261203-ux">
+    <script defer src="/assets/multisaid-loading.js?v=20261203-ux"></script>
+    <script defer src="/assets/multisaid-loading-navigation.js?v=20261203-ux"></script>
+    <script defer src="/assets/site-header.js?v=20261208"></script>
+    <script defer src="/assets/catalog-return.js?v=20261129-wgbs-sensitivity"></script>
+    <script defer src="/assets/genome-navigation.js?v=20261129-wgbs-sensitivity"></script>
+    <script defer src="/assets/wgbs-bin-inspector.js?v=20261129-wgbs-sensitivity"></script>
+    <script defer src="/assets/wgbs-review.js?v=20261203-ux"></script>
+</head>
+<body data-release="public-data">
+    <a class="skip" href="#main">Skip to main content</a>
+    <header class="topbar inventory-topbar inventory-topbar--multiomics">
+        <div class="header-inner">
+            <a class="brand" href="/" aria-label="MultiSAID home"><img class="brand-logo" src="/assets/multisaid-wordmark.svg" width="108" height="38" alt=""></a>
+            <nav class="inventory-primary-nav" aria-label="Main navigation">
+            <a class="inventory-nav-home" href="/">Home</a>
+            <a class="inventory-nav-browse" href="/browse.jsp" data-assay="scrna"><svg class="concept-icon" width="18" height="18" aria-hidden="true" focusable="false"><use href="/assets/vellum-icons.svg#cell-transcript"></use></svg>scRNA-seq</a>
+            <details class="inventory-assay-menu">
+                <summary>Multi-omics</summary>
+                <div class="inventory-assay-options"><a href="/cross-omics/">Cross-omics</a><a href="/assays/spatial/" data-assay="spatial"><svg class="concept-icon" width="18" height="18" aria-hidden="true" focusable="false"><use href="/assets/vellum-icons.svg#spotted-section"></use></svg>Spatial Transcriptomics</a><div class="inventory-omics-group" role="group" aria-label="Epigenomics"><span class="inventory-omics-label" aria-hidden="true"><svg class="concept-icon" width="18" height="18" aria-hidden="true" focusable="false"><use href="/assets/vellum-icons.svg#modified-strands"></use></svg>Epigenomics</span><a href="/assays/methylation/" data-assay="methylation" aria-current="location"><svg class="concept-icon" width="18" height="18" aria-hidden="true" focusable="false"><use href="/assets/vellum-icons.svg#methylated-dna"></use></svg>WGBS</a><a href="/assays/accessibility/" data-assay="accessibility"><svg class="concept-icon" width="18" height="18" aria-hidden="true" focusable="false"><use href="/assets/vellum-icons.svg#open-chromatin"></use></svg>ATAC-seq</a><a href="/assays/chromatin/" data-assay="chromatin"><svg class="concept-icon" width="18" height="18" aria-hidden="true" focusable="false"><use href="/assets/vellum-icons.svg#tagged-nucleosome"></use></svg>Histone ChIP/CUT</a></div><a href="/assays/mirna/" data-assay="mirna"><svg class="concept-icon" width="18" height="18" aria-hidden="true" focusable="false"><use href="/assets/vellum-icons.svg#rna-hairpin"></use></svg>microRNA</a></div>
+            </details>
+            <a class="inventory-nav-download" href="/download.jsp">scRNA-seq Downloads</a>
+            <details class="inventory-assay-menu inventory-help-menu"><summary>scRNA-seq Help</summary><div class="inventory-assay-options"><a href="/help?topic=faq">FAQ</a><a href="/help?topic=methods">Methods</a><a href="/help?topic=markers">Markers</a><a href="/help?topic=pipeline">Pipeline</a><a href="/help?topic=usage">Usage</a><a href="/releases/#programmatic-access">Programmatic data access</a></div></details>
+            <a class="inventory-nav-releases" href="/releases/">Releases</a>
+            </nav>
+            <button id="inventory-find-dataset" class="inventory-quick-search" type="button" aria-haspopup="dialog" aria-controls="header-search-dialog">Search scRNA-seq</button>
+            <details id="inventory-menu-toggle" class="inventory-mobile-menu">
+                <summary aria-label="Menu" aria-controls="multiomics-mobile-navigation"></summary>
+                <button type="button" data-navigation-backdrop aria-label="Close navigation menu" tabindex="-1"></button>
+                <nav aria-label="Main navigation" id="multiomics-mobile-navigation">
+                    <div class="inventory-drawer-heading"><span>Menu</span>
+                        <button type="button" data-close-navigation aria-label="Close navigation menu"><span aria-hidden="true">&times;</span></button>
+                    </div>
+            <a class="inventory-nav-home" href="/">Home</a>
+            <a class="inventory-nav-browse" href="/browse.jsp" data-assay="scrna"><svg class="concept-icon" width="18" height="18" aria-hidden="true" focusable="false"><use href="/assets/vellum-icons.svg#cell-transcript"></use></svg>scRNA-seq</a>
+            <details class="inventory-assay-menu">
+                <summary>Multi-omics</summary>
+                <div class="inventory-assay-options"><a href="/cross-omics/">Cross-omics</a><a href="/assays/spatial/" data-assay="spatial"><svg class="concept-icon" width="18" height="18" aria-hidden="true" focusable="false"><use href="/assets/vellum-icons.svg#spotted-section"></use></svg>Spatial Transcriptomics</a><div class="inventory-omics-group" role="group" aria-label="Epigenomics"><span class="inventory-omics-label" aria-hidden="true"><svg class="concept-icon" width="18" height="18" aria-hidden="true" focusable="false"><use href="/assets/vellum-icons.svg#modified-strands"></use></svg>Epigenomics</span><a href="/assays/methylation/" data-assay="methylation" aria-current="location"><svg class="concept-icon" width="18" height="18" aria-hidden="true" focusable="false"><use href="/assets/vellum-icons.svg#methylated-dna"></use></svg>WGBS</a><a href="/assays/accessibility/" data-assay="accessibility"><svg class="concept-icon" width="18" height="18" aria-hidden="true" focusable="false"><use href="/assets/vellum-icons.svg#open-chromatin"></use></svg>ATAC-seq</a><a href="/assays/chromatin/" data-assay="chromatin"><svg class="concept-icon" width="18" height="18" aria-hidden="true" focusable="false"><use href="/assets/vellum-icons.svg#tagged-nucleosome"></use></svg>Histone ChIP/CUT</a></div><a href="/assays/mirna/" data-assay="mirna"><svg class="concept-icon" width="18" height="18" aria-hidden="true" focusable="false"><use href="/assets/vellum-icons.svg#rna-hairpin"></use></svg>microRNA</a></div>
+            </details>
+            <a class="inventory-nav-download" href="/download.jsp">scRNA-seq Downloads</a>
+            <details class="inventory-assay-menu inventory-help-menu"><summary>scRNA-seq Help</summary><div class="inventory-assay-options"><a href="/help?topic=faq">FAQ</a><a href="/help?topic=methods">Methods</a><a href="/help?topic=markers">Markers</a><a href="/help?topic=pipeline">Pipeline</a><a href="/help?topic=usage">Usage</a><a href="/releases/#programmatic-access">Programmatic data access</a></div></details>
+            <a class="inventory-nav-releases" href="/releases/">Releases</a>
+                </nav>
+            </details>
+        </div>
+        <dialog class="header-search-dialog" id="header-search-dialog" aria-labelledby="header-search-title">
+            <div class="header-search-heading">
+                <h2 id="header-search-title">Search scRNA-seq datasets</h2>
+                <button type="button" data-close-header-search>Close</button>
+            </div>
+            <form action="/site-search" method="get" role="search">
+                <label for="header-search-input">scRNA-seq accession</label>
+                <div class="header-search-controls">
+                    <input id="header-search-input" type="search" name="q" maxlength="128" placeholder="SAID, GSM or GSE" required>
+                    <button type="submit">Search</button>
+                </div>
+            </form>
+            <p class="header-search-status" role="status"></p>
+            <ul class="header-search-results"></ul>
+        </dialog>
+    </header>
+    <main id="main">
+    <section class="wrap review-page wgbs-review">
+        <a class="back-link" href="/assays/methylation/">← DNA methylation</a>
+        <div class="wgbs-viewer-hero">
+            <p class="eyebrow ruled">Whole-genome bisulfite sequencing · Mouse GRCm38</p>
+            <h1><svg class="concept-icon" width="24" height="24" aria-hidden="true" focusable="false"><use href="/assets/vellum-icons.svg#methylation-track"></use></svg>DNA methylation by locus</h1>
+            <p class="lead">Compare methylation and coverage across read-end masks applied to the same library.</p>
+        </div>
+        <p class="review-hold"><strong>Archived mask comparison.</strong> Three libraries have baseline and alternate read-end masks. Check coverage and the selected CpG support when interpreting methylation.</p>
+        <p id="wgbs-catalog" class="muted" role="status">Loading the WGBS review catalog…</p>
+        <form id="wgbs-form" class="review-form" aria-label="Inspect DNA methylation at a locus" hidden>
+            <div class="review-samples">
+                <label>Library<select id="wgbs-sample"></select></label>
+                <label>CpG positions<select id="wgbs-support"><option value="common">Shared across profiles</option>
+                    <option value="profile">Eligible in each profile</option></select></label>
+            </div>
+            <div class="review-coordinates">
+                <label>Chromosome<select id="wgbs-chrom" required></select></label>
+                <label>Start<input id="wgbs-start" type="number" min="0" step="1" value="3000000" required></label>
+                <label>End<input id="wgbs-end" type="number" min="1" step="1" value="3100000" required></label>
+                <button type="submit" class="primary review-submit">View locus</button>
+            </div>
+            <p class="muted">Zero-based start and exclusive end. The interval expands to whole 10 kb bins, up to 100 bins per query.</p>
+        </form>
+        <p id="wgbs-status" role="status"></p>
+        <section class="review-results" id="wgbs-result" aria-labelledby="wgbs-region" hidden>
+            <h2 id="wgbs-region"></h2>
+            <p id="wgbs-description" class="muted"></p>
+            <p><a id="wgbs-geo"></a></p>
+            <dl class="library-summaries wgbs-summaries" id="wgbs-summaries"></dl>
+            <figure class="review-figure" id="wgbs-figure">
+                <canvas id="wgbs-chart" role="img" aria-label="Binned methylation and mean depth by processing profile" aria-describedby="wgbs-chart-note"></canvas>
+                <figcaption id="wgbs-chart-note">Select a bin on either track or use Inspect scope below. Mask values are trimmed bases at R1 5′, R2 5′ and R2 3′.</figcaption>
+            </figure>
+            <section class="wgbs-bin-inspector" id="wgbs-bin-inspector" aria-labelledby="wgbs-bin-title" hidden>
+                <div class="wgbs-bin-head">
+                    <h3 id="wgbs-bin-title"><svg class="concept-icon" width="20" height="20" aria-hidden="true" focusable="false"><use href="/assets/vellum-icons.svg#mask-comparison"></use></svg>Mask sensitivity</h3>
+                    <div class="wgbs-bin-control">
+                        <label for="wgbs-bin-scope">Inspect scope</label>
+                        <select id="wgbs-bin-scope"></select>
+                    </div>
+                </div>
+                <p id="wgbs-bin-locus" role="status"></p>
+                <div class="wgbs-bin-profiles" id="wgbs-bin-profiles"></div>
+                <p class="muted" id="wgbs-bin-note"></p>
+            </section>
+            <details class="wgbs-counts" open><summary>Bin counts</summary>
+                <p class="muted" id="wgbs-table-note">Methylation is the fraction of calls that are methylated. Mean depth is total calls divided by the number of included CpG positions.</p>
+                <div class="review-table-wrap" tabindex="0" role="region" aria-label="Methylated and unmethylated calls by bin">
+                    <table class="review-table" aria-describedby="wgbs-table-note">
+                        <thead><tr id="wgbs-columns"></tr></thead><tbody id="wgbs-rows"></tbody>
+                    </table>
+                </div>
+            </details>
+        </section>
+    </section></main>
+    <footer class="wrap footer"><span>MultiSAID · Skin and appendages multi-omics</span></footer>
+</body>
+</html>

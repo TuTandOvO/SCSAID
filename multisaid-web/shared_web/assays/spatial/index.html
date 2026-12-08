@@ -1,0 +1,130 @@
+<!doctype html>
+<html lang="en">
+<head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <title>Browse Spatial Transcriptomics Datasets | MultiSAID</title>
+    <link rel="icon" type="image/svg+xml" sizes="any" href="/assets/multisaid-logo.svg">
+    <link rel="stylesheet" href="/assets/spatial-demo/original/CSS/design-system.css">
+    <link rel="stylesheet" href="/assets/spatial-demo/assets/dataset-browser.css">
+    <link rel="stylesheet" href="/assets/spatial-demo-samples.css?v=20261201-demo">
+    <link rel="stylesheet" href="/assets/concept-icons.css">
+    <link rel="stylesheet" href="/assets/multisaid-loading.css?v=20261203-ux">
+    <script defer src="/assets/multisaid-loading.js?v=20261203-ux"></script>
+    <script defer src="/assets/multisaid-loading-navigation.js?v=20261203-ux"></script>
+    <script defer src="/assets/site-header.js?v=20261208"></script>
+    <link rel="stylesheet" href="/assets/spatial-overview.css?v=20261208">
+    <script defer src="/assets/spatial-samples.js?v=20261208-overview"></script>
+    <link rel="stylesheet" href="/assets/multisaid-header.css?v=20261208">
+</head>
+<body data-browser="spatial" data-release="public-data">
+    <a class="skip" href="#main-content">Skip to main content</a>
+    <header class="topbar inventory-topbar inventory-topbar--multiomics">
+        <div class="header-inner">
+            <a class="brand" href="/" aria-label="MultiSAID home"><img class="brand-logo" src="/assets/multisaid-wordmark.svg" width="108" height="38" alt=""></a>
+            <nav class="inventory-primary-nav" aria-label="Main navigation">
+            <a class="inventory-nav-home" href="/">Home</a>
+            <a class="inventory-nav-browse" href="/browse.jsp" data-assay="scrna"><svg class="concept-icon" width="18" height="18" aria-hidden="true" focusable="false"><use href="/assets/vellum-icons.svg#cell-transcript"></use></svg>scRNA-seq</a>
+            <details class="inventory-assay-menu">
+                <summary>Multi-omics</summary>
+                <div class="inventory-assay-options"><a href="/cross-omics/">Cross-omics</a><a href="/assays/spatial/" data-assay="spatial" aria-current="page"><svg class="concept-icon" width="18" height="18" aria-hidden="true" focusable="false"><use href="/assets/vellum-icons.svg#spotted-section"></use></svg>Spatial Transcriptomics</a><div class="inventory-omics-group" role="group" aria-label="Epigenomics"><span class="inventory-omics-label" aria-hidden="true"><svg class="concept-icon" width="18" height="18" aria-hidden="true" focusable="false"><use href="/assets/vellum-icons.svg#modified-strands"></use></svg>Epigenomics</span><a href="/assays/methylation/" data-assay="methylation"><svg class="concept-icon" width="18" height="18" aria-hidden="true" focusable="false"><use href="/assets/vellum-icons.svg#methylated-dna"></use></svg>WGBS</a><a href="/assays/accessibility/" data-assay="accessibility"><svg class="concept-icon" width="18" height="18" aria-hidden="true" focusable="false"><use href="/assets/vellum-icons.svg#open-chromatin"></use></svg>ATAC-seq</a><a href="/assays/chromatin/" data-assay="chromatin"><svg class="concept-icon" width="18" height="18" aria-hidden="true" focusable="false"><use href="/assets/vellum-icons.svg#tagged-nucleosome"></use></svg>Histone ChIP/CUT</a></div><a href="/assays/mirna/" data-assay="mirna"><svg class="concept-icon" width="18" height="18" aria-hidden="true" focusable="false"><use href="/assets/vellum-icons.svg#rna-hairpin"></use></svg>microRNA</a></div>
+            </details>
+            <a class="inventory-nav-download" href="/download.jsp">scRNA-seq Downloads</a>
+            <details class="inventory-assay-menu inventory-help-menu"><summary>scRNA-seq Help</summary><div class="inventory-assay-options"><a href="/help?topic=faq">FAQ</a><a href="/help?topic=methods">Methods</a><a href="/help?topic=markers">Markers</a><a href="/help?topic=pipeline">Pipeline</a><a href="/help?topic=usage">Usage</a><a href="/releases/#programmatic-access">Programmatic data access</a></div></details>
+            <a class="inventory-nav-releases" href="/releases/">Releases</a>
+            </nav>
+            <button id="inventory-find-dataset" class="inventory-quick-search" type="button" aria-controls="st-extra-filters" aria-expanded="false">Search datasets</button>
+            <details id="inventory-menu-toggle" class="inventory-mobile-menu">
+                <summary aria-label="Menu" aria-controls="multiomics-mobile-navigation"></summary>
+                <button type="button" data-navigation-backdrop aria-label="Close navigation menu" tabindex="-1"></button>
+                <nav aria-label="Main navigation" id="multiomics-mobile-navigation">
+                    <div class="inventory-drawer-heading"><span>Menu</span>
+                        <button type="button" data-close-navigation aria-label="Close navigation menu"><span aria-hidden="true">&times;</span></button>
+                    </div>
+            <a class="inventory-nav-home" href="/">Home</a>
+            <a class="inventory-nav-browse" href="/browse.jsp" data-assay="scrna"><svg class="concept-icon" width="18" height="18" aria-hidden="true" focusable="false"><use href="/assets/vellum-icons.svg#cell-transcript"></use></svg>scRNA-seq</a>
+            <details class="inventory-assay-menu">
+                <summary>Multi-omics</summary>
+                <div class="inventory-assay-options"><a href="/cross-omics/">Cross-omics</a><a href="/assays/spatial/" data-assay="spatial" aria-current="page"><svg class="concept-icon" width="18" height="18" aria-hidden="true" focusable="false"><use href="/assets/vellum-icons.svg#spotted-section"></use></svg>Spatial Transcriptomics</a><div class="inventory-omics-group" role="group" aria-label="Epigenomics"><span class="inventory-omics-label" aria-hidden="true"><svg class="concept-icon" width="18" height="18" aria-hidden="true" focusable="false"><use href="/assets/vellum-icons.svg#modified-strands"></use></svg>Epigenomics</span><a href="/assays/methylation/" data-assay="methylation"><svg class="concept-icon" width="18" height="18" aria-hidden="true" focusable="false"><use href="/assets/vellum-icons.svg#methylated-dna"></use></svg>WGBS</a><a href="/assays/accessibility/" data-assay="accessibility"><svg class="concept-icon" width="18" height="18" aria-hidden="true" focusable="false"><use href="/assets/vellum-icons.svg#open-chromatin"></use></svg>ATAC-seq</a><a href="/assays/chromatin/" data-assay="chromatin"><svg class="concept-icon" width="18" height="18" aria-hidden="true" focusable="false"><use href="/assets/vellum-icons.svg#tagged-nucleosome"></use></svg>Histone ChIP/CUT</a></div><a href="/assays/mirna/" data-assay="mirna"><svg class="concept-icon" width="18" height="18" aria-hidden="true" focusable="false"><use href="/assets/vellum-icons.svg#rna-hairpin"></use></svg>microRNA</a></div>
+            </details>
+            <a class="inventory-nav-download" href="/download.jsp">scRNA-seq Downloads</a>
+            <details class="inventory-assay-menu inventory-help-menu"><summary>scRNA-seq Help</summary><div class="inventory-assay-options"><a href="/help?topic=faq">FAQ</a><a href="/help?topic=methods">Methods</a><a href="/help?topic=markers">Markers</a><a href="/help?topic=pipeline">Pipeline</a><a href="/help?topic=usage">Usage</a><a href="/releases/#programmatic-access">Programmatic data access</a></div></details>
+            <a class="inventory-nav-releases" href="/releases/">Releases</a>
+                </nav>
+            </details>
+        </div>
+    </header>
+    <main class="browse-page" id="main-content" tabindex="-1" data-st-shell="browser">
+        <section class="page-hero">
+            <div class="page-hero__inner">
+                <span class="page-hero__eyebrow">Data Explorer</span>
+                <h1 class="page-hero__title">Browse Spatial Transcriptomics Datasets</h1>
+                <p class="page-hero__description">Browse spatial transcriptomics datasets from skin and appendage tissues<br class="spatial-demo-intro-break"> by species, condition and tissue.</p>
+            </div>
+        </section>
+        <div class="browse-content">
+            <section class="table-card" id="dataset-preview" aria-labelledby="preview-title">
+                <header class="table-card__header">
+                    <h2 class="table-card__title" id="preview-title">Dataset Preview</h2>
+                    <a class="btn btn--primary" id="view-selected" aria-disabled="true">View Dataset Details</a>
+                </header>
+                <form class="filter-bar" id="st-dataset-filters" aria-label="Filter datasets">
+                    <label class="filter-group"><span class="filter-group__label">Species</span><select class="filter-group__select" name="species"><option value="">All Species</option></select></label>
+                    <label class="filter-group"><span class="filter-group__label">Disease / condition</span><select class="filter-group__select" name="condition"><option value="">All Conditions</option></select></label>
+                    <label class="filter-group"><span class="filter-group__label">Tissue</span><select class="filter-group__select" name="tissue"><option value="">All Tissues</option></select></label>
+                    <div class="filter-bar__actions"><button class="filter-bar__btn filter-bar__btn--clear" type="reset">Clear Filters</button></div>
+                </form>
+            <details class="spatial-demo-extra-filters" id="st-extra-filters" open>
+                <summary>Search and additional filters</summary>
+                <div class="filter-bar">
+                    <label class="filter-group"><span class="filter-group__label">Search datasets</span><input class="filter-group__select spatial-demo-search" form="st-dataset-filters" name="q" id="st-dataset-search" type="search" maxlength="128" placeholder="Dataset, study or sample"></label>
+                    <label class="filter-group"><span class="filter-group__label">Study</span><select class="filter-group__select" form="st-dataset-filters" name="study"><option value="">All Studies</option></select></label>
+                    <label class="filter-group"><span class="filter-group__label">Technology</span><select class="filter-group__select" form="st-dataset-filters" name="platform"><option value="">All Technologies</option></select></label>
+                    <label class="filter-group"><span class="filter-group__label">Spatial map</span><select class="filter-group__select" form="st-dataset-filters" name="viewer"><option value="">All Datasets</option><option value="registered">Registered tissue</option></select></label>
+                </div>
+            </details>
+                <div class="data-table-wrapper" tabindex="0" aria-label="Spatial datasets">
+                    <table class="browse-table" id="st-dataset-table" aria-labelledby="preview-title">
+                        <thead><tr>
+                            <th aria-label="Select dataset"><input id="st-select-page" type="checkbox" aria-label="Select all datasets on this page" disabled></th>
+                            <th scope="col" aria-sort="ascending"><button class="sort-link" type="button" data-st-sort="id">Dataset ID<span class="sort-arrow" aria-hidden="true">▲</span></button></th>
+                            <th scope="col"><button class="sort-link" type="button" data-st-sort="study">Study ID<span class="sort-arrow" aria-hidden="true"></span></button></th>
+                            <th scope="col"><button class="sort-link" type="button" data-st-sort="species">Species<span class="sort-arrow" aria-hidden="true"></span></button></th>
+                            <th scope="col"><button class="sort-link" type="button" data-st-sort="platform">Technology<span class="sort-arrow" aria-hidden="true"></span></button></th>
+                            <th scope="col"><button class="sort-link" type="button" data-st-sort="observations">Spots / cells<span class="sort-arrow" aria-hidden="true"></span></button></th>
+                            <th scope="col"><button class="sort-link" type="button" data-st-sort="condition">Condition<span class="sort-arrow" aria-hidden="true"></span></button></th>
+                            <th scope="col"><button class="sort-link" type="button" data-st-sort="tissue">Tissue<span class="sort-arrow" aria-hidden="true"></span></button></th>
+                            <th scope="col">Details</th>
+                        </tr></thead>
+                        <tbody id="st-dataset-rows"></tbody>
+                    </table>
+                </div>
+                <footer class="table-card__footer">
+                    <nav class="pagination" aria-label="Dataset pages">
+                        <button class="pagination__btn" type="button" id="previous" disabled>‹ Previous</button>
+                        <form class="pagination__input-group browser-page-form" id="st-page-form" aria-label="Jump to a page">
+                            <label class="pagination__label" for="page-number">Page</label>
+                            <input class="pagination__input" type="number" id="page-number" min="1" value="1" required>
+                            <span class="pagination__label" id="page-total">of 1</span>
+                            <button class="pagination__btn" type="submit">Go</button>
+                        </form>
+                        <button class="pagination__btn" type="button" id="next" disabled>Next ›</button>
+                    </nav>
+                    <p class="filter-count spatial-demo-catalog-status" id="st-dataset-status" role="status">Loading the spatial dataset catalog…</p>
+                    <button class="filter-bar__btn filter-bar__btn--clear" id="st-retry-catalog" type="button" hidden>Retry catalog</button>
+                </footer>
+            </section>
+
+        </div>
+    </main>
+    <div id="spatial-inventory" hidden>
+        <section class="wrap workspace inventory-workspace">
+            <div class="assay-main">
+                <a href="/assays/spatial/">← Sample Browser</a>
+                <section class="dataset-browser" id="spatial-inventory-catalog" aria-label="Spatial inventory"><h1>Spatial inventory</h1></section>
+            </div>
+        </section>
+    </div>
+    <noscript>Enable JavaScript to browse datasets.</noscript>
+</body>
+</html>

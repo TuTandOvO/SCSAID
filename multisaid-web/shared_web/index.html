@@ -1,0 +1,460 @@
+<!doctype html>
+<html lang="en">
+<head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    
+    <title>Skin multi-omics atlas | MultiSAID</title>
+    <link rel="icon" type="image/svg+xml" sizes="any" href="/assets/multisaid-logo.svg">
+    <link rel="preload" href="/assets/nunito.ttf" as="font" type="font/ttf" crossorigin>
+    <link rel="stylesheet" href="/assets/site.css?v=20261208">
+    <link rel="stylesheet" href="/assets/concept-icons.css">
+    <link rel="stylesheet" href="/assets/multisaid-loading.css?v=20261203-ux">
+    <script defer src="/assets/multisaid-loading.js?v=20261203-ux"></script>
+    <script defer src="/assets/multisaid-loading-navigation.js?v=20261203-ux"></script>
+    <script defer src="/assets/site-header.js?v=20261208"></script>
+    
+
+    <link rel="stylesheet" href="/assets/home.css?v=20261130-home-omics-wide">
+    <link rel="stylesheet" href="/assets/home-evidence.css?v=20261130-home-omics-wide">
+    <link rel="stylesheet" href="/assets/home-atac.css?v=20261130-home-omics-wide">
+    <link rel="stylesheet" href="/assets/home-discovery.css?v=20261130-home-omics-wide">
+    <link rel="stylesheet" href="/assets/home-omics.css?v=20261203-ux">
+    <script defer src="/assets/home-atac.js?v=20261130-home-omics-wide"></script>
+    <script defer src="/assets/home-discovery.js?v=20261130-home-omics-wide"></script>
+    <script defer src="/assets/home.js?v=20261203-ux"></script>
+</head>
+<body data-release="public-data">
+    <a class="skip" href="#main">Skip to main content</a>
+    <header class="topbar inventory-topbar inventory-topbar--multiomics">
+        <div class="header-inner">
+            <a class="brand" href="/" aria-label="MultiSAID home"><img class="brand-logo" src="/assets/multisaid-wordmark.svg" width="108" height="38" alt=""></a>
+            <nav class="inventory-primary-nav" aria-label="Main navigation">
+            <a class="inventory-nav-home" href="/" aria-current="page">Home</a>
+            <a class="inventory-nav-browse" href="/browse.jsp" data-assay="scrna"><svg class="concept-icon" width="18" height="18" aria-hidden="true" focusable="false"><use href="/assets/vellum-icons.svg#cell-transcript"></use></svg>scRNA-seq</a>
+            <details class="inventory-assay-menu">
+                <summary>Multi-omics</summary>
+                <div class="inventory-assay-options"><a href="/cross-omics/">Cross-omics</a><a href="/assays/spatial/" data-assay="spatial"><svg class="concept-icon" width="18" height="18" aria-hidden="true" focusable="false"><use href="/assets/vellum-icons.svg#spotted-section"></use></svg>Spatial Transcriptomics</a><div class="inventory-omics-group" role="group" aria-label="Epigenomics"><span class="inventory-omics-label" aria-hidden="true"><svg class="concept-icon" width="18" height="18" aria-hidden="true" focusable="false"><use href="/assets/vellum-icons.svg#modified-strands"></use></svg>Epigenomics</span><a href="/assays/methylation/" data-assay="methylation"><svg class="concept-icon" width="18" height="18" aria-hidden="true" focusable="false"><use href="/assets/vellum-icons.svg#methylated-dna"></use></svg>WGBS</a><a href="/assays/accessibility/" data-assay="accessibility"><svg class="concept-icon" width="18" height="18" aria-hidden="true" focusable="false"><use href="/assets/vellum-icons.svg#open-chromatin"></use></svg>ATAC-seq</a><a href="/assays/chromatin/" data-assay="chromatin"><svg class="concept-icon" width="18" height="18" aria-hidden="true" focusable="false"><use href="/assets/vellum-icons.svg#tagged-nucleosome"></use></svg>Histone ChIP/CUT</a></div><a href="/assays/mirna/" data-assay="mirna"><svg class="concept-icon" width="18" height="18" aria-hidden="true" focusable="false"><use href="/assets/vellum-icons.svg#rna-hairpin"></use></svg>microRNA</a></div>
+            </details>
+            <a class="inventory-nav-download" href="/download.jsp">scRNA-seq Downloads</a>
+            <details class="inventory-assay-menu inventory-help-menu"><summary>scRNA-seq Help</summary><div class="inventory-assay-options"><a href="/help?topic=faq">FAQ</a><a href="/help?topic=methods">Methods</a><a href="/help?topic=markers">Markers</a><a href="/help?topic=pipeline">Pipeline</a><a href="/help?topic=usage">Usage</a><a href="/releases/#programmatic-access">Programmatic data access</a></div></details>
+            <a class="inventory-nav-releases" href="/releases/">Releases</a>
+            </nav>
+            <button id="inventory-find-dataset" class="inventory-quick-search" type="button" aria-haspopup="dialog" aria-controls="header-search-dialog">Search scRNA-seq</button>
+            <details id="inventory-menu-toggle" class="inventory-mobile-menu">
+                <summary aria-label="Menu" aria-controls="multiomics-mobile-navigation"></summary>
+                <button type="button" data-navigation-backdrop aria-label="Close navigation menu" tabindex="-1"></button>
+                <nav aria-label="Main navigation" id="multiomics-mobile-navigation">
+                    <div class="inventory-drawer-heading"><span>Menu</span>
+                        <button type="button" data-close-navigation aria-label="Close navigation menu"><span aria-hidden="true">&times;</span></button>
+                    </div>
+            <a class="inventory-nav-home" href="/" aria-current="page">Home</a>
+            <a class="inventory-nav-browse" href="/browse.jsp" data-assay="scrna"><svg class="concept-icon" width="18" height="18" aria-hidden="true" focusable="false"><use href="/assets/vellum-icons.svg#cell-transcript"></use></svg>scRNA-seq</a>
+            <details class="inventory-assay-menu">
+                <summary>Multi-omics</summary>
+                <div class="inventory-assay-options"><a href="/cross-omics/">Cross-omics</a><a href="/assays/spatial/" data-assay="spatial"><svg class="concept-icon" width="18" height="18" aria-hidden="true" focusable="false"><use href="/assets/vellum-icons.svg#spotted-section"></use></svg>Spatial Transcriptomics</a><div class="inventory-omics-group" role="group" aria-label="Epigenomics"><span class="inventory-omics-label" aria-hidden="true"><svg class="concept-icon" width="18" height="18" aria-hidden="true" focusable="false"><use href="/assets/vellum-icons.svg#modified-strands"></use></svg>Epigenomics</span><a href="/assays/methylation/" data-assay="methylation"><svg class="concept-icon" width="18" height="18" aria-hidden="true" focusable="false"><use href="/assets/vellum-icons.svg#methylated-dna"></use></svg>WGBS</a><a href="/assays/accessibility/" data-assay="accessibility"><svg class="concept-icon" width="18" height="18" aria-hidden="true" focusable="false"><use href="/assets/vellum-icons.svg#open-chromatin"></use></svg>ATAC-seq</a><a href="/assays/chromatin/" data-assay="chromatin"><svg class="concept-icon" width="18" height="18" aria-hidden="true" focusable="false"><use href="/assets/vellum-icons.svg#tagged-nucleosome"></use></svg>Histone ChIP/CUT</a></div><a href="/assays/mirna/" data-assay="mirna"><svg class="concept-icon" width="18" height="18" aria-hidden="true" focusable="false"><use href="/assets/vellum-icons.svg#rna-hairpin"></use></svg>microRNA</a></div>
+            </details>
+            <a class="inventory-nav-download" href="/download.jsp">scRNA-seq Downloads</a>
+            <details class="inventory-assay-menu inventory-help-menu"><summary>scRNA-seq Help</summary><div class="inventory-assay-options"><a href="/help?topic=faq">FAQ</a><a href="/help?topic=methods">Methods</a><a href="/help?topic=markers">Markers</a><a href="/help?topic=pipeline">Pipeline</a><a href="/help?topic=usage">Usage</a><a href="/releases/#programmatic-access">Programmatic data access</a></div></details>
+            <a class="inventory-nav-releases" href="/releases/">Releases</a>
+                </nav>
+            </details>
+        </div>
+        <dialog class="header-search-dialog" id="header-search-dialog" aria-labelledby="header-search-title">
+            <div class="header-search-heading">
+                <h2 id="header-search-title">Search scRNA-seq datasets</h2>
+                <button type="button" data-close-header-search>Close</button>
+            </div>
+            <form action="/site-search" method="get" role="search">
+                <label for="header-search-input">scRNA-seq accession</label>
+                <div class="header-search-controls">
+                    <input id="header-search-input" type="search" name="q" maxlength="128" placeholder="SAID, GSM or GSE" required>
+                    <button type="submit">Search</button>
+                </div>
+            </form>
+            <p class="header-search-status" role="status"></p>
+            <ul class="header-search-results"></ul>
+        </dialog>
+    </header>
+    <main id="main">
+    
+    <section class="home-hero" data-home-hero aria-labelledby="home-title">
+        <div class="home-hero-field" aria-hidden="true"></div>
+        <div class="wrap home-hero-layout">
+            <div class="home-hero-copy">
+                <p class="home-kicker">Skin Multi-Omics Atlas</p>
+                <h1 id="home-title">Skin at<br>every scale.</h1>
+                <p class="home-hero-lead">Explore human and mouse skin and its appendages, from tissue architecture to gene expression and regulation.</p>
+                <div class="home-hero-actions">
+                    <a class="primary" href="#assays">Browse assays <span aria-hidden="true">↗</span></a>
+                    <a class="secondary" href="#atlas-story">Explore a tissue section <span aria-hidden="true">↗</span></a>
+                </div>
+            </div>
+            <figure class="home-hero-visual">
+                <div class="home-hero-reticle" aria-hidden="true"></div>
+                <img class="home-hero-specimen" src="/assets/home-skin-cutaway.webp" alt="" fetchpriority="high" width="1200" height="800">
+                <figcaption>Skin cross-section · Illustration</figcaption>
+            </figure>
+        </div>
+        <div class="wrap home-hero-meta">
+            <span>Human &amp; mouse</span>
+            <span>6 assay types</span>
+        </div>
+    </section>
+    <section class="home-omics" aria-labelledby="home-omics-title">
+        <div class="home-omics-frame">
+            <h2 class="home-omics-heading home-omics-sprite" id="home-omics-title">
+                <img src="/assets/home-omics.png" alt="" width="3600" height="1359" loading="lazy" decoding="async" fetchpriority="low"><span>Standardized Processing</span>
+            </h2>
+            <ul class="home-omics-list" role="list"><li class="home-omics-item home-omics-item--scrna">
+            <a class="home-omics-link" data-assay="scrna" href="/browse.jsp">
+                <span class="home-omics-mark">
+                    <span class="home-omics-icon home-omics-sprite"><img src="/assets/home-omics.png" alt="" width="3600" height="1359" loading="lazy" decoding="async" fetchpriority="low"></span>
+                    <span class="home-omics-name home-omics-sprite"><img src="/assets/home-omics.png" alt="" width="3600" height="1359" loading="lazy" decoding="async" fetchpriority="low"><span>Single-Cell Transcriptomics</span></span>
+                </span>
+            </a>
+        </li>
+<li class="home-omics-item home-omics-item--spatial">
+            <a class="home-omics-link" data-assay="spatial" href="/assays/spatial/">
+                <span class="home-omics-mark">
+                    <span class="home-omics-icon home-omics-sprite"><img src="/assets/home-omics.png" alt="" width="3600" height="1359" loading="lazy" decoding="async" fetchpriority="low"></span>
+                    <span class="home-omics-name home-omics-sprite"><img src="/assets/home-omics.png" alt="" width="3600" height="1359" loading="lazy" decoding="async" fetchpriority="low"><span>Spatial Transcriptomics</span></span>
+                </span>
+            </a>
+        </li>
+<li class="home-omics-item home-omics-item--mirna">
+            <a class="home-omics-link" data-assay="mirna" href="/assays/mirna/">
+                <span class="home-omics-mark">
+                    <span class="home-omics-icon home-omics-sprite"><img src="/assets/home-omics.png" alt="" width="3600" height="1359" loading="lazy" decoding="async" fetchpriority="low"></span>
+                    <span class="home-omics-name home-omics-sprite"><img src="/assets/home-omics.png" alt="" width="3600" height="1359" loading="lazy" decoding="async" fetchpriority="low"><span>MicroRNA-Omics</span></span>
+                </span>
+            </a>
+        </li>
+<li class="home-omics-item home-omics-item--methylation">
+            <a class="home-omics-link" data-assay="methylation" href="/assays/methylation/">
+                <span class="home-omics-mark">
+                    <span class="home-omics-icon home-omics-sprite"><img src="/assets/home-omics.png" alt="" width="3600" height="1359" loading="lazy" decoding="async" fetchpriority="low"></span>
+                    <span class="home-omics-name home-omics-sprite"><img src="/assets/home-omics.png" alt="" width="3600" height="1359" loading="lazy" decoding="async" fetchpriority="low"><span>DNA Methylation</span></span>
+                </span>
+            </a>
+        </li>
+<li class="home-omics-item home-omics-item--chromatin">
+            <a class="home-omics-link" data-assay="chromatin" href="/assays/chromatin/">
+                <span class="home-omics-mark">
+                    <span class="home-omics-icon home-omics-sprite"><img src="/assets/home-omics.png" alt="" width="3600" height="1359" loading="lazy" decoding="async" fetchpriority="low"></span>
+                    <span class="home-omics-name home-omics-sprite"><img src="/assets/home-omics.png" alt="" width="3600" height="1359" loading="lazy" decoding="async" fetchpriority="low"><span>Histone Modifications</span></span>
+                </span>
+            </a>
+        </li>
+<li class="home-omics-item home-omics-item--accessibility">
+            <a class="home-omics-link" data-assay="accessibility" href="/assays/accessibility/">
+                <span class="home-omics-mark">
+                    <span class="home-omics-icon home-omics-sprite"><img src="/assets/home-omics.png" alt="" width="3600" height="1359" loading="lazy" decoding="async" fetchpriority="low"></span>
+                    <span class="home-omics-name home-omics-sprite"><img src="/assets/home-omics.png" alt="" width="3600" height="1359" loading="lazy" decoding="async" fetchpriority="low"><span>Chromatin Accessibility</span></span>
+                </span>
+            </a>
+        </li></ul>
+            <div class="home-omics-footer home-omics-sprite" aria-hidden="true">
+                <img src="/assets/home-omics.png" alt="" width="3600" height="1359" loading="lazy" decoding="async" fetchpriority="low"><span>multiSAID</span>
+            </div>
+        </div>
+    </section>
+    
+    <section class="wrap home-index" id="assays" aria-labelledby="assay-title">
+        <div class="home-index-head">
+            <h2 id="assay-title">Explore by assay</h2>
+            <div>
+                <p>Browse studies, inspect measurements and find cell annotations mapped to scSAID where validated.</p>
+                <a class="home-text-link" href="https://skin-multisaid.com/cross-omics/">Cross-omics search <span aria-hidden="true">↗</span></a>
+            </div>
+        </div>
+        <div class="home-assays"><a class="assay home-assay home-scrna-entry" data-assay="scrna" href="/browse.jsp">
+            <span class="assay-icon" aria-hidden="true"><svg class="concept-icon" width="22" height="22" aria-hidden="true" focusable="false"><use href="/assets/vellum-icons.svg#cell-transcript"></use></svg></span>
+            <span class="home-assay-copy"><small>scRNA-seq</small><strong>Single-cell RNA sequencing</strong>
+                <span class="assay-unit">Gene expression and cell annotations</span></span>
+            <span class="assay-arrow" aria-hidden="true">↗</span>
+        </a><a class="assay home-assay" data-assay="accessibility" href="/assays/accessibility/">
+            <span class="assay-icon" aria-hidden="true"><svg class="concept-icon" width="22" height="22" aria-hidden="true" focusable="false"><use href="/assets/vellum-icons.svg#open-chromatin"></use></svg></span>
+            <span class="home-assay-copy"><small>Single-cell ATAC-seq</small><strong>Chromatin accessibility</strong>
+                <span class="assay-unit">Nuclei, fragments and regulatory elements</span></span>
+            <span class="assay-arrow" aria-hidden="true">↗</span>
+        </a><a class="assay home-assay" data-assay="spatial" href="/assays/spatial/">
+            <span class="assay-icon" aria-hidden="true"><svg class="concept-icon" width="22" height="22" aria-hidden="true" focusable="false"><use href="/assets/vellum-icons.svg#spotted-section"></use></svg></span>
+            <span class="home-assay-copy"><small>Spatial RNA profiling</small><strong>Spatial transcriptomics</strong>
+                <span class="assay-unit">Spots, bins, cells and areas of interest</span></span>
+            <span class="assay-arrow" aria-hidden="true">↗</span>
+        </a><a class="assay home-assay" data-assay="methylation" href="/assays/methylation/">
+            <span class="assay-icon" aria-hidden="true"><svg class="concept-icon" width="22" height="22" aria-hidden="true" focusable="false"><use href="/assets/vellum-icons.svg#methylated-dna"></use></svg></span>
+            <span class="home-assay-copy"><small>Whole-genome bisulfite sequencing</small><strong>DNA methylation</strong>
+                <span class="assay-unit">Samples, CpG sites and regional summaries</span></span>
+            <span class="assay-arrow" aria-hidden="true">↗</span>
+        </a><a class="assay home-assay" data-assay="mirna" href="/assays/mirna/">
+            <span class="assay-icon" aria-hidden="true"><svg class="concept-icon" width="22" height="22" aria-hidden="true" focusable="false"><use href="/assets/vellum-icons.svg#rna-hairpin"></use></svg></span>
+            <span class="home-assay-copy"><small>Small RNA sequencing</small><strong>MicroRNA expression</strong>
+                <span class="assay-unit">Samples and mature microRNA clusters</span></span>
+            <span class="assay-arrow" aria-hidden="true">↗</span>
+        </a><a class="assay home-assay" data-assay="chromatin" href="/assays/chromatin/">
+            <span class="assay-icon" aria-hidden="true"><svg class="concept-icon" width="22" height="22" aria-hidden="true" focusable="false"><use href="/assets/vellum-icons.svg#tagged-nucleosome"></use></svg></span>
+            <span class="home-assay-copy"><small>ChIP-seq, CUT&amp;Tag and CUT&amp;RUN</small><strong>Chromatin profiling</strong>
+                <span class="assay-unit">Experiments, targets and genomic peaks</span></span>
+            <span class="assay-arrow" aria-hidden="true">↗</span>
+        </a></div>
+    </section>
+    
+    <section class="home-story" id="atlas-story" aria-labelledby="home-story-title">
+        <div class="home-atlas-stage">
+            <div class="wrap home-atlas-layout">
+                <header class="home-atlas-copy">
+                    <p class="home-kicker">Spatial transcriptomics · Visium</p>
+                    <h2 id="home-story-title">See where genes are expressed.</h2>
+                    <p>Follow a registered skin section from H&amp;E to its measured KRT14 expression. Both views share the same tissue coordinates.</p>
+                    <p class="home-story-scale"><span aria-hidden="true"></span>Log1p(UMIs per 10,000 panel UMIs), low to high</p>
+                    <a class="home-text-link" href="/assays/spatial/molecular.html?dataset=SSC1#svg-go">Open section in the atlas <span aria-hidden="true">↗</span></a>
+                </header>
+                <figure class="home-atlas-figure">
+                    <div class="home-atlas-board">
+                        <figure class="home-atlas-plate home-atlas-lead">
+                            <div class="home-atlas-image">
+                                <img src="/assets/home-ssc1-histology.webp" alt="Registered H&amp;E image of SSC1" loading="lazy" width="960" height="938">
+                                <img class="home-atlas-overlay" src="/assets/home-ssc1-krt14.webp" alt="" loading="lazy" width="960" height="938">
+                            </div>
+                            <figcaption>Registered H&amp;E</figcaption>
+                        </figure>
+                        <figure class="home-atlas-plate home-atlas-result">
+                            <div class="home-atlas-image">
+                                <img src="/assets/home-ssc1-krt14.webp" alt="KRT14 expression at retained locations over the registered tissue" loading="lazy" width="960" height="938">
+                            </div>
+                            <figcaption>KRT14 expression</figcaption>
+                        </figure>
+                        <div class="home-atlas-metric home-atlas-result">
+                            <strong>737</strong>
+                            <span>Retained Visium spots</span>
+                        </div>
+                        <div class="home-atlas-metric home-atlas-result">
+                            <strong>364</strong>
+                            <span>Spots with detected KRT14</span>
+                        </div>
+                    </div>
+                    <figcaption class="home-atlas-caption"><span>GSE312129 · SSC1</span><span data-home-atlas-caption>Registered tissue and expression</span></figcaption>
+                </figure>
+            </div>
+        </div>
+    </section>
+    <section class="home-evidence" id="assay-evidence" aria-labelledby="home-evidence-title">
+        <header class="wrap home-evidence-intro">
+            <h2 id="home-evidence-title">Three ways to read skin</h2>
+            <p>Explore cell identities, DNA methylation and mature microRNA expression.</p>
+        </header>
+        <div class="wrap home-evidence-deck">
+            <div class="home-evidence-slot home-evidence-slot--cell">
+                <article class="home-evidence-card" aria-labelledby="home-evidence-cell-title">
+                    <div class="home-evidence-tab"><span>Single-cell RNA sequencing</span><span>Cell labels</span></div>
+                    <div class="home-evidence-card-body">
+                        <div class="home-evidence-copy">
+                            <h3 id="home-evidence-cell-title">Resolve cell identities</h3>
+                            <p>Switch between broad cell populations and fine subtypes in the scSAID annotation hierarchy.</p>
+                            <a class="secondary" href="/details.jsp?said=SAID001">Open example dataset <span aria-hidden="true">↗</span></a>
+                        </div>
+                        <figure class="home-evidence-figure">
+                            <figcaption>scSAID annotation hierarchy</figcaption>
+                            <dl class="home-evidence-hierarchy">
+                                <div><dt>Gross_Map</dt><dd>Broad cell populations</dd></div>
+                                <div><dt>Fine_Map</dt><dd>Fine cell subtypes</dd></div>
+                            </dl>
+                        </figure>
+                    </div>
+                </article>
+            </div>
+            <div class="home-evidence-slot home-evidence-slot--wgbs">
+                <article class="home-evidence-card" aria-labelledby="home-evidence-wgbs-title">
+                    <div class="home-evidence-tab"><span>DNA methylation</span><span>WGBS</span></div>
+                    <div class="home-evidence-card-body">
+                        <div class="home-evidence-copy">
+                            <h3 id="home-evidence-wgbs-title">Read methylation at a locus</h3>
+                            <p>Inspect methylation together with sequencing depth and the CpG sites that contribute to each genomic bin.</p>
+                            <a class="secondary" href="/review/wgbs/?dataset=GSM7295284&amp;chrom=chr1&amp;start=3000123&amp;end=3010001&amp;support=common">Inspect an example locus <span aria-hidden="true">↗</span></a>
+                        </div>
+                        <figure class="home-evidence-figure">
+                            <figcaption>Methylation fraction <span>10 kb bins</span></figcaption>
+                            <div class="home-evidence-fraction">
+                                <span>Methylated calls</span>
+                                <span>Methylated + unmethylated calls</span>
+                            </div>
+                            <p class="home-evidence-note">Calculated over the included CpG sites in each bin.</p>
+                        </figure>
+                    </div>
+                </article>
+            </div>
+            <div class="home-evidence-slot home-evidence-slot--mirna">
+                <article class="home-evidence-card" aria-labelledby="home-evidence-mirna-title">
+                    <div class="home-evidence-tab"><span>MicroRNA expression</span><span>Small RNA sequencing</span></div>
+                    <div class="home-evidence-card-body">
+                        <div class="home-evidence-copy">
+                            <h3 id="home-evidence-mirna-title">Compare mature microRNAs</h3>
+                            <p>Find a mature sequence cluster, then inspect its raw read counts and counts per million exact-canonical reads across libraries.</p>
+                            <a class="secondary" href="/review/mirna/?cluster=h_mirbase_02621#mirna-expression">Open the expression profile <span aria-hidden="true">↗</span></a>
+                        </div>
+                        <figure class="home-evidence-figure">
+            <figcaption>hsa-miR-211-5p <span>GSE36236</span></figcaption>
+            <div class="home-evidence-detection">
+                <p><strong>14 of 18</strong><span>libraries with detected expression</span></p>
+                <div class="home-evidence-dots" aria-hidden="true"><span class="home-evidence-detected"></span><span class="home-evidence-detected"></span><span class="home-evidence-detected"></span><span class="home-evidence-detected"></span><span class="home-evidence-detected"></span><span class="home-evidence-detected"></span><span class="home-evidence-detected"></span><span class="home-evidence-detected"></span><span class="home-evidence-detected"></span><span class="home-evidence-detected"></span><span class="home-evidence-detected"></span><span class="home-evidence-detected"></span><span class="home-evidence-detected"></span><span class="home-evidence-detected"></span><span></span><span></span><span></span><span></span></div>
+            </div>
+            <p class="home-evidence-note">5,177 reads assigned to the mature sequence cluster across the 18 libraries.</p>
+        </figure>
+                    </div>
+                </article>
+            </div>
+        </div>
+    </section>
+    
+    <section class="home-atac" id="home-atac" aria-labelledby="home-atac-title"
+             data-target="0.324000">
+        <div class="home-atac-stage">
+            <div class="wrap home-atac-layout">
+                <div class="home-atac-copy">
+                    <p class="home-kicker">Chromatin accessibility</p>
+                    <h2 id="home-atac-title">Read across a genomic locus.</h2>
+                    <p>Compare two ATAC-seq libraries across nine candidate regulatory elements on human chromosome&nbsp;1.</p>
+                    <a class="primary" href="/review/atac/?dataset=GSM6532931_AA4&amp;compare=GSM9338165&amp;chrom=chr1&amp;start=825000&amp;end=833000&amp;element=EH38E2776555">Open the ATAC comparison <span aria-hidden="true">↗</span></a>
+                </div>
+                <figure class="home-atac-chart" aria-labelledby="home-atac-caption">
+                    <figcaption class="home-atac-caption" id="home-atac-caption">
+                        <strong>ATAC-seq signal tracks</strong>
+                        <span>GRCh38 · chr1:825,000–833,000</span>
+                    </figcaption>
+                    <div class="home-atac-tracks" aria-hidden="true">
+                        
+        <div class="home-atac-lane" aria-hidden="true">
+            <span class="home-atac-library">GSM6532931_AA4</span>
+            <svg viewBox="0 0 800 92"
+                 preserveAspectRatio="none" class="home-atac-plot home-atac-series-0">
+                <defs>
+                    <clipPath id="home-atac-clip-0">
+                        <rect data-home-atac-clip width="800" height="92"/>
+                    </clipPath>
+                    <g id="home-atac-bars-0"><rect x="84.6" y="89.0953" width="22.2" height="2.9047"/><rect x="173.4" y="89.0953" width="15.3" height="2.9047"/><rect x="189.4" y="91.2738" width="26.8" height="0.7262"/><rect x="241.7" y="45.5249" width="35" height="46.4751"/><rect x="633.2" y="90.5477" width="19.9" height="1.4523"/></g>
+                </defs>
+                <rect class="home-atac-band" x="241.7"
+                      width="35" height="92"/>
+                <g class="home-atac-spans"><rect x="84.6" y="90" width="22.2" height="2"/><rect x="173.4" y="90" width="15.3" height="2"/><rect x="189.4" y="90" width="26.8" height="2"/><rect x="241.7" y="90" width="35" height="2"/><rect x="513.2" y="90" width="24.3" height="2"/><rect x="584.1" y="90" width="17.4" height="2"/><rect x="633.2" y="90" width="19.9" height="2"/><rect x="718.1" y="90" width="31.6" height="2"/><rect x="788.6" y="90" width="11.4" height="2"/></g>
+                <use class="home-atac-ghost" href="#home-atac-bars-0"/>
+                <use href="#home-atac-bars-0" clip-path="url(#home-atac-clip-0)"/>
+            </svg>
+        </div>
+        <div class="home-atac-lane" aria-hidden="true">
+            <span class="home-atac-library">GSM9338165</span>
+            <svg viewBox="0 0 800 92"
+                 preserveAspectRatio="none" class="home-atac-plot home-atac-series-1">
+                <defs>
+                    <clipPath id="home-atac-clip-1">
+                        <rect data-home-atac-clip width="800" height="92"/>
+                    </clipPath>
+                    <g id="home-atac-bars-1"><rect x="84.6" y="90.5198" width="22.2" height="1.4802"/><rect x="173.4" y="90.0264" width="15.3" height="1.9736"/><rect x="189.4" y="85.8325" width="26.8" height="6.1675"/><rect x="241.7" y="1.9538" width="35" height="90.0462"/><rect x="513.2" y="91.5066" width="24.3" height="0.4934"/><rect x="633.2" y="91.0132" width="19.9" height="0.9868"/><rect x="718.1" y="91.5066" width="31.6" height="0.4934"/><rect x="788.6" y="91.7533" width="11.4" height="0.2467"/></g>
+                </defs>
+                <rect class="home-atac-band" x="241.7"
+                      width="35" height="92"/>
+                <g class="home-atac-spans"><rect x="84.6" y="90" width="22.2" height="2"/><rect x="173.4" y="90" width="15.3" height="2"/><rect x="189.4" y="90" width="26.8" height="2"/><rect x="241.7" y="90" width="35" height="2"/><rect x="513.2" y="90" width="24.3" height="2"/><rect x="584.1" y="90" width="17.4" height="2"/><rect x="633.2" y="90" width="19.9" height="2"/><rect x="718.1" y="90" width="31.6" height="2"/><rect x="788.6" y="90" width="11.4" height="2"/></g>
+                <use class="home-atac-ghost" href="#home-atac-bars-1"/>
+                <use href="#home-atac-bars-1" clip-path="url(#home-atac-clip-1)"/>
+            </svg>
+        </div>
+                        <span class="home-atac-cursor"></span>
+                    </div>
+                    <div class="home-atac-axis" aria-hidden="true">
+                        <span>825,000</span><span>829,000</span><span>833,000 bp</span>
+                    </div>
+                    <div class="home-atac-result">
+                        <div class="home-atac-selection">
+                            <strong>EH38E2776555</strong>
+                            <span>chr1:827,417–827,767</span>
+                        </div>
+                        <dl><div><dt>GSM6532931_AA4</dt><dd>6.31</dd></div><div><dt>GSM9338165</dt><dd>12.23</dd></div></dl>
+                    </div>
+                    <p class="home-atac-units">Fragment endpoints per million assigned cCRE insertions.
+                        Both tracks use a 0–12.5 scale.</p>
+                </figure>
+            </div>
+        </div>
+    </section>
+    
+    <section class="home-discovery" id="home-discovery" aria-labelledby="home-discovery-title">
+        <div class="home-discovery-stage">
+            <div class="wrap">
+                <div class="home-discovery-heading">
+                    <h2 id="home-discovery-title">Find and use atlas data</h2>
+                    <p>Start with a study or a gene, then find the files and evidence behind the measurements.</p>
+                </div>
+                <div class="home-discovery-viewport" tabindex="0" role="region" aria-label="Atlas discovery and access links">
+                    <ul class="home-discovery-rail" role="list"><li class="home-discovery-item">
+            <a class="home-discovery-card" data-discovery-kind="catalog" href="#assays">
+                <div class="home-discovery-art" aria-hidden="true">
+                    <span><svg class="concept-icon" width="60" height="60" aria-hidden="true" focusable="false"><use href="/assets/vellum-icons.svg#specimen-card"></use></svg></span>
+                    <small>Study and sample records</small>
+                </div>
+                <div class="home-discovery-card-copy">
+                    <h3>Browse assay catalogs</h3>
+                    <p>Choose an assay to find its studies, measurements, and dataset details.</p>
+                    <span class="home-discovery-arrow" aria-hidden="true">↗</span>
+                </div>
+            </a>
+        </li>
+<li class="home-discovery-item">
+            <a class="home-discovery-card" data-discovery-kind="markers" href="https://skin-multisaid.com/cross-omics/">
+                <div class="home-discovery-art" aria-hidden="true">
+                    <span><svg class="concept-icon" width="60" height="60" aria-hidden="true" focusable="false"><use href="/assets/vellum-icons.svg#modified-strands"></use></svg></span>
+                    <small>Gene symbols</small>
+                </div>
+                <div class="home-discovery-card-copy">
+                    <h3>Search across assays</h3>
+                    <p>Find a gene and see which of the available assays have measurements for it.</p>
+                    <span class="home-discovery-arrow" aria-hidden="true">↗</span>
+                </div>
+            </a>
+        </li>
+<li class="home-discovery-item">
+            <a class="home-discovery-card" data-discovery-kind="downloads" href="/download.jsp">
+                <div class="home-discovery-art" aria-hidden="true">
+                    <span><svg class="concept-icon" width="60" height="60" aria-hidden="true" focusable="false"><use href="/assets/vellum-icons.svg#library-stack"></use></svg></span>
+                    <small>Atlas files and exports</small>
+                </div>
+                <div class="home-discovery-card-copy">
+                    <h3>Download scRNA-seq data</h3>
+                    <p>Get atlas matrices, integrated reference data, or dataset-level exports.</p>
+                    <span class="home-discovery-arrow" aria-hidden="true">↗</span>
+                </div>
+            </a>
+        </li>
+<li class="home-discovery-item">
+            <a class="home-discovery-card" data-discovery-kind="provenance" href="/releases/#scientific-evidence">
+                <div class="home-discovery-art" aria-hidden="true">
+                    <span><svg class="concept-icon" width="60" height="60" aria-hidden="true" focusable="false"><use href="/assets/vellum-icons.svg#evidence-file"></use></svg></span>
+                    <small>Scientific evidence</small>
+                </div>
+                <div class="home-discovery-card-copy">
+                    <h3>Check release provenance</h3>
+                    <p>Review release scope, the underlying files, and quality-control decisions.</p>
+                    <span class="home-discovery-arrow" aria-hidden="true">↗</span>
+                </div>
+            </a>
+        </li></ul>
+                </div>
+                <div class="home-discovery-controls" hidden>
+                    <span class="home-discovery-progress" aria-hidden="true"></span>
+                    <button type="button" data-discovery-step="-1" aria-label="Previous atlas link"><span aria-hidden="true">←</span></button>
+                    <button type="button" data-discovery-step="1" aria-label="Next atlas link"><span aria-hidden="true">→</span></button>
+                </div>
+            </div>
+        </div>
+    </section>
+    <section class="wrap home-release" aria-labelledby="home-release-title">
+        <div>
+            <p class="home-kicker">Public datasets</p>
+            <h2 id="home-release-title">Data releases</h2>
+            <p>Check release scope and how MultiSAID applies the scSAID annotation hierarchy.</p>
+        </div>
+        <a class="secondary" href="/releases/">Release status <span aria-hidden="true">↗</span></a>
+    </section></main>
+    <footer class="wrap footer"><span>MultiSAID · Skin and appendages multi-omics</span></footer>
+</body>
+</html>

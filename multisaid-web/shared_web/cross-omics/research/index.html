@@ -1,0 +1,160 @@
+<!doctype html>
+<html lang="en">
+<head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    
+    <title>Cross-omics research | MultiSAID</title>
+    <link rel="icon" type="image/svg+xml" sizes="any" href="/assets/multisaid-logo.svg">
+    <link rel="stylesheet" href="/assets/site.css?v=20261208">
+    <link rel="stylesheet" href="/assets/concept-icons.css">
+    <link rel="stylesheet" href="/assets/cross-omics.css?v=20261130-cross-omics-research-v1">
+    <link rel="stylesheet" href="/assets/cross-omics-live-spatial.css?v=20261130-cross-omics-research-v1">
+    <link rel="stylesheet" href="/assets/cross-omics-research.css?v=20261130-cross-omics-research-v1">
+    <link rel="stylesheet" href="/assets/multisaid-loading.css?v=20261203-ux">
+    <script defer src="/assets/multisaid-loading.js?v=20261203-ux"></script>
+    <script defer src="/assets/multisaid-loading-navigation.js?v=20261203-ux"></script>
+    <script defer src="/assets/site-header.js?v=20261208"></script>
+    <script defer src="/assets/cross-omics-spatial-analysis.js?v=20261130-cross-omics-research-v1"></script>
+    <script defer src="/assets/cross-omics-paired-analysis.js?v=20261130-cross-omics-research-v1"></script>
+    <script defer src="/assets/cross-omics-live-spatial.js?v=20261203-ux"></script>
+    <script defer src="/assets/cross-omics-research.js?v=20261207-context"></script>
+</head>
+<body data-release="public-data">
+    <a class="skip" href="#main">Skip to main content</a>
+    <header class="topbar inventory-topbar inventory-topbar--multiomics">
+        <div class="header-inner">
+            <a class="brand" href="/" aria-label="MultiSAID home"><img class="brand-logo" src="/assets/multisaid-wordmark.svg" width="108" height="38" alt=""></a>
+            <nav class="inventory-primary-nav" aria-label="Main navigation">
+            <a class="inventory-nav-home" href="/">Home</a>
+            <a class="inventory-nav-browse" href="/browse.jsp" data-assay="scrna"><svg class="concept-icon" width="18" height="18" aria-hidden="true" focusable="false"><use href="/assets/vellum-icons.svg#cell-transcript"></use></svg>scRNA-seq</a>
+            <details class="inventory-assay-menu">
+                <summary>Multi-omics</summary>
+                <div class="inventory-assay-options"><a href="/cross-omics/" aria-current="page">Cross-omics</a><a href="/assays/spatial/" data-assay="spatial"><svg class="concept-icon" width="18" height="18" aria-hidden="true" focusable="false"><use href="/assets/vellum-icons.svg#spotted-section"></use></svg>Spatial Transcriptomics</a><div class="inventory-omics-group" role="group" aria-label="Epigenomics"><span class="inventory-omics-label" aria-hidden="true"><svg class="concept-icon" width="18" height="18" aria-hidden="true" focusable="false"><use href="/assets/vellum-icons.svg#modified-strands"></use></svg>Epigenomics</span><a href="/assays/methylation/" data-assay="methylation"><svg class="concept-icon" width="18" height="18" aria-hidden="true" focusable="false"><use href="/assets/vellum-icons.svg#methylated-dna"></use></svg>WGBS</a><a href="/assays/accessibility/" data-assay="accessibility"><svg class="concept-icon" width="18" height="18" aria-hidden="true" focusable="false"><use href="/assets/vellum-icons.svg#open-chromatin"></use></svg>ATAC-seq</a><a href="/assays/chromatin/" data-assay="chromatin"><svg class="concept-icon" width="18" height="18" aria-hidden="true" focusable="false"><use href="/assets/vellum-icons.svg#tagged-nucleosome"></use></svg>Histone ChIP/CUT</a></div><a href="/assays/mirna/" data-assay="mirna"><svg class="concept-icon" width="18" height="18" aria-hidden="true" focusable="false"><use href="/assets/vellum-icons.svg#rna-hairpin"></use></svg>microRNA</a></div>
+            </details>
+            <a class="inventory-nav-download" href="/download.jsp">scRNA-seq Downloads</a>
+            <details class="inventory-assay-menu inventory-help-menu"><summary>scRNA-seq Help</summary><div class="inventory-assay-options"><a href="/help?topic=faq">FAQ</a><a href="/help?topic=methods">Methods</a><a href="/help?topic=markers">Markers</a><a href="/help?topic=pipeline">Pipeline</a><a href="/help?topic=usage">Usage</a><a href="/releases/#programmatic-access">Programmatic data access</a></div></details>
+            <a class="inventory-nav-releases" href="/releases/">Releases</a>
+            </nav>
+            <button id="inventory-find-dataset" class="inventory-quick-search" type="button" aria-haspopup="dialog" aria-controls="header-search-dialog">Search scRNA-seq</button>
+            <details id="inventory-menu-toggle" class="inventory-mobile-menu">
+                <summary aria-label="Menu" aria-controls="multiomics-mobile-navigation"></summary>
+                <button type="button" data-navigation-backdrop aria-label="Close navigation menu" tabindex="-1"></button>
+                <nav aria-label="Main navigation" id="multiomics-mobile-navigation">
+                    <div class="inventory-drawer-heading"><span>Menu</span>
+                        <button type="button" data-close-navigation aria-label="Close navigation menu"><span aria-hidden="true">&times;</span></button>
+                    </div>
+            <a class="inventory-nav-home" href="/">Home</a>
+            <a class="inventory-nav-browse" href="/browse.jsp" data-assay="scrna"><svg class="concept-icon" width="18" height="18" aria-hidden="true" focusable="false"><use href="/assets/vellum-icons.svg#cell-transcript"></use></svg>scRNA-seq</a>
+            <details class="inventory-assay-menu">
+                <summary>Multi-omics</summary>
+                <div class="inventory-assay-options"><a href="/cross-omics/" aria-current="page">Cross-omics</a><a href="/assays/spatial/" data-assay="spatial"><svg class="concept-icon" width="18" height="18" aria-hidden="true" focusable="false"><use href="/assets/vellum-icons.svg#spotted-section"></use></svg>Spatial Transcriptomics</a><div class="inventory-omics-group" role="group" aria-label="Epigenomics"><span class="inventory-omics-label" aria-hidden="true"><svg class="concept-icon" width="18" height="18" aria-hidden="true" focusable="false"><use href="/assets/vellum-icons.svg#modified-strands"></use></svg>Epigenomics</span><a href="/assays/methylation/" data-assay="methylation"><svg class="concept-icon" width="18" height="18" aria-hidden="true" focusable="false"><use href="/assets/vellum-icons.svg#methylated-dna"></use></svg>WGBS</a><a href="/assays/accessibility/" data-assay="accessibility"><svg class="concept-icon" width="18" height="18" aria-hidden="true" focusable="false"><use href="/assets/vellum-icons.svg#open-chromatin"></use></svg>ATAC-seq</a><a href="/assays/chromatin/" data-assay="chromatin"><svg class="concept-icon" width="18" height="18" aria-hidden="true" focusable="false"><use href="/assets/vellum-icons.svg#tagged-nucleosome"></use></svg>Histone ChIP/CUT</a></div><a href="/assays/mirna/" data-assay="mirna"><svg class="concept-icon" width="18" height="18" aria-hidden="true" focusable="false"><use href="/assets/vellum-icons.svg#rna-hairpin"></use></svg>microRNA</a></div>
+            </details>
+            <a class="inventory-nav-download" href="/download.jsp">scRNA-seq Downloads</a>
+            <details class="inventory-assay-menu inventory-help-menu"><summary>scRNA-seq Help</summary><div class="inventory-assay-options"><a href="/help?topic=faq">FAQ</a><a href="/help?topic=methods">Methods</a><a href="/help?topic=markers">Markers</a><a href="/help?topic=pipeline">Pipeline</a><a href="/help?topic=usage">Usage</a><a href="/releases/#programmatic-access">Programmatic data access</a></div></details>
+            <a class="inventory-nav-releases" href="/releases/">Releases</a>
+                </nav>
+            </details>
+        </div>
+        <dialog class="header-search-dialog" id="header-search-dialog" aria-labelledby="header-search-title">
+            <div class="header-search-heading">
+                <h2 id="header-search-title">Search scRNA-seq datasets</h2>
+                <button type="button" data-close-header-search>Close</button>
+            </div>
+            <form action="/site-search" method="get" role="search">
+                <label for="header-search-input">scRNA-seq accession</label>
+                <div class="header-search-controls">
+                    <input id="header-search-input" type="search" name="q" maxlength="128" placeholder="SAID, GSM or GSE" required>
+                    <button type="submit">Search</button>
+                </div>
+            </form>
+            <p class="header-search-status" role="status"></p>
+            <ul class="header-search-results"></ul>
+        </dialog>
+    </header>
+    <main id="main">
+<section class="cross-hero research-hero" aria-labelledby="research-title">
+    <div class="cross-width">
+        <a class="research-return" href="/cross-omics/">← Cross-omics gene search</a>
+        <h1 id="research-title">Cross-omics research</h1>
+        <p>Compare tissue regions, nearby spots, paired RNA and ATAC, or gene programs across cohorts.</p>
+    </div>
+</section>
+<div class="cross-width research-workspace" data-research-workspace>
+    <nav class="research-workflows" aria-label="Research workflows">
+        <button type="button" data-research-mode="compartment" aria-pressed="true">Tissue regions</button>
+        <button type="button" data-research-mode="rna-atac" aria-pressed="false">RNA–ATAC contrasts</button>
+        <button type="button" data-research-mode="neighborhood" aria-pressed="false">Spatial neighborhoods</button>
+        <button type="button" data-research-mode="shared-program" aria-pressed="false">Shared programs</button>
+    </nav>
+    <noscript><p>Enable JavaScript to run the comparisons.</p></noscript>
+    <form class="cross-panel" id="research-form" novalidate>
+        <header class="cross-panel-heading"><h2 id="research-mode-title">Tissue regions</h2></header>
+        <div class="cross-panel-body research-body">
+            <p class="research-description" id="research-mode-description"></p>
+            <div id="research-spatial-fields">
+                <div class="research-fields">
+                    <label>Data source<select id="research-spatial-source">
+                        <option value="live">MultiSAID Visium slides</option>
+                        <option value="file">Open annotated spatial JSON</option>
+                    </select></label>
+                    <label>Minimum spots per group per slide<input id="research-min-spots" type="number" min="1" step="1" value="10"></label>
+                </div>
+                <div id="research-spatial-upload" hidden>
+                    <label>Annotated spatial JSON<input id="research-spatial-file" type="file" accept=".json,application/json"></label>
+                    <p class="research-note">Provide a coordinate unit and spot records with donor, slide, spot, region, x, y and gene values. For neighborhoods, include anchor coordinates with donor and slide.</p>
+                    <button class="secondary research-template" type="button" data-research-template="spatial">Get JSON template</button>
+                </div>
+                <label for="research-modules">Gene sets</label>
+                <textarea id="research-modules" rows="3" spellcheck="false" aria-describedby="research-module-format">Basal keratins: KRT14, KRT5</textarea>
+                <p class="research-note" id="research-module-format">One set per line, using <code>Set name: GENE1, GENE2</code>. Score each spot using the mean of its complete gene set values.</p>
+                <div id="research-region-fields" class="research-fields">
+                    <label>Reference region<input id="research-reference-region" value="Reference" maxlength="100"></label>
+                    <label>Comparison region<input id="research-comparison-region" value="Comparison" maxlength="100"></label>
+                </div>
+                <div id="research-neighborhood-fields" class="research-fields" hidden>
+                    <label>Radius (<span id="research-radius-unit">spot diameters</span>)<input id="research-radius" type="number" min="0.001" step="any" value="3"></label>
+                    <label id="research-target-field" hidden>Limit to these regions (optional)<input id="research-target-regions" placeholder="Dermis, perifollicular" maxlength="450"></label>
+                </div>
+                <div id="research-live-spatial"></div>
+            </div>
+            <div id="research-cohort-fields" hidden>
+                <div class="research-fields">
+                    <label>Donor-level measurements (TSV)<input id="research-cohort-file" type="file" accept=".tsv,.txt,text/tab-separated-values,text/plain"></label>
+                    <label>Cell state<select id="research-cell-state" disabled><option value="">Open a TSV to choose</option></select></label>
+                    <label>Minimum donors per group or donor pairs<input id="research-min-donors" type="number" min="2" step="1" value="3"></label>
+                    <label>Tissue (optional)<select id="research-tissue" disabled><option value="">All declared tissue rows</option></select></label>
+                    <label>RNA effect cutoff<input id="research-rna-threshold" type="number" min="0" step="any" value="0.25"></label>
+                    <label>ATAC effect cutoff<input id="research-atac-threshold" type="number" min="0" step="any" value="0.25"></label>
+                    <label class="research-wide">Genes (optional)<input id="research-genes" placeholder="All genes, or comma-separated IDs" maxlength="4000"></label>
+                </div>
+                <div class="research-note" id="research-tsv-format">
+                    <p>Use comparable normalized values in their declared units. Each cohort defines its own target and reference. A paired design uses participants measured in both conditions.</p>
+                    <button class="secondary research-template" type="button" data-research-template="cohort">Get TSV header template</button>
+                </div>
+                <label id="research-match-field" class="research-check">
+                    <input id="research-confirm-matching" type="checkbox">
+                    RNA and ATAC values are aligned to the same specimen and cell state within each submitted row.
+                </label>
+                <div id="research-program-field" hidden>
+                    <label for="research-programs">Named gene programs (optional)</label>
+                    <textarea id="research-programs" rows="2" spellcheck="false" placeholder="Inflammatory response: GENE1, GENE2" aria-describedby="research-program-hint"></textarea>
+                    <p id="research-program-hint" class="research-note">Enter one program per line. The summary counts each gene once across all of its peaks.</p>
+                </div>
+                <div id="research-cohorts" class="research-cohorts"></div>
+            </div>
+            <div class="research-actions">
+                <button class="primary" id="research-run" type="submit">Run comparison</button>
+                <button class="secondary" id="research-export" type="button" hidden>Export results (JSON)</button>
+                <p id="research-status" class="research-status" role="status" aria-live="polite"></p>
+            </div>
+        </div>
+    </form>
+    <section class="cross-panel research-results" id="research-results" aria-labelledby="research-result-title" hidden>
+        <header class="cross-panel-heading"><h2 id="research-result-title" tabindex="-1">Results</h2></header>
+        <div class="cross-panel-body research-body" id="research-output"></div>
+    </section>
+</div></main>
+    <footer class="wrap footer"><span>MultiSAID · Skin and appendages multi-omics</span></footer>
+</body>
+</html>

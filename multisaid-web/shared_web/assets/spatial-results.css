@@ -1,0 +1,509 @@
+/* Scoped to the internal review workspace. Public tissue tools keep their own layout. */
+.st-review,
+.st-review * {
+  box-sizing: border-box;
+}
+.st-review {
+  min-width: 0;
+  max-width: 100%;
+  color: #333;
+  font-size: 14px;
+  line-height: 1.5;
+  margin: 8px 0 16px;
+}
+.st-review p {
+  margin: 7px 0;
+  overflow-wrap: anywhere;
+}
+.st-review .sr-line {
+  display: flex;
+  align-items: end;
+  flex-wrap: wrap;
+  gap: 10px;
+  margin: 12px 0;
+}
+.st-review label {
+  display: grid;
+  gap: 4px;
+  font-size: 12px;
+  font-weight: 400;
+  color: #555;
+  max-width: 100%;
+  min-width: 0;
+}
+.st-review select,
+.st-review input,
+.st-review button,
+.st-legacy > summary {
+  min-height: var(--ms-control, 34px);
+  max-width: 100%;
+  min-width: 0;
+  padding: 6px 10px;
+  color: #333;
+  background: white;
+  border: 1px solid #ccc;
+  border-radius: 4px;
+  font: inherit;
+  font-size: 14px;
+}
+.st-review button,
+.st-review select,
+.st-legacy > summary {
+  cursor: pointer;
+}
+.st-review button:hover:enabled,
+.st-review tr:focus-within,
+.st-review tbody tr:hover {
+  background: #eef6ff;
+}
+.st-review button:disabled {
+  opacity: 0.53;
+  cursor: default;
+}
+.st-review button.sr-primary,
+.st-review button.sr-primary:hover {
+  background: #337ab7;
+  color: #fff;
+  border-color: #337ab7;
+}
+.st-review .sr-source {
+  color: #704607;
+  background: #fff4d9;
+  border-radius: 2px;
+  padding: 3px 8px;
+  font-size: 12px;
+  font-weight: 600;
+}
+.st-review .sr-sub {
+  color: #555;
+  font-size: 13px;
+}
+.st-review .sr-hint {
+  border-left: 3px solid #92b6d2;
+  padding: 8px 12px;
+  background: #f5f9fc;
+}
+.st-review .sr-scroll {
+  max-height: 405px;
+  overflow: auto;
+  border: 1px solid #ddd;
+  border-radius: 0;
+  max-width: 100%;
+}
+.st-review table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 13px;
+  font-variant-numeric: tabular-nums;
+}
+.st-review th,
+.st-review td {
+  text-align: left;
+  padding: 8px 10px;
+  border-bottom: 1px solid #ddd;
+  max-width: 380px;
+  overflow-wrap: anywhere;
+  vertical-align: top;
+  min-width: 84px;
+}
+.st-review th {
+  position: sticky;
+  top: 0;
+  z-index: 1;
+  background: #f5f5f5;
+  white-space: nowrap;
+}
+.st-review th button {
+  border: none;
+  border-radius: 0;
+  background: none;
+  padding: 0;
+  font-weight: 600;
+  min-height: 28px;
+}
+.st-review summary,
+.st-review [data-row],
+.st-review [data-point],
+.st-review [data-term] {
+  cursor: pointer;
+}
+.st-review .sr-chart {
+  overflow: auto;
+  max-height: 650px;
+  background: #fff;
+  border: 1px solid #ddd;
+  border-radius: 0;
+}
+.st-review .sr-chart svg {
+  display: block;
+  width: 100%;
+  max-width: none;
+  max-height: none !important;
+  height: auto;
+  margin: auto;
+  font: inherit;
+}
+.st-review .sr-chart svg text:not([fill]) {
+  fill: #333;
+}
+.st-review .sr-chart [data-point]:hover {
+  stroke: #111;
+  stroke-width: 2;
+}
+.st-review .sr-key {
+  font-size: 12px;
+  display: flex;
+  gap: 6px 15px;
+  flex-wrap: wrap;
+  padding: 7px;
+}
+.st-review .sr-key i {
+  display: inline-block;
+  width: 0.85em;
+  height: 0.85em;
+  border-radius: 4px;
+  margin-right: 4px;
+}
+.st-review .sr-readout {
+  white-space: pre-wrap;
+  max-height: 180px;
+  overflow: auto;
+  overflow-wrap: anywhere;
+}
+.st-review .sr-grow {
+  flex: 0 1 240px;
+}
+.st-review .sr-grow select {
+  width: 100%;
+}
+.st-review .sr-small {
+  width: 100px;
+}
+.st-review .sr-split {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 350px), 1fr));
+  gap: 14px;
+}
+.st-review [hidden],
+.st-legacy[hidden] {
+  display: none !important;
+}
+.st-legacy {
+  margin: 14px 0;
+  min-width: 0;
+}
+.st-legacy > summary {
+  color: #337ab7;
+  font-weight: 400;
+  background: #fff;
+}
+.st-legacy[open] > summary {
+  margin-bottom: 14px;
+}
+.details-content:has(.st-review),
+.st-analysis-section:has(.st-review) {
+  min-width: 0;
+}
+/* The Demo pairs a ranking with its map and puts related charts on one row.
+   Keep one copy of each live table so keyboard, sort and export use the same rows. */
+.st-review .sr-work {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  align-items: start;
+  gap: var(--ms-gap, 16px);
+  margin: 16px 0;
+}
+.st-review .sr-work.sr-wide {
+  grid-template-columns: minmax(0, 1fr);
+}
+.st-review .sr-work.sr-ranking {
+  grid-template-columns: minmax(0, 44fr) minmax(0, 56fr);
+}
+.st-review .sr-work.sr-domain {
+  grid-template-columns: minmax(0, 65fr) minmax(0, 35fr);
+}
+.st-review .sr-pane {
+  min-width: 0;
+  padding: 16px;
+  background: #fff;
+  border: 1px solid #d9e2ea;
+  overflow-wrap: anywhere;
+}
+.st-review .sr-pane h3 {
+  margin: 0 0 14px;
+  font-size: 16px;
+  font-weight: 500;
+}
+.st-review .sr-pane h4 {
+  margin: 12px 0 8px;
+  font-size: 15px;
+}
+.st-review .sr-pane .sr-chart,
+.st-review .sr-pane .sr-scroll {
+  border: 0;
+}
+.st-review .sr-pane .sr-scroll {
+  max-height: 480px;
+}
+.st-review .sr-pane .sr-chart svg {
+  font-size: 17px;
+}
+.st-review .sr-wide .sr-pane .sr-chart svg {
+  font-size: 12px;
+}
+.st-review .sr-pane .sr-chart svg:has(rect) {
+  min-width: min(100%, 460px);
+}
+.st-review .sr-pane .sr-key {
+  padding: 5px 0;
+}
+.st-review .sr-pane dl {
+  display: grid;
+  grid-template-columns: minmax(0, 45fr) minmax(0, 55fr);
+  margin: 0;
+  font-size: 13px;
+}
+.st-review .sr-pane :is(dt, dd) {
+  padding: 9px 5px;
+  margin: 0;
+  border-bottom: 1px solid #ddd;
+}
+.st-review .sr-pane dt {
+  font-weight: 600;
+}
+.st-review .sr-compact .sr-secondary {
+  display: none;
+}
+.st-review .sr-columns {
+  margin-bottom: 6px;
+}
+.st-review .sr-active,
+.st-review .sr-bars .sr-active {
+  background: #e5f1fa;
+}
+.st-review .sr-marker-list {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 5px;
+  margin: 10px 0;
+}
+.st-review .sr-marker-list button {
+  color: #337ab7;
+  padding: 3px 7px;
+  min-height: 28px;
+}
+.st-review .sr-counts {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+}
+.st-review .sr-counts span {
+  background: #f5f5f5;
+  border-left: 3px solid #ccc;
+  padding: 5px 10px;
+}
+.st-review .sr-counts span:first-child {
+  border-color: #cb5270;
+}
+.st-review .sr-counts span:nth-child(2) {
+  border-color: #337ab7;
+}
+.st-review .sr-bars {
+  display: grid;
+  gap: 4px;
+  max-height: 430px;
+  overflow: auto;
+}
+.st-review .sr-bars button {
+  display: grid;
+  grid-template-columns: minmax(0, 1.4fr) minmax(0, 1fr) 5.8em;
+  gap: 8px;
+  align-items: center;
+  text-align: right;
+  border: 0;
+  padding: 3px 4px;
+  min-height: 26px;
+}
+.st-review .sr-bars i {
+  height: 14px;
+  position: relative;
+  background: linear-gradient(to right, transparent 49.7%, #bbb 49.7%, #bbb 50.3%, transparent 50.3%);
+}
+.st-review .sr-bars b {
+  position: absolute;
+  inset-block: 0;
+}
+.st-review .sr-line {
+  margin: 8px 0;
+  gap: 8px 10px;
+}
+.st-review .sr-line [data-filters] {
+  display: contents;
+}
+.st-review .sr-line .sr-source {
+  align-self: center;
+  font-size: 12px;
+  font-weight: 500;
+  padding: 2px 6px;
+}
+.st-review .sr-line select {
+  max-width: 260px;
+  text-overflow: ellipsis;
+}
+.st-review [data-result] {
+  width: 100%;
+}
+.st-review [data-status],
+.st-review .sr-sub {
+  font-size: 12px;
+  color: #555;
+}
+.st-review .sr-method,
+.st-review .sr-supplement {
+  background: #f5f5f5;
+  margin: 12px 0;
+  padding: 10px 14px;
+  font-size: 13px;
+}
+.st-review .sr-method summary,
+.st-review .sr-supplement summary {
+  font-weight: 500;
+  font-size: 13px;
+  color: #333;
+}
+.st-review .sr-method p {
+  margin: 8px 0;
+}
+.st-review :is(button, select, input) {
+  box-shadow: none;
+}
+.st-review .sr-pane button {
+  font-size: 13px;
+}
+.st-review .sr-pane .sr-readout {
+  max-height: 105px;
+}
+.st-review .sr-select .sr-grow:has([data-result]) {
+  flex-basis: 215px;
+}
+.st-review[data-panel='deg'] .sr-select .sr-grow:has([data-result]) {
+  flex-basis: 400px;
+}
+.st-review[data-panel='deg'] .sr-select [data-result] {
+  max-width: 100%;
+}
+.st-review .sr-hint {
+  color: #555;
+  background: #f5f5f5;
+  border-left: 2px solid #337ab7;
+}
+.st-review .sr-split > div {
+  min-width: 0;
+}
+.st-analysis-section .sr-live .toolbar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  gap: 12px;
+  margin: 8px 0 14px;
+}
+.st-analysis-section .sr-live .toolbar label {
+  display: grid;
+  gap: 4px;
+  font-size: 12px;
+  max-width: 100%;
+  min-width: 0;
+  color: #333;
+}
+.st-analysis-section .sr-live .toolbar :is(input, select) {
+  width: auto;
+  min-width: 155px;
+  max-width: 260px;
+  padding: 6px 10px;
+  border: 1px solid #ccc;
+  height: var(--ms-control, 34px);
+  font-size: 13px;
+}
+.st-analysis-section .sr-live #st-roi-map svg {
+  max-height: 420px;
+}
+.st-analysis-section .sr-live p.st-review {
+  display: flex;
+  gap: 8px;
+  align-items: end;
+  flex-wrap: wrap;
+}
+.st-analysis-section details.st-legacy {
+  background: #fff;
+  padding: 0;
+}
+.st-analysis-section details.st-legacy > summary {
+  padding: 6px 0;
+  min-height: 0;
+  border: none;
+  color: #337ab7;
+  font-size: 13px;
+}
+.st-analysis-section .sr-live [data-pair] {
+  margin-top: 12px;
+}
+@media (max-width: 1090px) {
+  .st-review .sr-work,
+  .st-review .sr-work.sr-ranking,
+  .st-review .sr-work.sr-domain {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+@media (max-width: 660px) {
+  .st-review .sr-pane {
+    padding: 12px;
+  }
+  .st-review .sr-line label,
+  .st-review .sr-line .sr-grow {
+    flex: 1 1 140px;
+  }
+  .st-review .sr-line select,
+  .st-review .sr-line input {
+    width: 100%;
+    max-width: 100%;
+  }
+  .st-review .sr-line .sr-source {
+    flex-basis: 100%;
+  }
+  .st-review .sr-pane .sr-chart svg,
+  .st-review .sr-wide .sr-pane .sr-chart svg {
+    font-size: 20px;
+  }
+  .st-review .sr-pane .sr-chart svg:has(text):not(:has(circle)),
+  .st-review [data-extra] .sr-chart svg {
+    min-width: 460px;
+  }
+  .st-review .sr-bars button {
+    font-size: 12px;
+    grid-template-columns: minmax(0, 1fr) minmax(0, 0.8fr) 4.8em;
+  }
+  .st-analysis-section .sr-live .toolbar label,
+  .st-analysis-section .sr-live .toolbar :is(input, select) {
+    width: 100%;
+    max-width: 100%;
+  }
+}
+
+/* Linked panels follow their source view at the same width as the Demo. */
+.st-review .sr-linked-go,
+.st-review .sr-linked-markers {
+  margin: 20px 0;
+  min-width: 0;
+}
+.st-review .sr-key [role="button"] {cursor:pointer;padding:3px 6px;border:1px solid #d7dce1;}
+.st-review .sr-key [role="button"]:hover {background:#eef6ff;}
+.st-review .sr-linked-go th button,
+.st-review .sr-linked-markers th button {white-space:normal;}
+.st-review .sr-linked-go td,
+.st-review .sr-linked-markers td {white-space:normal;overflow-wrap:anywhere;min-width:85px;}
+.st-review .sr-linked-go td:nth-child(2) {min-width:180px;}
+.st-review .sr-linked-markers strong {font-weight:500;}
+.st-review .sr-bars {max-height:420px;overflow:auto;}
+.st-review .sr-linked-go td:not(:nth-child(2)),
+.st-review .sr-linked-markers td {white-space:nowrap;overflow-wrap:normal}

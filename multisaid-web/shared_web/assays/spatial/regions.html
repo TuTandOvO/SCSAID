@@ -1,0 +1,99 @@
+<!doctype html>
+<html lang="en">
+<head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width,initial-scale=1">
+    <title>Interactive Region Explorer | MultiSAID</title>
+    <link rel="stylesheet" href="/assets/spatial-demo/assets/styles.css?v=20261201-st-fidelity">
+    <link rel="stylesheet" href="/assets/spatial-demo/st/assets/extensions.css?v=20261201-st-fidelity">
+    <link rel="stylesheet" href="/assets/spatial-demo/assets/navigation-layout.css?v=20261201-st-fidelity">
+    <link rel="stylesheet" href="/assets/spatial-demo/st/assets/details-sidebar.css?v=20261201-st-fidelity">
+    <link rel="stylesheet" href="/assets/spatial-demo-figures.css?v=20261201-st-fidelity">
+    <link rel="stylesheet" href="/assets/spatial-demo-live.css?v=20261208-analysis">
+    <link rel="stylesheet" href="/assets/multisaid-loading.css?v=20261203-ux">
+    <script defer src="/assets/multisaid-loading.js?v=20261203-ux"></script>
+    <script defer src="/assets/multisaid-loading-navigation.js?v=20261203-ux"></script>
+    <script defer src="/assets/site-header.js?v=20261208"></script>
+    <script defer src="/assets/spatial-demo-layout.js?v=20261208"></script>
+    <script defer src="/assets/spatial-demo-live.js?v=20261208-analysis"></script>
+    <script defer src="/assets/spatial-results.js?v=20261208-analysis"></script>
+    <link rel="stylesheet" href="/assets/multisaid-header.css?v=20261208">
+</head>
+<body class="st-expanded-index st-analysis-page" data-omics="spatial" data-module="regions">
+<a class="skip-link" href="#main-content">Skip to main content</a>
+<header class="site-header" data-st-demo-header></header>
+<main class="details-page" id="main-content" tabindex="-1" data-st-shell="regions">
+    <aside class="details-sidebar" data-st-navigation aria-label="Spatial transcriptomics navigation"></aside>
+    <div class="details-content">
+        <section class="dataset-hero st-module-heading"><div class="dataset-hero__inner"><h1 class="dataset-hero__title">Interactive Region Explorer</h1><p class="dataset-hero__subtitle" data-st-demo-context>Spatial Transcriptomics</p></div></section>
+<div id="app">
+ <section aria-labelledby="roi-selection-heading" class="st-analysis-section" id="roi-selection">
+  <h2 id="roi-selection-heading">
+   ROI Selection
+  </h2>
+  <div>
+   <div class="toolbar">
+    <label>
+     Sample
+     <select class="filter-select" data-st-demo-sample="" id="st-roi-sample">
+     </select>
+    </label>
+    <label>
+     Measured gene
+     <input class="filter-select" id="st-roi-gene" list="st-roi-genes" maxlength="64" type="search"/>
+     <datalist id="st-roi-genes">
+     </datalist>
+    </label>
+   </div>
+   <div>
+    <div class="toolbar">
+     <label>Selection <select class="filter-select" id="st-roi-shape"><option value="rect">Rectangle</option><option value="polygon">Polygon</option></select></label>
+     <button class="btn" type="button" id="st-roi-undo" disabled>Undo vertex</button>
+     <button class="btn" type="button" id="st-roi-finish" disabled>Finish polygon</button>
+     <span id="st-roi-status" role="status"></span>
+    </div>
+    <div id="st-roi-map">
+     Loading registered tissue…
+    </div>
+    <p class="analysis-note">
+    </p>
+    <p>
+     Drag a rectangle or tap two corners. For a polygon, tap at least three vertices and select Finish polygon. The CSV includes all selected ROIs across samples, with one row per spot per ROI. Overlapping spots appear in each matching ROI. Unavailable expression is blank and labelled.
+    </p>
+    <button class="btn" id="st-roi-clear" type="button">
+     Clear ROIs
+    </button>
+    <button class="btn" disabled="" id="st-roi-download" type="button">
+     Download all selected ROIs (CSV)
+    </button>
+   </div>
+  </div>
+ </section>
+ <section aria-labelledby="region-comparison-heading" class="st-analysis-section" id="region-comparison">
+  <h2 id="region-comparison-heading">
+   Region Comparison
+  </h2>
+  <div>
+   <div class="toolbar">
+   </div>
+   <div id="st-roi-compare">
+    <p>
+     Select a region to compare measured expression and available labels.
+    </p>
+   </div>
+  </div>
+  <details class="st-method">
+   <summary>
+    Precomputed / On-demand / Required Data
+   </summary>
+   <p>
+    Precomputed results use the sample’s measured gene panel, assay and coordinates. Lookup, recoloring and region summaries run on demand. Differential expression requires independent biological replicates. Enrichment uses the measured gene background.
+   </p>
+  </details>
+ </section>
+</div>
+
+    </div>
+</main>
+</body>
+</html>

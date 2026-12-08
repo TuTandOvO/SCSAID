@@ -1,0 +1,53 @@
+/* Styles for official data controls that extend the Demo layout. */
+@media (max-width: 640px) {
+    .spatial-demo-intro-break { display: none; }
+}
+[data-browser="spatial"] #dataset-preview .cell-id {
+    overflow-wrap: anywhere;
+    white-space: normal;
+}
+.spatial-demo-catalog-status {
+    margin: .35rem 0 0;
+    text-align: center;
+}
+.spatial-demo-extra-filters {
+    margin-top: 1rem;
+    border: 1px solid var(--border-light);
+    border-radius: var(--radius-sm);
+}
+.spatial-demo-extra-filters > summary {
+    padding: .65rem 1rem;
+    color: var(--color-primary);
+    cursor: pointer;
+}
+.spatial-demo-extra-filters .filter-bar {
+    border-top: 1px solid var(--border-light);
+    border-bottom: 0;
+}
+.spatial-demo-extra-filters .spatial-demo-search {
+    background-image: none;
+}
+.spatial-demo-map {
+    max-height: 420px;
+    overflow: auto;
+}
+.spatial-demo-map > img {
+    display: block;
+    width: 100%;
+    max-width: none;
+    height: auto;
+    user-select: none;
+}
+.spatial-demo-map.is-panning {
+    cursor: grabbing;
+}
+.spatial-demo-sample-tool {
+    margin-top: 1rem;
+}
+.spatial-demo-sample-tool > summary,
+.spatial-demo-file > summary {
+    cursor: pointer;
+}
+[data-st-shell] [hidden], #spatial-inventory[hidden] {
+    display: none !important;
+}

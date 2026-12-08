@@ -1173,8 +1173,6 @@ def build(output, *, review=False, spatial_review=False, mirna_review=False, chr
             destination = staging / path
             destination.parent.mkdir(parents=True, exist_ok=True)
             destination.write_text(content, encoding="utf-8")
-        if public_data:
-            shutil.copytree(ROOT / "public_overrides", staging, dirs_exist_ok=True)
         excluded = [filename for enabled, filename in ((review, "atac-review.js"), (review, "atac-element-inspector.js"),
                     (spatial_review, "spatial-review.js"), (spatial_review, "spatial-pair.js"),
                     (spatial_review, "spatial-tissue.js"), (spatial_review, "spatial-patterns.js"),
@@ -1185,8 +1183,7 @@ def build(output, *, review=False, spatial_review=False, mirna_review=False, chr
                     (wgbs_review, "wgbs-review.js"),
                     (wgbs_review, "wgbs-bin-inspector.js")) if not enabled]
         reviewers_enabled = any((review, spatial_review, mirna_review, chromatin_review, wgbs_review))
-        # Only public_overrides imports the nested ST styles. The private
-        # receiver permits flat assets and must never receive unused subtrees.
+        # The shared tree supplies the reviewed subset of nested ST styles.
         if not public_data:
             excluded.append("spatial-demo")
         if not reviewers_enabled:
@@ -1219,6 +1216,9 @@ def build(output, *, review=False, spatial_review=False, mirna_review=False, chr
             f"{header_styles.strip()}\n\n{icon_styles}", encoding="utf-8")
         robots_rule = "Allow: /" if public or public_data else "Disallow: /"
         (staging / "robots.txt").write_text(f"User-agent: *\n{robots_rule}\n", encoding="utf-8")
+        if public_data:
+            from deploy.overlay_review import install
+            install(staging, private=False)
         staging.rename(output)
 
 
