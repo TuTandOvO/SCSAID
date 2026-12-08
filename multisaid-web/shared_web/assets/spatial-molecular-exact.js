@@ -330,7 +330,8 @@
           if (opts.numbers)
             label(g, a + dx / 2, b + dy * 0.6, valid(v) ? (+v).toFixed(1) : '—', {
               'text-anchor': 'middle',
-              style: 'fill:' + (t > 0.52 ? 'white' : '#24445b'),
+              fill: t > 0.52 ? 'white' : '#24445b',
+              class: 'mx-heat-value',
             });
         }
         if (r) interactive(g, y + ' · ' + x + ' · ' + fmt(v), () => click(r));

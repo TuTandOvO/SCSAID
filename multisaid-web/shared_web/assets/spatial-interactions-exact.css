@@ -359,3 +359,18 @@
     font-size: 13px;
   }
 }
+
+.sx .sx-key.sx-centered { justify-content: center; }
+.sx .sx-diverging { background: linear-gradient(90deg, #2d58aa, white, #b61e28); }
+.sx .sx-score { background: linear-gradient(90deg, #347fb8, #d55061); }
+.sx .sx-key i.sx-dot { background: #7667a2; }
+.sx .sx-key i.sx-size-0 { width: 5px; height: 5px; }
+.sx .sx-key i.sx-size-1 { width: 17px; height: 17px; }
+.sx .sx-key i.sx-size-2 { width: 22px; height: 22px; }
+.sx .sx-min-325 { min-width: 325px; }
+.sx .sx-min-335 { min-width: 335px; }
+.sx .sx-min-345 { min-width: 345px; }
+.sx .sx-min-420 { min-width: 420px; }
+.sx .sx-min-440 { min-width: 440px; }
+.sx .sx-min-480 { min-width: 480px; }
+.sx .sx-min-620 { min-width: 620px; }

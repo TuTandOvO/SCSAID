@@ -37,9 +37,9 @@
       '<rect x="' + x + '" y="' + y + '" width="' + w + '" height="' + h + '" fill="' + c + '"/>',
     circle = (x, y, r, c) => '<circle cx="' + x + '" cy="' + y + '" r="' + r + '" fill="' + c + '"/>',
     svg = (w, h, s, min = 0) =>
-      '<div class="sx-scroll"><svg class="sx-plot" style="min-width:' +
+      '<div class="sx-scroll"><svg class="sx-plot sx-min-' +
       min +
-      'px" viewBox="0 0 ' +
+      '" viewBox="0 0 ' +
       w +
       ' ' +
       h +
@@ -89,7 +89,7 @@
         [Infinity, -Infinity],
       ),
     fraction = (v, lo, hi) => (hi === lo ? 0.5 : (v - lo) / (hi - lo)),
-    key = (s, c) => '<span><i style="background:' + c + '"></i>' + E(s) + '</span>',
+    key = (s, c) => '<span><svg aria-hidden="true" width="20" height="10">' + rect(0, 0, 16, 10, c) + '</svg>' + E(s) + '</span>',
     problem = (el, e) => {
       if (el?.isConnected && e?.name !== 'AbortError')
         el.innerHTML = '<p class="sx-error" role="status">' + E(e?.message || e) + '</p>';
@@ -917,9 +917,9 @@
             (spot ? 'Abundance Association Heatmap' : 'Enrichment Heatmap') +
             '</h3>' +
             svg(w, h, mat, 420) +
-            '<div class="sx-key" style="justify-content:center">−' +
+            '<div class="sx-key sx-centered">−' +
             fmt(max) +
-            '<i class="sx-scale" style="background:linear-gradient(90deg,#2d58aa,white,#b61e28)"></i>+' +
+            '<i class="sx-scale sx-diverging"></i>+' +
             fmt(max) +
             ' · ' +
             metric +
@@ -1256,7 +1256,7 @@
           svg(590, 65 + 32 * ys.length, s, 480) +
           '<div class="sx-key">' +
           labelScore +
-          ' <i class="sx-scale" style="background:linear-gradient(90deg,#347fb8,#d55061)"></i>' +
+          ' <i class="sx-scale sx-score"></i>' +
           fmt(min) +
           ' → ' +
           fmt(max) +
@@ -1264,11 +1264,7 @@
           [0, 0.5, 1]
             .map(
               (t) =>
-                '<i class="sx-dot" style="background:#7667a2;width:' +
-                (5 + 17 * Math.sqrt(t)) +
-                'px;height:' +
-                (5 + 17 * Math.sqrt(t)) +
-                'px"></i>' +
+                '<i class="sx-dot sx-size-' + (2 * t) + '"></i>' +
                 fmt(Math.round(low + t * (high - low))),
             )
             .join('') +
@@ -1502,8 +1498,6 @@
               (n, j) =>
                 '<button data-region="' +
                 j +
-                '" style="--group:' +
-                color(n) +
                 '">' +
                 E(n) +
                 ' · ' +
@@ -1519,6 +1513,8 @@
               'Archived bin means and annotations supply the profiles. Spatial expression comes directly from the source matrix. The archive does not supply a region-specific model or uncertainty bands for every profile.',
             ),
           );
+        for (const button of body.querySelectorAll('button[data-region]'))
+          button.style.setProperty('--group', color(names[Number(button.dataset.region)]));
         const chart = $(body, '[data-composition]'),
           panel = $(body, '[data-heat]');
         const tissueMap = tissue($(body, '[data-region-map]'), m, {

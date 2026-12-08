@@ -1069,3 +1069,5 @@ body.st-analysis-page .st-analysis-section details.mx-extra > summary {
     max-width: 175px;
   }
 }
+
+.mx svg text.mx-heat-value[fill="white"] { fill: white; }
