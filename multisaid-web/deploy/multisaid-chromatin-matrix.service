@@ -1,0 +1,29 @@
+[Unit]
+Description=MultiSAID ChIP/CUT region and gene matrices
+After=network.target
+
+[Service]
+Type=simple
+DynamicUser=yes
+WorkingDirectory=/srv/multisaid/chromatin-matrix/current
+ExecStart=/usr/bin/python3 -B -s /srv/multisaid/chromatin-matrix/current/matrix_api.py /srv/multisaid/chromatin-matrix/data/analysis_results_20261008 --port 9206
+Environment=PYTHONPATH=/srv/multisaid/chromatin-matrix/current/runtime
+Environment=OPENBLAS_NUM_THREADS=1
+NoNewPrivileges=yes
+PrivateTmp=yes
+ProtectSystem=strict
+ProtectHome=yes
+ProtectKernelTunables=yes
+ProtectKernelModules=yes
+ProtectControlGroups=yes
+RestrictAddressFamilies=AF_INET AF_UNIX
+CapabilityBoundingSet=
+UMask=0077
+MemoryMax=640M
+CPUQuota=100%
+TasksMax=32
+Restart=on-failure
+RestartSec=3s
+
+[Install]
+WantedBy=multi-user.target

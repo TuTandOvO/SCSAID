@@ -1,0 +1,1054 @@
+{
+  "release": "unified_release_20261123_v8",
+  "studies": {
+    "GSE140203": {
+      "title": "Integrative single-cell chromatin and transcriptome profiling uncovers cell-type specific regulatory interactions",
+      "design": "SHARE-seq to profile chromatin accessibility and gene expression in the same cell from cell lines (GM12878, 3T3, K562, Raw 267.4), mouse skin, brain, and lung.",
+      "summary": "Simultaneous measurement of different molecular aspects of gene regulation can help infer functional relationships between genome regulation and gene expression, and understand their distinct and contribution to cell phenotype. Here, we present SHARE-seq, a highly scalable, sensitive, and cost-effective approach for joint measurement of chromatin accessibility and gene expression from the same single cells. Applying SHARE-seq to adult mouse tissues (skin, brain, lung) we show a direct congruence in cell type definition by either chromatin accessibility or RNA expression and create cell-type specific regulatory maps. We leverage naturally occurring cell-cell variation to infer chromatin-expression regulatory relationships and develop a broadly applicable computational strategy to define cis- ad trans- regulatory programs. The cis-regulatory programs, which largely overlap with super-enhancers, are found at key lineage-specifying genes. We demonstrate dynamic chromatin evidence of both gene expression lineage-priming and lineage-memory. The combined scalability and depth of SHARE-seq provide an extensible platform to study the regulatory relationships governing chromatin and gene expression changes across diverse cells within tissues.",
+      "pmids": [
+        "33098772"
+      ],
+      "url": "https://www.ncbi.nlm.nih.gov/geo/query/acc.cgi?acc=GSE140203",
+      "softSha256": "2d1e6e0cef352283825c03fe022d2b96c2dc3bc7e6e1ab00bd85b5432c923d06"
+    },
+    "GSE178758": {
+      "title": "Integrated spatial multi-omics reveals fibroblast fate during tissue repair",
+      "design": "Mouse wound tissue transcriptomes were profiles using RNA bulk and single cell RNA sequencing, single cell ATAC sequencing, and Visium spatial transcriptomics. For bulk RNA sequencing, RNA was obtained from mouse inner wound region and outer wound region, as well as uninjured control fibroblasts at post-operative day (POD) #7 and #14, as well as inner wound region and outer wound region fibroblasts from POD #14 treated with a small molecule FAK inhibitor. For single-cell RNA sequencing, FACS-isolated Rainbow mouse inner wound region and outer wound region fibroblasts harvested at 3 timepoints over the course of wound healing (POD #2, #7, and #14) and single cell sorted for plate-seq. For single-cell ATAC sequencing, Rainbow mouse wound fibroblasts were FACS-isolated from inner and outer wound regions at the same 3 timepoints as single-cell RNA sequencing. For Visium spatial transcriptomics, mouse wound tissue sections were mounted and sequenced from POD #2, #7, and #14 as well as uninjured skin.",
+      "summary": "In the skin, tissue injury results in fibrosis in the form of scars composed of dense extracellular matrix deposited by fibroblasts. The therapeutic goal of regenerative wound healing has remained elusive in part because principles of fibroblast programming and adaptive response to injury remain incompletely understood. Here, we present a multimodal -omics platform for the comprehensive study of cell populations in complex tissue, which has allowed us to characterize the cells involved in wound healing across both time and space. We employ a stented wound model that recapitulates human tissue repair kinetics and multiple Rainbow transgenic lines to precisely track fibroblast fate during the physiologic response to injury. Through integrated analysis of single cell chromatin landscapes and gene expression states, coupled with spatial transcriptomic profiling, we are able to impute fibroblast epigenomes with temporospatial resolution. This has allowed us to define the mechanisms controlling cell fate during migration, proliferation, and differentiation following tissue injury and thereby reexamine the canonical phases of wound healing. We show that wounding triggers a polyclonal proliferation of tissue-resident, mechano-responsive fibroblasts, the subpopulations of which inhabit spatially-distinct regions within the wound and harbor distinct activities. These findings have broad implications for the study of tissue repair in complex organ systems.",
+      "pmids": [
+        "34620713"
+      ],
+      "url": "https://www.ncbi.nlm.nih.gov/geo/query/acc.cgi?acc=GSE178758",
+      "softSha256": "fdf74551395befb9ad19273d7bc1cc650c51f6b5cf32c4b0ac2b23e5b81b566f"
+    },
+    "GSE184462": {
+      "title": "A single-cell atlas of chromatin accessibility in the human genome",
+      "design": "Applying single cell chromatin accessibility assays to diverse human tissue types from four donors.",
+      "summary": "Current catalogs of regulatory sequences in the human genome are still incomplete and lack cell type resolution. To profile the activity of gene regulatory elements in diverse cell types and tissues in the human body, we applied single-cell chromatin accessibility assays to 30 adult human tissue types from multiple donors. We integrated these datasets with single-cell chromatin accessibility data from 15 fetal tissue types to reveal the status of open chromatin for approximately 1.2 million candidate cis-regulatory elements (cCREs) in 222 distinct cell types comprised of >1.3 million nuclei. We used these chromatin accessibility maps to delineate cell type-specificity of fetal and adult human cCREs and to systematically interpret the noncoding variants associated with complex human traits and diseases. This rich resource provides a foundation for the analysis of gene regulatory programs in human cell types across tissues, life stages, and organ systems.",
+      "pmids": [
+        "34774128"
+      ],
+      "url": "https://www.ncbi.nlm.nih.gov/geo/query/acc.cgi?acc=GSE184462",
+      "softSha256": "76647ade25d76482492a9bb9aec5f9eb9bb13b8d794de5b947f031c69b1973f5"
+    },
+    "GSE201213": {
+      "title": "Single cell ATAC-seq of mouse hair follicle morphogenesis",
+      "design": "We performed single-cell ATAC sequencing on 23,716 single nuclear samples from induction (embryonic day 13.5), organogenesis (embryonic day 16.5) and cytodifferentiation (postnatal day 0) stage fetus C57BL/6 mouse dorsal skin.",
+      "summary": "Mouse, also known as a good model animals, is widely uaed in the research of hair follicle development. Unraveling the dynamic accessibility of regulatory chromatin at single-cell resolution is key to understanding stem/progenitor cell fate choices. and it's therefore of significance to investigate the chromatin accessibility and transcriptional  regulation mechanism during mouse hair follicle development.  To provides comprehensively understanding on the transcriptional  regulation mechanism and cell lineage cell fate decisions, we performed single-cell ATAC sequencing on  23,716 single cells from induction (embryonic day 13.5), organogenesis (embryonic day 16.5) and cytodifferentiation (postnatal day 0) stage fetus mouse dorsal skin. Based on unsupervised clustering analysis, cell lineage inference and etc, the single cell map of chromatin open area was drawn from each cell type and the mechanism of cell transcription regulation was explored. Collectively, our data here provide a reference for deeply exploring the epigenetic regulation mechanism of mouse hair follicles development.",
+      "pmids": [
+        "36460683"
+      ],
+      "url": "https://www.ncbi.nlm.nih.gov/geo/query/acc.cgi?acc=GSE201213",
+      "softSha256": "3b719b03aca0157196ba6620d1c289f51e6b5d8d6c51764ad3f8187e3a115a46"
+    },
+    "GSE204863": {
+      "title": "Single-cell ATAC-Seq (scATAC-Seq) of mouse basal cell carcinoma (BCC) immune cells.",
+      "design": "Mouse BCC tumors were dissociated, immune cell fractions isolated, and were processed for scATAC-Seq. For both samples, the tumor was simply dissociated, FACS sorted for immune cells and processed for scATAC-Seq.",
+      "summary": "We used scATAC-Seq to examine BCC immune cell heterogeneity.",
+      "pmids": [
+        "37164949"
+      ],
+      "url": "https://www.ncbi.nlm.nih.gov/geo/query/acc.cgi?acc=GSE204863",
+      "softSha256": "831cd0f47ae67845303ce4cf1ab329e2beb909f51003c2a83026b8f96da89691"
+    },
+    "GSE207335": {
+      "title": "Differentiation-related epigenomic changes define clinically distinct keratinocyte cancer subclasses [Multiome]",
+      "design": "Two healthy sun-protected epidermis from the inguinoiliac region were analysed using the 10X Genomics Multiome kit (S1 = 72 y/o, S2 = 55 y/o)",
+      "summary": "Keratinocyte cancers (KC) are the most prevalent malignancies in fair-skinned populations, posing a significant medical and economic burden to health systems. KC originate in the epidermis and mainly comprise basal cell carcinoma (BCC) and cutaneous squamous cell carcinoma (cSCC). Here, we combined single-cell transcriptomics, methylomics and multi-omics to investigate the epigenomic dynamics during epidermal differentiation. We identified ~4,000 differentially accessible regions between undifferentiated and differentiated keratinocytes, corresponding to regulatory regions associated with key transcription factors. DNA methylation at these regions defined AK/cSCC subtypes with epidermal stem cell- or keratinocyte-like features. Using cell type deconvolution tools and integration of bulk and single-cell methylomes, we demonstrate that these subclasses are consistent with distinct cells-of-origin. Further characterization of the subclasses with an epigenetic mitotic-like clock, and the study of other unstratified KC entities uncovered distinct phenotypic and clinical features for the subclasses, linking invasive and metastatic KC cases with undifferentiated cells-of-origin. Our study provides a thorough characterization of the epigenomic dynamics underlying human keratinocyte differentiation and uncovers novel links between KC cells-of-origin and their prognosis",
+      "pmids": [
+        "36121124"
+      ],
+      "url": "https://www.ncbi.nlm.nih.gov/geo/query/acc.cgi?acc=GSE207335",
+      "softSha256": "9be14066bc6f8ce84aa306444d6fca149e3c74fa753f1cfb36d79457314439d8"
+    },
+    "GSE212448": {
+      "title": "Integrated single-cell chromatin and transcriptomic analyses of human scalp reveal etiological insights into genetic risk for hair and skin disease [scATAC-Seq]",
+      "design": "We generated single-cell ATAC-seq and single-cell RNA-seq libraries from human scalp tissue from three sources: punch biopsy samples from healthy control volunteers (C_PB, n = 3), punch biopsies from patients with clinically active alopecia areata (AA, n = 5), and discarded normal peripheral surgical tissue from patients undergoing dermatologic surgeries on the scalp (C_SD, n = 7)",
+      "summary": "In this study, we use single-cell ATAC sequencing (scATAC-seq) and single-cell RNA sequencing (scRNA-seq) to map chromatin accessibility and gene expression in human scalp samples from healthy patients and patients with alopecia areata",
+      "pmids": [
+        "37500727",
+        "40766141"
+      ],
+      "url": "https://www.ncbi.nlm.nih.gov/geo/query/acc.cgi?acc=GSE212448",
+      "softSha256": "47fddd5674b28bad24b1bd9894310e97eda2c3cfc22920b5970ceba6e116d674"
+    },
+    "GSE233161": {
+      "title": "Single-cell ATAC sequencing of murine dermal cells at E14.5 and E18.5",
+      "design": "scATAC-seq data of whole skin unsorted Wild Type mice at E14.5 and E18.5 using 10X Genomics Chromium Next GEM v1.1",
+      "summary": "Single Cell open chromatin fragments genome-wide using Chromium Single Cell ATAC kit from murine dermal cells at E14.5 and E18.5",
+      "pmids": [
+        "37602956"
+      ],
+      "url": "https://www.ncbi.nlm.nih.gov/geo/query/acc.cgi?acc=GSE233161",
+      "softSha256": "2f5101a0a7f2f826e419b4816dff40155c15c1e08aeaa4d07d580b9c7538da6a"
+    },
+    "GSE254758": {
+      "title": "Intergrated single-cell chromatin and transcriptomic analyses of the human skin experienced radiotherapy from cancer patients (multiome)",
+      "design": "We obtained human irradiated or non-irradiated skin from cancer patients who underwent radiotherapy.  To investigate the 'radiation memory' that might be harmful, we conducted single-cell RNA sequencing and ATAC sequencing on these samples.",
+      "summary": "Long-term toxicities caused by cancer treatments have recently gained increasing recognition due to a steadily growing population of cancer survivors. Radiotherapy (RT) is a common treatment known to unintentionally harm surrounding normal tissues including the skin, hindering wound healing even years after treatment. Our study aimed to elucidate the underlying mechanisms of these late-onset adverse effects caused by RT. By comparing paired skin biopsies from previously irradiated (RT+) and non-irradiated (RT-) sites in breast cancer survivors who underwent RT years ago, we discovered compromised wound healing capacity and impaired fibroblast functions in the RT+ skin. By employing ATAC-seq, we identified altered chromatin landscapes in RT+ fibroblasts, pinpointing THBS1 as a crucial epigenetically primed wound repair-related gene. Further confirmation of THBS1's significance during wound repair came from single-cell RNA-sequencing and spatial transcriptomic analysis of human wounds. Remarkably, heightened and sustained THBS1 expression was observed in RT+ fibroblasts in both mouse and human radiation wound models, leading to impaired fibroblast motility and contractility. Encouragingly, our study found that treatment with anti-THBS1 antibodies promoted ex vivo wound closure in RT+ skin from breast cancer survivors. These findings indicate that dermal fibroblasts retain a long-term radiation memory recorded in the form of epigenetic changes. Targeting this maladaptive epigenetic memory shows promise for mitigating the late-onset adverse effects caused by RT, offering potential solutions to improve the quality of life for cancer survivors.",
+      "pmids": [
+        "39468077"
+      ],
+      "url": "https://www.ncbi.nlm.nih.gov/geo/query/acc.cgi?acc=GSE254758",
+      "softSha256": "f60f37dfa671267585bd1190ad27235d0ee901a82d6018b01d7aa20fc1d1b542"
+    },
+    "GSE286328": {
+      "title": "Single-Cell Chromatin Accessibility Landscape of Developing Perinatal Mouse Skin: A Multi-Omics Approach to Lineage Specification [scATAC-seq and scRNA-seq]",
+      "design": "Dorsal skin from C57BL/6 mice was isolated at embryonic day 18.5 (E18.5) and postnatal days 0, 2, and 4 (PD0, PD2, PD4), followed by scATAC-seq (E18.5, PD0, PD2, PD4) and scRNA-seq (E18.5).",
+      "summary": "This study presents a time-series scATAC analysis of developing mouse skin. Motif and footprint analyses at the chromatin level, as well as integrated analysis with single-cell and spatial transcriptomic data, enable an in-depth identification of key transcription factors and driver genes involved in fibroblast differentiation and hair follicle formation. This study demonstrates the utility of scATAC analysis combined with multi-omics approaches in providing a comprehensive understanding of skin development. It serves as a valuable reference for future research on skin development and regeneration, supported by an interactive online portal.",
+      "pmids": [
+        "41998142"
+      ],
+      "url": "https://www.ncbi.nlm.nih.gov/geo/query/acc.cgi?acc=GSE286328",
+      "softSha256": "c5fcf8b50f685d459e98a516a92771d438b0adc311a440980d97c388f3224d7d"
+    },
+    "GSE287431": {
+      "title": "Diet at disease onset determines tissue inflammatory memory",
+      "design": "Mice were fed either low-fat diet (LFD, 10% kcal fat) or high-fat diet (HFD, 60% kcal fat) for 1 week prior to and during topical imiquimod (IMQ) treatment. Psoriasiform inflammation was induced by daily application of 5% IMQ cream to the ear for 6 consecutive days. On day 6 of IMQ treatment, lesional ear skin was harvested and enzymatically digested into single-cell suspensions. Immune populations were isolated by fluorescence-activated cell sorting (FACS) prior to single-cell library preparation. For CD4⁺ T cell profiling, live CD45.2⁺ CD3ε⁺ CD4⁺ T cells were sorted from lesional skin of LFD- or HFD-fed mice and processed using the PIPseq™ T2 3′ Single Cell RNA Kit (Fluent BioSciences). One T2 reaction was used for LFD samples and two independent T2 reactions were used for HFD samples. Libraries were sequenced on an Illumina NovaSeq X platform. For CD45⁺ immune cell profiling, live CD45⁺ cells were sorted from lesional skin of LFD- or HFD-fed mice and processed using the Chromium Single Cell 3′ Fixed RNA Profiling (Flex) platform (10x Genomics). Libraries were sequenced on an Illumina NovaSeq X platform and aligned using Cell Ranger (GRCm39 reference genome). Downstream analysis was performed using Scanpy and Seurat following quality control, normalization, clustering, and differential gene expression analysis.  CD4 recovery snATAC-seq: Mice were fed either low-fat diet (LFD, 10% kcal fat) or high-fat diet (HFD, 60% kcal fat) for 1 week prior to and during topical imiquimod (IMQ) treatment. Psoriasiform inflammation was induced by daily application of 5% IMQ cream to the ear for 6 consecutive days. After resolution of inflammation and recovery, ear skin was harvested. CD4⁺ T cells were isolated by fluorescence-activated cell sorting (FACS). Nuclei were prepared from sorted CD4⁺ T cells and single-nucleus ATAC libraries were generated using the Chromium Single Cell ATAC v2 kit (10x Genomics) according to the manufacturer’s protocol. Libraries were sequenced on an Illumina NovaSeq X platform to generate paired-end reads. Raw FASTQ files were processed using Cell Ranger ATAC (10x Genomics) with the GRCm39 mouse reference genome to generate fragment files and peak calls. Downstream analysis was performed using ArchR (v1.0.3), including quality control filtering based on TSS enrichment and fragment counts, dimensionality reduction using iterative LSI, clustering, peak calling using MACS2, and identification of differentially accessible regions between dietary conditions.",
+      "summary": "Obesity, which is often associated with prolonged exposure to an obesogenic diet, substantially alters immunity1-7, but whether brief dietary changes shape acute inflammatory responses and long-term tissue memory remains unclear. Here we show that transient high-fat diet (HFD) exposure at the onset of acute type 17 skin inflammation exacerbates disease in lean mice to levels comparable to those associated with chronic obesity. This effect is restricted to a discrete 4-day peri-initiation window; HFD outside this window has no impact, whereas switching obese mice to a low-fat diet (LFD) during a similar window fully blunts disease amplification. Mechanistically, HFD rapidly recruits neutrophils into the skin, and neutrophils in challenged skin express high levels of Nlrp3 (ref. 8) and Il1b. Neutrophil depletion, genetic Nlrp3 deficiency and pharmacological NLRP3 inhibition each blunt the HFD-induced inflammatory amplification. These findings nominate a neutrophil-NLRP3-IL-1β axis that licences pathogenic IL-1R1+CD4+ T helper type 17 (TH17) cells9,10. After recovery, a chromatin-poised tissue-resident memory T cell population persists. Consequently, mice exposed to HFD at disease onset develop exaggerated inflammation upon recurrence, despite recovery and maintenance on LFD. Transient HFD similarly amplifies lung TH17 inflammation through neutrophil- and IL-1R1-dependent mechanisms. Together, these findings show that dietary state during a narrow temporal window can durably reprogram disease trajectory, suggesting that short-lived physiological states may become embedded in local immune memory11 when they coincide with tissue inflammation.   Single-nucleus ATAC-seq of CD4⁺ T cells from recovered skin following diet-modulated IMQ-induced inflammation  Transient high-fat diet (HFD) exposure during the onset of psoriasiform inflammation induces durable transcriptional and epigenomic remodeling in CD4⁺ T cells. To define chromatin accessibility programs associated with inflammatory memory, we performed single-nucleus ATAC sequencing (snATAC-seq) of sorted CD4⁺ T cells isolated from ear skin following recovery from imiquimod (IMQ)-induced inflammation in mice fed either low-fat diet (LFD) or HFD. These data enable identification of differentially accessible regulatory elements and chromatin states associated with diet on disease onset (DODO)-driven inflammatory memory.",
+      "pmids": [
+        "42957863"
+      ],
+      "url": "https://www.ncbi.nlm.nih.gov/geo/query/acc.cgi?acc=GSE287431",
+      "softSha256": "f2df42f6e1239c7bfae6ef3adbbc7df4b264ed856781831d8ef4f5c86b47ed1a"
+    },
+    "GSE301537": {
+      "title": "Unique sequence features define epigenetic longevity of inflammatory memory [scATAC-seq]",
+      "design": "D30: EpdSCs (CD49f+, Sca-1+, CD29+, CD34-, CD45-, CD117-, CD140a-, CD31-) and immune cells (CD45+, Ly6G-) were FACS isolated and mixed at a 1:1 ratio to perform 10x Chromium Next GEM single cell multiome ATAC + Gene expression after following 10x protocol for nuclei extraction. Following nuclei extraction downstream processing was performed by the Integrated Genomics Operation (IGO) at Memorial Sloan Kettering Cancer Center. Downstream processing was only performed on scATAC-seq data. Y1: EpdSCs (CD49f+, Sca-1+, CD29+, CD34-, CD45-, CD117-, CD140a-, CD31-) were FACS isolated and nuclei extracted using 10x protocol for nuclei extraction. Following nuclei extraction downstream processing was performed by the Integrated Genomics Operation (IGO) at Memorial Sloan Kettering Cancer Center where single cell ATAC-seq was performed.",
+      "summary": "Many tissues harbor epigenetic memories of inflammation, which heighten sensitivity to diverse future assaults. Whether and how these adaptations are sustained through time and cell division remain poorly understood. Here, we show that epidermal stem cells store functional epigenetic records of a psoriatic skin flare that last a lifetime. Applying deep learning to interrogate these chromatin dynamics, we unearth CpG dinucleotide density as a major driver of memory persistence. Molecularly, while unnecessary for stress-induced chromatin opening, CpG dinucleotides thereafter become essential, reinforcing accessibility across cellular generations through a signature integrating DNA demethylation, methylation-sensitive transcription factors, sequence-intrinsic nucleosome disaffinity and nucleosome-destabilizing histone variant H2A.Z. Thus, inherent CpG enrichment within DNA sequence confers enduring adaptability to environmentally sensitive cis-regulatory elements, with profound consequences to long-term tissue fitness.",
+      "pmids": [],
+      "url": "https://www.ncbi.nlm.nih.gov/geo/query/acc.cgi?acc=GSE301537",
+      "softSha256": "98c82053c5b1a7314e1dcea491a8100983567bed0959745c0460030495213971"
+    },
+    "GSE308361": {
+      "title": "Spatial biology reveals macrophage dysfunction in immunosuppressed non-melanoma skin cancer",
+      "design": "Single cell multiome was performed in 8 samples of tumor tissue obtained from 8 untreated patients (4 immunosuppressed, 4 immunocompetent) with basal cell carcinoma or cutaneous squamous cell carcinoma. Submitters state that the raw data generated in this study will not be uploaded or made publicly available, as it contains information that could potentially compromise patient privacy. In order to comply with institutional and regulatory requirements for protecting human subject confidentiality, only processed and de-identified data have been shared.  *************************************************************** Raw files for human/patient samples were not submitted to GEO due to concerns about submitting personally identifiable sequence data for open access. ***************************************************************",
+      "summary": "The rising incidence of non-melanoma skin cancer (NMSC), including basal cell carcinoma (BCC) and cutaneous squamous cell carcinoma (cSCC), particularly among immunosuppressed individuals, underscores the need for a deeper understanding of the tumor microenvironment (TME) to develop effective and safe immunotherapies. This study employed single-cell multi-omic analyses to investigate the spatial distribution and transcriptional profiles of immune cells in NMSC from both immunocompetent and immunosuppressed patients. Our results challenge the prevailing notion that immunosuppression is primarily driven by reduced immune cell abundance or lymphocytic dysfunction. Instead, we identified a critical deficiency in antigen presentation by macrophages, leading to impaired T-cell diversity and clonal expansion. Additionally, a spatial epigenomic atlas of the NMSC TME revealed distinct spatial niches and epigenetic programs associated with immunosuppression. These findings highlight the central role of innate immunity in shaping anti-tumor responses and offer potential therapeutic targets to enhance immunotherapy in this vulnerable patient population.",
+      "pmids": [
+        "42556334"
+      ],
+      "url": "https://www.ncbi.nlm.nih.gov/geo/query/acc.cgi?acc=GSE308361",
+      "softSha256": "fb8837bf8951f156833781520b5d0691bea74e3f5a330515f4b154e0e930fbe0"
+    },
+    "GSE312129": {
+      "title": "Single-nuclei multiome and spatial analyses of early, untreated SSc skin identify a proinflammatory vascular niche of macrophage-fibroblast signaling",
+      "design": "Single nuclei RNA and ATAC sequencing and with paired spatial sequencing on 10 human scleroderma skin tissues and 4 control samples.",
+      "summary": "Uncovering the early interactions and spatial distribution of dermal fibroblasts and immune cells in treatment-naïve diffuse cutaneous systemic sclerosis (dcSSc) patients is critical to understanding the initiating events skin fibrosis. We generated an integrated multiomic dataset of early, treatment naïve dcSSc skin. Skin biopsies were analyzed by single-nuclei multiome sequencing (snRNA-seq and snATAC-seq) and two different paired spatial transcriptomic platforms to comprehensively describe the molecular changes in these individuals. We identified a proinflammatory niche within papillary, hypodermis, and vascular niches, that are enriched for activated myeloid cells and proinflammatory fibroblasts characterized by expression of proinflammatory cytokines. Pathway analyses showed significant enrichment of PI3K-AKT-mTOR signaling pathway expression in these cellular niches, driven by profibrotic growth factor signaling networks. Macrophage subclustering showed SSc-specific macrophage activation of IL6-JAK-STAT signaling and the enrichment of oxidative phosphorylation pathways. Ligand-receptor analysis revealed that SSc macrophages secrete PDGF and TGFB to activate the inflammatory SSc-dominant fibroblast subclusters. Spatial transcriptomic analyses showed infiltrating macrophages secreted PDGF and TGFB, modulating fibroblast activation in these niches. Multiomic data integration and spatial transcriptomic neighborhood analysis showed co-localization of fibroblasts, macrophages, and T cells around the vasculature. These data suggest that interactions between activated immune cells and proinflammatory fibroblasts around vascular niches are an early event in scleroderma pathogenesis.",
+      "pmids": [
+        "41411065"
+      ],
+      "url": "https://www.ncbi.nlm.nih.gov/geo/query/acc.cgi?acc=GSE312129",
+      "softSha256": "b049b9fd0bcf3b6e5d62db38412ff033e1e2ee4de556ab80dc9171fbc2eb1446"
+    }
+  },
+  "samples": {
+    "mouse:GSE140203:GSM4156597_skin.late.anagen.counts.txt_processed": {
+      "gsm": "GSM4156597",
+      "title": "mouse skin late anagen (ATAC-Seq)",
+      "source": "mouse skin late anagen",
+      "tissue": null,
+      "condition": null,
+      "characteristics": [
+        "strain: C57BL/6"
+      ],
+      "url": "https://www.ncbi.nlm.nih.gov/geo/query/acc.cgi?acc=GSM4156597",
+      "softSha256": "98f6e6c5f34e5fea79530d93fecd62164080a111b8ba9c13aae40b3b744421dc"
+    },
+    "mouse:GSE178758:GSM5397134_POD2-I_matrix.mtx_processed": {
+      "gsm": "GSM5397134",
+      "title": "scATAC-seq Inner POD2",
+      "source": "Dorsal wound",
+      "tissue": "Dorsal wound",
+      "condition": null,
+      "characteristics": [
+        "strain: Rainbow",
+        "tissue: Dorsal wound",
+        "genotype: Splinted excisional wound healing",
+        "cell type: Fibroblasts"
+      ],
+      "url": "https://www.ncbi.nlm.nih.gov/geo/query/acc.cgi?acc=GSM5397134",
+      "softSha256": "586dc550deff52c3926fdcd25b3673dddfef9e49c41eabbd6dfcd1c253804a7d"
+    },
+    "mouse:GSE178758:GSM5397135_POD2-O_matrix.mtx_processed": {
+      "gsm": "GSM5397135",
+      "title": "scATAC-seq Outer POD2",
+      "source": "Dorsal wound",
+      "tissue": "Dorsal wound",
+      "condition": null,
+      "characteristics": [
+        "strain: Rainbow",
+        "tissue: Dorsal wound",
+        "genotype: Splinted excisional wound healing",
+        "cell type: Fibroblasts"
+      ],
+      "url": "https://www.ncbi.nlm.nih.gov/geo/query/acc.cgi?acc=GSM5397135",
+      "softSha256": "610dc9bf05fb470a7193a3dccb275ff97df9cfe0da4e128804a4d817ff1cff7d"
+    },
+    "mouse:GSE178758:GSM5397137_POD7-O_matrix.mtx_processed": {
+      "gsm": "GSM5397137",
+      "title": "scATAC-seq Outer POD7",
+      "source": "Dorsal wound",
+      "tissue": "Dorsal wound",
+      "condition": null,
+      "characteristics": [
+        "strain: Rainbow",
+        "tissue: Dorsal wound",
+        "genotype: Splinted excisional wound healing",
+        "cell type: Fibroblasts"
+      ],
+      "url": "https://www.ncbi.nlm.nih.gov/geo/query/acc.cgi?acc=GSM5397137",
+      "softSha256": "11d5210c6496885ea4fb66a1038711d5c4bca13abf15b139acc554a7babc74d6"
+    },
+    "mouse:GSE178758:GSM5397138_POD14-I_matrix.mtx_processed": {
+      "gsm": "GSM5397138",
+      "title": "scATAC-seq Inner POD14",
+      "source": "Dorsal wound",
+      "tissue": "Dorsal wound",
+      "condition": null,
+      "characteristics": [
+        "strain: Rainbow",
+        "tissue: Dorsal wound",
+        "genotype: Splinted excisional wound healing",
+        "cell type: Fibroblasts"
+      ],
+      "url": "https://www.ncbi.nlm.nih.gov/geo/query/acc.cgi?acc=GSM5397138",
+      "softSha256": "de9d2c4e0d8ef877b5209d60cd0ad809430547d23c5477f66b05d0db043b2cff"
+    },
+    "mouse:GSE178758:GSM5397139_POD14-O_matrix.mtx_processed": {
+      "gsm": "GSM5397139",
+      "title": "scATAC-seq Outer POD14",
+      "source": "Dorsal wound",
+      "tissue": "Dorsal wound",
+      "condition": null,
+      "characteristics": [
+        "strain: Rainbow",
+        "tissue: Dorsal wound",
+        "genotype: Splinted excisional wound healing",
+        "cell type: Fibroblasts"
+      ],
+      "url": "https://www.ncbi.nlm.nih.gov/geo/query/acc.cgi?acc=GSM5397139",
+      "softSha256": "7b38aa800af19429182a2c38484513a9ab605918ff6a969ab788f6a62ac07dad"
+    },
+    "human:GSE184462:GSM5589395_skin_SM-IOBHT_rep1": {
+      "gsm": "GSM5589395",
+      "title": "ATAC-Seq skin_SM-IOBHT",
+      "source": "skin non sun exposed",
+      "tissue": null,
+      "condition": null,
+      "characteristics": [
+        "sample type: normal",
+        "biosample: flash-frozen tissue",
+        "donor age (years): 53",
+        "donor sex: female",
+        "race: asian",
+        "case of death: cerebral vascular accident"
+      ],
+      "url": "https://www.ncbi.nlm.nih.gov/geo/query/acc.cgi?acc=GSM5589395",
+      "softSha256": "f2623709f806036a96877b35b6da8015299b9dc2912480102d283bc4d59d1357"
+    },
+    "human:GSE184462:GSM5589396_skin_SM-JF1O1_rep1": {
+      "gsm": "GSM5589396",
+      "title": "ATAC-Seq skin_SM-JF1O1",
+      "source": "skin non sun exposed",
+      "tissue": null,
+      "condition": null,
+      "characteristics": [
+        "sample type: normal",
+        "biosample: flash-frozen tissue",
+        "donor age (years): 51",
+        "donor sex: female",
+        "race: asian",
+        "case of death: cerebral vascular accident"
+      ],
+      "url": "https://www.ncbi.nlm.nih.gov/geo/query/acc.cgi?acc=GSM5589396",
+      "softSha256": "8144c375cac1d65bb721fd862ff111ac3e0d0b1e55444bb8efe8a9a5c69e550d"
+    },
+    "human:GSE184462:GSM5589397_skin_sun_exposed_SM-ADYHK_rep1": {
+      "gsm": "GSM5589397",
+      "title": "ATAC-Seq skin_sun_exposed_SM-ADYHK",
+      "source": "skin sun exposed",
+      "tissue": null,
+      "condition": null,
+      "characteristics": [
+        "sample type: normal",
+        "biosample: flash-frozen tissue",
+        "donor age (years): 51",
+        "donor sex: female",
+        "race: asian",
+        "case of death: cerebral vascular accident"
+      ],
+      "url": "https://www.ncbi.nlm.nih.gov/geo/query/acc.cgi?acc=GSM5589397",
+      "softSha256": "601b1b3704b5dec74ba5281a13667ea2fbdbb675f5f292d6ec9de8aa56816276"
+    },
+    "human:GSE184462:GSM5589398_skin_sun_exposed_SM-IOBHU_rep1": {
+      "gsm": "GSM5589398",
+      "title": "ATAC-Seq skin_sun_exposed_SM-IOBHU",
+      "source": "skin sun exposed",
+      "tissue": null,
+      "condition": null,
+      "characteristics": [
+        "sample type: normal",
+        "biosample: flash-frozen tissue",
+        "donor age (years): 53",
+        "donor sex: female",
+        "race: asian",
+        "case of death: cerebral vascular accident"
+      ],
+      "url": "https://www.ncbi.nlm.nih.gov/geo/query/acc.cgi?acc=GSM5589398",
+      "softSha256": "7654a5b3a9980b3f0519746340d9bf7fbfb9e65e077982d28e6b5be3bc4d1a6a"
+    },
+    "human:GSE184462:GSM5589399_skin_sun_exposed_SM-IQYCP_rep1": {
+      "gsm": "GSM5589399",
+      "title": "ATAC-Seq skin_sun_exposed_SM-IQYCP",
+      "source": "skin sun exposed",
+      "tissue": null,
+      "condition": null,
+      "characteristics": [
+        "sample type: normal",
+        "biosample: flash-frozen tissue",
+        "donor age (years): 37",
+        "donor sex: male",
+        "race: white",
+        "case of death: anoxia"
+      ],
+      "url": "https://www.ncbi.nlm.nih.gov/geo/query/acc.cgi?acc=GSM5589399",
+      "softSha256": "9a7255a6471fd685f70b74ec74a78527b484f0f61e7c538c437687e4acb785f8"
+    },
+    "human:GSE184462:GSM5589400_skin_sun_exposed_SM-JF1NT_rep1": {
+      "gsm": "GSM5589400",
+      "title": "ATAC-Seq skin_sun_exposed_SM-JF1NT",
+      "source": "skin sun exposed",
+      "tissue": null,
+      "condition": null,
+      "characteristics": [
+        "sample type: normal",
+        "biosample: flash-frozen tissue",
+        "donor age (years): 54",
+        "donor sex: male",
+        "race: white",
+        "case of death: anoxia"
+      ],
+      "url": "https://www.ncbi.nlm.nih.gov/geo/query/acc.cgi?acc=GSM5589400",
+      "softSha256": "bbe8c9080effdd9faa98e5ed28287e7e9bf92e6e982153cde8e07ae895740620"
+    },
+    "mouse:GSE201213:GSM6052781_E13.5_filtered_peak_bc_matrix.h5_processed": {
+      "gsm": "GSM6052781",
+      "title": "scATAC_seq_E13.5",
+      "source": "skin",
+      "tissue": "skin",
+      "condition": null,
+      "characteristics": [
+        "strain: C57BL/6",
+        "tissue: skin",
+        "developmental stage: E13.5"
+      ],
+      "url": "https://www.ncbi.nlm.nih.gov/geo/query/acc.cgi?acc=GSM6052781",
+      "softSha256": "8ade1688d467204f3e7ad4250756c7de4bbb846b6c3a43f8304d55832fee707a"
+    },
+    "mouse:GSE201213:GSM6052782_E16.5_filtered_peak_bc_matrix.h5_processed": {
+      "gsm": "GSM6052782",
+      "title": "scATAC_seq_E16.5",
+      "source": "skin",
+      "tissue": "skin",
+      "condition": null,
+      "characteristics": [
+        "strain: C57BL/6",
+        "tissue: skin",
+        "developmental stage: E16.5"
+      ],
+      "url": "https://www.ncbi.nlm.nih.gov/geo/query/acc.cgi?acc=GSM6052782",
+      "softSha256": "e1f833c211d0166527fe6940ea2405708c576d0a0b8927f4d7adbd3d65268084"
+    },
+    "mouse:GSE201213:GSM6052783_P0_filtered_peak_bc_matrix.h5_processed": {
+      "gsm": "GSM6052783",
+      "title": "scATAC_seq_P0",
+      "source": "skin",
+      "tissue": "skin",
+      "condition": null,
+      "characteristics": [
+        "strain: C57BL/6",
+        "tissue: skin",
+        "developmental stage: P0"
+      ],
+      "url": "https://www.ncbi.nlm.nih.gov/geo/query/acc.cgi?acc=GSM6052783",
+      "softSha256": "24cf7db7f04d863fcf1e3199957cf4993a564716ea24e98eb602b9a6a0f596e0"
+    },
+    "mouse:GSE204863:GSM6199086_mBCC_CD45%2B_rep1": {
+      "gsm": "GSM6199086",
+      "title": "Mouse_BCC_CD45+_Primary_Tumor_Rep1",
+      "source": "mouse BCC",
+      "tissue": null,
+      "condition": null,
+      "characteristics": [
+        "genotype: Mouse tumor from Ptch1+/-;p53f/f;K14CreER model"
+      ],
+      "url": "https://www.ncbi.nlm.nih.gov/geo/query/acc.cgi?acc=GSM6199086",
+      "softSha256": "1c5e526139ad000fb5e2b8f10c84b2b0d05b827d1e8f8e0858c568d330e8c46c"
+    },
+    "mouse:GSE204863:GSM6199087_mBCC_CD45%2B_rep2": {
+      "gsm": "GSM6199087",
+      "title": "Mouse_BCC_CD45+_Primary_Tumor_Rep2",
+      "source": "mouse BCC",
+      "tissue": null,
+      "condition": null,
+      "characteristics": [
+        "genotype: Mouse tumor from Ptch1+/-;p53f/f;K14CreER model"
+      ],
+      "url": "https://www.ncbi.nlm.nih.gov/geo/query/acc.cgi?acc=GSM6199087",
+      "softSha256": "918de141349b0c8516cb1e7a6f2f72bd1c2692a524b56859e7f2614a6f0976d6"
+    },
+    "human:GSE207335:GSM6284669_S1": {
+      "gsm": "GSM6284669",
+      "title": "Epidermis_multiome_S1_ATAC",
+      "source": "Healthy epidermis",
+      "tissue": "Healthy epidermis",
+      "condition": null,
+      "characteristics": [
+        "tissue: Healthy epidermis",
+        "age: 72 y/o"
+      ],
+      "url": "https://www.ncbi.nlm.nih.gov/geo/query/acc.cgi?acc=GSM6284669",
+      "softSha256": "e5422ab369ee6a4bdd06c20afccdf041462f6ac76ef60aa50419d97a70ce0e7f"
+    },
+    "human:GSE207335:GSM6284670_S2": {
+      "gsm": "GSM6284670",
+      "title": "Epidermis_multiome_S2_ATAC",
+      "source": "Healthy epidermis",
+      "tissue": "Healthy epidermis",
+      "condition": null,
+      "characteristics": [
+        "tissue: Healthy epidermis",
+        "age: 55 y/o"
+      ],
+      "url": "https://www.ncbi.nlm.nih.gov/geo/query/acc.cgi?acc=GSM6284670",
+      "softSha256": "9afeb91ea2141a7ca7fd0a07abb421bc683d2adb06b4542bac02762fdb090eb4"
+    },
+    "human:GSE212448:GSM6532929_AA1": {
+      "gsm": "GSM6532929",
+      "title": "AA1_scATAC",
+      "source": "scalp",
+      "tissue": "scalp",
+      "condition": "AA",
+      "characteristics": [
+        "tissue: scalp",
+        "disease state: AA",
+        "preservation: fresh",
+        "age (rounded): 40",
+        "Sex: F"
+      ],
+      "url": "https://www.ncbi.nlm.nih.gov/geo/query/acc.cgi?acc=GSM6532929",
+      "softSha256": "a2a2d1bf2479a01e7cdc69ddf119ecd5ce0168739927da32d8dfc828255989fd"
+    },
+    "human:GSE212448:GSM6532930_AA2": {
+      "gsm": "GSM6532930",
+      "title": "AA2_scATAC",
+      "source": "scalp",
+      "tissue": "scalp",
+      "condition": "AA",
+      "characteristics": [
+        "tissue: scalp",
+        "disease state: AA",
+        "preservation: fresh",
+        "age (rounded): 25",
+        "Sex: M"
+      ],
+      "url": "https://www.ncbi.nlm.nih.gov/geo/query/acc.cgi?acc=GSM6532930",
+      "softSha256": "f4c70c43a01d7c3da21923414d33fea823484313df637b48a250fd69927c9f99"
+    },
+    "human:GSE212448:GSM6532931_AA4": {
+      "gsm": "GSM6532931",
+      "title": "AA4_scATAC",
+      "source": "scalp",
+      "tissue": "scalp",
+      "condition": "AA",
+      "characteristics": [
+        "tissue: scalp",
+        "disease state: AA",
+        "preservation: fresh",
+        "age (rounded): 40",
+        "Sex: F"
+      ],
+      "url": "https://www.ncbi.nlm.nih.gov/geo/query/acc.cgi?acc=GSM6532931",
+      "softSha256": "d116aeba05b809d2f0524162ca8f11de12d307688e72b670612bd2d73ca42ac3"
+    },
+    "human:GSE212448:GSM6532935_C_PB2": {
+      "gsm": "GSM6532935",
+      "title": "C_PB2_scATAC",
+      "source": "scalp",
+      "tissue": "scalp",
+      "condition": "C_PB",
+      "characteristics": [
+        "tissue: scalp",
+        "disease state: C_PB",
+        "preservation: fresh",
+        "age (rounded): 20",
+        "Sex: F"
+      ],
+      "url": "https://www.ncbi.nlm.nih.gov/geo/query/acc.cgi?acc=GSM6532935",
+      "softSha256": "151d498a1adea1ddba5e946ef73cec7eb801bea6949c70a1da9b8110fde9f0b3"
+    },
+    "human:GSE212448:GSM6532936_C_PB3": {
+      "gsm": "GSM6532936",
+      "title": "C_PB3_scATAC",
+      "source": "scalp",
+      "tissue": "scalp",
+      "condition": "C_PB",
+      "characteristics": [
+        "tissue: scalp",
+        "disease state: C_PB",
+        "preservation: fresh",
+        "age (rounded): 25",
+        "Sex: F"
+      ],
+      "url": "https://www.ncbi.nlm.nih.gov/geo/query/acc.cgi?acc=GSM6532936",
+      "softSha256": "b3967c3f35d273447b0e116cb3cab6f8c95f76377f93f3a8965d5022d5d4af86"
+    },
+    "human:GSE212448:GSM6532937_C_SD1": {
+      "gsm": "GSM6532937",
+      "title": "C_SD1_scATAC",
+      "source": "scalp",
+      "tissue": "scalp",
+      "condition": "C_SD",
+      "characteristics": [
+        "tissue: scalp",
+        "disease state: C_SD",
+        "preservation: fresh",
+        "age (rounded): 45",
+        "Sex: F"
+      ],
+      "url": "https://www.ncbi.nlm.nih.gov/geo/query/acc.cgi?acc=GSM6532937",
+      "softSha256": "9764870867a4bd49fe7dc26360c51bcdc2cff30d054cc5d99b17c45e196988be"
+    },
+    "human:GSE212448:GSM6532938_C_SD2": {
+      "gsm": "GSM6532938",
+      "title": "C_SD2_scATAC",
+      "source": "scalp",
+      "tissue": "scalp",
+      "condition": "C_SD",
+      "characteristics": [
+        "tissue: scalp",
+        "disease state: C_SD",
+        "preservation: fresh",
+        "age (rounded): 45",
+        "Sex: F"
+      ],
+      "url": "https://www.ncbi.nlm.nih.gov/geo/query/acc.cgi?acc=GSM6532938",
+      "softSha256": "e5ae451e25fb5179f486d6902a3294d2d6f079bc634050e70aff88a306d1328f"
+    },
+    "human:GSE212448:GSM6532939_C_SD3": {
+      "gsm": "GSM6532939",
+      "title": "C_SD3_scATAC",
+      "source": "scalp",
+      "tissue": "scalp",
+      "condition": "C_SD",
+      "characteristics": [
+        "tissue: scalp",
+        "disease state: C_SD",
+        "preservation: fresh",
+        "age (rounded): 65",
+        "Sex: M"
+      ],
+      "url": "https://www.ncbi.nlm.nih.gov/geo/query/acc.cgi?acc=GSM6532939",
+      "softSha256": "83ff87bb30cec1188f32daa467b7c234dd93607f206c76142fada25d1508eddb"
+    },
+    "mouse:GSE233161:GSM7405498": {
+      "gsm": "GSM7405498",
+      "title": "e14.5 scATAC-seq",
+      "source": "Skin",
+      "tissue": "Skin",
+      "condition": null,
+      "characteristics": [
+        "cell type: Mixed",
+        "tissue: Skin",
+        "strain: C57BL6",
+        "age: E14.5"
+      ],
+      "url": "https://www.ncbi.nlm.nih.gov/geo/query/acc.cgi?acc=GSM7405498",
+      "softSha256": "1f2a7f29239af8708430ec2e0c405754462629413e068eeb4dbd7678c711e682"
+    },
+    "mouse:GSE233161:GSM7405499": {
+      "gsm": "GSM7405499",
+      "title": "e18.5 scATAC-seq",
+      "source": "Skin",
+      "tissue": "Skin",
+      "condition": null,
+      "characteristics": [
+        "cell type: Mixed",
+        "tissue: Skin",
+        "strain: C57BL6",
+        "age: E18.5"
+      ],
+      "url": "https://www.ncbi.nlm.nih.gov/geo/query/acc.cgi?acc=GSM7405499",
+      "softSha256": "eb9f64a76b0916614d9ec17f9431549e67708a5795a341c621da5f924c0c9f3c"
+    },
+    "human:GSE254758:GSE254758_Multiome": null,
+    "mouse:GSE286328:GSM8723654_E18.5_1_ATAC_filtered_peak_bc_matrix.h5_processed": {
+      "gsm": "GSM8723654",
+      "title": "Mouse, skin, E18.5, scATAC, rep1",
+      "source": "Skin",
+      "tissue": "Skin",
+      "condition": null,
+      "characteristics": [
+        "tissue: Skin"
+      ],
+      "url": "https://www.ncbi.nlm.nih.gov/geo/query/acc.cgi?acc=GSM8723654",
+      "softSha256": "71a536e12aaf00296ef80df163c840977351e1505cfe300a52cc94a477acc4dd"
+    },
+    "mouse:GSE286328:GSM8723655_E18.5_2_ATAC_filtered_peak_bc_matrix.h5_processed": {
+      "gsm": "GSM8723655",
+      "title": "Mouse, skin, E18.5, scATAC, rep2",
+      "source": "Skin",
+      "tissue": "Skin",
+      "condition": null,
+      "characteristics": [
+        "tissue: Skin"
+      ],
+      "url": "https://www.ncbi.nlm.nih.gov/geo/query/acc.cgi?acc=GSM8723655",
+      "softSha256": "7dc8be5df3e8b13bfead7d76070d81d8553a5ab8cf2d8d1df00c9065b477b9b2"
+    },
+    "mouse:GSE286328:GSM8723656_PD0_1_ATAC_filtered_peak_bc_matrix.h5_processed": {
+      "gsm": "GSM8723656",
+      "title": "Mouse, skin, PD0, scATAC, rep1",
+      "source": "Skin",
+      "tissue": "Skin",
+      "condition": null,
+      "characteristics": [
+        "tissue: Skin"
+      ],
+      "url": "https://www.ncbi.nlm.nih.gov/geo/query/acc.cgi?acc=GSM8723656",
+      "softSha256": "14ba16da636b1e59be8e70bfa55db8f1a90041c02fa292b8926c1ada1d4cb3ac"
+    },
+    "mouse:GSE286328:GSM8723657_PD0_2_ATAC_filtered_peak_bc_matrix.h5_processed": {
+      "gsm": "GSM8723657",
+      "title": "Mouse, skin, PD0, scATAC, rep2",
+      "source": "Skin",
+      "tissue": "Skin",
+      "condition": null,
+      "characteristics": [
+        "tissue: Skin"
+      ],
+      "url": "https://www.ncbi.nlm.nih.gov/geo/query/acc.cgi?acc=GSM8723657",
+      "softSha256": "f977e7c23e02f4c2ca3998693fe3d79661b3aab6443db506660e15b303707977"
+    },
+    "mouse:GSE286328:GSM8723658_PD2_1_ATAC_filtered_peak_bc_matrix.h5_processed": {
+      "gsm": "GSM8723658",
+      "title": "Mouse, skin, PD2, scATAC, rep1",
+      "source": "Skin",
+      "tissue": "Skin",
+      "condition": null,
+      "characteristics": [
+        "tissue: Skin"
+      ],
+      "url": "https://www.ncbi.nlm.nih.gov/geo/query/acc.cgi?acc=GSM8723658",
+      "softSha256": "845980308033dcec60c629c15465542cb7ef4189e348422ec4e49244a3d91ada"
+    },
+    "mouse:GSE286328:GSM8723659_PD2_2_ATAC_filtered_peak_bc_matrix.h5_processed": {
+      "gsm": "GSM8723659",
+      "title": "Mouse, skin, PD2, scATAC, rep2",
+      "source": "Skin",
+      "tissue": "Skin",
+      "condition": null,
+      "characteristics": [
+        "tissue: Skin"
+      ],
+      "url": "https://www.ncbi.nlm.nih.gov/geo/query/acc.cgi?acc=GSM8723659",
+      "softSha256": "d6dd084267f8d619284485b60f1fb91343e3314162129217ccd40566ecb8bffa"
+    },
+    "mouse:GSE286328:GSM8723660_PD4_1_ATAC_filtered_peak_bc_matrix.h5_processed": {
+      "gsm": "GSM8723660",
+      "title": "Mouse, skin, PD4, scATAC, rep1",
+      "source": "Skin",
+      "tissue": "Skin",
+      "condition": null,
+      "characteristics": [
+        "tissue: Skin"
+      ],
+      "url": "https://www.ncbi.nlm.nih.gov/geo/query/acc.cgi?acc=GSM8723660",
+      "softSha256": "11c2f8fd4ac46a1cc582ae1075b8399e4d9e8715e72d22d7456e0e9af60fbc57"
+    },
+    "mouse:GSE286328:GSM8723661_PD4_2_ATAC_filtered_peak_bc_matrix.h5_processed": {
+      "gsm": "GSM8723661",
+      "title": "Mouse, skin, PD4, scATAC, rep2",
+      "source": "Skin",
+      "tissue": "Skin",
+      "condition": null,
+      "characteristics": [
+        "tissue: Skin"
+      ],
+      "url": "https://www.ncbi.nlm.nih.gov/geo/query/acc.cgi?acc=GSM8723661",
+      "softSha256": "06af43a476df8463c74791a6dfbd3861d8eed79bf1222015417efe7350ab2d8e"
+    },
+    "mouse:GSE287431:GSM9559624_LFD_filtered_peak_bc_matrix.h5_processed": {
+      "gsm": "GSM9559624",
+      "title": "Recovered skin CD4⁺ T cells (LFD) — snATAC-seq",
+      "source": "ear skin",
+      "tissue": "ear skin",
+      "condition": "Low-fat diet (10% kcal fat) during IMQ treatment; recovered after inflammation",
+      "characteristics": [
+        "tissue: ear skin",
+        "cell type: CD4-positive T cells",
+        "genotype: wild type C57BL/6J",
+        "treatment: Low-fat diet (10% kcal fat) during IMQ treatment; recovered after inflammation",
+        "batch: RUN1"
+      ],
+      "url": "https://www.ncbi.nlm.nih.gov/geo/query/acc.cgi?acc=GSM9559624",
+      "softSha256": "1844401591d8c7d00c097cc7ae71bdcb5ab8aa0935007ba2df119fa223cd5c1f"
+    },
+    "mouse:GSE287431:GSM9559625_HFD_filtered_peak_bc_matrix.h5_processed": {
+      "gsm": "GSM9559625",
+      "title": "Recovered skin CD4⁺ T cells (HFD) — snATAC-seq, replicate 1",
+      "source": "ear skin",
+      "tissue": "ear skin",
+      "condition": "high-fat diet (60% kcal fat) during IMQ treatment; recovered after inflammation",
+      "characteristics": [
+        "tissue: ear skin",
+        "cell type: CD4-positive T cells",
+        "genotype: wild type C57BL/6J",
+        "treatment: high-fat diet (60% kcal fat) during IMQ treatment; recovered after inflammation",
+        "batch: RUN1"
+      ],
+      "url": "https://www.ncbi.nlm.nih.gov/geo/query/acc.cgi?acc=GSM9559625",
+      "softSha256": "4b4dc58ce792be4920bd6c2216c79b1cf93c53841039351df60f6cc575273b93"
+    },
+    "mouse:GSE301537:GSM9084903": {
+      "gsm": "GSM9084903",
+      "title": "Y1_Naive_scATAC",
+      "source": "Skin",
+      "tissue": "Skin",
+      "condition": "non-treated",
+      "characteristics": [
+        "tissue: Skin",
+        "cell type: Epidermal Stem Cell",
+        "genotype: wildtype",
+        "treatment: non-treated"
+      ],
+      "url": "https://www.ncbi.nlm.nih.gov/geo/query/acc.cgi?acc=GSM9084903",
+      "softSha256": "71624e83d597ef0c9c7b48a83000d34b260cdb11a56ab60c32172bb1b8032a98"
+    },
+    "mouse:GSE301537:GSM9084904": {
+      "gsm": "GSM9084904",
+      "title": "Y1_PIMQ_scATAC",
+      "source": "Skin",
+      "tissue": "Skin",
+      "condition": "2-3 postnatal day 60  murine backskin was treated with Imiquimod for 6 consecutive days",
+      "characteristics": [
+        "tissue: Skin",
+        "cell type: Epidermal Stem Cell",
+        "genotype: wildtype",
+        "treatment: 2-3 postnatal day 60  murine backskin was treated with Imiquimod for 6 consecutive days"
+      ],
+      "url": "https://www.ncbi.nlm.nih.gov/geo/query/acc.cgi?acc=GSM9084904",
+      "softSha256": "f3fa6cfc930fd46feb528fc5f37343f45561506460e9b52a67320fbc1c1b35ff"
+    },
+    "mouse:GSE301537:GSM9084905": {
+      "gsm": "GSM9084905",
+      "title": "D30_Naive_scATAC",
+      "source": "Skin",
+      "tissue": "Skin",
+      "condition": "non-treated",
+      "characteristics": [
+        "tissue: Skin",
+        "cell type: Epidermal Stem Cell",
+        "genotype: wildtype",
+        "treatment: non-treated"
+      ],
+      "url": "https://www.ncbi.nlm.nih.gov/geo/query/acc.cgi?acc=GSM9084905",
+      "softSha256": "a5c6a5edf1562905a81b02366e047702498bed6caa94d2f6a84ffab3aab19bf9"
+    },
+    "mouse:GSE301537:GSM9084906": {
+      "gsm": "GSM9084906",
+      "title": "D30_PIMQ_scATAC",
+      "source": "Skin",
+      "tissue": "Skin",
+      "condition": "2-3 postnatal day 60  murine backskin was treated with Imiquimod for 6 consecutive days",
+      "characteristics": [
+        "tissue: Skin",
+        "cell type: Epidermal Stem Cell",
+        "genotype: wildtype",
+        "treatment: 2-3 postnatal day 60  murine backskin was treated with Imiquimod for 6 consecutive days"
+      ],
+      "url": "https://www.ncbi.nlm.nih.gov/geo/query/acc.cgi?acc=GSM9084906",
+      "softSha256": "0047a9f634547154ef301e8927a809c21e379525c352c238bae20b1f8f16ce04"
+    },
+    "human:GSE308361:GSM9244045_SC10-64": {
+      "gsm": "GSM9244045",
+      "title": "SC10-64_BCC_IS_scATAC-seq",
+      "source": "Tumor",
+      "tissue": "Tumor",
+      "condition": "IS",
+      "characteristics": [
+        "tissue: Tumor",
+        "cell type: BCC",
+        "treatment: IS"
+      ],
+      "url": "https://www.ncbi.nlm.nih.gov/geo/query/acc.cgi?acc=GSM9244045",
+      "softSha256": "3962e962a3ce6e66b5b0c6054312b874852fad655bb97a91bc6ff9e187c52eb0"
+    },
+    "human:GSE308361:GSM9244046_SC3-38": {
+      "gsm": "GSM9244046",
+      "title": "SC3-38_BCC_IC_scATAC-seq",
+      "source": "Tumor",
+      "tissue": "Tumor",
+      "condition": "IC",
+      "characteristics": [
+        "tissue: Tumor",
+        "cell type: BCC",
+        "treatment: IC"
+      ],
+      "url": "https://www.ncbi.nlm.nih.gov/geo/query/acc.cgi?acc=GSM9244046",
+      "softSha256": "f1a0e17c2aa65a498319b1cd64c781ecc0f42667c68a18aa389a8e525fe8ea0a"
+    },
+    "human:GSE308361:GSM9244047_SC4-25": {
+      "gsm": "GSM9244047",
+      "title": "SC4-25_BCC_IC_scATAC-seq",
+      "source": "Tumor",
+      "tissue": "Tumor",
+      "condition": "IC",
+      "characteristics": [
+        "tissue: Tumor",
+        "cell type: BCC",
+        "treatment: IC"
+      ],
+      "url": "https://www.ncbi.nlm.nih.gov/geo/query/acc.cgi?acc=GSM9244047",
+      "softSha256": "a0417629609b90d30d67b184bbecd8b761c13757aced82b3c14e4f8324a8392f"
+    },
+    "human:GSE308361:GSM9244048_SC5-60": {
+      "gsm": "GSM9244048",
+      "title": "SC5-60_SCC_IS_scATAC-seq",
+      "source": "Tumor",
+      "tissue": "Tumor",
+      "condition": "IS",
+      "characteristics": [
+        "tissue: Tumor",
+        "cell type: SCC",
+        "treatment: IS"
+      ],
+      "url": "https://www.ncbi.nlm.nih.gov/geo/query/acc.cgi?acc=GSM9244048",
+      "softSha256": "761754024cac631c965605ae9b8f2cb486d45a9a35f98db5554c52d2ff36064a"
+    },
+    "human:GSE308361:GSM9244049_SC6-68": {
+      "gsm": "GSM9244049",
+      "title": "SC6-68_BCC_IS_scATAC-seq",
+      "source": "Tumor",
+      "tissue": "Tumor",
+      "condition": "IS",
+      "characteristics": [
+        "tissue: Tumor",
+        "cell type: BCC",
+        "treatment: IS"
+      ],
+      "url": "https://www.ncbi.nlm.nih.gov/geo/query/acc.cgi?acc=GSM9244049",
+      "softSha256": "5c0b8d0b690fc781e88863d7c907fe3b8e5bebf97575bd9377a357b3356df0b6"
+    },
+    "human:GSE308361:GSM9244050_SC7-19": {
+      "gsm": "GSM9244050",
+      "title": "SC7-19_SCC_IS_scATAC-seq",
+      "source": "Tumor",
+      "tissue": "Tumor",
+      "condition": "IS",
+      "characteristics": [
+        "tissue: Tumor",
+        "cell type: SCC",
+        "treatment: IS"
+      ],
+      "url": "https://www.ncbi.nlm.nih.gov/geo/query/acc.cgi?acc=GSM9244050",
+      "softSha256": "557a97ae1b29e514f798d37bc97d035b242dbc8ef73c3ba7d30f0acc636364dd"
+    },
+    "human:GSE308361:GSM9244051_SC8-4R": {
+      "gsm": "GSM9244051",
+      "title": "SC8-4R_BCC_IC_scATAC-seq",
+      "source": "Tumor",
+      "tissue": "Tumor",
+      "condition": "IC",
+      "characteristics": [
+        "tissue: Tumor",
+        "cell type: BCC",
+        "treatment: IC"
+      ],
+      "url": "https://www.ncbi.nlm.nih.gov/geo/query/acc.cgi?acc=GSM9244051",
+      "softSha256": "907b81f166fa1e2da9f5754209c009a391d53c0f0c8a80eac79f4fb5b3f94369"
+    },
+    "human:GSE308361:GSM9244052_SC9-54": {
+      "gsm": "GSM9244052",
+      "title": "SC9-54_BCC_IC_scATAC-seq",
+      "source": "Tumor",
+      "tissue": "Tumor",
+      "condition": "IC",
+      "characteristics": [
+        "tissue: Tumor",
+        "cell type: BCC",
+        "treatment: IC"
+      ],
+      "url": "https://www.ncbi.nlm.nih.gov/geo/query/acc.cgi?acc=GSM9244052",
+      "softSha256": "24349cbab5f258dddd0f7ebe2893dd55e8579e3408e97d8dac3a6f8448dc88e2"
+    },
+    "human:GSE312129:GSM9338143": {
+      "gsm": "GSM9338143",
+      "title": "Multiome, SSc1, whole skin, GEX",
+      "source": "Whole skin",
+      "tissue": "Whole skin",
+      "condition": null,
+      "characteristics": [
+        "tissue: Whole skin"
+      ],
+      "url": "https://www.ncbi.nlm.nih.gov/geo/query/acc.cgi?acc=GSM9338143",
+      "softSha256": "87a8e197e81a54aa3cbe3337e4fef7fee7ea8a7f1080183aa36cab93d2962e23"
+    },
+    "human:GSE312129:GSM9338145": {
+      "gsm": "GSM9338145",
+      "title": "Multiome, SSc2, whole skin, GEX",
+      "source": "Whole skin",
+      "tissue": "Whole skin",
+      "condition": null,
+      "characteristics": [
+        "tissue: Whole skin"
+      ],
+      "url": "https://www.ncbi.nlm.nih.gov/geo/query/acc.cgi?acc=GSM9338145",
+      "softSha256": "b33e3b71ff626c888de0c2b720fd5f61ae3d01328d09e2c2cdf31a2092040019"
+    },
+    "human:GSE312129:GSM9338147": {
+      "gsm": "GSM9338147",
+      "title": "Multiome, SSc3, whole skin, GEX",
+      "source": "Whole skin",
+      "tissue": "Whole skin",
+      "condition": null,
+      "characteristics": [
+        "tissue: Whole skin"
+      ],
+      "url": "https://www.ncbi.nlm.nih.gov/geo/query/acc.cgi?acc=GSM9338147",
+      "softSha256": "6da51b887e2f96af4fe8352bdd5c5b3c4975ba02b0a6641b1ca06bc1132eab3c"
+    },
+    "human:GSE312129:GSM9338149": {
+      "gsm": "GSM9338149",
+      "title": "Multiome, SSc4, whole skin, GEX",
+      "source": "Whole skin",
+      "tissue": "Whole skin",
+      "condition": null,
+      "characteristics": [
+        "tissue: Whole skin"
+      ],
+      "url": "https://www.ncbi.nlm.nih.gov/geo/query/acc.cgi?acc=GSM9338149",
+      "softSha256": "6f8fe0da9990d1287e27eab2bacab210b88cbbfd06a7b74261ac2028ddc3438f"
+    },
+    "human:GSE312129:GSM9338151": {
+      "gsm": "GSM9338151",
+      "title": "Multiome, SSc5, whole skin, GEX",
+      "source": "Whole skin",
+      "tissue": "Whole skin",
+      "condition": null,
+      "characteristics": [
+        "tissue: Whole skin"
+      ],
+      "url": "https://www.ncbi.nlm.nih.gov/geo/query/acc.cgi?acc=GSM9338151",
+      "softSha256": "be272e6d72c66530d5791a544361f32d03b9318235d4882de04be1338b03edd5"
+    },
+    "human:GSE312129:GSM9338153": {
+      "gsm": "GSM9338153",
+      "title": "Multiome, SS62, whole skin, GEX",
+      "source": "Whole skin",
+      "tissue": "Whole skin",
+      "condition": null,
+      "characteristics": [
+        "tissue: Whole skin"
+      ],
+      "url": "https://www.ncbi.nlm.nih.gov/geo/query/acc.cgi?acc=GSM9338153",
+      "softSha256": "7b838c7a61ceff19fe1e9bce691de89642b32e4cedc22898f5c6974bf5520cfc"
+    },
+    "human:GSE312129:GSM9338155": {
+      "gsm": "GSM9338155",
+      "title": "Multiome, SSc7, whole skin, GEX",
+      "source": "Whole skin",
+      "tissue": "Whole skin",
+      "condition": null,
+      "characteristics": [
+        "tissue: Whole skin"
+      ],
+      "url": "https://www.ncbi.nlm.nih.gov/geo/query/acc.cgi?acc=GSM9338155",
+      "softSha256": "c44ce2944b3a916159a43f39bc5279ce38f3fe76e0dab37d5ca0667cc593a35a"
+    },
+    "human:GSE312129:GSM9338157": {
+      "gsm": "GSM9338157",
+      "title": "Multiome, SSc8, whole skin, GEX",
+      "source": "Whole skin",
+      "tissue": "Whole skin",
+      "condition": null,
+      "characteristics": [
+        "tissue: Whole skin"
+      ],
+      "url": "https://www.ncbi.nlm.nih.gov/geo/query/acc.cgi?acc=GSM9338157",
+      "softSha256": "09a6684d6c0268ad903b650142bc5ef313e2be9bc88c9679c7d8803358f58231"
+    },
+    "human:GSE312129:GSM9338159": {
+      "gsm": "GSM9338159",
+      "title": "Multiome, SSc9, whole skin, GEX",
+      "source": "Whole skin",
+      "tissue": "Whole skin",
+      "condition": null,
+      "characteristics": [
+        "tissue: Whole skin"
+      ],
+      "url": "https://www.ncbi.nlm.nih.gov/geo/query/acc.cgi?acc=GSM9338159",
+      "softSha256": "24b6c19f8e5675dd120881f0fc8117799c9f8c7bdfc07860359933ed3765e2d8"
+    },
+    "human:GSE312129:GSM9338161": {
+      "gsm": "GSM9338161",
+      "title": "Multiome, SSc10, whole skin, GEX",
+      "source": "Whole skin",
+      "tissue": "Whole skin",
+      "condition": null,
+      "characteristics": [
+        "tissue: Whole skin"
+      ],
+      "url": "https://www.ncbi.nlm.nih.gov/geo/query/acc.cgi?acc=GSM9338161",
+      "softSha256": "c2e3a76a92ef0c7d1f5f457cb5a081d8917eed6c0653a0a4b7e5fab9d980556e"
+    },
+    "human:GSE312129:GSM9338163": {
+      "gsm": "GSM9338163",
+      "title": "Multiome, HC1, whole skin, GEX",
+      "source": "Whole skin",
+      "tissue": "Whole skin",
+      "condition": null,
+      "characteristics": [
+        "tissue: Whole skin"
+      ],
+      "url": "https://www.ncbi.nlm.nih.gov/geo/query/acc.cgi?acc=GSM9338163",
+      "softSha256": "f48a26ca3d8d915fc045c2a6d235b559b5c0221654fb38456284c679fc583dde"
+    },
+    "human:GSE312129:GSM9338165": {
+      "gsm": "GSM9338165",
+      "title": "Multiome, HC2, whole skin, GEX",
+      "source": "Whole skin",
+      "tissue": "Whole skin",
+      "condition": null,
+      "characteristics": [
+        "tissue: Whole skin"
+      ],
+      "url": "https://www.ncbi.nlm.nih.gov/geo/query/acc.cgi?acc=GSM9338165",
+      "softSha256": "62e67bffa50eed4b9de273879a703236c68e84e7155d0e6d932270f1d7dd5f1c"
+    },
+    "human:GSE312129:GSM9338167": {
+      "gsm": "GSM9338167",
+      "title": "Multiome, HC3, whole skin, GEX",
+      "source": "Whole skin",
+      "tissue": "Whole skin",
+      "condition": null,
+      "characteristics": [
+        "tissue: Whole skin"
+      ],
+      "url": "https://www.ncbi.nlm.nih.gov/geo/query/acc.cgi?acc=GSM9338167",
+      "softSha256": "2011f8e98edcf7f480487d36b4bb7b0a40fee7384c78061f805b8fab1e3c7130"
+    },
+    "human:GSE312129:GSM9338169": {
+      "gsm": "GSM9338169",
+      "title": "Multiome, HC4, whole skin, GEX",
+      "source": "Whole skin",
+      "tissue": "Whole skin",
+      "condition": null,
+      "characteristics": [
+        "tissue: Whole skin"
+      ],
+      "url": "https://www.ncbi.nlm.nih.gov/geo/query/acc.cgi?acc=GSM9338169",
+      "softSha256": "8e62b4c901627c0279e90adc9020663dec55ff92af49ad0cdb9e54b27875e515"
+    }
+  }
+}

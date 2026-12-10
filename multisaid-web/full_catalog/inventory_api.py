@@ -82,11 +82,11 @@ def paged(data, offset, limit):
 
 
 class Inventory:
-    def __init__(self, root):
+    def __init__(self, root, assays=ASSAYS):
         self.root = root.resolve(strict=True)
         self.by_assay = {}
         self.facets = {}
-        for assay in ASSAYS:
+        for assay in assays:
             directory = self.root / assay
             records = json.loads((directory / "records.json").read_text(encoding="utf-8"))
             if not isinstance(records, list) or not records:
@@ -170,6 +170,21 @@ class Inventory:
         return {**record, "tools": [{key: val for key, val in tool.items() if key != "rows"}
                                    for tool in record["tools"].values()]}
 
+    def expression_profile(self, assay, raw):
+        if assay != "mirna":
+            raise RequestError("This resource is unavailable.", HTTPStatus.NOT_FOUND)
+        record = self.record(assay, parameters(raw, ("dataset",))["dataset"])
+        columns = record["tools"]["mature_expression"]["columns"]
+        database = self.root / assay / "query.sqlite3"
+        with closing(sqlite3.connect(database.as_uri() + "?mode=ro&immutable=1", uri=True)) as db:
+            # Each detected cluster is indexed once per alias. Return it once per sample.
+            result = db.execute("SELECT DISTINCT values_json FROM feature WHERE dataset=? AND tool=?",
+                                (record["id"], "mature_expression"))
+            rows = [checked_row(json.loads(value), columns) for value, in result]
+        if len(rows) != record["metrics"]["Detected mature clusters"]:
+            raise ValueError("Incomplete sample profile.")
+        return {"dataset": record["id"], "columns": columns, "rows": rows}
+
     def query(self, assay, raw):
         args = parameters(raw, ("dataset", "tool"), ("offset", "q", "chrom", "start", "end"))
         record = self.record(assay, args["dataset"])
@@ -208,7 +223,8 @@ class Inventory:
 
 
 def application(inventory):
-    routes = {"datasets": inventory.search, "detail": inventory.detail, "query": inventory.query}
+    routes = {"datasets": inventory.search, "detail": inventory.detail, "query": inventory.query,
+              "expression-profile": inventory.expression_profile}
 
     def dispatch(environ, respond):
         try:

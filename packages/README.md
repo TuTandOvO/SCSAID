@@ -15,6 +15,55 @@ python -m pip install ./packages/python
 /usr/local/bin/R CMD INSTALL ./packages/r
 ```
 
+## ATAC downstream results
+
+The ATAC downstream release includes donor-level values, fitted differential
+results and precomputed analyses. Each artifact in the immutable manifest
+has an ID, byte size and SHA-256 checksum. Inspect the metadata and scientific
+limitations for the relevant study and model before interpreting an effect.
+
+Install the Python package using a Python 3.10+ environment.
+
+```sh
+python -m pip install https://skin-multisaid.com/packages/multisaid-0.1.0-py3-none-any.whl
+```
+
+Install the R package and its dependencies in R.
+
+```r
+install.packages(c("curl", "digest", "jsonlite"), repos = "https://cloud.r-project.org")
+install.packages("https://skin-multisaid.com/packages/multisaid_0.1.1.tar.gz",
+                 repos = NULL, type = "source")
+```
+
+List artifacts for GSE312129 and save its complete paired donor table using
+either client. Run these examples in an existing writable directory.
+
+```python
+from pathlib import Path
+from multisaid import list_artifacts, download
+
+url = "https://skin-multisaid.com/data/20261204-atac-downstream-v1/release-manifest.json"
+rows = {r["id"]: r for r in list_artifacts(url)}
+print([k for k in rows if "GSE312129" in k])
+key = "paired/GSE312129/donor-values"
+download(url, key, Path(rows[key]["path"]).name)
+```
+
+```r
+library(multisaid)
+url <- "https://skin-multisaid.com/data/20261204-atac-downstream-v1/release-manifest.json"
+rows <- list_artifacts(url)
+grep("GSE312129", names(rows), value = TRUE)
+key <- "paired/GSE312129/donor-values"
+download_artifact(url, key, basename(rows[[key]]$path))
+```
+
+Use `paired/GSE312129/associations` for the corresponding peak–gene
+associations. The full differential accessibility table for the whole-skin
+model is `differential/GSE312129_whole_main/regions`. Its donor design table
+is `differential/GSE312129_whole_main/design`.
+
 ## Python
 
 ```python

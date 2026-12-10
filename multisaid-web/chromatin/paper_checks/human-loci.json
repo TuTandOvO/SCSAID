@@ -1,0 +1,327 @@
+[
+  {
+    "study": "GSE111009",
+    "figure": "3A",
+    "paper": "https://pmc.ncbi.nlm.nih.gov/articles/PMC6615668/#F3",
+    "gene": "GDNF",
+    "transcript": "NM_000514.4",
+    "chrom": "chr5",
+    "tssBoundary": 37840041,
+    "groups": {
+      "DMSO": [
+        "GSM3020117",
+        "GSM3020118",
+        "GSM3020119"
+      ],
+      "Nutlin3A": [
+        "GSM3020121",
+        "GSM3020122",
+        "GSM3020123"
+      ]
+    },
+    "assembly": "GRCh38",
+    "start": 37838541,
+    "end": 37841541,
+    "window": "Three kb around the RefSeq Curated transcript boundary, zero-based, half-open.",
+    "reference": "https://hgdownload.soe.ucsc.edu/goldenPath/hg38/database/ncbiRefSeqCurated.txt.gz",
+    "measurements": [
+      {
+        "group": "DMSO",
+        "sample": "GSM3020117",
+        "title": "CHIPseq-Skin Fibroblast-treated with DMSO-CHIP for H3K4me2",
+        "target": "H3K4me2",
+        "experiment": "EXP__human__CHIP__H3K4me2__GSE111009__GSE111009_H3K4me2_Skin_Fibroblas__8852fb0bed",
+        "meanCPMCovered": 0.6043312484820684,
+        "coveredBases": 3000,
+        "windowBases": 3000,
+        "meanCPMWholeWindow": 0.6043312484820684,
+        "overlappingPeaks": [
+          [
+            37839489,
+            37839871
+          ],
+          [
+            37840187,
+            37840671
+          ]
+        ]
+      },
+      {
+        "group": "DMSO",
+        "sample": "GSM3020118",
+        "title": "CHIPseq-Skin Fibroblast-treated with DMSO-CHIP for H3K4me3",
+        "target": "H3K4me3",
+        "experiment": "EXP__human__CHIP__H3K4me3__GSE111009__GSE111009_H3K4me3_Skin_Fibroblas__2d0fb71ac0",
+        "meanCPMCovered": 1.0595473600098242,
+        "coveredBases": 3000,
+        "windowBases": 3000,
+        "meanCPMWholeWindow": 1.0595473600098242,
+        "overlappingPeaks": [
+          [
+            37838104,
+            37838669
+          ],
+          [
+            37838104,
+            37838669
+          ],
+          [
+            37838104,
+            37838669
+          ],
+          [
+            37838869,
+            37840066
+          ],
+          [
+            37838869,
+            37840066
+          ],
+          [
+            37838869,
+            37840066
+          ],
+          [
+            37838869,
+            37840066
+          ],
+          [
+            37840148,
+            37840595
+          ]
+        ]
+      },
+      {
+        "group": "DMSO",
+        "sample": "GSM3020119",
+        "title": "CHIPseq-Skin Fibroblast-treated with DMSO-CHIP for H3K27ac",
+        "target": "H3K27ac",
+        "experiment": "EXP__human__CHIP__H3K27ac__GSE111009__GSE111009_H3K27ac_Skin_Fibroblas__f29fec1a8d",
+        "meanCPMCovered": 0.37418388641625644,
+        "coveredBases": 3000,
+        "windowBases": 3000,
+        "meanCPMWholeWindow": 0.37418388641625644,
+        "overlappingPeaks": [
+          [
+            37839348,
+            37840542
+          ],
+          [
+            37839348,
+            37840542
+          ],
+          [
+            37839348,
+            37840542
+          ],
+          [
+            37839348,
+            37840542
+          ]
+        ]
+      },
+      {
+        "group": "Nutlin3A",
+        "sample": "GSM3020121",
+        "title": "CHIPseq-Skin Fibroblast-treated with Nutlin3A-CHIP for H3K4me2",
+        "target": "H3K4me2",
+        "experiment": "EXP__human__CHIP__H3K4me2__GSE111009__GSE111009_H3K4me2_Skin_Fibroblas__e4cead1062",
+        "meanCPMCovered": 0.5675126267758509,
+        "coveredBases": 3000,
+        "windowBases": 3000,
+        "meanCPMWholeWindow": 0.5675126267758509,
+        "overlappingPeaks": [
+          [
+            37839555,
+            37839879
+          ],
+          [
+            37840226,
+            37840605
+          ],
+          [
+            37840226,
+            37840605
+          ]
+        ]
+      },
+      {
+        "group": "Nutlin3A",
+        "sample": "GSM3020122",
+        "title": "CHIPseq-Skin Fibroblast-treated with Nutlin3A-CHIP for H3K4me3",
+        "target": "H3K4me3",
+        "experiment": "EXP__human__CHIP__H3K4me3__GSE111009__GSE111009_H3K4me3_Skin_Fibroblas__b6d1c51920",
+        "meanCPMCovered": 1.3575928640166919,
+        "coveredBases": 3000,
+        "windowBases": 3000,
+        "meanCPMWholeWindow": 1.3575928640166919,
+        "overlappingPeaks": [
+          [
+            37838085,
+            37840578
+          ],
+          [
+            37838085,
+            37840578
+          ],
+          [
+            37838085,
+            37840578
+          ],
+          [
+            37838085,
+            37840578
+          ],
+          [
+            37838085,
+            37840578
+          ],
+          [
+            37838085,
+            37840578
+          ],
+          [
+            37838085,
+            37840578
+          ]
+        ]
+      },
+      {
+        "group": "Nutlin3A",
+        "sample": "GSM3020123",
+        "title": "CHIPseq-Skin Fibroblast-treated with Nutlin3A-CHIP for H3K27ac",
+        "target": "H3K27ac",
+        "experiment": "EXP__human__CHIP__H3K27ac__GSE111009__GSE111009_H3K27ac_Skin_Fibroblas__23ff70a5d1",
+        "meanCPMCovered": 0.3824591337032616,
+        "coveredBases": 3000,
+        "windowBases": 3000,
+        "meanCPMWholeWindow": 0.3824591337032616,
+        "overlappingPeaks": [
+          [
+            37839466,
+            37840624
+          ],
+          [
+            37839466,
+            37840624
+          ]
+        ]
+      }
+    ]
+  },
+  {
+    "study": "GSE226425",
+    "figure": "7C,D",
+    "paper": "https://pmc.ncbi.nlm.nih.gov/articles/PMC10710069/#fig07",
+    "gene": "S100A8",
+    "transcript": "NM_002964.5",
+    "chrom": "chr1",
+    "tssBoundary": 153391073,
+    "groups": {
+      "Healthy": [
+        "GSM7074767",
+        "GSM7074768"
+      ],
+      "HS": [
+        "GSM7074769",
+        "GSM7074770",
+        "GSM7074771"
+      ]
+    },
+    "assembly": "GRCh38",
+    "start": 153389573,
+    "end": 153392573,
+    "window": "Three kb around the RefSeq Curated transcript boundary, zero-based, half-open.",
+    "reference": "https://hgdownload.soe.ucsc.edu/goldenPath/hg38/database/ncbiRefSeqCurated.txt.gz",
+    "measurements": [
+      {
+        "group": "Healthy",
+        "sample": "GSM7074767",
+        "title": "H3K27ac Healthy 1",
+        "target": "H3K27ac",
+        "experiment": "EXP__human__CUTRUN__H3K27ac__GSE226425__GSE226425_H3K27ac_Healthy_1__8e363d882d",
+        "meanCPMCovered": 0.09128090651084979,
+        "coveredBases": 3000,
+        "windowBases": 3000,
+        "meanCPMWholeWindow": 0.09128090651084979,
+        "overlappingPeaks": [
+          [
+            153390885,
+            153391171
+          ]
+        ]
+      },
+      {
+        "group": "Healthy",
+        "sample": "GSM7074768",
+        "title": "H3K27ac Healthy 2",
+        "target": "H3K27ac",
+        "experiment": "EXP__human__CUTRUN__H3K27ac__GSE226425__GSE226425_H3K27ac_Healthy_2__73f16c0cc2",
+        "meanCPMCovered": 0.06017058272038897,
+        "coveredBases": 3000,
+        "windowBases": 3000,
+        "meanCPMWholeWindow": 0.06017058272038897,
+        "overlappingPeaks": []
+      },
+      {
+        "group": "HS",
+        "sample": "GSM7074769",
+        "title": "H3K27ac HS 1",
+        "target": "H3K27ac",
+        "experiment": "EXP__human__CUTRUN__H3K27ac__GSE226425__GSE226425_H3K27ac_HS_1__1adb7c44bf",
+        "meanCPMCovered": 0.8164973942413926,
+        "coveredBases": 3000,
+        "windowBases": 3000,
+        "meanCPMWholeWindow": 0.8164973942413926,
+        "overlappingPeaks": [
+          [
+            153390178,
+            153390397
+          ],
+          [
+            153390605,
+            153391143
+          ],
+          [
+            153390605,
+            153391143
+          ]
+        ]
+      },
+      {
+        "group": "HS",
+        "sample": "GSM7074770",
+        "title": "H3K27ac HS 2",
+        "target": "H3K27ac",
+        "experiment": "EXP__human__CUTRUN__H3K27ac__GSE226425__GSE226425_H3K27ac_HS_2__6dbf4a50ea",
+        "meanCPMCovered": 0.6504183388600747,
+        "coveredBases": 3000,
+        "windowBases": 3000,
+        "meanCPMWholeWindow": 0.6504183388600747,
+        "overlappingPeaks": [
+          [
+            153390586,
+            153391083
+          ]
+        ]
+      },
+      {
+        "group": "HS",
+        "sample": "GSM7074771",
+        "title": "H3K27ac HS 3",
+        "target": "H3K27ac",
+        "experiment": "EXP__human__CUTRUN__H3K27ac__GSE226425__GSE226425_H3K27ac_HS_3__0eff567945",
+        "meanCPMCovered": 0.4842916609446208,
+        "coveredBases": 3000,
+        "windowBases": 3000,
+        "meanCPMWholeWindow": 0.4842916609446208,
+        "overlappingPeaks": [
+          [
+            153390587,
+            153390877
+          ]
+        ]
+      }
+    ]
+  }
+]

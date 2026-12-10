@@ -115,12 +115,17 @@
         return '/api/downstream/'+route+'?'+args;
     }
     async function read(route, params, signal) {
-        const res = await fetch(api(route,params), {headers:{Accept:'application/json'},signal});
-        if (!res.ok) {
-            const error = await res.json().catch(()=>({}));
-            throw Error(typeof error.error === 'string' ? error.error : 'HTTP '+res.status+' while reading '+route+'.');
+        const finishLoading = window.MultiSAIDLoading?.start('Loading analysis…', {signal});
+        try {
+            const res = await fetch(api(route,params), {headers:{Accept:'application/json'},signal});
+            if (!res.ok) {
+                const error = await res.json().catch(()=>({}));
+                throw Error(typeof error.error === 'string' ? error.error : 'HTTP '+res.status+' while reading '+route+'.');
+            }
+            return await res.json();
+        } finally {
+            finishLoading?.();
         }
-        return res.json();
     }
     function feedback(text) {
         const p = note(text); p.setAttribute('role','status'); return p;

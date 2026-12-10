@@ -1,0 +1,355 @@
+{
+  "archive": "chip-cut-v1.0.0-20260919",
+  "studies": {
+    "GSE104809": {
+      "title": "Genome-wide mapping of H3K79me2 in EPZ5676-treated lymphatic endothelial cells [ChIP-Seq]",
+      "design": "We perform ChIP-Seq (H3K79me2) in mouse primary skin LECs (DMSO-treated vs EPZ5676-treated).",
+      "pmids": [
+        "31908356"
+      ],
+      "source": "https://www.ncbi.nlm.nih.gov/geo/query/acc.cgi?acc=GSE104809"
+    },
+    "GSE111009": {
+      "title": "Cell type-dependent control of enhancer and p53 transcriptional activity by p63",
+      "design": "p53 transcriptome: RNA-Seq and ChIP-Seq",
+      "pmids": [
+        "31113863",
+        "38766006"
+      ],
+      "source": "https://www.ncbi.nlm.nih.gov/geo/query/acc.cgi?acc=GSE111009"
+    },
+    "GSE112457": {
+      "title": "Polycomb repressive complex 1 (PRC1) role in skin epithelium development [ChIP-seq Ring1b, Suz12, H3K27me3]",
+      "design": "Newborn mouse epidermal cells  were FACS purified from Ring1a-/- Ring1b-/I53A mutants and Controls. Immunoprecipitated chromatin was analyzed by ChIP-seq.",
+      "pmids": [
+        "29727681"
+      ],
+      "source": "https://www.ncbi.nlm.nih.gov/geo/query/acc.cgi?acc=GSE112457"
+    },
+    "GSE116721": {
+      "title": "Gene expression, epigenetic modification, and chromatin landscape of skin dermal cells in different body positions [ChIP-Seq]",
+      "design": "Examination of gene expression in wt/wt ear epidermal cells, wt/wt dorsal epidermal cells, and wt/koa ear epidermal  cells; Examination of gene expression and 2 histone modification in wt/wt ear dermal cells, wt/wt dorsal dermal cells, and wt/koa ear dermal cells; examination of CTCF binding in wt/wt ear dermal cells and wt/wt dorsal dermal cells; examination of chromatin interaction using Hoxc as viewpoint in wt/wt ear dermal cells and wt/koa ear dermal cells.",
+      "pmids": [
+        "30122476"
+      ],
+      "source": "https://www.ncbi.nlm.nih.gov/geo/query/acc.cgi?acc=GSE116721"
+    },
+    "GSE118633": {
+      "title": "SAMMY-seq, H3K9me3 and H3K27me3 ChIP-seq and RNA-seq of control and progeria fibroblasts",
+      "design": "Using SAMMY-seq we analyzed Hutchinson-Gilford progeria syndrome (HGPS) skin fibroblasts and normal control fibroblasts. Additionally we carried out ChIP-seq for the H3K9me3 and H3K27me3 histone modifications and RNA-seq for the characterization of transcriptome changes on the same HGPS and control fibroblasts.  Human raw data will be uploaded to dbGaP",
+      "pmids": [
+        "33293552"
+      ],
+      "source": "https://www.ncbi.nlm.nih.gov/geo/query/acc.cgi?acc=GSE118633"
+    },
+    "GSE133560": {
+      "title": "LSD1 inhibition promotes epithelial differentiation through derepression of fate- determining transcription factors [ChIP-seq]",
+      "design": "Examination of LSD1 (KDM1A) genome-wide binding and H3K4me1/H3K4me2 deposition upon pharmacological inhibition of LSD1 enzymatic activity in normal human epidermal keratinocytes (NHEK)  Please note that each processed data was generated from both *4624 and *4625 replicates and is linked to the corresponding *4624 sample records.",
+      "pmids": [
+        "31433976"
+      ],
+      "source": "https://www.ncbi.nlm.nih.gov/geo/query/acc.cgi?acc=GSE133560"
+    },
+    "GSE135145": {
+      "title": "NFI Transcription Factors Govern Stem Cell Chromatin Accessibility and Guard Against Irreversible Hair Loss [ChIP-seq]",
+      "design": "Mouse hair follicle stem cells were purified from Sox9-CreER;NFIBfl/fl;NFIXfl/fl and WT littermate mice at P70 2nd telogen. The sorted cells were analyzed by ChIPseq.",
+      "pmids": [
+        "32393888"
+      ],
+      "source": "https://www.ncbi.nlm.nih.gov/geo/query/acc.cgi?acc=GSE135145"
+    },
+    "GSE143519": {
+      "title": "Heterochromatin-driven nuclear softening protects the genome against mechanical stress-induced damage",
+      "design": "Total RNA from 3 biological replicates of control cells and cells stretched for 30 and 360 minutes. Paired-end sequencing 100bp reads HiSeq2000. H3K9me3 chromatin immunoprecipitation paired-end 100 bp reads NovaSeq6000",
+      "pmids": [
+        "32302590"
+      ],
+      "source": "https://www.ncbi.nlm.nih.gov/geo/query/acc.cgi?acc=GSE143519"
+    },
+    "GSE148619": {
+      "title": "Niche stiffening compromises stem cell potential during aging by reducing chromatin accessibility at bivalent promoters",
+      "design": "Total RNA from 3 biological replicates of CD34+ Ia6+ sorted hair follicle stem cells from 6 and 24 months old mice . Paired-end sequencing 150bp reads HiSeq3000. ATAC-seq from 4 biological replicates of sorted hair follicle stem cells from 6 and 24 months old mice. Paired-end sequencing 75bp reads HiSeq4000. H3K27me3 ChIP-seq from 3 biological replicates, and H3K4me3 and Pol2 ChIP-seq from 2 biological replicates of sorted hair follicle stem cells from 6 and 24 months old mice. Paired-end sequencing 100bp reads NovaSeq6000.",
+      "pmids": [
+        "34239060"
+      ],
+      "source": "https://www.ncbi.nlm.nih.gov/geo/query/acc.cgi?acc=GSE148619"
+    },
+    "GSE157340": {
+      "title": "Direct reprogramming of human fibroblasts to expandable induced dopaminergic neuronal progenitors for Parkinson’s disease therapy [ChIP-seq]",
+      "design": "Induced dopaminergic neuronal progenitors were directly reprogrammed from fibroblasts (Fb).  Samples at day-0, 16 of reprogramming cells, and isolated hiDP after reprogramming were harvested to track changes during hiDP reprogramming.",
+      "pmids": [],
+      "source": "https://www.ncbi.nlm.nih.gov/geo/query/acc.cgi?acc=GSE157340"
+    },
+    "GSE159765": {
+      "title": "Polycomb repressive complex 1 and 2 (PRC1 and PRC2) role in controling skin pigmentation [ChIP-Seq]",
+      "design": "Back skin epithelium was purified from P71 control mice by FACS sorting.  Immunoprecipitated chromatin was analyzed by ChIP-seq.",
+      "pmids": [],
+      "source": "https://www.ncbi.nlm.nih.gov/geo/query/acc.cgi?acc=GSE159765"
+    },
+    "GSE161076": {
+      "title": "H3K27Ac modification and gene expression in psoriasis",
+      "design": "ChIP-seq with anti H3K27Ac and mRNA array was applied on skin biopsies from psoriasis patients, both from the lesion and from adjacent non-lesion skin. in parallel to skin biopsies from healthy match volunteers.",
+      "pmids": [
+        "34281744"
+      ],
+      "source": "https://www.ncbi.nlm.nih.gov/geo/query/acc.cgi?acc=GSE161076"
+    },
+    "GSE165840": {
+      "title": "Epigenetic regulation of gene expression in mouse skin after ionizing radiation damage",
+      "design": "Expression profile difference between back skin in their hair anagen after IR treatment.",
+      "pmids": [
+        "37414246"
+      ],
+      "source": "https://www.ncbi.nlm.nih.gov/geo/query/acc.cgi?acc=GSE165840"
+    },
+    "GSE171596": {
+      "title": "Establishment, Maintenance and Recall of Inflammatory Memory",
+      "design": "ATAC-Seq, CUT&RUN, ChIP-seq",
+      "pmids": [
+        "34320411"
+      ],
+      "source": "https://www.ncbi.nlm.nih.gov/geo/query/acc.cgi?acc=GSE171596"
+    },
+    "GSE181394": {
+      "title": "Chromatin remodeling governs postnatal maturation in dermal fibroblasts [ATAC and ChIP]",
+      "design": "To define the temporal changes in chromatin accessibility and H3K27ac modification of freshly FACS-sorted CD140a+CD26+ papillary fibroblasts after birth, mouse back skin was harvested and the dermis was dissociated into single-cell suspension at postnatal day 0, 2 and 4 (PD0, PD2, PD4), or postnatal day 4 after intraperitoneal TSA treatment for 4 days (TPD4, 5μg/g body weight). ATAC-seq library and H3K27ac and input control ChIP-seq library were prepared. Library was sequenced using Illumina HiSeq 2500 platform using a paired-end setting. Transcripts were mapped to the mm10 reference genome (UCSC).",
+      "pmids": [],
+      "source": "https://www.ncbi.nlm.nih.gov/geo/query/acc.cgi?acc=GSE181394"
+    },
+    "GSE206556": {
+      "title": "Epigenetic modules governing skin epidermal homeostasis [III]",
+      "design": "Chromatin profiling: Chromatin accessiility and chromosome conformation profiling in basal and suprabasal fractions of skin epidermis; Histone and transcription factor occupancy profiling for suprabasal cells in mouse neonate skin epidermis",
+      "pmids": [
+        "36708949"
+      ],
+      "source": "https://www.ncbi.nlm.nih.gov/geo/query/acc.cgi?acc=GSE206556"
+    },
+    "GSE212824": {
+      "title": "DNA dioxygenases Tet2/3 control epithelial differentiation [CUT&TAG]",
+      "design": "CUTANA™ CUT&Tag kit is purchased from Epicypher and the assay is carried out as the described manual. Briefly, nuclei of 100K sorted hair matrix keratinocytes are isolated with Nuclear Extraction Buffer (20 mM HEPES-KOH pH 7.9, 10 mM KCl, 0.1% TritonX-100, 20% Glycerol, 0.5 mM Spermidine and 1x cOmplete™ Protease Inhibitor Cocktail) and attached to Concanavalin A linked magnetic beads which are activated with Bead Activation Buffer (20 mM HEPES-KOH pH 7.9, 10 mM KCl, 1mM CaCl2, 1 mM MnCl2), and beads attaching nuclei are incubated with 0.5 µg of primary antibody in the Digitonin150 Buffer (20 mM HEPES pH 7.5, 150 mM NaCl, 0.5 mM Spermidine, 0.01% Digitonin, and 1x cOmplete™ Protease Inhibitor Cocktail) containing 2 mM EDTA at 4 °C with gentle shaking for overnight and 0.5 µg of secondary antibodies in Digitonin150 Buffer at room temperature for 30 minutes successively. After washed twice with Digitonin150 Buffer, beads are incubated with 2.5 μl of pAG-Tn5 in Wash300 Buffer (20 mM HEPES pH 7.5, 300 mM NaCl, 0.5 mM Spermidine, and 1x cOmplete™ Protease Inhibitor Cocktail) containing 0.01% Digitonin at room temperature for 1 hour.  Beads attaching nuclei are washed with Wash300 Buffer containing Digitonin twice and incubated in Wash300 Buffer containing 10 mM MgCl2 at 37 °C for 1 hour to perform chromatin tagmentation. Beads are washed with TAPS Buffer (10 mM TAPS, pH 8.5 and 0.2 mM EDTA), and the DNA is released in 5 μl of SDS Release Buffer (10 mM TAPS, pH 8.5 and 0.1% SDS) at 55 °C for 1 hour and quenched with 15 μl of 0.67% Triton-X 100. DNA libraries are amplified for 18-21 cycles with 25 μl of NEBNext® High-Fidelity 2x PCR Master Mix (NEB, #M0541) and 2.5 μl of unique i5 and i7 index primers for Illumina. Paired-end sequencing is performed in Illumina NextSeq2000 P2 PE50 system (2 x 50bp). Antibodies: Dlx3 (Abcam, #ab66390), Lef1 (Cell Signaling, #2230), Pol2Ser5 (Abcam, #ab5408), CTCF (Diagenode, #C15410210), H3K4me1 (Diagenode, #C1541094), H3K4me3 (Abcam, #ab12209), H3K27ac (Abcam, #ab4729) and H3K27me3 (Millipore, #07-449).",
+      "pmids": [
+        "36630508"
+      ],
+      "source": "https://www.ncbi.nlm.nih.gov/geo/query/acc.cgi?acc=GSE212824"
+    },
+    "GSE214436": {
+      "title": "MOF-mediated histone H4 lysine 16 acetylation governs mitochondrial and ciliary functions by controlling promoter interactions (ChIP-Seq)",
+      "design": "ChIP-Seq",
+      "pmids": [
+        "37479688"
+      ],
+      "source": "https://www.ncbi.nlm.nih.gov/geo/query/acc.cgi?acc=GSE214436"
+    },
+    "GSE226425": {
+      "title": "Epigenetic Switch Reshapes Epithelial Stem/Progenitor Cells Signatures and Contributes to Inflammatory Programming in Hidradenitis Suppurativa [CUT&RUN]",
+      "design": "1) The Institutional Review Board of the University of Alabama at Birmingham approved the protocol (IRB-300005214) for obtaining surgically discarded skin tissues from heathy and HS (Hurley II/III stage) subjects. Surgical excisions from 4 patients with HS (axillary or groin lesions) and 2 healthy controls (discarded tissue from breast or abdominoplasty reduction surgery) were collected. 2) The Institutional Review Board of the University of Alabama at Birmingham approved the protocol (IRB-300005214) for obtaining surgically discarded skin tissues from heathy and HS (Hurley II/III stage) subjects. Surgical excisions from 3 patients with HS (axillary or groin lesions) and 2 healthy controls (discarded tissue from breast or abdominoplasty reduction surgery) were collected.",
+      "pmids": [
+        "38011564",
+        "40722672"
+      ],
+      "source": "https://www.ncbi.nlm.nih.gov/geo/query/acc.cgi?acc=GSE226425"
+    },
+    "GSE226567": {
+      "title": "Epigenetic regulation of embryonic skin development",
+      "design": "Phan, Quan",
+      "pmids": [
+        "37602956"
+      ],
+      "source": "https://www.ncbi.nlm.nih.gov/geo/query/acc.cgi?acc=GSE226567"
+    },
+    "GSE226578": {
+      "title": "Stem Cell Activity-Coupled Suppression of Endogenous Retrovirus Governs Adult Tissue Regeneration [ChIP-seq/hMeDIP]",
+      "design": "Chromatin immunoprecipitation DNA-sequencing (ChIP-seq) for Setdb1 in MIK cells and P30 mouse hair follicle cells; for H3K9me3 in P30 mouse hair follicle cells or in P0 mouse skin epithelium. Hydroxymethylated DNA Immunoprecipitation (hMeDIP) in P30 mouse hair follicle cells or in P0 mouse skin epithelium.",
+      "pmids": [
+        "39476839"
+      ],
+      "source": "https://www.ncbi.nlm.nih.gov/geo/query/acc.cgi?acc=GSE226578"
+    },
+    "GSE227262": {
+      "title": "Epigenetic regulation of embryonic skin development (H3K27me3 ChIP-Seq)",
+      "design": "Chromatin immunoprecipitation DNA-sequencing (ChIP-seq) for H3K27me3 Fibroblasts at various time points.",
+      "pmids": [
+        "37602956"
+      ],
+      "source": "https://www.ncbi.nlm.nih.gov/geo/query/acc.cgi?acc=GSE227262"
+    },
+    "GSE245773": {
+      "title": "ASH2L mediates epidermal differentiation and hair follicle morphogenesis via the regulation of the Notch signaling pathway activity [CUT&Tag]",
+      "design": "We performed  H3K4me3 modification profiling of FACS-sorted integrin α6-positive EP cells in P0 control mice (K14Cre,Ash2lF/+) by CUT&Tag-seq.",
+      "pmids": [],
+      "source": "https://www.ncbi.nlm.nih.gov/geo/query/acc.cgi?acc=GSE245773"
+    },
+    "GSE261527": {
+      "title": "Role of CASZ1 in keratinocyte differentiation [CUT&RUN]",
+      "design": "Differentiated human epidermal keratinocytes  were  isolated and analyzeb by CUT&RUN.",
+      "pmids": [],
+      "source": "https://www.ncbi.nlm.nih.gov/geo/query/acc.cgi?acc=GSE261527"
+    },
+    "GSE279014": {
+      "title": "H2AK119ub dynamics controls hair follicle stem cell quiescence [CUT&Seq]",
+      "design": "C57BL6/J (wild type) mice were acquired from either The Jackson Laboratory or Charles River Laboratories and aged till P56., The back skin was collected and the adipose layer from the dorsal side was scraped off using a surgical scalpel. The scraped skin sample was washed with PBS prior to incubation with 0.25% Trypsin/EDTA at 37°C for 1 hour on a rotation plate set at 60 r.p.m. After incubation, the epidermal cells, including the HFSCs, was scraped off from the trypsinized skin into the plate. 25 mLs of E-media was added to the cell suspension and was then sequentially strained through 100μm and 40μm filters. The cell pellet was washed twice with DPBS before proceeding with staining with cell surface markers. The cells were stained with 1:200 PerCP-Cy5.5-Sca1 (Thermo Fisher Scientific, 45-5981-82), 1:200 FITC-α6-integrin (eBioscience, 11-0493-81), 1:100 APC-EpCAM (Biolegend, 324207) and 1:20 Alexa700-CD34 (eBioscience, 56-0341-82) in staining buffer (HBSS + 2% Fetal Bovine Serum) for 30 minutes on ice and then washed twice with DPBS before cell sorting. HFSCs were sorted by gating on EpCAM (+), Sca1(-), α6-integrin(high) and CD34(+).",
+      "pmids": [
+        "41413035"
+      ],
+      "source": "https://www.ncbi.nlm.nih.gov/geo/query/acc.cgi?acc=GSE279014"
+    },
+    "GSE279042": {
+      "title": "Reprogramming of epidermal keratinocytes by PITX1 transforms the cutaneous cellular landscape and promotes wound healing [CUT&Tag]",
+      "design": "Whole murine dorsal skin (healthy, Control and PITX1+) was dissociated into single cells and processed for CUT&Tag-seq.",
+      "pmids": [
+        "39480496"
+      ],
+      "source": "https://www.ncbi.nlm.nih.gov/geo/query/acc.cgi?acc=GSE279042"
+    },
+    "GSE288574": {
+      "title": "Convergence of aging- and rejuvenation-related epigenetic alterations on PRC2 targets [ChIP-Seq]",
+      "design": "ChIP-Seq for H3K27me3 and H3K9me2 histone marks in isolated epidermis from tail skin collected from old (22 months) and young (3 months) C57BL/6 mice.",
+      "pmids": [
+        "41667860"
+      ],
+      "source": "https://www.ncbi.nlm.nih.gov/geo/query/acc.cgi?acc=GSE288574"
+    },
+    "GSE294069": {
+      "title": "BMAL1 and YAP cooperate to hijack enhancers and promote inflammation in the aged epidermis [ChIP-Seq 1]",
+      "design": "ChIP-seq of H3K4me3 and H3K27ac of adult (18-25 weeks old) and aged (80-90 weeks old) mouse epidermis at Zeitgeber time 4 (ZT4).",
+      "pmids": [
+        "42618772"
+      ],
+      "source": "https://www.ncbi.nlm.nih.gov/geo/query/acc.cgi?acc=GSE294069"
+    },
+    "GSE294850": {
+      "title": "Utx (Kdm6a) promotes differentiation non-catalytically in somatic self-renewing epithelia [CUT&RUN]",
+      "design": "Kdm6a (Utx) was deleted in the keratin-14 expressing tissues of mice via Krt14-Cre recombination",
+      "pmids": [
+        "40372430"
+      ],
+      "source": "https://www.ncbi.nlm.nih.gov/geo/query/acc.cgi?acc=GSE294850"
+    },
+    "GSE294851": {
+      "title": "Utx (Kdm6a) promotes differentiation non-catalytically in somatic self-renewing epithelia [ChIP-seq]",
+      "design": "Kdm6a (Utx) was deleted in the keratin-14 expressing tissues of mice via Krt14-Cre recombination",
+      "pmids": [
+        "40372430"
+      ],
+      "source": "https://www.ncbi.nlm.nih.gov/geo/query/acc.cgi?acc=GSE294851"
+    },
+    "GSE300343": {
+      "title": "H3K9me3 controls epidermis development by repressing RNA Pol II activity on key promoters and enhancers [CUT&Run]",
+      "design": "Suv39h1,SUv39h2,Setdb1 triple knockout was induced in embryonic basal cells to deplete H3K9me3 and then CUT&RUN was performed on sorted Epcam+α6+ double positive basal cells at E15.5, using H3K9me3 antibodies and IgG as control",
+      "pmids": [
+        "42140939"
+      ],
+      "source": "https://www.ncbi.nlm.nih.gov/geo/query/acc.cgi?acc=GSE300343"
+    },
+    "GSE302477": {
+      "title": "Inhibiting LSD1 unlocks retinoid AP-1 programming to activate epithelial immunity and skin tumor suppression [CreERTCutRun]",
+      "design": "Cut&Run for H3K4me2 of adult mouse dorsal epidermis isolated from K14 Cre-ERT WT/Control or K14 Cre-ERT Lsd1 KO mice harvested 6 weeks post tamoxifen induction (ie 13-14 wks of age)",
+      "pmids": [
+        "41817619"
+      ],
+      "source": "https://www.ncbi.nlm.nih.gov/geo/query/acc.cgi?acc=GSE302477"
+    },
+    "GSE302483": {
+      "title": "Inhibiting LSD1 unlocks retinoid AP-1 programming to activate epithelial immunity and skin tumor suppression [CutRun_LSD1i48h]",
+      "design": "Cut&Run for H3K4me2 of adult mouse dorsal epidermis isolated from H2O or LSD1i treated mice harvested after 48h of treatment",
+      "pmids": [
+        "41817619"
+      ],
+      "source": "https://www.ncbi.nlm.nih.gov/geo/query/acc.cgi?acc=GSE302483"
+    },
+    "GSE305083": {
+      "title": "Oncogenic Ras drives EED degradation and PRC2 dysfunction to promote aggressive squamous cell carcinoma [human CUT & RUN]",
+      "design": "The H3K27me3 and PRC2 complex CUT&RUN in normal human skin and A431 transplant tumors, 400,000 FACS-enriched epidermal  cells were isolated from the human skin . 400,000 FACS-enriched A431 cells were isolated from tumors of A431transplant. CUT&RUN used the CUTANA™ ChIC/CUT&RUN Kit for FACS-isolated epidermal cells or A431 cells. Sequencing libraries were generated using NEBNext Ultra II DNA Library Prep Kit for Illumina",
+      "pmids": [
+        "42443217"
+      ],
+      "source": "https://www.ncbi.nlm.nih.gov/geo/query/acc.cgi?acc=GSE305083"
+    },
+    "GSE306498": {
+      "title": "Cell-type-specific RNA Pol II activity maps in intact-tissues: gateway to mammalian gene regulatory mechanisms in vivo [CUT&RUN]",
+      "design": "To confirm motif enrichment and active enhancers, CUT&RUN was performed on newborn mouse skin keratinocytes using BRD4, NRF1, KLF3, and H3K27ac antibodies.",
+      "pmids": [
+        "41118769"
+      ],
+      "source": "https://www.ncbi.nlm.nih.gov/geo/query/acc.cgi?acc=GSE306498"
+    },
+    "GSE31239": {
+      "title": "Genome-wide maps of histone modifications unwind in vivo chromatin states of the hair follicle lineage [ChIP-Seq]",
+      "design": "Quiescent hair follicle stem cells (qHF-SCs), activated hair follicle stem cells (aHF-SCs) and transient-amplifying matrix cells (HF-TACs) were FACS-purified for ChIP-sequcencing.",
+      "pmids": [
+        "21885018"
+      ],
+      "source": "https://www.ncbi.nlm.nih.gov/geo/query/acc.cgi?acc=GSE31239"
+    },
+    "GSE318406": {
+      "title": "H3K9me3 controls epidermis development by repressing RNA Pol II activity on key promoters and enhancers [CUT&Run - Temporal]",
+      "design": "Epcam+α6+ epidermal cells were sorted from E12.5, E14.5 and E16.5 wild type mouse embryos for CUT&RUN profiling. Anti-H3K9me3 antibody was used for experimental group and anti-IgG antibody was used for control group.",
+      "pmids": [
+        "42140939"
+      ],
+      "source": "https://www.ncbi.nlm.nih.gov/geo/query/acc.cgi?acc=GSE318406"
+    },
+    "GSE61316": {
+      "title": "Pioneer factors govern super-enhancer dynamics in stem cell plasticity and lineage choice",
+      "design": "Telogen quiescent hair follicle stem cells (HFSCs) and transit-amplifying cells (TACs) were FACS-purified for ChIP-sequcencing. Furthermore, cultured HFSCs were used for ChIP-sequencing.",
+      "pmids": [
+        "25799994"
+      ],
+      "source": "https://www.ncbi.nlm.nih.gov/geo/query/acc.cgi?acc=GSE61316"
+    },
+    "GSE64298": {
+      "title": "Transcriptional Regulationand Chromatin Dynamics in Human Epithelial Cell Differentiation (ChIP-seq)",
+      "design": "ChIP-seq for H3K4me1, H3K4me3 and H3K27ac in KP and DK p63 profiling of DK through ChIP-seq",
+      "pmids": [
+        "27050947"
+      ],
+      "source": "https://www.ncbi.nlm.nih.gov/geo/query/acc.cgi?acc=GSE64298"
+    },
+    "GSE65838": {
+      "title": "Dnmt3a and Dnmt3b associate with enhancers to regulate human epidermal stem cell homeostasis",
+      "design": "Examination of genome wide localization of Dnmt3A and Dnmt3B and their overlap within genomic regulatory regions in a DNA-methylation dependent and independent manner. Genome wide total RNA quantification of Wild Type Human EpiSC and its Differentiated counterparts.",
+      "pmids": [
+        "27476967"
+      ],
+      "source": "https://www.ncbi.nlm.nih.gov/geo/query/acc.cgi?acc=GSE65838"
+    },
+    "GSE67382": {
+      "title": "BAF controls genome accessibility",
+      "design": "We examined chromatin accessibility controlled by the cooperation between BAF and p63 using ATAC-seq and ChIP-seq. ATAC-seq was performed in differentiating primary human keratinocytes in control and Brg1/Brm knock down conditions, two replicates each. We further compared the ChIP-seq signal of H3K27me3, H3K4me1, PolII, H3K27Ac, and p300 in keratinocytes between Brg1/Brm loss versus control. To test whether p63 recruits BAF to its binding sites, we also performed BAF ChIP-seq in keratinocytes between p63 loss versus control. In addition, we performed RNA-seq in BAF loss, p63 loss, and control conditions.",
+      "pmids": [
+        "26683334"
+      ],
+      "source": "https://www.ncbi.nlm.nih.gov/geo/query/acc.cgi?acc=GSE67382"
+    },
+    "GSE68257": {
+      "title": "Genome-wide analysis of histone modifications H3K27ac, H3K4me3, and H3K4me1 in differentiating primary human epidermal keratinocytes (NHEK)",
+      "design": "ChIP experiments for histone modifications H3K4me1, H3K27ac, and H3K4me3 were performed on primary human epidermal keratinocyte cells that had been induced to differentiate through the addition of  calcium (1.8mM Calcium Chloride)  to the medium for 24 hours prior to collection. After ChIP, libraries were sequenced on the Illumina high-seq 2000.",
+      "pmids": [],
+      "source": "https://www.ncbi.nlm.nih.gov/geo/query/acc.cgi?acc=GSE68257"
+    },
+    "GSE78749": {
+      "title": "Signaling couples hair follicle stem cell quiescence with reduced histone H3K4/K9/K27me3 for proper tissue homeostasis",
+      "design": "Hair follicle stem cells from Early Anagen (EA-HFSCs) and Late Catagen (LC-HFSCs), and their non-HFSCs counterparts (nEA-HFSCs and nLC-HFSCs), were FACS-isolated for Chromatin Immunoprecipitation followed by sequencing (ChIP-seq) analysis of H3K4me3, H3K9me3, and H3K27me3.",
+      "pmids": [
+        "27080563"
+      ],
+      "source": "https://www.ncbi.nlm.nih.gov/geo/query/acc.cgi?acc=GSE78749"
+    },
+    "GSE84657": {
+      "title": "Dynamic and stable enhancer-promoter contacts regulate terminal differentiation [ChIP-Seq]",
+      "design": "ChIP-seq data from epidermal keratinocyte progenitor and differentiated cells.",
+      "pmids": [
+        "28805829"
+      ],
+      "source": "https://www.ncbi.nlm.nih.gov/geo/query/acc.cgi?acc=GSE84657"
+    },
+    "GSE98483": {
+      "title": "p63 controls the enhancer landscape during keratinocyte differentiation",
+      "design": "RNA-Seq, H3K4me3 ChIP-Seq and H3K27me3 ChIP-Seq of keratinocytes during differentiation on day0(proliferation), day2(early differentiation), day4(mid differentiation) and day7(late differentiation). RUNX1 ChIP-Seq of keratinocytes at the proliferation stage(day0).",
+      "pmids": [
+        "30566872"
+      ],
+      "source": "https://www.ncbi.nlm.nih.gov/geo/query/acc.cgi?acc=GSE98483"
+    }
+  }
+}

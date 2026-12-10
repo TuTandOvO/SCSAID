@@ -2,6 +2,7 @@
 """Build the standalone MultiSAID site with a shared assay navigation."""
 
 import argparse
+from hashlib import sha256
 from html import escape
 from pathlib import Path
 import re
@@ -20,6 +21,11 @@ FONT_VERSION = "20261203-inter-r2"
 UX_ASSET_VERSION = "20261203-ux"
 FAVICON_URL = "/assets/multisaid-logo.svg"
 WORDMARK_URL = "/assets/multisaid-wordmark.svg"
+# Frozen reference-only JSON indexes (schema 1) produced by the two miRNA builders.
+MIRNA_REFERENCES = {
+    "target-evidence-v4.json": ("mirna-targets", "1b10e900acab95a056720e87e8e6ee58bfcdf78033fb1923dbbbd2e4cec7c63f"),
+    "target-enrichment-v98.json": ("mirna-enrichment", "08660dcd05bdc18b221bb2946da8b1bbbe1a55d6d13dc6b5ab5f72d9418fdcee"),
+}
 REVIEW_ROUTES = {
     "accessibility": ("atac", "Open ATAC reviewer"),
     "spatial": ("spatial", "Open Visium reviewer"),
@@ -410,6 +416,97 @@ def overview(*, public=False, public_data=False, review=False, spatial_review=Fa
                  public=public, public_data=public_data)
 
 
+def mirna_sample_page(*, public_data, targets, enrichment):
+    scripts = ["mirna-sample-metadata", "mirna-demo-catalog", "mirna-sample-comparison"]
+    templates = []
+    flags = []
+    if targets:
+        scripts.append("mirna-target-network")
+        templates.append(f'<template id="mirna-network-template">{mirna_target_panel()}</template>')
+        flags.append("data-mirna-targets")
+    if enrichment:
+        scripts.append("mirna-target-enrichment")
+        templates.append(f'<template id="mirna-enrichment-template">{mirna_enrichment_panel()}</template>')
+        flags.append("data-mirna-enrichment")
+    scripts.extend(("mirna-demo-panels", "mirna-sample-detail"))
+    nav = (("overview", "Overview", "specimen-card"), ("expression", "Expression Results", "expression-bars"),
+           ("enrichment", "Enrichment Analysis", "quality-check"), ("network", "Regulatory Network", "peak-overlap"))
+    links = "".join(f'<a href="#{key}">{icon(symbol, 16)}{label}</a>' for key, label, symbol in nav)
+    return frame("Browse microRNA Datasets", "mirna", f"""
+    <div data-mirna-catalog></div>
+    <div id="mirna-detail" hidden>
+        <aside class="mi-index" aria-label="Sample navigation">
+            <a class="mi-back" href="/assays/mirna/">← &nbsp; Sample Browser</a>
+            <p>Analyses</p><nav aria-label="Sample analyses">{links}</nav>
+        </aside>
+        <div id="overview" class="mi-hero"><div class="mi-inner" id="mi-hero-summary"></div></div>
+        <div class="mi-content">
+            <div id="mi-overview-body"></div>
+            <section id="expression" class="mirna-data-panel" {" ".join(flags)}></section>
+            <section id="enrichment" class="mirna-data-panel"></section>
+            <section id="network" class="mirna-data-panel"></section>
+        </div>
+    </div>
+    {"".join(templates)}
+    <noscript>Enable JavaScript to browse microRNA samples and read their measurements.</noscript>""",
+                 catalog=True, public_data=public_data, asset_version="20261130-mirna-html-3",
+                 extra_styles=("/assets/mirna-demo-catalog.css", "/assets/mirna-samples.css", "/assets/mirna-demo-panels.css"),
+                 extra_scripts=tuple(f"/assets/{name}.js" for name in scripts))
+
+
+def downstream_entry(enabled, module, public_atac_results=False):
+    if not enabled:
+        return ""
+    if module == "ATAC":
+        exposure = ' data-exposure="detailed"' if public_atac_results else ''
+        return f'<div data-downstream-module="ATAC"{exposure} hidden></div>'
+    return (f'<div data-downstream-module="{module}" class="downstream-entry">'
+            '<a href="?analysis=downstream">Downstream analysis</a></div>')
+
+
+DOWNSTREAM_ASSET_VERSION = "20261203-analysis-navigation-2"
+
+
+def atac_sample_page(*, public_data, matrices=False, downstream=False, public_atac_results=False):
+    flag = " data-atac-matrices" if matrices else ""
+    return frame("Browse Chromatin Accessibility Datasets", "accessibility", f"""
+    {downstream_entry(downstream, "ATAC", public_atac_results)}
+    <div data-atac-browser{flag}></div>
+    <noscript>Enable JavaScript to browse ATAC-seq samples and chromatin accessibility.</noscript>""",
+                 catalog=True, public_data=public_data, asset_version=("20261204-atac-public-results" if public_atac_results
+                     else DOWNSTREAM_ASSET_VERSION if downstream else "20261202-library-qc"),
+                 extra_styles=("/assets/mirna-demo-catalog.css", "/assets/mirna-samples.css", "/assets/atac-samples.css")
+                              + (("/assets/downstream.css",) if downstream else ()),
+                 extra_scripts=(("/assets/downstream.js",) if downstream else ()) +
+                               ("/assets/mirna-demo-catalog.js", "/assets/paper-review.js", "/assets/atac-analysis.js", "/assets/atac-samples.js"))
+
+
+def wgbs_sample_page(*, public_data):
+    return frame("Browse DNA Methylation Datasets", "methylation", """
+    <div data-wgbs-browser></div>
+    <noscript>Enable JavaScript to browse WGBS libraries and CpG methylation.</noscript>""",
+                 catalog=True, public_data=public_data, asset_version="20261201-wgbs-samples",
+                 extra_styles=("/assets/mirna-demo-catalog.css", "/assets/mirna-samples.css",
+                               "/assets/wgbs-samples.css", "/assets/wgbs-qc.css"),
+                 extra_scripts=("/assets/mirna-demo-catalog.js", "/assets/wgbs-source-check.js", "/assets/wgbs-qc.js",
+                                "/assets/wgbs-analysis.js", "/assets/wgbs-samples.js"))
+
+
+def chromatin_sample_page(*, public_data, matrices=False, annotations=False, downstream=False):
+    flags = (" data-chip-matrices" if matrices else "") + (" data-chip-annotations" if annotations else "")
+    return frame("Browse Histone ChIP/CUT Datasets", "chromatin", f"""
+    {downstream_entry(downstream, "Histone")}
+    <div data-chip-browser{flags}></div>
+    <noscript>Enable JavaScript to browse ChIP-seq, CUT&amp;Tag and CUT&amp;RUN experiments.</noscript>""",
+                 catalog=True, public_data=public_data, asset_version=DOWNSTREAM_ASSET_VERSION if downstream else "20261202-library-qc",
+                 extra_styles=("/assets/mirna-demo-catalog.css", "/assets/mirna-samples.css",
+                               "/assets/chip-samples.css", "/assets/chip-analysis.css")
+                              + (("/assets/downstream.css",) if downstream else ()),
+                 extra_scripts=(("/assets/downstream.js",) if downstream else ()) +
+                               tuple("/assets/" + name + ".js" for name in
+                                     ("mirna-demo-catalog", "chip-bigwig", "paper-review", "chip-analysis", "chip-samples")))
+
+
 def assay_page(assay, *, review=False, spatial_review=False, mirna_review=False, chromatin_review=False,
                wgbs_review=False, public=False, full_inventory=False, public_data=False):
     slug, name, method, unit, summary, actions, preparation = assay
@@ -514,7 +611,41 @@ def assay_page(assay, *, review=False, spatial_review=False, mirna_review=False,
     </section>""", public=public, public_data=public_data, script=dataset_script)
 
 
-def release_page(*, public=False, public_data=False, release_manifest=None):
+ATAC_MANIFEST = "/data/20261204-atac-downstream-v1/release-manifest.json"
+
+
+def atac_result_instructions():
+    origin = "https://skin-multisaid.com"
+    manifest = origin + ATAC_MANIFEST
+    wheel = origin + "/packages/multisaid-0.1.0-py3-none-any.whl"
+    r_source = origin + "/packages/multisaid_0.1.1.tar.gz"
+    artifact = "paired/GSE312129/donor-values"
+    filename = "GSE312129-donor-values.tsv.gz"
+    python_install = f'python -m pip install "{wheel}"'
+    python_code = (f'from multisaid import list_artifacts, download\n\n'
+                   f'manifest = "{manifest}"\n'
+                   f'tables = list_artifacts(manifest)\n'
+                   f'download(manifest, "{artifact}", "{filename}")')
+    r_code = ('install.packages(c("curl", "digest", "jsonlite"), repos = "https://cloud.r-project.org")\n'
+              f'install.packages("{r_source}", repos = NULL, type = "source")\n'
+              f'library(multisaid)\n\n'
+              f'manifest <- "{manifest}"\n'
+              f'tables <- list_artifacts(manifest)\n'
+              f'download_artifact(manifest, "{artifact}", "{filename}")')
+    def code(value):
+        return f'<pre><code>{escape(value)}</code></pre>'
+    return f"""<section class="workflow" id="atac-result-tables" aria-labelledby="atac-tables-heading">
+        <h2 id="atac-tables-heading">ATAC-seq result tables</h2>
+        <p>Use the <a href="{ATAC_MANIFEST}">ATAC release manifest</a> to list the full result tables.
+        The examples download the GSE312129 paired RNA and ATAC measurements for each donor.
+        Exploratory analyses retain their scientific review status.</p>
+        <details><summary>Python</summary><p>Install the package in your terminal.</p>{code(python_install)}
+        <p>Run in Python.</p>{code(python_code)}</details>
+        <details><summary>R</summary>{code(r_code)}</details>
+    </section>"""
+
+
+def release_page(*, public=False, public_data=False, release_manifest=None, public_atac_results=False):
     lead = "The first public MultiSAID release is awaiting scientific approval."
     evidence = "The internal evidence release records the metadata, matrices, genomic files, quality checks and validation reports for each assay."
     download_heading = "Programmatic access"
@@ -524,7 +655,8 @@ def release_page(*, public=False, public_data=False, release_manifest=None):
         lead = "Browse the public MultiSAID dataset catalog and run the analyses available for each assay."
         evidence = "Dataset records include source and processing details. Archived QC decisions preserve the findings for the uses evaluated in the corresponding QC release."
         download_heading = "Downloads"
-        browser_only = "ATAC-seq, spatial transcriptomics, WGBS and microRNA are available to browse and analyze. Their downloadable source files are being staged."
+        staged = "Spatial transcriptomics" if public_atac_results else "ATAC-seq, spatial transcriptomics"
+        browser_only = f"{staged}, WGBS and microRNA are available to browse and analyze. Their downloadable source files are being staged."
         if release_manifest:
             access = "Chromatin downloads include peaks, their indexes and counts-per-million (CPM) signal tracks. Use the manifest with the MultiSAID R or Python package. Both packages verify each file’s size and SHA-256 checksum."
             manifest = (
@@ -546,11 +678,13 @@ def release_page(*, public=False, public_data=False, release_manifest=None):
         <div class="workflow" id="programmatic-access"><h2>{icon('library-stack', 20)}{download_heading}</h2>
             <p>{access}</p>{manifest}
         </div>
+        {atac_result_instructions() if public_atac_results else ""}
         <div class="workflow" id="cell-annotations"><h2>{icon('cell-clusters', 20)}Cell type annotations</h2>
             <p>Cell labels inherit scSAID’s <code>Gross_Map</code> and <code>Fine_Map</code> hierarchy. The release records label provenance and retains unresolved assignments.</p>
         </div>
         <a href="/#assays">Explore assay workflows <span aria-hidden="true">↗</span></a>
-    </section>""", public=public, public_data=public_data)
+    </section>""", public=public, public_data=public_data,
+                  extra_styles=("/assets/downstream.css",) if public_atac_results else ())
 
 
 def atac_review_page(*, public_data=False):
@@ -878,7 +1012,8 @@ def mirna_enrichment_panel():
                     <p>The background is the set of distinct miRVerified v4 target genes annotated in any human Reactome v98 pathway. Each test uses the unique annotated targets for one mature accession. A pathway is tested when it contains 5–200 background genes and the accession has at least 5 mapped targets.</p>
                     <p>The one-sided hypergeometric test measures overlap. Benjamini–Hochberg adjustment includes every eligible pathway, with p = 1 for zero overlap. The plot shows pathways with one or more overlapping genes.</p>
                 </details>
-                <p class="mirna-enrich-source muted">Pathway release <a href="https://doi.org/10.5281/zenodo.24067822">Reactome v98</a> · <a href="https://reactome.org/license">CC0 data</a>.
+                <p class="mirna-enrich-source muted">Reactome pathway data · <a href="https://reactome.org/license">CC0</a>.
+                    <a href="https://doi.org/10.5281/zenodo.24067822">Version 98 archive</a> by Adam Wright and Joel Weiser · <a href="https://creativecommons.org/licenses/by/4.0/">CC BY 4.0</a>.
                     Target evidence <a href="https://doi.org/10.5281/zenodo.19744622">miRVerified v4</a> by Haddon, Mahal and Jabbari · <a href="https://creativecommons.org/licenses/by/4.0/">CC BY 4.0</a>.
                     MultiSAID joins genes by Ensembl ID and computes enrichment offline.</p>
             </section>"""
@@ -1122,13 +1257,42 @@ def wgbs_review_page(*, public_data=False):
                  asset_version="20261129-wgbs-sensitivity", extra_scripts=("/assets/wgbs-bin-inspector.js",))
 
 
+def copy_mirna_references(source, site):
+    for name, (folder, expected) in MIRNA_REFERENCES.items():
+        try:
+            content = (source / name).read_bytes()
+        except OSError as error:
+            raise ValueError(f"Cannot read microRNA reference {name}: {error}") from error
+        if sha256(content).hexdigest() != expected:
+            raise ValueError(f"MicroRNA reference checksum mismatch for {name}")
+        destination = site / "data" / folder
+        destination.mkdir(parents=True, exist_ok=True)
+        (destination / name).write_bytes(content)
+
+
 def build(output, *, review=False, spatial_review=False, mirna_review=False, chromatin_review=False,
           wgbs_review=False, public=False, full_inventory=False, public_data=False, release_manifest=None,
-          mirna_targets=False, mirna_enrichment=False, defer_mirna_evidence=False):
+          mirna_targets=False, mirna_enrichment=False, defer_mirna_evidence=False, public_mirna_evidence=None,
+          chip_matrices=False, chip_annotations=False, atac_matrices=False, wgbs_sample_review=False, downstream_review=False,
+          public_atac_results=False):
+    if public_atac_results and not public_data:
+        raise ValueError("Public ATAC results require a public data build.")
+    if downstream_review and (public or not (public_data or (full_inventory and review and chromatin_review))):
+        raise ValueError("Downstream review needs both ATAC and chromatin sample browsers.")
+    if wgbs_sample_review and not (public_data or (full_inventory and wgbs_review)):
+        raise ValueError("WGBS sample review needs the full inventory and the WGBS reviewer.")
+    if atac_matrices and not (public_data or (full_inventory and review)):
+        raise ValueError("ATAC matrix queries require the full catalog and ATAC reviewer.")
+    if (chip_matrices or chip_annotations) and not (public_data or (full_inventory and chromatin_review)):
+        raise ValueError("Chromatin data services require the full catalog and chromatin reviewer.")
     if mirna_enrichment and not mirna_targets:
         raise ValueError("MicroRNA target enrichment requires the private regulatory network.")
     if mirna_targets and (not mirna_review or public or public_data):
         raise ValueError("MicroRNA target evidence requires the private microRNA reviewer.")
+    if public_mirna_evidence is not None:
+        if not public_data or defer_mirna_evidence:
+            raise ValueError("Public microRNA references require --public-data and verified inputs at build time.")
+        mirna_targets = mirna_enrichment = True
     if public and any((review, spatial_review, mirna_review, chromatin_review, wgbs_review, full_inventory, public_data)):
         raise ValueError("Public builds cannot include private reviewers.")
     if release_manifest is not None:
@@ -1144,7 +1308,7 @@ def build(output, *, review=False, spatial_review=False, mirna_review=False, chr
     pages = {Path("index.html"): overview(public=public, public_data=public_data, review=review, spatial_review=spatial_review),
              Path("includes/multisaid-scrna-header.html"): site_header("scrna", multiomics=not public, native_scrna=public_data),
              Path("releases/index.html"): release_page(public=public, public_data=public_data,
-                                                     release_manifest=release_manifest)}
+                                                     release_manifest=release_manifest, public_atac_results=public_atac_results)}
     if not public:
         pages[Path("includes/multisaid-download-header.html")] = site_header("download", multiomics=True, native_scrna=public_data)
         pages[Path("includes/multisaid-help-header.html")] = site_header("help", multiomics=True, native_scrna=public_data)
@@ -1155,6 +1319,17 @@ def build(output, *, review=False, spatial_review=False, mirna_review=False, chr
         assay, review=review, spatial_review=spatial_review, mirna_review=mirna_review,
         chromatin_review=chromatin_review, wgbs_review=wgbs_review, public=public,
         full_inventory=full_inventory, public_data=public_data) for assay in ASSAYS})
+    if full_inventory and review:
+        pages[Path("assays/accessibility/index.html")] = atac_sample_page(public_data=public_data, matrices=atac_matrices,
+            downstream=downstream_review or public_atac_results, public_atac_results=public_atac_results)
+    if wgbs_sample_review:
+        pages[Path("assays/methylation/index.html")] = wgbs_sample_page(public_data=public_data)
+    if full_inventory and chromatin_review:
+        pages[Path("assays/chromatin/index.html")] = chromatin_sample_page(
+            public_data=public_data, matrices=chip_matrices, annotations=chip_annotations, downstream=downstream_review)
+    if full_inventory:
+        pages[Path("assays/mirna/index.html")] = mirna_sample_page(public_data=public_data, targets=mirna_targets,
+                                                                  enrichment=mirna_enrichment)
     if review:
         pages[Path("review/atac/index.html")] = atac_review_page(public_data=public_data)
     if spatial_review:
@@ -1194,20 +1369,51 @@ def build(output, *, review=False, spatial_review=False, mirna_review=False, chr
             excluded.extend(("download-center.js", "download-center.css", "help-center.js", "help-center.css"))
         if not any((review, chromatin_review, wgbs_review)):
             excluded.append("genome-navigation.js")
+        if not (downstream_review or public_atac_results):
+            excluded.extend(("downstream.js", "downstream.css"))
         if not full_inventory:
-            excluded.append("full-inventory.js")
+            excluded.extend(("full-inventory.js", "mirna-demo-*", "mirna-sample-*", "mirna-samples.css"))
+        if not (full_inventory and chromatin_review):
+            excluded.append("chip-*")
+        if not (full_inventory and review):
+            excluded.extend(("atac-samples.*","atac-analysis.*","atac-studies.json","atac-evidence","atac-embeddings","atac-native-qc-20261202"))
+        if not (full_inventory and (review or chromatin_review)):
+            excluded.extend(("paper-review.js", "paper-review-20261202"))
+        if not wgbs_sample_review:
+            excluded.extend(("wgbs-samples.*", "wgbs-analysis.js", "wgbs-qc.*", "wgbs-studies.json", "wgbs-evidence",
+                             "wgbs-source-check.js"))
         if not (full_inventory and spatial_review):
             excluded.append("spatial-atlas.js")
+        # Native evidence for the legacy sample explorers is staged only when a build
+        # explicitly enables their data service, with large private archives kept external.
+        if not (downstream_review or public_atac_results or atac_matrices):
+            excluded.extend(("atac-evidence", "atac-embeddings", "atac-native-qc-20261202"))
+        if not (downstream_review or atac_matrices or chip_matrices or chip_annotations):
+            excluded.append("paper-review-20261202")
+        if not (downstream_review or chip_matrices or chip_annotations or wgbs_sample_review or atac_matrices):
+            excluded.append("chip-evidence")
+            if not public_data:
+                excluded.extend(("atac-studies.json", "chip-study-publications.json", "chip-library-qc-20261202.json"))
         shutil.copytree(ROOT / "assets", staging / "assets", ignore=shutil.ignore_patterns(*excluded))
+        if wgbs_sample_review:
+            shutil.copyfile(ROOT / "wgbs/paper_checks/measurements.json", staging / "assets/wgbs-paper-checks.json")
+        if full_inventory and (atac_matrices or wgbs_sample_review) and not chromatin_review:
+            reference = staging / "assets/chip-evidence"
+            reference.mkdir()
+            for assembly in ("GRCh38", "GRCm38"):
+                name = f"{assembly}-genes.tsv.gz"
+                shutil.copyfile(ROOT / "assets/chip-evidence" / name, reference / name)
         write_sprite(ROOT, staging / "assets/vellum-icons.svg")
-        if mirna_targets and not defer_mirna_evidence:
+        if public_mirna_evidence is not None:
+            copy_mirna_references(public_mirna_evidence, staging)
+        elif mirna_targets and not defer_mirna_evidence:
             data = staging / "data/mirna-targets"
             data.mkdir(parents=True)
             shutil.copyfile(ROOT / "mirna/data/target-evidence-v4.json", data / "target-evidence-v4.json")
-        if mirna_enrichment and not defer_mirna_evidence:
-            data = staging / "data/mirna-enrichment"
-            data.mkdir(parents=True)
-            shutil.copyfile(ROOT / "mirna/data/target-enrichment-v98.json", data / "target-enrichment-v98.json")
+            if mirna_enrichment:
+                data = staging / "data/mirna-enrichment"
+                data.mkdir(parents=True)
+                shutil.copyfile(ROOT / "mirna/data/target-enrichment-v98.json", data / "target-enrichment-v98.json")
         source_styles = (ROOT / "assets/site.css").read_text(encoding="utf-8")
         header_styles = source_styles.split("/* Shared header start */", 1)[1].split("/* Shared header end */", 1)[0]
         icon_styles = (ROOT / "assets/concept-icons.css").read_text(encoding="utf-8")
@@ -1216,7 +1422,7 @@ def build(output, *, review=False, spatial_review=False, mirna_review=False, chr
             f"{header_styles.strip()}\n\n{icon_styles}", encoding="utf-8")
         robots_rule = "Allow: /" if public or public_data else "Disallow: /"
         (staging / "robots.txt").write_text(f"User-agent: *\n{robots_rule}\n", encoding="utf-8")
-        if public_data:
+        if public_data and not downstream_review:
             from deploy.overlay_review import install
             install(staging, private=False)
         staging.rename(output)
@@ -1229,6 +1435,10 @@ if __name__ == "__main__":
     modes.add_argument("--public", action="store_true", help="Build the public informational site")
     modes.add_argument("--public-data", action="store_true", help="Build the public dataset catalog and assay analyses")
     parser.add_argument("--release-manifest", help="Public manifest path relative to the site root")
+    parser.add_argument("--public-mirna-evidence", type=Path, metavar="DIR",
+                        help="Include the pinned, licensed miRNA target and enrichment indexes in a public data build")
+    parser.add_argument("--with-downstream", action="store_true", help="Enable the isolated ATAC and Histone downstream review panels")
+    parser.add_argument("--with-public-atac-results", action="store_true", help="Enable public donor-level ATAC views and versioned package download instructions")
     parser.add_argument("--with-atac-review", action="store_true")
     parser.add_argument("--with-spatial-review", action="store_true")
     parser.add_argument("--with-mirna-review", action="store_true")
@@ -1237,9 +1447,16 @@ if __name__ == "__main__":
     parser.add_argument("--defer-mirna-evidence", action="store_true",
                         help="Let the private deployment receiver install the two microRNA evidence files")
     parser.add_argument("--with-chromatin-review", action="store_true")
+    parser.add_argument("--with-atac-matrices", action="store_true", help="Enable the native ATAC count matrix service")
+    parser.add_argument("--with-chip-matrices", action="store_true", help="Enable the verified full-matrix service")
+    parser.add_argument("--with-chip-annotations", action="store_true", help="Enable the full native peak annotation service")
     parser.add_argument("--with-wgbs-review", action="store_true")
+    parser.add_argument("--with-wgbs-sample-review", action="store_true",
+                        help="Include the WGBS library QC explorer in the public data build")
     parser.add_argument("--with-full-inventory", action="store_true", help="Enable the private processed inventory")
     args = parser.parse_args()
+    if args.with_wgbs_sample_review and not args.public_data:
+        parser.error("--with-wgbs-sample-review requires --public-data")
     if args.public and any((args.with_atac_review, args.with_spatial_review, args.with_mirna_review,
                             args.with_chromatin_review, args.with_wgbs_review, args.with_full_inventory)):
         parser.error("--public cannot be combined with private inventory or reviewer flags")
@@ -1248,6 +1465,10 @@ if __name__ == "__main__":
               mirna_review=args.with_mirna_review, chromatin_review=args.with_chromatin_review, wgbs_review=args.with_wgbs_review,
               public=args.public, full_inventory=args.with_full_inventory, public_data=args.public_data,
               release_manifest=args.release_manifest, mirna_targets=args.with_mirna_targets,
-              mirna_enrichment=args.with_mirna_enrichment, defer_mirna_evidence=args.defer_mirna_evidence)
+              mirna_enrichment=args.with_mirna_enrichment, defer_mirna_evidence=args.defer_mirna_evidence,
+              public_mirna_evidence=args.public_mirna_evidence,
+              chip_matrices=args.with_chip_matrices, chip_annotations=args.with_chip_annotations,
+              atac_matrices=args.with_atac_matrices, wgbs_sample_review=args.with_wgbs_sample_review,
+              downstream_review=args.with_downstream, public_atac_results=args.with_public_atac_results)
     except ValueError as error:
         parser.error(str(error))

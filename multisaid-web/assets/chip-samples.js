@@ -5,6 +5,7 @@
     if (!root) return;
 
     const url = new URL(location.href);
+    if (document.querySelector('[data-downstream-module="Histone"]') && url.searchParams.get('analysis') === 'downstream') return;
     const controller = new AbortController();
     const {signal} = controller;
     window.addEventListener('pagehide', event => { if (!event.persisted) controller.abort(); });

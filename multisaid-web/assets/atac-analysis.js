@@ -1,5 +1,5 @@
 'use strict';
-window.renderAtacAnalysis = async function ({record, panels, evidenceIndex, embeddingIndex, signal, read, node, link, status, factList, fullMatrix}) {
+window.renderAtacAnalysis = async function ({record, panels, evidenceIndex, embeddingIndex, signal, read, node, link, status, factList, fullMatrix, downstream}) {
     const int = value => typeof value === 'number' ? value.toLocaleString('en-US',{maximumFractionDigits:4}) : value;
     const svgNS='http://www.w3.org/2000/svg';
     const nativeId=[record.species,record.study,record.sample].join(':');
@@ -170,7 +170,8 @@ window.renderAtacAnalysis = async function ({record, panels, evidenceIndex, embe
                     genes.append(note('No matching native promoter-count projection is available for this sample.'));
                     return;
                 }
-                const method=note(file.references[record.reference]+' · '+record.reference+'. Ranked by native peak counts summed across retained nuclei. Promoter windows span 2 kb upstream to 500 bp downstream of the reference TSS. A peak can contribute to several genes. These counts measure accessibility; gene expression and validated gene activity scores are unavailable.');
+                const method=note(file.references[record.reference]+' · '+record.reference+'. Ranked by native peak counts summed across retained nuclei. Promoter windows span 2 kb upstream to 500 bp downstream of the reference TSS. A peak can contribute to several genes.' +
+                (downstream ? ' Each count measures promoter accessibility in this sample.' : ' These counts measure accessibility; gene expression and validated gene activity scores are unavailable.'));
                 const title=node('h4','Promoter count ranking');
                 const g=table('Native promoter count ranking',['Gene','Ensembl ID','Promoter window','Peaks','Total counts','CPM'],
                     hit.rows.map(r=>[r.symbol,r.id,jumpLocus ? button(serialize(r),()=>jumpLocus(r.chrom,r.start,r.end)) : serialize(r),
@@ -219,10 +220,10 @@ window.renderAtacAnalysis = async function ({record, panels, evidenceIndex, embe
         };
     }
     const gate=record.metrics['Public visualization'];
-    for (const [section,message] of [['markers','A validated cell-type marker peak set is unavailable for this sample.'],
-        ['differential','No validated group contrast or differential accessibility statistics are released for this sample.'],
-        ['enrichment','No validated motif, GO or pathway enrichment results are released for this sample.']]) {
-        card(section).append(note(message));
+    if (!downstream) {
+        card('markers').append(note('A validated cell-type marker peak set is unavailable for this sample.'));
+        card('differential').append(note('No validated group contrast or differential accessibility statistics are released for this sample.'));
+        card('enrichment').append(note('No validated motif, GO or pathway enrichment results are released for this sample.'));
     }
     const genomic=card('landscape','Native peak distribution');
     async function chromosomeEvidence() {
@@ -258,7 +259,7 @@ window.renderAtacAnalysis = async function ({record, panels, evidenceIndex, embe
     const chromosomeReady=chromosomeEvidence();
     const landscape=card('landscape','Nuclear accessibility QC');
     const cells=card('cells','Retained nuclei');
-    cells.append(factList([['Retained nuclei',int(record.metrics['Retained nuclei'])],['Native peaks',int(record.metrics['Native peaks'])],['Public visualization',gate]],'mi-facts'));
+    cells.append(factList([['Retained nuclei',int(record.metrics['Retained nuclei'])],['Native peaks',int(record.metrics['Native peaks'])],['Archived visualization QC',gate]],'mi-facts'));
     if (focused) cells.append(focusedLink());
     const matrix=card('matrix','Peak-by-cell counts');
     const embedding=card('clustering','UMAP embedding');

@@ -1,0 +1,669 @@
+{
+  "encode": {
+    "GSM3633635": {
+      "assembly": "GRCh38",
+      "chrom": "chr12",
+      "bins": [
+        {
+          "start": 1000000,
+          "source": {
+            "sites": 188,
+            "depth": 4232,
+            "percent": 89.71077504725898
+          },
+          "multiSAID": {
+            "sites": 184,
+            "depth": 2982,
+            "methylated": 2673,
+            "percent": 89.63782696177063
+          }
+        },
+        {
+          "start": 1010000,
+          "source": {
+            "sites": 203,
+            "depth": 4869,
+            "percent": 87.15054425960156
+          },
+          "multiSAID": {
+            "sites": 194,
+            "depth": 3341,
+            "methylated": 2928,
+            "percent": 87.6384316073032
+          }
+        },
+        {
+          "start": 1020000,
+          "source": {
+            "sites": 226,
+            "depth": 5033,
+            "percent": 95.54102920723227
+          },
+          "multiSAID": {
+            "sites": 216,
+            "depth": 3301,
+            "methylated": 3153,
+            "percent": 95.51651014843986
+          }
+        },
+        {
+          "start": 1030000,
+          "source": {
+            "sites": 222,
+            "depth": 5953,
+            "percent": 91.9155047875021
+          },
+          "multiSAID": {
+            "sites": 214,
+            "depth": 3882,
+            "methylated": 3564,
+            "percent": 91.80834621329211
+          }
+        },
+        {
+          "start": 1040000,
+          "source": {
+            "sites": 164,
+            "depth": 4162,
+            "percent": 90.25780874579529
+          },
+          "multiSAID": {
+            "sites": 146,
+            "depth": 2638,
+            "methylated": 2378,
+            "percent": 90.14404852160727
+          }
+        },
+        {
+          "start": 1050000,
+          "source": {
+            "sites": 216,
+            "depth": 5944,
+            "percent": 91.19179004037684
+          },
+          "multiSAID": {
+            "sites": 209,
+            "depth": 4025,
+            "methylated": 3682,
+            "percent": 91.47826086956522
+          }
+        },
+        {
+          "start": 1060000,
+          "source": {
+            "sites": 222,
+            "depth": 5477,
+            "percent": 94.20814314405696
+          },
+          "multiSAID": {
+            "sites": 204,
+            "depth": 3702,
+            "methylated": 3488,
+            "percent": 94.21934089681254
+          }
+        },
+        {
+          "start": 1070000,
+          "source": {
+            "sites": 204,
+            "depth": 5421,
+            "percent": 89.24626452684006
+          },
+          "multiSAID": {
+            "sites": 180,
+            "depth": 3342,
+            "methylated": 2979,
+            "percent": 89.13824057450628
+          }
+        },
+        {
+          "start": 1080000,
+          "source": {
+            "sites": 117,
+            "depth": 3733,
+            "percent": 84.80685775515671
+          },
+          "multiSAID": {
+            "sites": 112,
+            "depth": 2356,
+            "methylated": 2004,
+            "percent": 85.05942275042445
+          }
+        },
+        {
+          "start": 1090000,
+          "source": {
+            "sites": 190,
+            "depth": 4609,
+            "percent": 86.83814276415708
+          },
+          "multiSAID": {
+            "sites": 184,
+            "depth": 3143,
+            "methylated": 2724,
+            "percent": 86.66878778237353
+          }
+        }
+      ]
+    },
+    "GSM3633681": {
+      "assembly": "GRCh38",
+      "chrom": "chr1",
+      "bins": [
+        {
+          "start": 1000000,
+          "source": {
+            "sites": 201,
+            "depth": 1866,
+            "percent": 66.02465166130762
+          },
+          "multiSAID": {
+            "sites": 220,
+            "depth": 2180,
+            "methylated": 1438,
+            "percent": 65.96330275229357
+          }
+        },
+        {
+          "start": 1010000,
+          "source": {
+            "sites": 219,
+            "depth": 2192,
+            "percent": 83.47262773722628
+          },
+          "multiSAID": {
+            "sites": 260,
+            "depth": 2748,
+            "methylated": 2287,
+            "percent": 83.22416302765647
+          }
+        },
+        {
+          "start": 1020000,
+          "source": {
+            "sites": 48,
+            "depth": 319,
+            "percent": 75.25705329153605
+          },
+          "multiSAID": {
+            "sites": 40,
+            "depth": 296,
+            "methylated": 214,
+            "percent": 72.29729729729729
+          }
+        },
+        {
+          "start": 1030000,
+          "source": {
+            "sites": 124,
+            "depth": 872,
+            "percent": 58.819954128440365
+          },
+          "multiSAID": {
+            "sites": 126,
+            "depth": 900,
+            "methylated": 527,
+            "percent": 58.55555555555556
+          }
+        },
+        {
+          "start": 1040000,
+          "source": {
+            "sites": 193,
+            "depth": 1370,
+            "percent": 89.97591240875913
+          },
+          "multiSAID": {
+            "sites": 197,
+            "depth": 1343,
+            "methylated": 1217,
+            "percent": 90.61801935964259
+          }
+        },
+        {
+          "start": 1050000,
+          "source": {
+            "sites": 224,
+            "depth": 1894,
+            "percent": 68.65733896515312
+          },
+          "multiSAID": {
+            "sites": 192,
+            "depth": 1774,
+            "methylated": 1247,
+            "percent": 70.29312288613303
+          }
+        },
+        {
+          "start": 1060000,
+          "source": {
+            "sites": 173,
+            "depth": 1314,
+            "percent": 52.04337899543379
+          },
+          "multiSAID": {
+            "sites": 188,
+            "depth": 1561,
+            "methylated": 883,
+            "percent": 56.56630365150544
+          }
+        },
+        {
+          "start": 1070000,
+          "source": {
+            "sites": 72,
+            "depth": 523,
+            "percent": 74.34608030592734
+          },
+          "multiSAID": {
+            "sites": 78,
+            "depth": 573,
+            "methylated": 367,
+            "percent": 64.04886561954625
+          }
+        },
+        {
+          "start": 1080000,
+          "source": {
+            "sites": 165,
+            "depth": 1128,
+            "percent": 72.88475177304964
+          },
+          "multiSAID": {
+            "sites": 203,
+            "depth": 1404,
+            "methylated": 1065,
+            "percent": 75.85470085470085
+          }
+        },
+        {
+          "start": 1090000,
+          "source": {
+            "sites": 185,
+            "depth": 2486,
+            "percent": 86.84553499597747
+          },
+          "multiSAID": {
+            "sites": 190,
+            "depth": 2707,
+            "methylated": 2374,
+            "percent": 87.69855929072774
+          }
+        }
+      ]
+    },
+    "GSM3633992": {
+      "assembly": "GRCh38",
+      "chrom": "chrX",
+      "bins": [
+        {
+          "start": 1000000,
+          "source": {
+            "sites": 456,
+            "depth": 8493,
+            "percent": 85.16236900977276
+          },
+          "multiSAID": {
+            "sites": 414,
+            "depth": 4980,
+            "methylated": 4251,
+            "percent": 85.36144578313252
+          }
+        },
+        {
+          "start": 1010000,
+          "source": {
+            "sites": 474,
+            "depth": 9564,
+            "percent": 85.67429945629443
+          },
+          "multiSAID": {
+            "sites": 437,
+            "depth": 5789,
+            "methylated": 4951,
+            "percent": 85.52427016755917
+          }
+        },
+        {
+          "start": 1020000,
+          "source": {
+            "sites": 412,
+            "depth": 8673,
+            "percent": 75.99792459356624
+          },
+          "multiSAID": {
+            "sites": 380,
+            "depth": 5114,
+            "methylated": 3923,
+            "percent": 76.71098944075088
+          }
+        },
+        {
+          "start": 1030000,
+          "source": {
+            "sites": 430,
+            "depth": 7614,
+            "percent": 82.74691358024691
+          },
+          "multiSAID": {
+            "sites": 378,
+            "depth": 4520,
+            "methylated": 3733,
+            "percent": 82.58849557522124
+          }
+        },
+        {
+          "start": 1040000,
+          "source": {
+            "sites": 270,
+            "depth": 6296,
+            "percent": 76.54447268106735
+          },
+          "multiSAID": {
+            "sites": 249,
+            "depth": 3376,
+            "methylated": 2598,
+            "percent": 76.95497630331754
+          }
+        },
+        {
+          "start": 1050000,
+          "source": {
+            "sites": 324,
+            "depth": 7588,
+            "percent": 85.88455455983132
+          },
+          "multiSAID": {
+            "sites": 297,
+            "depth": 4296,
+            "methylated": 3677,
+            "percent": 85.59124767225326
+          }
+        },
+        {
+          "start": 1060000,
+          "source": {
+            "sites": 450,
+            "depth": 8060,
+            "percent": 81.01625310173698
+          },
+          "multiSAID": {
+            "sites": 418,
+            "depth": 4835,
+            "methylated": 3925,
+            "percent": 81.1789038262668
+          }
+        },
+        {
+          "start": 1070000,
+          "source": {
+            "sites": 402,
+            "depth": 7189,
+            "percent": 82.1978021978022
+          },
+          "multiSAID": {
+            "sites": 366,
+            "depth": 4168,
+            "methylated": 3421,
+            "percent": 82.07773512476008
+          }
+        },
+        {
+          "start": 1080000,
+          "source": {
+            "sites": 310,
+            "depth": 6555,
+            "percent": 81.91899313501145
+          },
+          "multiSAID": {
+            "sites": 283,
+            "depth": 3751,
+            "methylated": 3056,
+            "percent": 81.47160757131432
+          }
+        },
+        {
+          "start": 1090000,
+          "source": {
+            "sites": 391,
+            "depth": 7151,
+            "percent": 77.10697804502867
+          },
+          "multiSAID": {
+            "sites": 356,
+            "depth": 4139,
+            "methylated": 3186,
+            "percent": 76.97511476201981
+          }
+        }
+      ]
+    }
+  },
+  "hon": [
+    {
+      "tableRow": 16082,
+      "mm9PublishedLeftRightLead": [
+        3025782,
+        3026008,
+        3025936
+      ],
+      "mm9BinStart": 3020081,
+      "mm10BinStart": 3030000,
+      "source": {
+        "sites": 51,
+        "depth": 552,
+        "methylated": 430,
+        "percent": 77.89855072463769
+      },
+      "multiSAID": {
+        "sites": 72,
+        "depth": 545,
+        "methylated": 425,
+        "percent": 77.98165137614679
+      }
+    },
+    {
+      "tableRow": 16083,
+      "mm9PublishedLeftRightLead": [
+        3388886,
+        3390340,
+        3389987
+      ],
+      "mm9BinStart": 3380081,
+      "mm10BinStart": 3390000,
+      "source": {
+        "sites": 41,
+        "depth": 612,
+        "methylated": 351,
+        "percent": 57.35294117647059
+      },
+      "multiSAID": {
+        "sites": 72,
+        "depth": 688,
+        "methylated": 395,
+        "percent": 57.41279069767442
+      }
+    },
+    {
+      "tableRow": 16084,
+      "mm9PublishedLeftRightLead": [
+        3943631,
+        3943768,
+        3943691
+      ],
+      "mm9BinStart": 3940081,
+      "mm10BinStart": 3950000,
+      "source": {
+        "sites": 31,
+        "depth": 403,
+        "methylated": 297,
+        "percent": 73.69727047146402
+      },
+      "multiSAID": {
+        "sites": 50,
+        "depth": 483,
+        "methylated": 348,
+        "percent": 72.04968944099379
+      }
+    }
+  ],
+  "camacho": {
+    "dorsal_young": {
+      "samples": [
+        {
+          "sample": "GSM7295273",
+          "percent": 70.48999387743534,
+          "qc": "PASS",
+          "publicReview": "HOLD"
+        },
+        {
+          "sample": "GSM7295274",
+          "percent": 70.90109109124957,
+          "qc": "PASS",
+          "publicReview": "HOLD"
+        },
+        {
+          "sample": "GSM7295275",
+          "percent": 71.95832123117528,
+          "qc": "PASS",
+          "publicReview": "HOLD"
+        }
+      ],
+      "meanOfSpecimenPercents": 71.11646873328672
+    },
+    "dorsal_old": {
+      "samples": [
+        {
+          "sample": "GSM7295276",
+          "percent": 71.08298579827073,
+          "qc": "PASS",
+          "publicReview": "HOLD"
+        },
+        {
+          "sample": "GSM7295277",
+          "percent": 68.67662016087404,
+          "qc": "PASS",
+          "publicReview": "HOLD"
+        },
+        {
+          "sample": "GSM7295278",
+          "percent": 68.48214227115452,
+          "qc": "PASS",
+          "publicReview": "HOLD"
+        },
+        {
+          "sample": "GSM7295279",
+          "percent": 69.74130243504672,
+          "qc": "PASS",
+          "publicReview": "HOLD"
+        }
+      ],
+      "meanOfSpecimenPercents": 69.4957626663365
+    },
+    "dorsal_old_treated": {
+      "samples": [
+        {
+          "sample": "GSM7295280",
+          "percent": 69.81429602869531,
+          "qc": "PASS",
+          "publicReview": "HOLD"
+        },
+        {
+          "sample": "GSM7295281",
+          "percent": 71.21160408552971,
+          "qc": "PASS",
+          "publicReview": "HOLD"
+        },
+        {
+          "sample": "GSM7295282",
+          "percent": 70.50550762273564,
+          "qc": "PASS",
+          "publicReview": "HOLD"
+        },
+        {
+          "sample": "GSM7295283",
+          "percent": 71.59463279606378,
+          "qc": "PASS",
+          "publicReview": "HOLD"
+        },
+        {
+          "sample": "GSM7295284",
+          "percent": 69.20522804378984,
+          "qc": "PASS",
+          "publicReview": "HOLD"
+        }
+      ],
+      "meanOfSpecimenPercents": 70.46625371536285
+    },
+    "tail_young": {
+      "samples": [
+        {
+          "sample": "GSM8800284",
+          "percent": 73.66436001639073,
+          "qc": "PASS",
+          "publicReview": "HOLD"
+        },
+        {
+          "sample": "GSM8800285",
+          "percent": 73.3483337330679,
+          "qc": "PASS",
+          "publicReview": "HOLD"
+        },
+        {
+          "sample": "GSM8800286",
+          "percent": 73.5310493403962,
+          "qc": "PASS",
+          "publicReview": "HOLD"
+        },
+        {
+          "sample": "GSM8800287",
+          "percent": 72.0440474442122,
+          "qc": "PASS",
+          "publicReview": "HOLD"
+        },
+        {
+          "sample": "GSM8800288",
+          "percent": 72.19053998109759,
+          "qc": "PASS",
+          "publicReview": "HOLD"
+        }
+      ],
+      "meanOfSpecimenPercents": 72.95566610303293
+    },
+    "tail_old": {
+      "samples": [
+        {
+          "sample": "GSM8800289",
+          "percent": 70.52385531060298,
+          "qc": "PASS",
+          "publicReview": "HOLD"
+        },
+        {
+          "sample": "GSM8800290",
+          "percent": 69.95933862211487,
+          "qc": "PASS",
+          "publicReview": "HOLD"
+        },
+        {
+          "sample": "GSM8800291",
+          "percent": 69.24447279738939,
+          "qc": "PASS",
+          "publicReview": "HOLD"
+        },
+        {
+          "sample": "GSM8800292",
+          "percent": 69.8429052867954,
+          "qc": "PASS",
+          "publicReview": "HOLD"
+        },
+        {
+          "sample": "GSM8800293",
+          "percent": 69.89644572822802,
+          "qc": "PASS",
+          "publicReview": "HOLD"
+        }
+      ],
+      "meanOfSpecimenPercents": 69.89340354902613
+    }
+  }
+}

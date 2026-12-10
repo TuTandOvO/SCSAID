@@ -5,6 +5,50 @@ links to scSAID identify the reference atlas. Cell-level annotations use
 the native `Gross_Map` and `Fine_Map` hierarchy where the transfer has
 been validated.
 
+## Local multi-omics preview
+
+From the repository root run `python3 multisaid-web/local_preview.py` with
+Python 3.9 or newer. Open <http://127.0.0.1:8789/assays/mirna/> for the
+microRNA sample browser or <http://127.0.0.1:8789/> for this branch's home
+page. Use `--port 8790` to choose another port. Press Ctrl+C and rerun the
+command after editing source files to rebuild the pages and assets.
+
+The preview builds into a temporary directory and listens on loopback.
+The default preview uses the shared site interface and published query
+routes. For local ATAC and Histone downstream workspaces, pass both
+`--downstream-archive` and `--downstream-cache` with the verified sources
+described in [downstream/README.md](downstream/README.md). The private
+Histone views are available at `/assays/chromatin/?analysis=downstream`
+in that standalone mode.
+The microRNA catalogue contains the 741 archived accessions. Tissue and
+condition filters use sample fields reported in GEO. Each sample detail
+links to the source study and shows the archived run QC decisions. The
+expression chart ranks detected mature sequence clusters by sample CPM.
+Click a bar or a table entry to inspect its count, CPM and aliases.
+
+By default the sample tools and reviewers read the published multiSAID
+APIs over HTTPS. A local copy of the processed release can be used for
+the microRNA sample inventory, QC and expression. Build the index with
+`python3 multisaid-web/full_catalog/wgbs_mirna.py mirna SOURCE_ROOT INVENTORY_ROOT/mirna`.
+The source root follows the processing server's directory layout, including
+the pinned eligibility table and the `mirna_processed_v1` release. The
+builder verifies the release, count matrices, annotations and accepted runs.
+Start the local preview with the resulting index and, when available, the
+website server's private miRNA evidence directory:
+
+```sh
+python3 multisaid-web/local_preview.py --mirna-inventory INVENTORY_ROOT \
+  --mirna-evidence EVIDENCE_DIRECTORY
+```
+
+The optional private build checks the two evidence file hashes. For a matched
+GSE36236 library and mature accession, the reference panels use miRVerified v4
+reporter evidence and the archived Reactome v98 enrichment; their scope and
+denominators are shown in the sample view. The focused reviewer reads its
+matched library profiles over HTTPS. Keep the local index and private
+evidence outside the Git checkout. The separate scRNA-seq application runs
+on the website server.
+
 ## Build and deployment
 
 Run `python3 multisaid-web/build_site.py /absolute/path/to/new-directory`
@@ -23,8 +67,22 @@ five focused analysis interfaces. The document root is
 
 ```sh
 python3 multisaid-web/build_site.py /absolute/path/to/new-directory \
-  --public-data --release-manifest /data/20261125-chromatin-v1/release-manifest.json
+  --public-data --with-wgbs-sample-review \
+  --release-manifest /data/20261125-chromatin-v1/release-manifest.json
 ```
+
+To publish the reference panels shown in the microRNA sample browser, add
+`--public-mirna-evidence /srv/multisaid/evidence/preview-web` to this command.
+The build verifies the SHA-256 hashes of two schema-1 JSON documents and
+copies them into the new release. The public nginx routes serve those two
+exact filenames. The network uses published reporter interactions from
+Haddon, Mahal and Jabbari's [miRVerified v4](https://zenodo.org/records/19744622)
+under CC BY 4.0. The enrichment uses [Reactome pathway data](https://reactome.org/license)
+under CC0, with release provenance credited to Wright and Weiser's
+[v98 archive](https://zenodo.org/records/24067822), deposited under CC BY 4.0.
+Both pages include attribution and the MultiSAID processing details.
+Eligible sample views match the GSE36236 specimen to one retained library
+and its measured mature sequence cluster. Archived QC statuses stay visible.
 
 Copy the R 0.1.1 source package and Python 0.1.0 wheel from `packages/dist`
 into `packages/` in the generated document root. `--public` builds the
@@ -40,7 +98,7 @@ use one separate Let's Encrypt certificate. Certbot renews it through
 `deploy/reload-multisaid-nginx` script, installed in
 `/etc/letsencrypt/renewal-hooks/deploy/`, to check and reload nginx.
 
-The public HTTPS server routes specific read-only endpoints to six loopback
+The public HTTPS server routes specific read-only endpoints to loopback
 services. Install `deploy/skin-multisaid-public-zones.conf` in
 `/etc/nginx/conf.d/`. Install `skin-multisaid-public-routes.inc` and
 `skin-multisaid-public-api-proxy.inc` in `/etc/nginx/snippets/` with `.conf`
@@ -253,6 +311,14 @@ The viewer URL carries the current slide and tissue layer for sharing.
 node multisaid-web/verify_spatial_tissue.cjs http://127.0.0.1:8797
 ```
 
+### WGBS sample QC explorer
+
+For the public sample browser at `/assays/methylation/`, add
+`--with-wgbs-sample-review` to the public data build. Its 26 libraries retain
+their scientific-use HOLD decisions. The page displays native CpG counts,
+read-position bias and comparisons with published source measurements.
+The three libraries with alternate trimming profiles also link to the mask reviewer.
+
 ### WGBS mask sensitivity
 
 The WGBS locus reviewer shows methylation, depth and qualifying CpG counts
@@ -323,10 +389,22 @@ for the informational build, or omit the flag for focused candidate
 catalog and locus checks.
 
 The desktop demo informed the catalog, detail panes and genome navigation.
-The site serves only evidence available from the candidate APIs. ATAC
-embeddings and matrices, additional spatial platforms, WGBS differential
-methylation, and microRNA contrasts and target analyses require their own
-validated serving evidence.
+Each detail page reports the scope, source and availability of its analyses.
+
+### ATAC sample browser
+
+The ATAC browser links the 66 objects in `unified_release_20261123_v8` to their native peak and QC summaries. It reports 394,945 retained nuclei across 14 studies. From a sample, users can look up a locus, inspect a native peak, inspect per-cell QC distributions or query the peak-by-cell count matrix. Gene searches respect the sample assembly. The promoter ranking sums counts in native peaks overlapping a strand-aware window from 2 kb upstream to 500 bp downstream of the reference TSS. Each row identifies the peak count, library denominator and reference. The focused cCRE comparison serves the 22 covered human libraries.
+
+The historical study atlas provides 144,606 matched UMAP coordinates across 32 of the current libraries. The study, originating library and barcode identify each point. A plot preserves its study's historical coordinates. Only GSE312129 supplies reconciled paired-RNA candidate scSAID gross and fine labels for coloring. Unassigned cells remain visible. For GSE287431, the historical UMAP used peaks lifted to the mm10 cCRE reference, while native peak and gene queries use GRCm39. Each sample retains the source eligibility status. The accompanying [paper checks](atac/paper_checks/README.md) document the research comparisons and their limits.
+
+The site builder includes the frozen browser projections with `--public-data` or with `--with-full-inventory --with-atac-review`. Enable the full matrix browser with `--with-atac-matrices` when its read-only endpoint is available. The matrix service needs `manifest.tsv` and the referenced `data/` tree from ATAC v8. It verifies SHA-256 on startup and streams bounded windows from the native sparse matrices. The local verification environment used h5py 3.15.1, NumPy 2.3.5 and hdf5plugin 6.0.0. With `ATAC_RELEASE` set to the local v8 directory, run these commands in separate terminals from the repository root.
+
+```sh
+python3 multisaid-web/atac/matrix_api.py "$ATAC_RELEASE" --port 8795
+python3 multisaid-web/local_preview.py --port 8794 --atac-matrix-port 8795
+```
+
+Open `http://127.0.0.1:8794/assays/accessibility/`. The production build uses `--with-atac-matrices`. Its exact same-origin route `/api/atac/matrix` forwards bounded read-only queries to `multisaid-atac-matrix.service` on loopback port 9208. Install the service and verify a matrix query before activating the page. The default static view includes a source-verified count preview.
 
 ## Private ATAC reviewer
 
@@ -397,7 +475,7 @@ A zero mark indicates no reads assigned to that sequence cluster within
 the measured library. Matched sets follow the original specimen metadata
 and display each library separately.
 
-Private GSE36236 dataset details offer the exact-canonical viewer when the
+GSE36236 dataset details in the preview and the public reference build offer the exact-canonical viewer when the
 focused catalog resolves their GEO specimen to a unique run. The archive
 lookup retains its native normalization. A review link restores the sequence
 cluster, specimen set, yield filter and inspected library, and preserves
@@ -496,6 +574,32 @@ and covered-base Jaccard. For CUT&RUN, the archive option identifies the
 pooled experiment, and each comparison option identifies its target
 library. Chrome, Edge and Firefox verified the deployed website. The
 processing-cluster API was also verified independently.
+
+### ChIP/CUT sample browser
+
+The chromatin catalog includes 324 archived experiments from 45 studies, with 349 unique source libraries. The eight-section detail page keeps the selected assembly, experiment and library explicit. Native peaks and full-resolution CPM bigWigs can be inspected in a bounded genomic window. Track bins report a base-weighted mean over covered bases and preserve missing coverage. The sample, chromosome, interval and assembly stay linked when navigating from gene and region results.
+
+The study-specific files under `assets/chip-evidence/` include archived counts, per-library QC, chromosome peak counts, ranked region and gene previews, and available motif results. Genome searches use the release's human GENCODE v50 and mouse vM25 annotations. Metadata, missing annotations and retained replicate counts determine what appears. Between-condition differential binding and GO/pathway enrichment show their evidence status. The scoped TSS view uses strand-aligned signal at the displayed promoter genes. Three independent [paper spot checks](chromatin/paper_checks/README.md) document the measured loci and limits of comparison.
+
+A pinned GMOD bigWig reader loads byte ranges from the published artifact manifest. Rebuild the checked-in bundle from `chromatin/track-reader/` with `pnpm install --frozen-lockfile` and `pnpm run build`. The distribution includes `assets/chip-bigwig-licenses.txt`. The private nginx preview needs the two published track locations in `deploy/skin-multisaid-preview.conf` and the current archive receiver for the static evidence files.
+
+For full matrix and peak-annotation browsing, run the two read-only services alongside the site. Set `CHIP_ANALYSIS` to a local copy of `cjh/CHIP_CUT/analysis_results_20261008` containing its output manifest, experiment and group-sample tables, and both Parquet matrix directories. Set `CHIP_RELEASE` to a local copy of `ChIP_CUT/web_release/chip-cut-v1.0.0-20260919` containing its file catalog and native annotated peaks. Set `CHIP_INDEX` to a new local directory for the SQLite indexes. The matrix service uses Python with `duckdb==1.4.3`. The annotation service uses the Python standard library.
+
+```sh
+python3 multisaid-web/chromatin/annotation_api.py build "$CHIP_RELEASE" "$CHIP_INDEX"
+```
+
+Run each of the following in its own terminal from the repository root.
+
+```sh
+python3 multisaid-web/chromatin/matrix_api.py "$CHIP_ANALYSIS" --port 8792
+python3 multisaid-web/chromatin/annotation_api.py serve "$CHIP_RELEASE" "$CHIP_INDEX" --port 8793
+python3 multisaid-web/local_preview.py --port 8791 --chip-matrix-port 8792 --chip-annotation-port 8793
+```
+
+Open `http://127.0.0.1:8791/assays/chromatin/`. Matrix queries return up to 50 native rows per page for the selected experiment. Peak queries return up to 80 annotations per page in the selected genomic window. A hosted build can enable these queries with `--with-chip-matrices` and `--with-chip-annotations` when its web server forwards the exact paths `/api/chromatin/matrix` and `/api/chromatin/annotations` to their respective services.
+
+The production ChIP/CUT page uses both build flags. Its two exact API routes are in `deploy/skin-multisaid-public-routes.inc`. The `multisaid-chromatin-matrix.service` unit binds to loopback port 9206 and reads the checksum-pinned regional and gene Parquet files. The `multisaid-chromatin-annotations.service` unit binds to loopback port 9207 and reads the indexed native annotations. Both unit files live under `deploy/`. The existing chromatin reviewer continues to serve the peak track on port 9193.
 
 ### Peak-set overlap
 

@@ -2,6 +2,8 @@
 
 const assert = require('node:assert/strict');
 const {parseArgs} = require('node:util');
+const {verifyAtacCatalog} = require('./verify_atac_samples.cjs');
+const {verifyWgbsCatalog} = require('./verify_wgbs_samples.cjs');
 
 const assays = {
     atac: {
@@ -407,48 +409,156 @@ async function openInventoryDataset(page, origin, assay, config, width, privateI
     await checkWidth(page, width);
 }
 
-async function verifyBrowseContext(page, origin) {
-    await page.goto(new URL('/assays/chromatin/?species=human&platform=ChIP-seq', origin).href);
-    const catalog = page.locator('[data-full-inventory="chromatin"]');
-    const pager = catalog.getByRole('navigation', {name: 'Dataset pages'});
-    await pager.getByRole('button', {name: 'Next', exact: true}).click();
-    await pager.getByText(/^26–50 of /).waitFor();
-    const trigger = catalog.getByRole('button', {name: /^Details for /, includeHidden: true}).first();
-    await trigger.click();
-    const detail = catalog.locator('.dataset-detail');
-    await detail.getByRole('heading', {name: 'Processing and quality evidence', exact: true}).waitFor();
-    const url = new URL(page.url());
-    const dataset = url.searchParams.get('dataset');
-    assert.ok(dataset);
-    assert.equal(url.searchParams.get('offset'), '25');
-    await page.reload();
-    await detail.getByText(dataset, {exact: true}).waitFor();
-    assert.equal(await pager.isVisible(), false);
-    assert.equal(await catalog.getByLabel('Species', {exact: true}).inputValue(), 'human');
-    assert.equal(await catalog.getByLabel('Platform', {exact: true}).inputValue(), 'ChIP-seq');
-    assert.equal(await trigger.getAttribute('aria-expanded'), 'true');
-    await detail.getByRole('button', {name: 'Close details', exact: true}).click();
-    await pager.getByText(/^26–50 of /).waitFor();
-    assert.equal(new URL(page.url()).searchParams.has('dataset'), false);
-    assert.equal(await trigger.evaluate(element => document.activeElement === element), true);
-    await catalog.getByRole('button', {name: 'Clear filters', exact: true}).click();
-    await pager.getByText(/^1–25 of /).waitFor();
-    assert.equal(new URL(page.url()).search, '');
+async function verifyMirnaBrowse(page, origin, width) {
+    const sample = 'GSM1243287';
+    const path = new URL('/assays/mirna/', origin);
+    await page.goto(path.href);
+    const catalog = page.locator('[data-mirna-catalog]');
+    await catalog.getByRole('heading', {name: 'Browse microRNA Datasets'}).waitFor();
+    const rows = catalog.locator('tbody tr');
+    assert.equal(await rows.count(), 10);
+    const firstSample = await rows.first().locator('.cell-id').textContent();
+    assert.equal(await catalog.locator('#page-total').textContent(), 'of 75');
+    if (width > 639) {
+        const sort = catalog.getByRole('button', {name: /Dataset ID/});
+        await sort.click();
+        assert.notEqual(await rows.first().locator('.cell-id').textContent(), firstSample);
+        await sort.click();
+        assert.equal(await rows.first().locator('.cell-id').textContent(), firstSample);
+    }
+    await catalog.getByRole('button', {name: /Next/}).click();
+    assert.notEqual(await rows.first().locator('.cell-id').textContent(), firstSample);
+    await catalog.getByRole('button', {name: /Previous/}).click();
+    assert.equal(await rows.first().locator('.cell-id').textContent(), firstSample);
+    await catalog.getByLabel('Species', {exact: true}).selectOption('mouse');
+    assert.ok((await rows.locator('.species-badge').allTextContents()).every(value => value === 'Mouse'));
+    await catalog.getByRole('button', {name: 'Clear Filters'}).click();
+    const condition = 'primary cutaneous diffuse large B-cell lymphoma, leg type';
+    const tissue = 'skin tumor (lymphoma)';
+    await catalog.getByLabel('Condition', {exact: true}).selectOption(condition);
+    await catalog.getByLabel('Tissue', {exact: true}).selectOption(tissue);
+    await page.locator('#inventory-find-dataset').click();
+    await catalog.getByRole('searchbox').fill(sample);
+    assert.equal(await rows.count(), 1);
+    const row = rows.first();
+    assert.equal(await row.locator('[data-label="Condition"]').innerText(), condition);
+    assert.equal(await row.locator('[data-label="Tissue"]').innerText(), tissue);
+    const link = catalog.locator('#view-selected');
+    assert.equal(await link.getAttribute('aria-disabled'), 'true');
+    await row.getByRole('checkbox').check();
+    assert.equal(await link.getAttribute('href'), await row.getByRole('link').getAttribute('href'));
+    await checkWidth(page, width);
 
-    const misplaced = new URL('/assays/chromatin/', origin);
-    misplaced.searchParams.set('dataset', 'human:GSE312129:SSC10');
-    await page.goto(misplaced.href);
-    await detail.getByRole('heading', {name: 'Dataset details unavailable'}).waitFor();
-    assert.equal(await detail.locator('.inventory-panel, a[data-focused-analysis]').count(), 0);
-    await detail.getByRole('button', {name: 'Close details', exact: true}).click();
-    assert.equal(new URL(page.url()).searchParams.has('dataset'), false);
+    const [response] = await Promise.all([
+        page.waitForResponse(r => {
+            const u = new URL(r.url());
+            return u.pathname === '/api/inventory/mirna/detail' && u.searchParams.get('dataset') === sample;
+        }),
+        link.click(),
+    ]);
+    assert.equal(response.status(), 200);
+    const details = await response.json();
+    assert.equal(details.study, 'GSE51359');
+    assert.equal(details.metrics['Public review'], 'HOLD');
+    for (const id of ['overview', 'expression', 'enrichment', 'network']) {
+        await page.locator('#' + id).waitFor({state: 'attached'});
+    }
+    assert.equal(new URL(page.url()).searchParams.get('dataset'), sample);
+    await checkWidth(page, width);
+    await page.goBack();
+    await catalog.getByLabel('Tissue', {exact: true}).waitFor();
+    assert.equal(await catalog.getByLabel('Tissue', {exact: true}).inputValue(), tissue);
+    assert.equal(await catalog.getByRole('searchbox').inputValue(), sample);
+}
+
+async function verifyChromatinBrowse(page, origin, width, isPrivate) {
+    const path = new URL('/assays/chromatin/', origin);
+    await page.goto(path.href);
+    const catalog = page.locator('[data-chip-browser]');
+    await catalog.getByRole('heading', {name: 'Browse Histone ChIP/CUT Datasets'}).waitFor();
+    assert.equal(await page.locator('body').getAttribute('data-release'), isPrivate ? null : 'public-data');
+    assert.match(await catalog.locator('.page-hero__description').textContent(), /324 .*45 studies/);
+    const rows = catalog.locator('.browse-table tbody tr');
+    assert.equal(await rows.count(), 10);
+    assert.equal(await catalog.locator('#page-total').textContent(), 'of 33');
+    const first = await rows.first().locator('.cell-id').textContent();
+    await catalog.locator('#next').click();
+    assert.notEqual(await rows.first().locator('.cell-id').textContent(), first);
+    await catalog.locator('#previous').click();
+    assert.equal(await rows.first().locator('.cell-id').textContent(), first);
+    if (width === 1440) {
+        await catalog.getByLabel('Tissue', {exact: true}).selectOption('skin epidermis');
+        await catalog.getByLabel('Condition', {exact: true}).selectOption('diagnosis: Hurley II');
+        await page.locator('#inventory-find-dataset').click();
+        await catalog.getByRole('searchbox').fill('GSM7074769');
+        assert.equal(await rows.count(), 1);
+        assert.equal(await rows.locator('[data-label="Study"]').textContent(), 'GSE226425');
+        await catalog.getByRole('button', {name: 'Clear Filters'}).click();
+    }
+    await catalog.getByLabel('Species', {exact: true}).selectOption('human');
+    await catalog.getByLabel('Assay', {exact: true}).selectOption('ChIP-seq');
+    assert.ok((await rows.locator('.species-badge').allTextContents()).every(value => value === 'Human'));
+    await catalog.locator('#next').click();
+    const selection = rows.first();
+    const link = selection.locator('a.cell-link');
+    const exp = new URL(await link.getAttribute('href'), origin).searchParams.get('dataset');
+    await selection.getByRole('checkbox').check();
+    const selected = catalog.locator('#view-selected');
+    assert.equal(await selected.getAttribute('href'), await link.getAttribute('href'));
+    const returnTo = page.url();
+    await checkWidth(page, width);
+    const [reply] = await Promise.all([
+        page.waitForResponse(r => new URL(r.url()).pathname === '/api/inventory/chromatin/detail'),
+        selected.click(),
+    ]);
+    assert.equal(reply.status(), 200);
+    const details = await reply.json();
+    assert.equal(details.id, exp);
+    await page.getByRole('heading', {name: 'Metadata & QC'}).waitFor();
+    assert.equal(await page.locator('.chip-identifier code').textContent(), exp);
+    assert.equal(await page.locator('.chip-detail .mi-index nav a').count(), 8);
+    const study = page.locator('.chip-overview').getByRole('link', {name: details.study, exact: true});
+    assert.equal(new URL(await study.getAttribute('href')).searchParams.get('acc'), details.study);
+    await page.getByRole('region', {name: 'Source library metadata and QC'}).waitFor();
+    const detailUrl = page.url();
+    const focused = page.locator('a[data-focused-analysis]');
+    const reviewUrl = new URL(await focused.getAttribute('href'), origin);
+    assert.equal(reviewUrl.searchParams.get('dataset'), exp);
+    assert.equal(reviewUrl.searchParams.get('return'), new URL(detailUrl).pathname + new URL(detailUrl).search);
+    if (width === 1440) {
+        await focused.click();
+        await page.locator('#chromatin-result').waitFor();
+        assert.equal(await page.locator('#chromatin-experiment').inputValue(), exp);
+        await page.locator('.back-link').click();
+        await page.getByRole('heading', {name: 'Metadata & QC'}).waitFor();
+        assert.equal(page.url(), detailUrl);
+    }
+    const anchor = page.locator('.chip-detail .mi-index nav a[href="#genes"]');
+    await anchor.click();
+    assert.equal(new URL(page.url()).hash, '#genes');
+    await page.reload();
+    await page.locator('#genes > h2').waitFor();
+    assert.equal(new URL(page.url()).searchParams.get('dataset'), exp);
+    await checkWidth(page, width);
+    await page.locator('.chip-detail .mi-back').click();
+    await rows.first().locator('.cell-id').waitFor();
+    assert.equal(page.url(), returnTo);
+    assert.equal(await catalog.locator('#page-number').inputValue(), '2');
+    assert.equal(await catalog.getByLabel('Assay', {exact: true}).inputValue(), 'ChIP-seq');
+    assert.equal(new URL(await rows.first().locator('a.cell-link').getAttribute('href'), origin).searchParams.get('dataset'), exp);
+    await catalog.getByRole('button', {name: 'Clear Filters'}).click();
+    assert.equal(new URL(page.url()).search, '');
+    await checkWidth(page, width);
+    await page.goto(new URL('?dataset=human%3AGSE312129%3ASSC10', path).href);
+    await catalog.getByText('Select a valid experiment from the catalog.').waitFor();
+    assert.equal(await catalog.locator('a[data-focused-analysis]').count(), 0);
 }
 
 async function verify() {
     const {positionals, values} = parseArgs({
         allowPositionals: true,
         options: {assay: {type: 'string', multiple: true}, public: {type: 'boolean'},
-            'public-data': {type: 'boolean'}, 'private-inventory': {type: 'boolean'}},
+            'public-data': {type: 'boolean'}, 'private-inventory': {type: 'boolean'}, 'wgbs-sample-review': {type:'boolean'}},
     });
     assert.equal(positionals.length, 1,
         'Usage: verify_dataset_browser.cjs URL [--public | --public-data | --private-inventory] [--assay NAME …]');
@@ -456,6 +566,7 @@ async function verify() {
     const publicData = Boolean(values['public-data']);
     const privateInventory = Boolean(values['private-inventory']);
     const fullInventory = publicData || privateInventory;
+    if (values['wgbs-sample-review']) assert.ok(fullInventory, 'The WGBS sample review requires a full inventory');
     assert.ok(origin.hostname === '127.0.0.1' || (publicData && origin.origin === 'https://skin-multisaid.com'),
         'Browser testing requires loopback or the public MultiSAID origin');
     assert.ok(!values.public || !values.assay, '--public cannot be combined with --assay');
@@ -473,7 +584,7 @@ async function verify() {
         console.log(`${engine} ${browser.version()}`);
         page = await browser.newPage({locale: 'en-US'});
         page.setDefaultTimeout(fullInventory ? 45000 : 15000);
-        if (privateInventory) {
+        if (privateInventory && !process.env.MULTISAID_LOCAL_PREVIEW) {
             // The private nginx listener requires the MultiSAID virtual host on loopback.
             await page.route(`${origin.origin}/**`, async route => {
                 const response = await route.fetch({
@@ -485,6 +596,12 @@ async function verify() {
         }
         const errors = [];
         page.on('pageerror', error => errors.push(error.message));
+        let wgbsSampleReview = values['wgbs-sample-review'];
+        if (!wgbsSampleReview && publicData && selected.includes('wgbs')) {
+            const response = await page.goto(new URL('/assays/methylation/', origin).href);
+            assert.equal(response.status(), 200);
+            wgbsSampleReview = await page.locator('[data-wgbs-browser]').count() === 1;
+        }
         for (const [width, height] of [[1440, 1120], [390, 844], [320, 760]]) {
             await page.setViewportSize({width, height});
             if (values.public) {
@@ -494,7 +611,19 @@ async function verify() {
             }
             for (const assay of selected) {
                 const config = assays[assay];
-                if (fullInventory) {
+                if (fullInventory && assay === 'atac') {
+                    await verifyAtacCatalog(page, origin, width);
+                    console.log(`${width}px · ATAC catalog, quality evidence, locus and reviewer handoff passed`);
+                } else if (wgbsSampleReview && assay === 'wgbs') {
+                    await verifyWgbsCatalog(page, origin, width);
+                    console.log(`${width}px · WGBS sample catalog and measured methylation detail passed`);
+                } else if (fullInventory && assay === 'mirna') {
+                    await verifyMirnaBrowse(page, origin, width);
+                    console.log(`${width}px · microRNA catalog, sample metadata filters, selection and detail sections passed`);
+                } else if (fullInventory && assay === 'chromatin') {
+                    await verifyChromatinBrowse(page, origin, width, privateInventory);
+                    console.log(`${width}px · ChIP/CUT catalog, filters, QC, detail anchors, bookmarks and return links passed`);
+                } else if (fullInventory) {
                     await openInventoryDataset(page, origin, assay, config, width, privateInventory);
                     console.log(`${width}px · ${assay} catalog, dataset tool and applicable focused view passed`);
                     if (assay === 'spatial' && width === 1440) {
@@ -515,11 +644,6 @@ async function verify() {
                     console.log(`${width}px · ${assay} filters, dataset details, exact handoff and invalid links passed`);
                 }
             }
-        }
-        if (fullInventory && selected.includes('chromatin')) {
-            await page.setViewportSize({width: 1440, height: 1120});
-            await verifyBrowseContext(page, origin);
-            console.log('Chromatin filters, selected dataset, pagination and focus restored across reload');
         }
         assert.deepEqual(errors, []);
     } finally {

@@ -1,0 +1,476 @@
+{
+  "release": "strict_release_20261120",
+  "studies": {
+    "GSE127285": {
+      "title": "WGBS from lower leg skin (ENCSR128RMY)",
+      "design": "https://www.encodeproject.org/ENCSR128RMY/",
+      "summary": "WGBS on skin tissue  For data usage terms and conditions, please refer to http://www.genome.gov/27528022 and http://www.genome.gov/Pages/Research/ENCODE/ENCODE_Data_Use_Policy_for_External_Users_03-07-14.pdf",
+      "pmids": [
+        "22955616"
+      ],
+      "url": "https://www.ncbi.nlm.nih.gov/geo/query/acc.cgi?acc=GSE127285",
+      "softSha256": "72f94c57166945d001558ac18b1070ca61fec1374a72dc7d456b568cd69cbac7"
+    },
+    "GSE127290": {
+      "title": "WGBS from suprapubic skin (ENCSR166VVF)",
+      "design": "https://www.encodeproject.org/ENCSR166VVF/",
+      "summary": "WGBS on skin tissue  For data usage terms and conditions, please refer to http://www.genome.gov/27528022 and http://www.genome.gov/Pages/Research/ENCODE/ENCODE_Data_Use_Policy_for_External_Users_03-07-14.pdf",
+      "pmids": [
+        "22955616"
+      ],
+      "url": "https://www.ncbi.nlm.nih.gov/geo/query/acc.cgi?acc=GSE127290",
+      "softSha256": "9bd50b5edc91995bdcca937d98e39931b2b6ae5b2f6bd5c6d59d87bf5fba6dc8"
+    },
+    "GSE127326": {
+      "title": "WGBS from lower leg skin (ENCSR930WUY)",
+      "design": "https://www.encodeproject.org/ENCSR930WUY/",
+      "summary": "WGBS on skin tissue  For data usage terms and conditions, please refer to http://www.genome.gov/27528022 and http://www.genome.gov/Pages/Research/ENCODE/ENCODE_Data_Use_Policy_for_External_Users_03-07-14.pdf",
+      "pmids": [
+        "22955616"
+      ],
+      "url": "https://www.ncbi.nlm.nih.gov/geo/query/acc.cgi?acc=GSE127326",
+      "softSha256": "e07175d3ffe0bb34d6892d7ad207154b40503da7bcd64c99e9bdab45c5f95d58"
+    },
+    "GSE231658": {
+      "title": "Convergence of aging- and rejuvenation-related epigenetic alterations on PRC2 targets [WGBS]",
+      "design": "WGBS on dorsal skin and isolated tail epidermis samples from five mice treated with long-term partial reprogramming from 15 months of age until 22 months, untreated mice (22 months), and young (3 months) mice.",
+      "summary": "Rejuvenation of tissues in physiologically aging mice can be accomplished by long-term partial reprogramming via expression of reprogramming factors (Oct4, Sox2, Klf4 and c-Myc). To investigate the epigenetic determinants of partial reprogramming-mediated rejuvenation, we used whole genome bisulfite sequencing to carry out unbiased comprehensive profiling of DNA methylation changes in skin from mice subjected to partial reprogramming, as well as young and untreated old controls. We found a striking convergence of age- and rejuvenation-related epigenetic alterations on targets of the Polycomb repressive complex 2 (PRC2). These results are also supported by a likewise prominent enrichment of PRC2 targets in gene expression data, suggesting that PRC2 activity can modulate aging and mediate tissue rejuvenation.",
+      "pmids": [
+        "41667860"
+      ],
+      "url": "https://www.ncbi.nlm.nih.gov/geo/query/acc.cgi?acc=GSE231658",
+      "softSha256": "8b0e003a0b9a5b103271e7e7a8cb1604a08e73fb1024f2d54eb809069bd7db72"
+    },
+    "GSE42836": {
+      "title": "Tissue-specific methylomes reveal epigenetic memory in adult mouse tissue",
+      "design": "whole genome bisulfite sequencing of mouse adult tissue",
+      "summary": "Cytosine methylation of DNA is an evolutionarily conserved mechanism from plants to animals with crucial roles in gene regulation. However, the variation between methylomes of normal tissues is largely unexplored. To better understand the epigenetic variation of a normal individual, we profiled DNA methylation using whole genome bisulfite sequencing in 17 tissues isolated from an individual mouse. We observed a unique distribution of CpG methylation for each tissue, which cluster based on cell lineage. Global analysis identified only one-eighth of the genome as tissue-specifically methylated. Remarkably, the vast majority of these regions exhibit hallmarks of cis-regulatory activity. Our results also reveal a novel class of dormant enhancers in adult tissues which retain an epigenetic memory of regulatory elements active during development. Together, these results expand the repertoire of regulatory information encoded within the methylome, and suggest mapping it as an alternative method to identify cell-type specific regulatory elements.",
+      "pmids": [
+        "23995138"
+      ],
+      "url": "https://www.ncbi.nlm.nih.gov/geo/query/acc.cgi?acc=GSE42836",
+      "softSha256": "e14dc47c26867f99e6488315286e98a965c1826d702e2068f7e5a124e37249d8"
+    }
+  },
+  "samples": {
+    "GSM3633635": {
+      "gsm": "GSM3633635",
+      "title": "WGBS from lower leg skin (ENCLB672LGT)",
+      "source": "Homo sapiens male adult (37 years) lower leg skin tissue",
+      "tissue": "lower leg skin",
+      "condition": null,
+      "characteristics": [
+        "tissue_type: lower leg skin",
+        "biomaterial_type: tissue",
+        "biosample encode accession: ENCBS215WEN (SAMN10986952)",
+        "Sex: male",
+        "dev stage: adult",
+        "age: 37 year",
+        "donor_id: ENCDO845WKR",
+        "lab: Richard Myers, HAIB",
+        "link: Derived from ENCODE donor ENCDO845WKR; https://www.encodeproject.org/ENCDO845WKR/",
+        "link: ENCBS215WEN at ENCODE; https://www.encodeproject.org/ENCBS215WEN/"
+      ],
+      "url": "https://www.ncbi.nlm.nih.gov/geo/query/acc.cgi?acc=GSM3633635",
+      "softSha256": "219ebdd907e5e8abb55ecb7bc1b2f1fcf1c4abce7227dc50c4c868d39940b89e"
+    },
+    "GSM3633681": {
+      "gsm": "GSM3633681",
+      "title": "WGBS from suprapubic skin (ENCLB852KRZ)",
+      "source": "Homo sapiens female adult (51 year) suprapubic skin tissue",
+      "tissue": "suprapubic skin",
+      "condition": null,
+      "characteristics": [
+        "tissue_type: suprapubic skin",
+        "biomaterial_type: tissue",
+        "biosample encode accession: ENCBS767XTZ (SAMN10987198)",
+        "Sex: female",
+        "dev stage: adult",
+        "age: 51 year",
+        "donor_id: ENCDO271OUW",
+        "lab: Richard Myers, HAIB",
+        "link: Derived from ENCODE donor ENCDO271OUW; https://www.encodeproject.org/ENCDO271OUW/",
+        "link: ENCBS767XTZ at ENCODE; https://www.encodeproject.org/ENCBS767XTZ/"
+      ],
+      "url": "https://www.ncbi.nlm.nih.gov/geo/query/acc.cgi?acc=GSM3633681",
+      "softSha256": "9ec26f216d12f96ef284471f85bb23c70cbc535626d4f627e9ea66cba6588d6b"
+    },
+    "GSM3633992": {
+      "gsm": "GSM3633992",
+      "title": "WGBS from lower leg skin (ENCLB460MSR)",
+      "source": "Homo sapiens female adult (51 year) lower leg skin tissue",
+      "tissue": "lower leg skin",
+      "condition": null,
+      "characteristics": [
+        "tissue_type: lower leg skin",
+        "biomaterial_type: tissue",
+        "biosample encode accession: ENCBS577EBP (SAMN10987114)",
+        "Sex: female",
+        "dev stage: adult",
+        "age: 51 year",
+        "donor_id: ENCDO271OUW",
+        "lab: Richard Myers, HAIB",
+        "link: Derived from ENCODE donor ENCDO271OUW; https://www.encodeproject.org/ENCDO271OUW/",
+        "link: ENCBS577EBP at ENCODE; https://www.encodeproject.org/ENCBS577EBP/"
+      ],
+      "url": "https://www.ncbi.nlm.nih.gov/geo/query/acc.cgi?acc=GSM3633992",
+      "softSha256": "f63532546f1089f0090b2ad1fd96e793b069de0bb8bd9dfa959461da5e88beac"
+    },
+    "GSM7295273": {
+      "gsm": "GSM7295273",
+      "title": "Young_Skin_Control_1",
+      "source": "skin",
+      "tissue": "skin",
+      "condition": "untreated",
+      "characteristics": [
+        "tissue: skin",
+        "strain: C57BL/6J",
+        "genotype: 4F",
+        "treatment: untreated",
+        "age at_time_of_sample_collection: 3 months"
+      ],
+      "url": "https://www.ncbi.nlm.nih.gov/geo/query/acc.cgi?acc=GSM7295273",
+      "softSha256": "5b6bd20b6ee4ffec34330b776611e195d4a96dd892d1beed459de4ff85ab3363"
+    },
+    "GSM7295274": {
+      "gsm": "GSM7295274",
+      "title": "Young_Skin_Control_3",
+      "source": "skin",
+      "tissue": "skin",
+      "condition": "untreated",
+      "characteristics": [
+        "tissue: skin",
+        "strain: C57BL/6J",
+        "genotype: 4F",
+        "treatment: untreated",
+        "age at_time_of_sample_collection: 3 months"
+      ],
+      "url": "https://www.ncbi.nlm.nih.gov/geo/query/acc.cgi?acc=GSM7295274",
+      "softSha256": "c73150bbcf353241a4599982eeceb6148fb696ac29f325d752dfa9c5105e0470"
+    },
+    "GSM7295275": {
+      "gsm": "GSM7295275",
+      "title": "Young_Skin_Control_4",
+      "source": "skin",
+      "tissue": "skin",
+      "condition": "untreated",
+      "characteristics": [
+        "tissue: skin",
+        "strain: C57BL/6J",
+        "genotype: 4F",
+        "treatment: untreated",
+        "age at_time_of_sample_collection: 3 months"
+      ],
+      "url": "https://www.ncbi.nlm.nih.gov/geo/query/acc.cgi?acc=GSM7295275",
+      "softSha256": "3e31951e5e7a408f51fc0a2794c5cec5e87685f3121976c95f5b556dd5daafba"
+    },
+    "GSM7295276": {
+      "gsm": "GSM7295276",
+      "title": "Old_Skin_Control_5760",
+      "source": "skin",
+      "tissue": "skin",
+      "condition": "untreated",
+      "characteristics": [
+        "tissue: skin",
+        "strain: C57BL/6J",
+        "genotype: 4F",
+        "treatment: untreated",
+        "age at_time_of_sample_collection: 22 months"
+      ],
+      "url": "https://www.ncbi.nlm.nih.gov/geo/query/acc.cgi?acc=GSM7295276",
+      "softSha256": "d8f854c7b33ac0d887fb05f8e561fc4e1d4cc5a03d31323a3955a31f7c766d5d"
+    },
+    "GSM7295277": {
+      "gsm": "GSM7295277",
+      "title": "Old_Skin_Control_5761",
+      "source": "skin",
+      "tissue": "skin",
+      "condition": "untreated",
+      "characteristics": [
+        "tissue: skin",
+        "strain: C57BL/6J",
+        "genotype: 4F",
+        "treatment: untreated",
+        "age at_time_of_sample_collection: 22 months"
+      ],
+      "url": "https://www.ncbi.nlm.nih.gov/geo/query/acc.cgi?acc=GSM7295277",
+      "softSha256": "c9a5d0ac934056d7184efae96a564708413d2b2c861960677b6931c1f5bb58fa"
+    },
+    "GSM7295278": {
+      "gsm": "GSM7295278",
+      "title": "Old_Skin_Control_5762",
+      "source": "skin",
+      "tissue": "skin",
+      "condition": "untreated",
+      "characteristics": [
+        "tissue: skin",
+        "strain: C57BL/6J",
+        "genotype: 4F",
+        "treatment: untreated",
+        "age at_time_of_sample_collection: 22 months"
+      ],
+      "url": "https://www.ncbi.nlm.nih.gov/geo/query/acc.cgi?acc=GSM7295278",
+      "softSha256": "3b4c32109bfa4448cf9184b1303dd1630e4c6b21742c56935992a56ede9ab0e1"
+    },
+    "GSM7295279": {
+      "gsm": "GSM7295279",
+      "title": "Old_Skin_Control_5764",
+      "source": "skin",
+      "tissue": "skin",
+      "condition": "untreated",
+      "characteristics": [
+        "tissue: skin",
+        "strain: C57BL/6J",
+        "genotype: 4F",
+        "treatment: untreated",
+        "age at_time_of_sample_collection: 22 months"
+      ],
+      "url": "https://www.ncbi.nlm.nih.gov/geo/query/acc.cgi?acc=GSM7295279",
+      "softSha256": "f46f1e0fe677be61d3251c9c9b3fa0b7863b2a4c288db6cac3153c5c3e551fae"
+    },
+    "GSM7295280": {
+      "gsm": "GSM7295280",
+      "title": "Old_Skin_Dox_253",
+      "source": "skin",
+      "tissue": "skin",
+      "condition": "7 months of cyclic partial reprogramming via doxycicline treatment starting at 15 months until 22 months of age",
+      "characteristics": [
+        "tissue: skin",
+        "strain: C57BL/6J",
+        "genotype: 4F",
+        "treatment: 7 months of cyclic partial reprogramming via doxycicline treatment starting at 15 months until 22 months of age",
+        "age at_time_of_sample_collection: 22 months"
+      ],
+      "url": "https://www.ncbi.nlm.nih.gov/geo/query/acc.cgi?acc=GSM7295280",
+      "softSha256": "1cc4b82d8d65ea85ebbd8b3f6e24d708eff31603b421566f669dcc3bf0ccbf74"
+    },
+    "GSM7295281": {
+      "gsm": "GSM7295281",
+      "title": "Old_Skin_Dox_284",
+      "source": "skin",
+      "tissue": "skin",
+      "condition": "7 months of cyclic partial reprogramming via doxycicline treatment starting at 15 months until 22 months of age",
+      "characteristics": [
+        "tissue: skin",
+        "strain: C57BL/6J",
+        "genotype: 4F",
+        "treatment: 7 months of cyclic partial reprogramming via doxycicline treatment starting at 15 months until 22 months of age",
+        "age at_time_of_sample_collection: 22 months"
+      ],
+      "url": "https://www.ncbi.nlm.nih.gov/geo/query/acc.cgi?acc=GSM7295281",
+      "softSha256": "ee077ceae816667c3e5cedfc152ddc86217f18b29f3ca9e88b56ebb9ba845ad9"
+    },
+    "GSM7295282": {
+      "gsm": "GSM7295282",
+      "title": "Old_Skin_Dox_285",
+      "source": "skin",
+      "tissue": "skin",
+      "condition": "7 months of cyclic partial reprogramming via doxycicline treatment starting at 15 months until 22 months of age",
+      "characteristics": [
+        "tissue: skin",
+        "strain: C57BL/6J",
+        "genotype: 4F",
+        "treatment: 7 months of cyclic partial reprogramming via doxycicline treatment starting at 15 months until 22 months of age",
+        "age at_time_of_sample_collection: 22 months"
+      ],
+      "url": "https://www.ncbi.nlm.nih.gov/geo/query/acc.cgi?acc=GSM7295282",
+      "softSha256": "211b379c97b881b08bee3f30f01c0d816ecb0054a021bf1e090e790c441899c5"
+    },
+    "GSM7295283": {
+      "gsm": "GSM7295283",
+      "title": "Old_Skin_Dox_288",
+      "source": "skin",
+      "tissue": "skin",
+      "condition": "7 months of cyclic partial reprogramming via doxycicline treatment starting at 15 months until 22 months of age",
+      "characteristics": [
+        "tissue: skin",
+        "strain: C57BL/6J",
+        "genotype: 4F",
+        "treatment: 7 months of cyclic partial reprogramming via doxycicline treatment starting at 15 months until 22 months of age",
+        "age at_time_of_sample_collection: 22 months"
+      ],
+      "url": "https://www.ncbi.nlm.nih.gov/geo/query/acc.cgi?acc=GSM7295283",
+      "softSha256": "fe18976bbc6b1373b9fc7ec8a37e95b1d05751c4c78e9ab4b97689cecc67c12e"
+    },
+    "GSM7295284": {
+      "gsm": "GSM7295284",
+      "title": "Old_Skin_Dox_904",
+      "source": "skin",
+      "tissue": "skin",
+      "condition": "7 months of cyclic partial reprogramming via doxycicline treatment starting at 15 months until 22 months of age",
+      "characteristics": [
+        "tissue: skin",
+        "strain: C57BL/6J",
+        "genotype: 4F",
+        "treatment: 7 months of cyclic partial reprogramming via doxycicline treatment starting at 15 months until 22 months of age",
+        "age at_time_of_sample_collection: 22 months"
+      ],
+      "url": "https://www.ncbi.nlm.nih.gov/geo/query/acc.cgi?acc=GSM7295284",
+      "softSha256": "ef38a4f839ba5ad4eefaa685db2d4030ac07b03940b8d33402046ec3e3be6ed3"
+    },
+    "GSM8800284": {
+      "gsm": "GSM8800284",
+      "title": "Young tail epidermis, biol rep 1",
+      "source": "Tail epidermis",
+      "tissue": "Tail epidermis",
+      "condition": null,
+      "characteristics": [
+        "tissue: Tail epidermis",
+        "strain: C57BL/6",
+        "age at_time_of_collection: 3 months",
+        "batch: 11/11/2024"
+      ],
+      "url": "https://www.ncbi.nlm.nih.gov/geo/query/acc.cgi?acc=GSM8800284",
+      "softSha256": "a1fa5ffa49f02ea391a8769ee202c6f713a1c373b1aded28d184f94d9471cead"
+    },
+    "GSM8800285": {
+      "gsm": "GSM8800285",
+      "title": "Young tail epidermis, biol rep 2",
+      "source": "Tail epidermis",
+      "tissue": "Tail epidermis",
+      "condition": null,
+      "characteristics": [
+        "tissue: Tail epidermis",
+        "strain: C57BL/6",
+        "age at_time_of_collection: 3 months",
+        "batch: 11/11/2024"
+      ],
+      "url": "https://www.ncbi.nlm.nih.gov/geo/query/acc.cgi?acc=GSM8800285",
+      "softSha256": "f6b5950e037b12588cdf1b7388c0b3695ff20dbd4feed4cd4abf6857ee8b93f6"
+    },
+    "GSM8800286": {
+      "gsm": "GSM8800286",
+      "title": "Young tail epidermis, biol rep 3",
+      "source": "Tail epidermis",
+      "tissue": "Tail epidermis",
+      "condition": null,
+      "characteristics": [
+        "tissue: Tail epidermis",
+        "strain: C57BL/6",
+        "age at_time_of_collection: 3 months",
+        "batch: 11/11/2024"
+      ],
+      "url": "https://www.ncbi.nlm.nih.gov/geo/query/acc.cgi?acc=GSM8800286",
+      "softSha256": "7a67bcd294647d98546d9649a9eab768caefb265a7e9f37f4f796a9a88920473"
+    },
+    "GSM8800287": {
+      "gsm": "GSM8800287",
+      "title": "Young tail epidermis, biol rep 4",
+      "source": "Tail epidermis",
+      "tissue": "Tail epidermis",
+      "condition": null,
+      "characteristics": [
+        "tissue: Tail epidermis",
+        "strain: C57BL/6",
+        "age at_time_of_collection: 3 months",
+        "batch: 11/11/2024"
+      ],
+      "url": "https://www.ncbi.nlm.nih.gov/geo/query/acc.cgi?acc=GSM8800287",
+      "softSha256": "c109be517274f693fca60839159a0159970e3b0dd4364cea5d0c1ccb1c232e3b"
+    },
+    "GSM8800288": {
+      "gsm": "GSM8800288",
+      "title": "Young tail epidermis, biol rep 5",
+      "source": "Tail epidermis",
+      "tissue": "Tail epidermis",
+      "condition": null,
+      "characteristics": [
+        "tissue: Tail epidermis",
+        "strain: C57BL/6",
+        "age at_time_of_collection: 3 months",
+        "batch: 11/11/2024"
+      ],
+      "url": "https://www.ncbi.nlm.nih.gov/geo/query/acc.cgi?acc=GSM8800288",
+      "softSha256": "e12d9d14947a03ca6a30f19b32a7b9cb359fd708ef3249f554905687343a4e09"
+    },
+    "GSM8800289": {
+      "gsm": "GSM8800289",
+      "title": "Old tail epidermis, biol rep 1",
+      "source": "Tail epidermis",
+      "tissue": "Tail epidermis",
+      "condition": null,
+      "characteristics": [
+        "tissue: Tail epidermis",
+        "strain: C57BL/6",
+        "age at_time_of_collection: 22 months",
+        "batch: 11/11/2024"
+      ],
+      "url": "https://www.ncbi.nlm.nih.gov/geo/query/acc.cgi?acc=GSM8800289",
+      "softSha256": "5bb46838b8aeeb9207f324ec8513aa064ccd86f7e0985c3b137d7ef5979a973e"
+    },
+    "GSM8800290": {
+      "gsm": "GSM8800290",
+      "title": "Old tail epidermis, biol rep 2",
+      "source": "Tail epidermis",
+      "tissue": "Tail epidermis",
+      "condition": null,
+      "characteristics": [
+        "tissue: Tail epidermis",
+        "strain: C57BL/6",
+        "age at_time_of_collection: 22 months",
+        "batch: 11/11/2024"
+      ],
+      "url": "https://www.ncbi.nlm.nih.gov/geo/query/acc.cgi?acc=GSM8800290",
+      "softSha256": "f81fd88380ee03e4259fb7c1978ed6ec6a1124f61522d0ad5e68c29fdd70f94c"
+    },
+    "GSM8800291": {
+      "gsm": "GSM8800291",
+      "title": "Old tail epidermis, biol rep 3",
+      "source": "Tail epidermis",
+      "tissue": "Tail epidermis",
+      "condition": null,
+      "characteristics": [
+        "tissue: Tail epidermis",
+        "strain: C57BL/6",
+        "age at_time_of_collection: 22 months",
+        "batch: 11/11/2024"
+      ],
+      "url": "https://www.ncbi.nlm.nih.gov/geo/query/acc.cgi?acc=GSM8800291",
+      "softSha256": "21bf0debec0dbf645903ba340b84f82dc9b910370f08f1b2c58a1eec204928a3"
+    },
+    "GSM8800292": {
+      "gsm": "GSM8800292",
+      "title": "Old tail epidermis, biol rep 4",
+      "source": "Tail epidermis",
+      "tissue": "Tail epidermis",
+      "condition": null,
+      "characteristics": [
+        "tissue: Tail epidermis",
+        "strain: C57BL/6",
+        "age at_time_of_collection: 22 months",
+        "batch: 11/11/2024"
+      ],
+      "url": "https://www.ncbi.nlm.nih.gov/geo/query/acc.cgi?acc=GSM8800292",
+      "softSha256": "685647e6b11f0df9d3be77991031a1f5d75e1d27cc7188fa73d09a7373316824"
+    },
+    "GSM8800293": {
+      "gsm": "GSM8800293",
+      "title": "Old tail epidermis, biol rep 5",
+      "source": "Tail epidermis",
+      "tissue": "Tail epidermis",
+      "condition": null,
+      "characteristics": [
+        "tissue: Tail epidermis",
+        "strain: C57BL/6",
+        "age at_time_of_collection: 22 months",
+        "batch: 11/11/2024"
+      ],
+      "url": "https://www.ncbi.nlm.nih.gov/geo/query/acc.cgi?acc=GSM8800293",
+      "softSha256": "515404a9ea6da16af294f293cb910385b8d190292d8215b3266734ecf75e5ee3"
+    },
+    "GSM1051162": {
+      "gsm": "GSM1051162",
+      "title": "mouse skin",
+      "source": "mouse skin",
+      "tissue": "skin",
+      "condition": null,
+      "characteristics": [
+        "strain: C57Bl/6",
+        "tissue: skin",
+        "developmental stage: adult"
+      ],
+      "url": "https://www.ncbi.nlm.nih.gov/geo/query/acc.cgi?acc=GSM1051162",
+      "softSha256": "6082a62f56005daae3d950a34f3b462cced26298701973785ba59f181f5f9940"
+    }
+  }
+}

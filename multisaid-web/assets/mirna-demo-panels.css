@@ -1,0 +1,82 @@
+.mirna-data-panel { min-width: 0; }
+.mirna-data-panel h2 { font-size: 24px; font-weight: 500; color: #333; line-height: 1.35; margin: 0 0 16px; }
+.mirna-data-panel [hidden] { display: none !important; }
+.mirna-data-panel .mp-box {
+    min-width: 0; background: white; color: #333; border: 1px solid #dcdcdc;
+    border-radius: 4px; padding: 18px; margin: 14px 0;
+}
+.mirna-data-panel .mp-box > h3 { font-size: 16px; font-weight: 500; line-height: 1.45; margin: 14px 0 16px; }
+.mirna-data-panel .mp-hint, .mirna-data-panel .mp-method { color: #526879; font-size: 12px; margin: 8px 0 12px; }
+.mirna-data-panel .mp-method { border: 0; background: none; padding: 0; }
+.mirna-data-panel .mp-method summary { color: #337ab7; cursor: pointer; }
+.mirna-data-panel .mp-method p { margin: 8px 0; }
+.mirna-data-panel .mp-state { padding: 12px; background: #f4f8fb; color: #405b70; font-size: 14px; margin: 12px 0; }
+.mirna-data-panel .mp-plot { width: 100%; min-width: 0; height: 330px; }
+.mirna-data-panel .mp-plot svg { display: block; width: 100%; height: 100%; }
+.mirna-data-panel .mp-plot text { fill: #344e62; font-size: 12px; }
+.mirna-data-panel .mp-grid { stroke: #dfebf2; }
+.mirna-data-panel .mp-bar { cursor: pointer; }
+.mirna-data-panel .mp-bar rect { fill: #75a8ca; }
+.mirna-data-panel .mp-bar:is(:hover, :focus, [aria-pressed="true"]) rect { fill: #235b88; }
+.mirna-data-panel .mp-table-frame { overflow: auto; max-height: 375px; width: 100%; }
+.mirna-data-panel .mp-table-frame table { min-width: 480px; width: 100%; border-collapse: collapse; text-align: left; font-size: 13px; font-variant-numeric: tabular-nums; }
+.mirna-data-panel .mp-table-frame th, .mirna-data-panel .mp-table-frame td { padding: 9px 12px; border-bottom: 1px solid #e6eaef; }
+.mirna-data-panel .mp-table-frame th { position: sticky; top: 0; background: #f5f7fa; white-space: nowrap; font-weight: 600; }
+.mirna-data-panel .mp-table-frame tr[aria-selected="true"] { background: #e8f2f9; }
+.mirna-data-panel .mp-table-frame tr:hover { background: #f1f7fc; }
+.mirna-data-panel .mp-search { display: grid; width: fit-content; gap: 3px; font-size: 12px; color: #46545f; }
+.mirna-data-panel .mp-search input { box-sizing: border-box; font: inherit; width: 180px; max-width: 100%; min-height: 34px; padding: 6px 8px; border: 1px solid #cbd1d5; border-radius: 4px; background: #fff; }
+.mirna-data-panel .mp-facts { display: grid; grid-template-columns: max-content minmax(0, 1fr); gap: 8px 16px; font-size: 13px; }
+.mirna-data-panel .mp-facts dt { color: #657883; }
+.mirna-data-panel .mp-facts dd { margin: 0; overflow-wrap: anywhere; color: #344958; }
+.mirna-data-panel .mp-actions { display: flex; align-items: center; flex-wrap: wrap; gap: 12px; font-size: 13px; margin: 16px 0 0; }
+.mirna-data-panel :is(.mp-actions a, .mp-method a, .mp-state a, .mp-link-button) { color: #246ba5; text-decoration: underline; text-underline-offset: 2px; }
+.mirna-data-panel .mp-link-button { border: 0; background: none; border-radius: 0; padding: 0; font: inherit; text-align: left; cursor: pointer; }
+.mirna-data-panel .mp-link-button[aria-pressed="true"] { font-weight: 700; }
+.mirna-data-panel .mp-button { min-height: 34px; background: #fff; color: #333; border: 1px solid #ccc; border-radius: 4px; padding: 6px 12px; font: inherit; cursor: pointer; }
+.mirna-data-panel .mirna-comparison { margin-top: 20px; }
+@media(max-width: 760px) {
+    .mirna-data-panel .mp-box { padding: 12px; }
+    .mirna-data-panel .mp-facts { grid-template-columns: minmax(80px,.45fr) minmax(0,1fr); }
+    .mirna-data-panel .mp-plot { height: 300px; }
+    .mirna-data-panel .mp-plot text { font-size: 10px; }
+}
+
+/* Keep the focused reviewer's real gene buttons and evidence table in the sample page. */
+.mirna-data-panel :is(.mirna-target-network, .mirna-target-enrichment) { padding: 0; margin: 16px 0 0; border: 0; }
+.mirna-data-panel :is(#mirna-target-heading, #mirna-enrich-heading) { display: none; }
+.mirna-data-panel #mirna-target-graph {
+    position: relative; max-width: 100%; min-height: 300px; padding: 20px 0;
+    grid-template-columns: minmax(60px, 34fr) minmax(36px, 36fr) minmax(65px, 30fr); gap: 0;
+}
+.mirna-data-panel #mirna-target-source-node {
+    grid-column: 1; padding: 0 22px 0 0; border: 0; color: #344e62; background: transparent;
+    font-size: 12px; text-align: right;
+}
+.mirna-data-panel #mirna-target-source-node::after {
+    top: 50%; right: 0; left: auto; transform: translateY(-50%); width: 16px; height: 16px;
+    border: 0; border-radius: 4px; background: #337ab7;
+}
+.mirna-data-panel #mirna-target-nodes { grid-column: 3; }
+.mirna-data-panel #mirna-target-nodes::before,
+.mirna-data-panel #mirna-target-nodes .mirna-target-node::before { display: none; }
+.mirna-data-panel #mirna-target-nodes .mirna-target-node { padding: 0; }
+.mirna-data-panel #mirna-target-nodes .mirna-target-node + .mirna-target-node { margin-top: 0; }
+.mirna-data-panel [data-mirna-target-gene] {
+    position: relative; padding: 6px 2px 6px 17px; min-height: 32px; border: 0;
+    background: transparent; font: inherit; font-size: 12px; overflow-wrap: anywhere;
+}
+.mirna-data-panel [data-mirna-target-gene]::before {
+    content: ''; position: absolute; left: 0; top: 50%; transform: translateY(-50%);
+    width: 12px; height: 12px; border-radius: 50%; background: #83a89e;
+}
+.mirna-data-panel [data-mirna-target-gene][aria-pressed="true"] { color: #155e55; font-weight: 700; }
+.mirna-data-panel [data-mirna-target-gene][aria-pressed="true"]::before { background: #328778; }
+.mirna-data-panel .mp-target-edges { position: absolute; inset: 0; width: 100%; height: 100%; pointer-events: none; }
+.mirna-data-panel .mp-target-edges line { stroke: #59aa9b; stroke-width: 1; }
+.mirna-data-panel .mp-dots { width: 100%; min-width: 0; }
+.mirna-data-panel .mp-dots > svg { display: block; width: 100%; }
+.mirna-data-panel .mp-dots text { font-size: 12px; fill: #344e62; }
+.mirna-data-panel .mp-dots + .mp-hint { margin: 4px 12px 16px; }
+.mirna-data-panel .mp-dot { cursor: pointer; }
+.mirna-data-panel .mp-dot:is(:hover,:focus) circle { stroke: #214365; stroke-width: 2px; }

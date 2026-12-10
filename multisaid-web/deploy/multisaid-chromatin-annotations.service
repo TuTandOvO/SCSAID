@@ -1,0 +1,27 @@
+[Unit]
+Description=MultiSAID read-only chromatin peak annotations
+After=network.target
+
+[Service]
+Type=simple
+DynamicUser=yes
+WorkingDirectory=/srv/multisaid/chromatin-annotations/current
+ExecStart=/usr/bin/python3 -I -B web/chromatin/annotation_api.py serve release index-v1 --port 9207
+NoNewPrivileges=yes
+PrivateTmp=yes
+ProtectSystem=strict
+ProtectHome=yes
+ProtectKernelTunables=yes
+ProtectKernelModules=yes
+ProtectControlGroups=yes
+RestrictAddressFamilies=AF_INET AF_UNIX
+CapabilityBoundingSet=
+UMask=0077
+MemoryMax=256M
+CPUQuota=100%
+TasksMax=32
+Restart=on-failure
+RestartSec=3
+
+[Install]
+WantedBy=multi-user.target
