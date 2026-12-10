@@ -702,23 +702,36 @@
       e.tabIndex = -1;
     });
   }
-  function download(p, title, rows) {
-    btn(p, 'Download TSV', () => {
-      if (!rows.length) return;
-      const fields = Object.keys(rows[0]),
-        clean = (v) =>
-          String(v ?? '')
-            .replace(/[\t\r\n]/g, ' ')
-            .replace(/^[=+@-](?=\D)/, "'$&");
-      const text = [fields.join('\t'), ...rows.map((r) => fields.map((k) => clean(r[k])).join('\t'))].join(
-        '\n',
-      );
+  function download(p, title, rows, ctx, item, filters) {
+    const control = btn(p, 'Download TSV', () => {
+      const provenance = {
+        source_dataset: ctx.id,
+        source_release: ctx.meta.version,
+        source_access: ctx.meta.access,
+        source_public_admission: ctx.meta.public_admission,
+        source_review_status: ctx.meta.review_status,
+        source_result_id: item.id,
+        source_result_title: item.title,
+        source_result_status: item.status,
+        source_filters: JSON.stringify(filters),
+      };
+      const fields = [...new Set([...Object.keys(rows[0]), ...Object.keys(provenance)])];
+      const clean = (value) =>
+        String(value ?? '')
+          .replace(/[\t\r\n]/g, ' ')
+          .replace(/^[=+@-](?=\D)/, "'$&");
+      const lines = rows.map((row) => {
+        const record = { ...row, ...provenance };
+        return fields.map((field) => clean(record[field])).join('\t');
+      });
+      const text = [fields.join('\t'), ...lines].join('\n') + '\n';
       const link = el(null, 'a');
-      link.download = title + '.tsv';
+      link.download = (ctx.id + '-' + title).replace(/[^\w.-]+/g, '_') + '.tsv';
       link.href = URL.createObjectURL(new Blob([text], { type: 'text/tab-separated-values' }));
       link.click();
       setTimeout(() => URL.revokeObjectURL(link.href), 30000);
     });
+    control.disabled = !rows.length;
   }
   async function deg(root, ctx) {
     const candidates = window.STReview.samples.filter((s) => s.available.includes('DEG'));
@@ -903,7 +916,13 @@
         null,
         12,
       );
-      download(save, comparison.selectedOptions[0].text, matched);
+      const selected = active.meta.options.find((item) => item.id === comparison.value);
+      download(save, selected.title, matched, active, selected, {
+        fdr: tested ? cutoff.value : null,
+        min_abs_log2_fold_change: tested ? effect.value : null,
+        regulation: direction.value,
+        query: searchText,
+      });
     }
     function clearComparison() {
       rows = [];
@@ -924,9 +943,10 @@
       summary.textContent = 'Loading comparison…';
       const d = details(extra, 'Methodology');
       note(d, window.STReview.english(item.note + ' · ' + item.status));
+      const finish = window.MultiSAIDLoading?.start('Loading differential expression…', { signal: ctx.signal });
       try {
         const all = await active.all(item);
-        if (n !== epoch) return;
+        if (n !== epoch || ctx.signal.aborted) return;
         rows = all;
         if (!rows.length) {
           summary.textContent = 'No recorded genes for this comparison.';
@@ -935,6 +955,8 @@
         paint();
       } catch (error) {
         failed(n, error);
+      } finally {
+        finish?.();
       }
     }
     async function change() {
@@ -945,14 +967,18 @@
       comparison.replaceChildren();
       comparison.disabled = true;
       summary.textContent = 'Loading study…';
+      const finish = id === ctx.id ? undefined :
+        window.MultiSAIDLoading?.start('Loading the comparison study…', { signal: ctx.signal });
       try {
         const current = id === ctx.id
           ? ctx
           : context(await raw({ view: 'review-index', dataset: id }, ctx.signal), ctx.signal);
-        if (n !== epoch) return;
+        if (n !== epoch || ctx.signal.aborted) return;
         active = current;
       } catch (error) {
         return failed(n, error);
+      } finally {
+        finish?.();
       }
       comparison.disabled = false;
       if (id !== ctx.id)
@@ -986,7 +1012,8 @@
   async function go(root, ctx) {
     const panel = card(root, 'sg', 'GO Enrichment · gene-set overview');
     methods(panel, ctx, 'GO Enrichment');
-    if (!ctx.entry('GO Enrichment')) return warn(panel, 'No archived enrichment for this sample.');
+    const archive = ctx.entry('GO Enrichment');
+    if (!archive) return warn(panel, 'No archived enrichment for this sample.');
     const tools = div(panel, 'sg-controls'),
       ont = select(tools, 'Ontology', ['ALL', 'BP', 'CC', 'MF'], 'ALL', update),
       cutoff = select(tools, 'GO FDR cutoff', [0.001, 0.01, 0.05, 0.1, 1], 0.05, update),
@@ -1019,17 +1046,19 @@
       else geneList(detail, ctx, String(r.hit_genes || '').split(/[|;,]/));
       net.scrollIntoView({ block: 'start' });
     }
-    function update(e, offset = 0) {
+    async function update(e, offset = 0) {
       const n = ++epoch;
-      guard(list, async () => {
-        const d = await ctx.table('GO Enrichment', {
-          fdr: cutoff.value,
-          q: search.value.trim(),
-          f_ontology: ont.value === 'ALL' ? '' : ont.value,
-          offset,
-          limit: 100,
-        });
-        if (n !== epoch) return;
+      const filters = {
+        fdr: cutoff.value,
+        q: search.value.trim(),
+        f_ontology: ont.value === 'ALL' ? '' : ont.value,
+        offset,
+        limit: 100,
+      };
+      const finish = window.MultiSAIDLoading?.start('Loading GO enrichment…', { signal: ctx.signal });
+      try {
+        const d = await ctx.table(archive, filters);
+        if (n !== epoch || ctx.signal.aborted) return;
         visible = d.rows;
         detail.replaceChildren();
         note(detail, 'Select a GO term in the plot or results table to inspect its linked genes.');
@@ -1103,8 +1132,16 @@
         btn(nav, 'Previous', () => update(null, offset - 100)).disabled = !offset;
         el(nav, 'span', '', d.count ? offset + 1 + '–' + (offset + d.rows.length) : '0');
         btn(nav, 'Next', () => update(null, offset + 100)).disabled = offset + 100 >= d.count;
-        download(nav, 'GO-page', d.rows);
-      });
+        download(nav, 'GO-page', d.rows, ctx, archive, filters);
+      } catch (error) {
+        if (n === epoch && !ctx.signal.aborted) {
+          status.textContent = 'Could not load the selected GO enrichment. ' + error.message;
+          for (const target of [plot, legend, list, nav, detail]) target.replaceChildren();
+          btn(nav, 'Retry', () => update(null, offset));
+        }
+      } finally {
+        finish?.();
+      }
     }
     update();
   }

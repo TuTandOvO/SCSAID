@@ -8,6 +8,9 @@
     header.dataset.siteNavigation = 'shared';
     const path = location.pathname;
     const spatialChapter = header.hasAttribute('data-st-demo-header');
+    const nativeScRNA = header.hasAttribute('data-native-scrna-tools');
+    const scrnaTool = (path, label) =>
+        `<a href="${nativeScRNA ? path : 'https://skin-scsaid.com' + path}">${label}</a>`;
     const catalogButton = header.querySelector('#inventory-find-dataset');
     const existingDialog = header.querySelector('#header-search-dialog');
     const icon = name => `<svg class="concept-icon" width="18" height="18" aria-hidden="true" focusable="false"><use href="/assets/vellum-icons.svg#${name}"></use></svg>`;
@@ -29,11 +32,11 @@
             ${assay('mirna', 'microRNA', 'rna-hairpin')}
             <a href="/cross-omics/">Cross-omics</a>`)}
         ${menu('Navigate', `
-            <a href="https://skin-scsaid.com/gene-search.jsp">Search markers</a>
-            <a href="https://skin-scsaid.com/deg-search.jsp">Search DEGs</a>
-            <a href="https://skin-scsaid.com/compare.jsp">Compare datasets</a>
-            <a href="https://skin-scsaid.com/featureplot.jsp">Gene expression</a>
-            <a href="https://skin-scsaid.com/psospotter.jsp">PsoSpotter</a>`, 'site-tools')}
+            ${scrnaTool('/gene-search.jsp', nativeScRNA ? 'Search Marker' : 'Search markers')}
+            ${scrnaTool('/deg-search.jsp', nativeScRNA ? 'Search DEG' : 'Search DEGs')}
+            ${scrnaTool('/compare.jsp', nativeScRNA ? 'Compare conditions' : 'Compare datasets')}
+            ${scrnaTool('/featureplot.jsp', nativeScRNA ? 'Expression' : 'Gene expression')}
+            ${scrnaTool('/psospotter.jsp', nativeScRNA ? 'psoSpotter' : 'PsoSpotter')}`, 'site-tools')}
         <a class="inventory-nav-download" href="/download.jsp">Download</a>
         ${menu('Help', `
             <a href="/help?topic=faq">FAQ</a><a href="/help?topic=methods">Methods</a>
@@ -91,6 +94,7 @@
     else if (path.startsWith('/assays/')) activePath = '/assays/' + path.split('/')[2] + '/';
     else if (path.startsWith('/cross-omics/')) activePath = '/cross-omics/';
     else if (path === '/details.jsp') activePath = '/browse.jsp';
+    else if (nativeScRNA && path === '/gene-details') activePath = '/gene-search.jsp';
     else if (path === '/help' || path === '/help.jsp') activePath = '/help?topic=' + (new URLSearchParams(location.search).get('topic') || 'faq');
     else if (path.endsWith('/index.html')) activePath = path.slice(0, -10);
     for (const a of header.querySelectorAll('nav a')) {

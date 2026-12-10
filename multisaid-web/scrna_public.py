@@ -21,7 +21,7 @@ from scrna_gateway import (
 )
 from scrna_navigate import (
     NAVIGATE_GET_ROUTES, NAVIGATE_JSON_MAX, NAVIGATE_POST_ROUTES, NAVIGATE_SESSION_PATHS,
-    PSOSPOTTER_POST, PSOSPOTTER_SESSION, NavigateCatalogMixin, navigate_upload_body,
+    PSOSPOTTER_POST, PSOSPOTTER_SESSION, NavigateCatalogMixin, navigate_upload_body, with_native_scrna_navigation,
 )
 
 
@@ -202,7 +202,9 @@ class PublicCatalog(NavigateCatalogMixin, AboutCatalog, Catalog):
         html = html.replace('<meta name="robots" content="noindex, nofollow">\n', "", 1)
         html = html.replace("window.open(url, '_blank');", "window.open(url, '_blank', 'noopener');")
         html = native_typography(OLD_WEB_FONT_LINK.sub("", html))
-        html = prepare_public_document(html)
+        html = with_native_scrna_navigation(prepare_public_document(html))
+        if " data-native-scrna-tools" in html:
+            html = html.replace("/assets/site-header.js?v=20261203-ux", "/assets/site-header.js?v=20261210-scrna")
         # The native Details page starts a DEG job on every visit. Wait until the panel is shown.
         if 'id="DEGResults"' in html:
             html = DEG_START.sub(DEG_ON_VIEW, html, count=1)

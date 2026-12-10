@@ -118,8 +118,16 @@ export async function mount({ r, panels, signal, node }) {
   function scalar(x) {
     return typeof x === 'object' && x !== null ? JSON.stringify(x) : String(x ?? '');
   }
-  function save(name, items) {
-    const rows = items.map((i) => ({ sample: r.sample, assembly, version: data.version, ...i }));
+  function save(name, items, page = {}) {
+    const rows = items.map((item) => ({
+      sample: r.sample,
+      assembly,
+      version: data.version,
+      ...item,
+      source_study: r.study,
+      source_scope: page.scope ?? data.scope,
+      source_page_offset: page.offset,
+    }));
     const keys = Array.from(new Set(rows.flatMap(Object.keys)));
     const safe = (x) => {
       let s = scalar(x).replace(/[\r\n\t]/g, ' ');
@@ -186,10 +194,11 @@ export async function mount({ r, panels, signal, node }) {
     async function show(offset = 0) {
       const token = ++revision;
       const p = params();
+      const finish = window.MultiSAIDLoading?.start('Loading methylation results…', { signal });
       out.replaceChildren(note('Loading…'));
       try {
         const v = await load({ ...p, offset });
-        if (token !== revision) return;
+        if (token !== revision || signal.aborted) return;
         out.replaceChildren();
         if (v.credit) out.append(sourceNote(v));
         if (v.group) {
@@ -227,6 +236,7 @@ export async function mount({ r, panels, signal, node }) {
             save(
               name,
               v.rows.map((x) => ({ ...p, ...x })),
+              { scope: v.scope, offset },
             ),
           ),
         );
@@ -251,6 +261,8 @@ export async function mount({ r, panels, signal, node }) {
         out.append(bar, ...render(v.rows, inspect, p), details);
       } catch (e) {
         if (token === revision && !signal.aborted) out.replaceChildren(note(e.message));
+      } finally {
+        finish?.();
       }
     }
     return show;

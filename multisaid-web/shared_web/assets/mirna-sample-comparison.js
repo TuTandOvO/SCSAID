@@ -56,6 +56,31 @@
         return ['study', 'species', 'reference'].every(field => first[field] && first[field] === second[field]);
     }
 
+    function sharesArchivedCountMatrix(records) {
+        const reference = 'miRBase 23.1 mature clusters';
+        const referenceClusters = records[0].metrics?.['Reference clusters'];
+        return Number.isSafeInteger(referenceClusters) && referenceClusters > 0 && records.every(record => {
+            const metrics = record.metrics;
+            const assignedReads = metrics?.['Mature-assigned reads'];
+            return record.reference === reference && metrics?.['Reference clusters'] === referenceClusters &&
+                Number.isSafeInteger(assignedReads) && assignedReads > 0 &&
+                record.tools?.some(tool => tool.id === 'mature_expression' && tool.kind === 'feature');
+        });
+    }
+
+    async function addMeasuredZero(records, matches, query, signal) {
+        const missing = matches.indexOf(null);
+        if (missing < 0 || !sharesArchivedCountMatrix(records)) return;
+        const feature = matches.find(Boolean);
+        if (!feature) return;
+        // The archived count matrices cover the entire shared feature axis. Their
+        // lookup indexes detections only, so confirm the exact cluster key before
+        // representing an absent index row as zero reads in this measured sample.
+        const indexed = query.toLowerCase() === feature.cluster.toLowerCase() ? null :
+            await exactExpression(records[missing].id, feature.cluster, signal);
+        matches[missing] = indexed ?? {...feature, reads: 0, cpm: 0, undetected: true};
+    }
+
     function attachSampleSuggestions(peer, record, signal) {
         const list = element('datalist');
         list.id = `mirna-comparison-peers-${record.id}`;
@@ -151,7 +176,7 @@
         notice.setAttribute('role', 'status');
         const results = element('div');
         results.className = 'mirna-comparison-results';
-        panel.append(heading, element('p', `Reference sample: ${record.id}. CPM uses all uniquely assigned mature reads in each sample.`), form, notice, results);
+        panel.append(heading, element('p', `Reference sample: ${record.id}. Compare expression descriptively within this study, species and mature reference. CPM uses all uniquely assigned mature reads in each sample.`), form, notice, results);
 
         let active;
         function reset() {
@@ -198,9 +223,13 @@
                         notice.textContent = 'Neither sample has an indexed measurement for this exact identifier.';
                         return;
                     }
+                    await addMeasuredZero(records, matches, query, request.signal);
+                    if (request.signal.aborted) return;
                     results.append(resultTable(records, matches));
-                    notice.textContent = matches.every(Boolean) ? 'Expression loaded for both samples.' :
-                        'Only one sample has an indexed measurement for this cluster.';
+                    const undetected = matches.findIndex(result => result?.undetected);
+                    notice.textContent = undetected >= 0 ? `The cluster was measured in both samples. No reads were detected in ${records[undetected].id}.` :
+                        matches.every(Boolean) ? 'Expression loaded for both samples.' :
+                            'Only one sample has an indexed measurement for this cluster.';
                 } catch (error) {
                     if (!request.signal.aborted) notice.textContent = error.message;
                 } finally {

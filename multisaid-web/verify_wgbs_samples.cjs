@@ -101,7 +101,13 @@ async function verifyMeasurements(page, origin, dir) {
     await page.getByLabel('Profile genes').selectOption(sample.id);
     await page.getByRole('img',{name:'TSS methylation profile'}).waitFor();
     assert.equal(await page.getByRole('table',{name:'TSS methylation heatmap'}).locator('tbody tr').count(),8);
-    assert.match(await page.locator('#differential').innerText(),/no released replicate-aware/i);
+    await page.locator('[data-wgbs-browser]:not([aria-busy])').waitFor();
+    const corrected = page.locator('#wg-private-diff');
+    if (await corrected.count()) {
+        assert.match(await corrected.innerText(), /No eligible independent group contrast was archived/i);
+    } else {
+        assert.match(await page.locator('#differential').innerText(), /no released replicate-aware/i);
+    }
     if(dir) await page.locator('#landscape').screenshot({path:path.join(dir,'wgbs-landscape.png')});
     target.searchParams.set('dataset',reviewed);
     await page.goto(target.href);

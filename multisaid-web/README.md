@@ -106,15 +106,21 @@ suffixes. The frozen chromatin artifacts have their own versioned route
 under `/data/20261125-chromatin-v1/`. The public miRNA catalog returns the
 count of excluded runs.
 
-Public scRNA-seq Browse, full Dataset Details, Integrated UMAP, Navigate,
-Help, Download and About run on the MultiSAID origin. The scRNA-seq menu
-contains Browse and the five Navigate tools. The independent gateway
-requests the existing scSAID services over loopback in production.
+The native scRNA-seq gateway serves Browse, full Dataset Details,
+Integrated UMAP, the five Navigate tools, Help and Download on the
+MultiSAID origin. It requests the existing scSAID services over loopback
+in production. Publish the matching `shared_web/assets/site-header.js`
+before activating a native runtime release. The native gateway marks its
+pages so the shared Navigate menu can link to the verified same-domain
+routes.
 Install `scrna_public.py`, `scrna_gateway.py`, `scrna_navigate.py` and
 `scrna_about.py` together under `/srv/multisaid/scrna-public/` and enable
 `multisaid-scrna-public.service`.
 Install `skin-multisaid-scrna-public.inc` as
 `/etc/nginx/snippets/skin-multisaid-scrna-public.conf` for the public vhost.
+The public zones include defines the concurrency limit for psoSpotter
+uploads. Verify the prepared gateway and Nginx route scopes together
+before activation.
 The gateway limits analysis submissions to the named same-origin routes
 and isolates analysis and psoSpotter cookies. Approved download hashes
 are pinned in source. Public releases activate independently of the preview

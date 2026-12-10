@@ -150,7 +150,7 @@
             await window.renderWgbsAnalysis({r,panels,catalog,masks,signal,read,node,link,status,release});
             {
                 try {
-                    const internal = await import('/assets/wgbs-internal.js?v=20261208-public');
+                    const internal = await import('/assets/wgbs-internal.js?v=20261210-analysis');
                     await internal.mount({r,panels,signal,node});
                 } catch (error) {
                     if (!signal.aborted) qc.append(status('Corrected WGBS results are unavailable. Original QC panels remain usable.'));

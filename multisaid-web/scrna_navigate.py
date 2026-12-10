@@ -16,6 +16,12 @@ NAVIGATE_PAGES = {
     "/psospotter.jsp": ("psoSpotter", "search-page psospotter-page"),
     "/gene-details": ("Gene Information", "gene-details-container"),
 }
+SC_RNA_BROWSE_LINK = re.compile(
+    r'<a class="inventory-nav-browse" href="/browse\.jsp" data-assay="scrna"'
+    r'(?P<current> aria-current="page")?>(?P<label>.*?)</a>',
+    re.S,
+)
+SHARED_HEADER = re.compile(r'<header\b(?=[^>]*\bclass="[^"]*\binventory-topbar\b)[^>]*>')
 NAVIGATE_STYLES = frozenset({
     "/CSS/design-system.css", "/CSS/buttons.css", "/CSS/details.css", "/CSS/search.css",
     "/CSS/humanbase-tables.css", "/CSS/gene-details.css", "/CSS/compare.css",
@@ -278,6 +284,37 @@ def psospotter_script(source):
     )
 
 
+def with_native_scrna_navigation(html, active=None):
+    def menu(match):
+        browse_current = ' aria-current="page"' if active == "/browse.jsp" or (
+            active is None and match.group("current")
+        ) else ""
+        links = []
+        for path, (label, _) in NAVIGATE_PAGES.items():
+            if not path.endswith(".jsp"):
+                continue
+            if path == "/compare.jsp":
+                label = "Compare conditions"
+            selected = ' aria-current="page"' if active == path else ""
+            links.append(f'<a href="{path}"{selected}>{escape(label)}</a>')
+        return (
+            '<details class="inventory-assay-menu inventory-scrna-menu">'
+            f'<summary data-assay="scrna">{match.group("label")}</summary>'
+            '<div class="inventory-assay-options">'
+            f'<a href="/browse.jsp"{browse_current}>Browse</a>'
+            '<div class="inventory-omics-group" role="group" aria-label="Navigate">'
+            '<span class="inventory-omics-label" aria-hidden="true">Navigate</span>'
+            + "".join(links) + "</div></div></details>"
+        )
+
+    html, added = SC_RNA_BROWSE_LINK.subn(menu, html)
+    if not added and 'class="inventory-assay-menu inventory-scrna-menu"' not in html:
+        return html
+    if " data-native-scrna-tools" in html:
+        return html
+    return SHARED_HEADER.sub(lambda tag: tag[0][:-1] + " data-native-scrna-tools>", html, count=1)
+
+
 class NavigateCatalogMixin:
     def navigate_get(self, path, params, headers):
         if path in NAVIGATE_PAGES:
@@ -364,11 +401,11 @@ class NavigateCatalogMixin:
         inline_css = "\n".join(STYLE.findall(head.group(1)))
         head_scripts = native_scripts(head.group(1), allow_inline=False)
         try:
-            header = self.header.with_name("multisaid-navigate-header.html").read_text(encoding="utf-8")
+            header = self.header.read_text(encoding="utf-8")
         except OSError as exc:
-            raise RequestError(502, "The MultiSAID Navigate header is temporarily unavailable.") from exc
+            raise RequestError(502, "The MultiSAID navigation is temporarily unavailable.") from exc
         active = "/gene-search.jsp" if path == "/gene-details" else path
-        header = header.replace(f'href="{active}"', f'href="{active}" aria-current="page"')
+        header = with_native_scrna_navigation(header, active)
         html = f"""<!doctype html>
 <html lang="en">
 <head>
