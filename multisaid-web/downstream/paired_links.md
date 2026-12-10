@@ -28,3 +28,18 @@ python paired_links_verify.py "$PROJECT_DATA_ROOT" .
 ```
 
 LSF job 472640 generated the frozen JSON. Job 472642 independently verified the original filtered 10x RNA counts for all three genes, complete RNA depth, and a common cCRE count and ATAC library depth for one donor of each condition. It also recomputed all 357 statistics, within-group permutation P values, BH adjustments and donor omission ranges. Both jobs completed. The read-only API pins the SHA256 of the validated JSON on first load. The run's scripts, logs and hashes are archived under `/gpfsdata/home/renyixiang/multiSAID/cjh/ATAC/20261203_214911_CST_ATAC_CHIP_CUT_downstream_9569b1/paired_links_a1` and `/gpfsdata/home/renyixiang/multiSAID/cjh/log/20261203_214911_CST_ATAC_CHIP_CUT_downstream_9569b1/paired_links/`.
+
+## Expanded-panel candidate
+
+Run the expansion offline on the processing cluster. Before opening paired results, archive a tab-separated panel with headers `symbol` and `ensembl_id`, the biological rationale and its SHA-256. Use unique, unversioned GENCODE v50 stable gene IDs for 4–32 genes, including the original three. Freeze the checksum of `cjh/ATAC/common_grch38_ccres_20261124_v2/reference/reference.json` independently from the analysis run. The builder verifies this receipt, the cCRE coordinate table it identifies and the original RNA and ATAC freeze against their pinned checksums. Use Python 3.9+, NumPy, h5py and SciPy 1.11 or newer for independent BH validation.
+
+```sh
+args=(--panel "$FROZEN_PANEL" --panel-sha256 "$PANEL_SHA256" --reference-sha256 "$CCRE_RECEIPT_SHA256")
+candidate="$ATTEMPT_DIR/paired-links-expanded-candidate.json"
+python paired_links_expand.py build "$PROJECT_DATA_ROOT" "$candidate" "${args[@]}" > "$ATTEMPT_DIR/build.log"
+python paired_links_expand.py validate "$PROJECT_DATA_ROOT" "$candidate" "${args[@]}" > "$ATTEMPT_DIR/validation.log"
+```
+
+The builder uses the original 14 donors and 39,493 RNA-QC-passing paired cells. It tests a shared cCRE separately against each eligible gene within 50 kb of its midpoint and applies BH over the entire eligible expanded family. The independent readback recomputes every eligibility decision, partial rank correlation, permutation P value, omission range and BH adjustment, and verifies all panel RNA counts and a cCRE per gene against one native donor in each condition arm. Archive the checksum, frozen panel and rationale, environment, commands and both logs with the candidate in an internal attempt directory outside the repository.
+
+The candidate has separate assay metadata, retains scientific HOLD and contains internal donor counts. The pinned three-gene endpoint continues to consume the separately validated pilot. The expanded run reuses the same cohort and has the same whole-skin composition limitation. Within-cell-type analysis or an independent cohort is required to assess whether the associations replicate.

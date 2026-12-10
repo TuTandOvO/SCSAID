@@ -34,35 +34,45 @@ def verify(path, expected):
         raise ValueError("Input checksum mismatch: "+str(path))
 
 
-def gene_loci(root):
+def gene_loci(root, panel=PANEL):
     result={}
     with gzip.open(root/GTF,"rt") as f:
         for line in f:
             cols=line.rstrip().split("\t")
             if len(cols)!=9 or cols[2]!="gene": continue
             ident=re.search(r'gene_id "([^".]+)',cols[8])[1]
-            if ident not in PANEL.values():continue
+            if ident not in panel.values():continue
             symbol=re.search(r'gene_name "([^"]+)"',cols[8])[1]
-            if PANEL.get(symbol)!=ident or symbol in result: raise ValueError("Ambiguous gene identity")
+            if panel.get(symbol)!=ident or symbol in result: raise ValueError("Ambiguous gene identity")
             strand=cols[6]
             result[symbol]=(cols[0],int(cols[3])-1 if strand=="+" else int(cols[4])-1,strand)
-    if result.keys()!=PANEL.keys(): raise ValueError("Missing panel gene")
+    if result.keys()!=panel.keys(): raise ValueError("Missing panel gene")
     return result
 
 
-def lookup_regions(path,loci):
+def lookup_regions(path,loci,*,allow_shared_regions=False):
     regions=[]
+    loci_by_chrom={}
+    for gene,(chrom,tss,strand) in loci.items():
+        loci_by_chrom.setdefault(chrom,[]).append((gene,tss,strand))
     with path.open() as f:
         for i,r in enumerate(csv.DictReader(f,delimiter="\t")):
             start,end=int(r["start0"]),int(r["end0"])
-            for gene,(chrom,tss,strand) in loci.items():
-                mid=(start+end-1)//2
-                if chrom==r["chrom"] and abs(mid-tss)<=WINDOW:
+            chrom=r["chrom"]
+            mid=(start+end-1)//2
+            for gene,tss,strand in loci_by_chrom.get(chrom,()):
+                if abs(mid-tss)<=WINDOW:
                     regions.append(dict(gene=gene,region=r["ccre_accession"],chr=chrom,start=start,end=end,
                                         strand=strand,tss=tss,distance_tss=(mid-tss)*(1 if strand=="+" else -1),
                                         peak_index=i))
-    if len({r["region"] for r in regions})!=len(regions) or {r["gene"] for r in regions}!=set(PANEL):
-        raise ValueError("Overlapping panel windows or missing intervals")
+    if {r["gene"] for r in regions}!=loci.keys():
+        raise ValueError("Missing panel intervals")
+    selected={}
+    for region in regions:
+        accession,index=region["region"],region["peak_index"]
+        if accession in selected and (not allow_shared_regions or selected[accession]!=index):
+            raise ValueError("Overlapping panel windows or inconsistent cCRE accession")
+        selected[accession]=index
     return regions
 
 
@@ -85,8 +95,12 @@ def sum_columns(matrix, cell_mask, cols, total_key=None):
     return counts
 
 
-def pool(root,donors,proof,regions):
+def pool(root,donors,proof,regions,panel=PANEL):
     samples=[]
+    unique_peaks={row["peak_index"]:row for row in regions}
+    idx=sorted(unique_peaks)
+    peaks=[unique_peaks[i] for i in idx]
+    expected=[f"{row['chr']}:{row['start']}-{row['end']}" for row in peaks]
     for d in donors:
         gsm=d["gex_gsm"]
         a=Path(d["common_matrix"])
@@ -103,11 +117,9 @@ def pool(root,donors,proof,regions):
             if int(keep.sum())!=source["rna_depth_and_mito_pass_cells"] or keep.sum()<100:
                 raise ValueError(gsm+" insufficient or mismatched RNA QC cells")
             gene_ids=rna["var/_index"].asstr()[:].tolist()
-            genes=[gene_ids.index(e) for e in PANEL.values()]
+            genes=[gene_ids.index(e) for e in panel.values()]
             if not np.all(rna["var/present_in_source"][:][genes]):raise ValueError("Panel gene absent from RNA source")
-            idx=np.array([row["peak_index"] for row in regions])
             actual=atac["var/_index"].asstr()[idx]
-            expected=[f"{row['chr']}:{row['start']}-{row['end']}" for row in regions]
             if not np.array_equal(actual,expected):raise ValueError("Selected cCRE axis mismatch")
             at=sum_columns(atac,keep,idx,"obs/ccre_insertions")
             ex=sum_columns(rna,keep,genes)
@@ -116,7 +128,7 @@ def pool(root,donors,proof,regions):
             if min(rd,ad)<=0:raise ValueError("Empty donor library")
             samples.append(dict(donor=d["donor"],condition=d["condition"],gex_gsm=gsm,atac_gsm=d["atac_gsm"],
                             cells=int(keep.sum()),retained=len(keep),rna_library=rd,atac_library=ad,
-                            rna_counts=dict(zip(PANEL,ex.tolist())),atac_counts=dict(zip((x["region"] for x in regions),at.tolist())),
+                            rna_counts=dict(zip(panel,ex.tolist())),atac_counts=dict(zip((x["region"] for x in peaks),at.tolist())),
                             rna_sha256=source["paired_matrix_sha256"],atac_sha256=d["common_sha256"]))
         print("Paired donor",d["donor"],gsm,"cells",samples[-1]["cells"],flush=True)
     return samples

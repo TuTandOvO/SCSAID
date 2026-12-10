@@ -50,6 +50,60 @@ For example, `/assays/accessibility/?dataset=human%3AGSE312129%3AGSM9338143#down
 
 The main ATAC inventory contains 66 entries. The preview also lists seven archive-only libraries from GSE227783 and GSE277165 that have peak annotation and motif results. Four GSE308361 libraries use a re-called peak set for their library-level motif result. Their peak coordinates can be compared with the native genome track on the same assembly, while peak counts and row IDs belong to their respective versions.
 
+## Roadmap keratinocyte chromatin states
+
+The Histone genome browser can display the published Roadmap E057 and E058
+15-state reference tracks beside a GRCh38 locus. These tracks were lifted
+to GRCh38 by Roadmap and represent separate reference epigenomes.
+The query clips states to the selected half-open interval and preserves
+unmapped bases and overlapping state assignments. The TSV includes the
+source URL and the reference BED checksum.
+
+Download `E057_15_coreMarks_hg38lift_mnemonics.bed.gz` and
+`E058_15_coreMarks_hg38lift_mnemonics.bed.gz` from the
+[Roadmap models directory](https://egg2.wustl.edu/roadmap/data/byFileType/chromhmmSegmentations/ChmmModels/coreMarks/jointModel/final/).
+The index builder checks the exact source checksums and GRCh38 coordinate
+bounds. Keep the input BEDs and SQLite index outside the document root.
+
+```sh
+PYTHONPATH=multisaid-web python3 -m downstream.chromatin_states ROADMAP_DIR chromatin-states.sqlite
+python3 multisaid-web/local_preview.py --chromatin-states-index chromatin-states.sqlite
+node multisaid-web/verify_chromatin_states.cjs http://127.0.0.1:8789
+```
+
+The browser check uses a public GRCh38 Histone experiment and verifies both
+reference tracks and their downloadable intervals at desktop and mobile
+widths. Roadmap documents the [model and state definitions](https://egg2.wustl.edu/roadmap/web_portal/chr_state_learning.html).
+
+## Fit a candidate model on native histone marks
+
+Use the [ChromHMM 1.28 manual](https://compbio.mit.edu/ChromHMM/ChromHMM_manual.pdf)
+to review the input mode. The offline wrapper accepts reviewed narrow BED
+peak calls in the `BinarizeBed -peaks` mode. Broad marks need a separately
+reviewed read-level binarization with compatible controls.
+
+Provide one TSV row per context and histone mark. Each context needs an
+evidence reference proving a common specimen or biological pool across
+its marks. List the same mark panel in each context and pin the library
+BEDs, chromosome sizes and locally installed ChromHMM JAR by SHA-256.
+Use these exact column names in the input order below.
+
+```text
+context  study  specimen  assembly  mark  accession  bed  sha256  matching_evidence  peak_kind
+```
+
+```sh
+python3 -m downstream.chromhmm_fit PANEL.tsv PEAK_DIR SIZES.tsv CHROMHMM.jar NEW_OUTPUT \
+  --assembly GRCh38 --sizes-sha256 "$SIZES_SHA256" --jar-sha256 "$JAR_SHA256" --states 8
+```
+
+The command records the input checksums, the fitted state intervals,
+emission probabilities, and the unsegmented partial bins at chromosome
+ends. It stores a candidate for scientific review outside the web root.
+Select and validate the number of states with the actual specimen panel.
+The publicly documented GSE212824 conditions still need an accession-level
+specimen or pool receipt before a matched native fit can be reported.
+
 ## Staging prepared data
 
 Start with a new private directory. Use the signed-off run's manifests and read-only rsync or scp, then check the files locally before enabling the preview. The following layout uses `A=cjh/ATAC/<RUN_ID>` and `H=cjh/CHIP_CUT/<RUN_ID>` beneath the project data root. Keep the originals and the actual submitted LSF files with the run.

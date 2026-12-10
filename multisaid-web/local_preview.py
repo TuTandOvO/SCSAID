@@ -5,6 +5,7 @@ import argparse
 from functools import partial
 from http.client import HTTPConnection, HTTPException, HTTPSConnection
 from http.server import SimpleHTTPRequestHandler, ThreadingHTTPServer
+import json
 from pathlib import Path
 import re
 import shutil
@@ -13,6 +14,7 @@ from threading import BoundedSemaphore
 from urllib.parse import parse_qs, urlsplit
 
 from build_site import build, copy_mirna_references
+from downstream.chromatin_states import ChromatinStates
 from full_catalog.inventory_api import Inventory, application
 
 
@@ -66,6 +68,8 @@ class PreviewHandler(SimpleHTTPRequestHandler):
         target = urlsplit(self.path)
         if target.scheme or target.netloc:
             return self.send_error(400)
+        if target.path == "/api/chromatin/states":
+            return self.serve_chromatin_states(target.query, head_only)
         if target.path.startswith("/api/downstream/"):
             if self.server.downstream is not None:
                 return self.server.downstream.serve(self, head_only)
@@ -99,6 +103,30 @@ class PreviewHandler(SimpleHTTPRequestHandler):
         if head_only:
             return super().do_HEAD()
         return super().do_GET()
+
+    def serve_chromatin_states(self, query, head_only):
+        reference = self.server.chromatin_states
+        if reference is None:
+            return self.send_error(404)
+        try:
+            values = parse_qs(query, keep_blank_values=True, strict_parsing=True, max_num_fields=5)
+            if any(len(items) != 1 for items in values.values()):
+                raise ValueError("Use each chromatin-state parameter once")
+            result = reference.query({k: v[0] for k, v in values.items()}) if values else reference.catalog()
+            status = 200
+        except ValueError as error:
+            status, result = 400, {"error": str(error)}
+        body = json.dumps(result, separators=(",", ":")).encode("utf-8")
+        self.send_response(status)
+        self.send_header("Content-Type", "application/json; charset=utf-8")
+        self.send_header("Content-Length", str(len(body)))
+        self.send_header("X-Content-Type-Options", "nosniff")
+        self.end_headers()
+        if not head_only:
+            try:
+                self.wfile.write(body)
+            except (BrokenPipeError, ConnectionResetError):
+                pass
 
     def serve_public_response(self, head_only, requested_range=None, local_port=None):
         if not PUBLIC_CONNECTIONS.acquire(timeout=4):
@@ -154,6 +182,7 @@ def main():
     parser.add_argument("--atac-matrix-port", type=int, help="Loopback port of the ATAC count matrix service")
     parser.add_argument("--wgbs-sample-review", action="store_true", help="Preview the WGBS library QC explorer on localhost")
     parser.add_argument("--chip-matrix-port", type=int, help="Loopback port of the chromatin matrix service")
+    parser.add_argument("--chromatin-states-index", type=Path, help="Verified Roadmap chromatin-state SQLite index")
     parser.add_argument("--chip-annotation-port", type=int, help="Loopback port of the annotated peak service")
     parser.add_argument("--downstream-archive", type=Path, help="Verified local copy of the sealed epigenomics archive")
     parser.add_argument("--downstream-cache", type=Path, help="Local directory with the derived SQLite indexes")
@@ -161,6 +190,10 @@ def main():
     parser.add_argument("--downstream-ssh-port", type=int, default=17953)
     parser.add_argument("--downstream-ssh-control", type=Path, help="Existing SSH control socket for the isolated preview")
     args = parser.parse_args()
+    try:
+        states = ChromatinStates(args.chromatin_states_index) if args.chromatin_states_index else None
+    except (OSError, ValueError) as error:
+        parser.error(str(error))
     downstream = None
     if bool(args.downstream_archive) != bool(args.downstream_cache):
         parser.error("Pass both --downstream-archive and --downstream-cache.")
@@ -198,6 +231,7 @@ def main():
         handler = partial(PreviewHandler, directory=str(site))
         with ThreadingHTTPServer(("127.0.0.1", args.port), handler) as server:
             server.downstream = downstream
+            server.chromatin_states = states
             server.data_ports = services
             server.mirna_api = application(Inventory(args.mirna_inventory, ("mirna",))) if args.mirna_inventory else None
             if downstream:
@@ -205,7 +239,7 @@ def main():
             elif args.wgbs_sample_review:
                 assay = "methylation"
             else:
-                assay = "accessibility" if args.atac_matrix_port else "chromatin" if services else "mirna"
+                assay = "accessibility" if args.atac_matrix_port else "chromatin" if (services or states) else "mirna"
             print(f"http://127.0.0.1:{server.server_port}/assays/{assay}/", flush=True)
             if downstream:
                 print(f"Histone downstream: http://127.0.0.1:{server.server_port}/assays/chromatin/?analysis=downstream",

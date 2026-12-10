@@ -250,6 +250,7 @@
         const pagePane = el('div');
         peaks.append(pagePane);
         let locus = {chrom:exp.example.chrom, start:exp.example.start0, end:exp.example.end0};
+        let updateStates;
         if (corrected) locus={chrom:'chr1',start:153389573,end:153392573};
         const updateAnnotations=document.querySelector('[data-chip-browser][data-chip-annotations]') ? nativeAnnotations(ctx) : null;
         let peakRequest, trackRequest, hasLoaded = false;
@@ -370,6 +371,7 @@
             validShare=true;
             syncLocus(share);
             updateAnnotations?.(locus);
+            updateStates?.();
             loadPeaks(0);
             loadTrack();
         }
@@ -438,6 +440,7 @@
         });
         navigation.append(bookmark);
         regionCard.append(form,navigation,msg,note('Coordinates use 0-based, half-open intervals.'),track);
+        updateStates = window.mountChromatinStates?.(regionCard, {assembly:exp.assembly, signal, interval:() => locus, table});
         const params=new URLSearchParams(location.search);
         const keys=['sample','chrom','start','end'];
         const shared=keys.some(key=>params.has(key));
