@@ -206,13 +206,15 @@ representative UMAP annotation selector through the private loopback listener:
 node multisaid-web/verify_scrna.cjs http://127.0.0.1:9189 --private-inventory
 ```
 
-Public SAID209 acceptance used `COL1A1` and `COL1A2` with AUCell and
-`Gross_Map`. The response contained 338 finite cell scores across eight
+Public SAID209 acceptance used `COL1A1` and `COL1A2` with `Gross_Map`.
+AUCell, Scanpy and UCell each returned 338 finite cell scores across eight
 groups. Group means and medians reconciled with the returned cell scores.
+The ssGSEA and GSVA charts display one score per cell-group mean profile.
+Each method returned eight distinct scores in the same acceptance case.
 One directed CellPhoneDB test returned 70 nominally significant
 interactions, all Fibroblast to Keratinocyte. The check reconciled its
-heatmap counts, dot plot and interaction table. The live ssGSEA and GSVA
-modes score the mean expression of each cell group.
+heatmap counts, dot plot and interaction table. Archived SCORPION targets
+and network weights agreed for mouse SAID001/Myc and human SAID209/MYC.
 
 ### Public sample-comparison GSEA
 

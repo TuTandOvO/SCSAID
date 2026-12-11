@@ -161,7 +161,66 @@ def browse_back_link(query=""):
 
 def recover_details(content, return_query):
     heading = '<div class="dataset-hero__eyebrow">'
-    return content.replace(heading, f'{heading}{browse_back_link(return_query)}', 1)
+    content = content.replace(heading, f'{heading}{browse_back_link(return_query)}', 1)
+    content = content.replace(
+        "The regulatory network for this dataset, as well as the other five datasets, is currently being "
+        "prepared due to its large size and is not yet available. It will be made available soon.",
+        "Regulatory network results are currently unavailable for this dataset.",
+    )
+    return use_group_profile_scores(content)
+
+
+def use_group_profile_scores(content):
+    summary = "var scoreSummary = [];"
+    group = "var group = data.violin_data && data.violin_data[ct];"
+    publish = "method: methodLabel, gene_set: setName, group_by: data.group_by,"
+    render = "renderGssViolin(data, title);"
+    renderer = "function renderGssViolin(data, methodLabel) {"
+    if any(content.count(anchor) != 1 for anchor in (summary, group, publish, render, renderer)):
+        return content
+    replacements = (
+        ("Score a custom, MSigDB, or uploaded GMT gene set across cells and summarize scores by the selected "
+         "annotation using AUCell, Scanpy score_genes, UCell, ssGSEA, or GSVA.",
+         "Score a custom, MSigDB, or uploaded GMT gene set. AUCell, Scanpy and UCell score individual cells. "
+         "ssGSEA and GSVA score one mean expression profile per selected cell group."),
+        (summary, "var profileMode = method === 'ssgsea' || method === 'gsva';\n                            " + summary),
+        (group, group + """
+                                if (profileMode) {
+                                    if (group && Number.isFinite(group.mean)) {
+                                        scoreSummary.push({group: ct, score: group.mean, n_cells: group.n_cells});
+                                    }
+                                    return;
+                                }"""),
+        (publish, publish + "\n                                scoring_unit: profileMode ? 'cell-group mean profile' : 'cell',"),
+        (render, "if (profileMode) renderGssProfiles(scoreSummary, title);\n"
+                 "                            else " + render),
+        (renderer, """function renderGssProfiles(scores, methodLabel) {
+                    var chart = $('#gssViolinPlot').show();
+                    if (!scores.length) {
+                        chart.text('No cell-group scores are available.');
+                        return;
+                    }
+                    Plotly.newPlot('gssViolinPlot', [{
+                        type: 'bar', orientation: 'h',
+                        x: scores.map(function(row) { return row.score; }),
+                        y: scores.map(function(row) { return row.group; }),
+                        customdata: scores.map(function(row) { return row.n_cells; }),
+                        marker: { color: '#337ab7' },
+                        hovertemplate: '%{y}<br>Score: %{x}<br>Contributing cells: %{customdata}<extra></extra>'
+                    }], {
+                        title: { text: methodLabel + ' score per cell-group mean profile' },
+                        xaxis: { title: 'Group profile score' },
+                        yaxis: { automargin: true, autorange: 'reversed' },
+                        margin: { l: 30, r: 20, t: 60, b: 60 },
+                        height: Math.max(360, 130 + 28 * scores.length)
+                    }, figConfig('geneset_group_profiles_' + said, { responsive: true }));
+                }
+
+                """ + renderer),
+    )
+    for before, after in replacements:
+        content = content.replace(before, after, 1)
+    return content
 
 
 def accession_result(item):
