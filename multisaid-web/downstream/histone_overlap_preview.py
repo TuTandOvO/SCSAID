@@ -1,12 +1,10 @@
-"""Local-only opt-in adapter for verified public Histone peak overlap."""
+"""Shared overlap workspace markup and opt-in local-preview adapter."""
 
-import csv
-import io
 import json
 import re
-from urllib.parse import parse_qsl
 
-ROUTE = "/api/review/chromatin/peak-overlap"
+from .histone_overlap_service import ROUTE, HistoneOverlapQuery, tsv_chunks
+
 PAGE = "/assays/chromatin/overlap/"
 VERSION = "20261211-overlap"
 BROWSER = re.compile(r"<div data-chip-browser(?: data-[a-z-]+)*></div>")
@@ -42,40 +40,12 @@ def install_preview_page(site):
     browse.write_text(BROWSER.sub(lambda marker: entry + marker.group(), template), encoding="utf-8")
 
 
-class HistoneOverlapPreview:
-    def __init__(self, source):
-        from .histone_public_overlap import PublicPeakOverlap
-
-        self.overlap = PublicPeakOverlap(source)
-
-    def read(self, raw_query):
-        pairs = parse_qsl(raw_query, keep_blank_values=True, strict_parsing=True, max_num_fields=6)
-        query = dict(pairs)
-        if len(pairs) != len(query):
-            raise ValueError("Supply each overlap parameter once.")
-        view = query.pop("view", "catalog")
-        if view == "catalog" and not query:
-            return {"overlap": self.overlap.catalog(), "scope": "local-preview", "scientific_status": "HOLD"}
-        if view != "comparison" or set(query) - {"sets", "mask", "offset", "limit", "format"}:
-            raise ValueError("Invalid peak overlap query.")
-        fmt = query.pop("format", "json")
-        if fmt == "tsv" and not ({"offset", "limit"} & query.keys()):
-            return self.overlap.export("Histone", query)
-        if fmt != "json":
-            raise ValueError("Choose a JSON page or full filtered TSV.")
-        return self.overlap.query("Histone", query)
-
+class HistoneOverlapPreview(HistoneOverlapQuery):
     def serve(self, handler, raw_query, head_only):
-        status = 200
-        try:
-            result = self.read(raw_query)
-        except KeyError:
-            status, result = 404, {"error": "Unknown public peak set in this preview."}
-        except ValueError as error:
-            status, result = 400, {"error": str(error)}
+        status, result = self.response(raw_query)
         is_tsv = isinstance(result, tuple)
         mime = "text/tab-separated-values; charset=utf-8" if is_tsv else "application/json; charset=utf-8"
-        handler.send_response(status)
+        handler.send_response(int(status.partition(" ")[0]))
         handler.send_header("Content-Type", mime)
         handler.send_header("Cache-Control", "no-store")
         handler.send_header("X-Content-Type-Options", "nosniff")
@@ -89,17 +59,7 @@ class HistoneOverlapPreview:
             return
         try:
             if is_tsv:
-                columns, rows = result
-                buffer = io.StringIO()
-                writer = csv.DictWriter(buffer, columns, delimiter="\t", lineterminator="\n")
-                writer.writeheader()
-                for index, row in enumerate(rows, 1):
-                    writer.writerow(row)
-                    if index % 256 == 0:
-                        handler.wfile.write(buffer.getvalue().encode())
-                        buffer.seek(0)
-                        buffer.truncate()
-                handler.wfile.write(buffer.getvalue().encode())
+                handler.wfile.writelines(tsv_chunks(result))
             else:
                 handler.wfile.write(body)
         except (BrokenPipeError, ConnectionResetError):

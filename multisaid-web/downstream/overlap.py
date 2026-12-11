@@ -10,9 +10,7 @@ from pathlib import Path
 
 import numpy as np
 
-from chromatin.annotation_api import CATALOG_SHA, EVIDENCE, digest, registry
-
-PAPER = EVIDENCE.parent / "paper-review-20261202"
+PAPER = Path(__file__).resolve().parents[1] / "assets" / "paper-review-20261202"
 COLUMNS = ["chrom", "start", "end", "bp", "membership", "experiment_ids"]
 
 
@@ -40,6 +38,8 @@ class Overlap:
         self.records = {}
         if not (self.index/"manifest.json").is_file():
             return
+        from chromatin.annotation_api import CATALOG_SHA, EVIDENCE, registry
+
         native = registry(self.release)
         manifest = json.loads((self.index/"manifest.json").read_text())
         if manifest["version"]!=1 or manifest["sourceCatalogSHA"]!=CATALOG_SHA or manifest["experiments"].keys()!=native.keys():
@@ -69,6 +69,8 @@ class Overlap:
 
     @lru_cache(maxsize=8)
     def _peaks(self, key):
+        from chromatin.annotation_api import digest
+
         rec = self.records[key]
         grouped = defaultdict(list)
         if rec["reviewed"]:

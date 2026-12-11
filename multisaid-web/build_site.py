@@ -13,6 +13,9 @@ from concept_icons import ASSAY_ICONS, icon, write_sprite
 from home_atac import render_home_atac
 from home_discovery import PUBLIC_GENE_SEARCH_URL, render_home_discovery
 from home_evidence import render_home_evidence
+from downstream.histone_overlap_preview import (
+    MOUNT as HISTONE_OVERLAP_MOUNT, PAGE as HISTONE_OVERLAP_PAGE, VERSION as HISTONE_OVERLAP_VERSION,
+)
 
 
 ROOT = Path(__file__).resolve().parent
@@ -465,6 +468,8 @@ def downstream_entry(enabled, module, public_atac_results=False):
 
 
 DOWNSTREAM_ASSET_VERSION = "20261203-analysis-navigation-2"
+HISTONE_OVERLAP_SLOT = "<!--histone-overlap-entry-->"
+HISTONE_OVERLAP_ENTRY = f'<p class="wrap"><a href="{HISTONE_OVERLAP_PAGE}">Compare Histone peak sets</a></p>'
 
 
 def atac_sample_page(*, public_data, matrices=False, downstream=False, public_atac_results=False):
@@ -492,10 +497,11 @@ def wgbs_sample_page(*, public_data):
                                 "/assets/wgbs-analysis.js", "/assets/wgbs-samples.js"))
 
 
-def chromatin_sample_page(*, public_data, matrices=False, annotations=False, downstream=False):
+def chromatin_sample_page(*, public_data, matrices=False, annotations=False, downstream=False, public_overlap=False):
     flags = (" data-chip-matrices" if matrices else "") + (" data-chip-annotations" if annotations else "")
+    overlap = "\n    " + HISTONE_OVERLAP_ENTRY if public_overlap else ""
     return frame("Browse Histone ChIP/CUT Datasets", "chromatin", f"""
-    {downstream_entry(downstream, "Histone")}
+    {downstream_entry(downstream, "Histone")}{overlap}
     <div data-chip-browser{flags}></div>
     <noscript>Enable JavaScript to browse ChIP-seq, CUT&amp;Tag and CUT&amp;RUN experiments.</noscript>""",
                  catalog=True, public_data=public_data, asset_version=DOWNSTREAM_ASSET_VERSION if downstream else "20261202-library-qc",
@@ -505,6 +511,14 @@ def chromatin_sample_page(*, public_data, matrices=False, annotations=False, dow
                  extra_scripts=(("/assets/downstream.js",) if downstream else ()) +
                                tuple("/assets/" + name + ".js" for name in
                                      ("mirna-demo-catalog", "chip-bigwig", "paper-review", "chip-analysis", "chip-samples")))
+
+
+def histone_overlap_page():
+    return frame("Histone peak-set overlap", "chromatin", HISTONE_OVERLAP_MOUNT,
+                 catalog=True, public_data=True, asset_version=HISTONE_OVERLAP_VERSION,
+                 extra_styles=("/assets/mirna-demo-catalog.css", "/assets/mirna-samples.css",
+                               "/assets/chip-analysis.css", "/assets/histone-overlap-preview.css"),
+                 extra_scripts=("/assets/histone-overlap-preview.js",))
 
 
 def assay_page(assay, *, review=False, spatial_review=False, mirna_review=False, chromatin_review=False,
@@ -1274,9 +1288,11 @@ def build(output, *, review=False, spatial_review=False, mirna_review=False, chr
           wgbs_review=False, public=False, full_inventory=False, public_data=False, release_manifest=None,
           mirna_targets=False, mirna_enrichment=False, defer_mirna_evidence=False, public_mirna_evidence=None,
           chip_matrices=False, chip_annotations=False, atac_matrices=False, wgbs_sample_review=False, downstream_review=False,
-          public_atac_results=False):
+          public_atac_results=False, public_histone_overlap=False):
     if public_atac_results and not public_data:
         raise ValueError("Public ATAC results require a public data build.")
+    if public_histone_overlap and not public_data:
+        raise ValueError("Public Histone overlap requires a public-data build.")
     if downstream_review and (public or not (public_data or (full_inventory and review and chromatin_review))):
         raise ValueError("Downstream review needs both ATAC and chromatin sample browsers.")
     if wgbs_sample_review and not (public_data or (full_inventory and wgbs_review)):
@@ -1326,7 +1342,10 @@ def build(output, *, review=False, spatial_review=False, mirna_review=False, chr
         pages[Path("assays/methylation/index.html")] = wgbs_sample_page(public_data=public_data)
     if full_inventory and chromatin_review:
         pages[Path("assays/chromatin/index.html")] = chromatin_sample_page(
-            public_data=public_data, matrices=chip_matrices, annotations=chip_annotations, downstream=downstream_review)
+            public_data=public_data, matrices=chip_matrices, annotations=chip_annotations,
+            downstream=downstream_review, public_overlap=public_histone_overlap)
+    if public_histone_overlap:
+        pages[Path(HISTONE_OVERLAP_PAGE.lstrip("/")) / "index.html"] = histone_overlap_page()
     if full_inventory:
         pages[Path("assays/mirna/index.html")] = mirna_sample_page(public_data=public_data, targets=mirna_targets,
                                                                   enrichment=mirna_enrichment)
@@ -1425,6 +1444,13 @@ def build(output, *, review=False, spatial_review=False, mirna_review=False, chr
         if public_data and not downstream_review:
             from deploy.overlay_review import install
             install(staging, private=False)
+            histone = staging / "assays/chromatin/index.html"
+            contents = histone.read_text(encoding="utf-8")
+            if contents.count(HISTONE_OVERLAP_SLOT) != 1:
+                raise ValueError("The Histone catalog is missing its peak overlap entry slot.")
+            histone.write_text(contents.replace(
+                HISTONE_OVERLAP_SLOT, HISTONE_OVERLAP_ENTRY if public_histone_overlap else "", 1
+            ), encoding="utf-8")
         staging.rename(output)
 
 
@@ -1439,6 +1465,8 @@ if __name__ == "__main__":
                         help="Include the pinned, licensed miRNA target and enrichment indexes in a public data build")
     parser.add_argument("--with-downstream", action="store_true", help="Enable the isolated ATAC and Histone downstream review panels")
     parser.add_argument("--with-public-atac-results", action="store_true", help="Enable public donor-level ATAC views and versioned package download instructions")
+    parser.add_argument("--with-public-histone-overlap", action="store_true",
+                        help="Enable the separately admitted public Histone peak overlap workspace")
     parser.add_argument("--with-atac-review", action="store_true")
     parser.add_argument("--with-spatial-review", action="store_true")
     parser.add_argument("--with-mirna-review", action="store_true")
@@ -1469,6 +1497,7 @@ if __name__ == "__main__":
               public_mirna_evidence=args.public_mirna_evidence,
               chip_matrices=args.with_chip_matrices, chip_annotations=args.with_chip_annotations,
               atac_matrices=args.with_atac_matrices, wgbs_sample_review=args.with_wgbs_sample_review,
-              downstream_review=args.with_downstream, public_atac_results=args.with_public_atac_results)
+              downstream_review=args.with_downstream, public_atac_results=args.with_public_atac_results,
+              public_histone_overlap=args.with_public_histone_overlap)
     except ValueError as error:
         parser.error(str(error))

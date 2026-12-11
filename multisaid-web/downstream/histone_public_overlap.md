@@ -33,4 +33,18 @@ node verify_histone_overlap_preview.cjs http://127.0.0.1:8789
 
 Open [Histone peak-set overlap on localhost](http://127.0.0.1:8789/assays/chromatin/overlap/) or follow **Compare Histone peak sets** from the local Histone browse page. Select the libraries, compare, and use **Exact membership** to filter the interval table. **Download filtered TSV** exports the full matching interval set, including rows beyond the current page. The preview serves GET and HEAD on `/api/review/chromatin/peak-overlap`. The dedicated page and API are available only with the explicit input option.
 
-For independent public admission, install the approved source manifest, public experiment catalog, and admitted corrected BEDs with a release-specific service. Register only the reviewed read-only catalog, bounded comparison and TSV operations in that service and the public gateway. A standard generated Histone overlap page can use the same dedicated UI assets and point to the admitted endpoint, with an entry link in the published Histone catalog template. The temporary page-shell adapter is for local preview. This workspace does not change the other Histone queries or which peak sources they use.
+## Production candidate
+
+Build the workspace through the normal public-data generator. The explicit overlap flag adds the standard Histone entry link and dedicated workspace. Build without the flag to retain the existing catalog navigation. The original Histone read-only services and Roadmap reference remain separate.
+
+```sh
+python build_site.py --public-data --with-public-histone-overlap "$ATTEMPT_DIR/site"
+python -m downstream.histone_overlap_service "$PUBLIC_SOURCE_DIRECTORY" --check
+python verify_histone_overlap_production.py "$PUBLIC_SOURCE_DIRECTORY" --browser
+```
+
+The standalone worker takes only `downstream/histone_overlap_service.py`, `downstream/histone_public_overlap.py` and `downstream/overlap.py` under its release directory, plus a tested NumPy runtime. Put the frozen public catalog, manifest and all five corrected BEDs under `public-inputs/` outside the document root. Reuse the existing public release's BED bytes on the origin and verify them with the worker's `--check` command. The worker refuses incomplete, unverified or superseded inputs at startup. Unlike the local preview, it expects all five admitted files.
+
+The candidate systemd unit binds the worker to loopback port 9213 with a read-only filesystem, memory cap and bounded socket queue. The dedicated HTTPS include uses the existing public rate/connection limits and exposes one GET/HEAD route only if the new workspace exists in the active document root. It accepts two to four catalog IDs, pages of up to 100 intervals and complete filtered TSV exports. The TSV retains experiment IDs and exposes the immutable source manifest URL and SHA-256 in its response headers. Catalog and comparison JSON retain scientific HOLD and source release provenance.
+
+The isolated check builds both modes, runs the three-file worker against all five real public sources, checks public access and request bounds via a local proxy, and exercises the real two-set filter and TSV on desktop and mobile. Public activation requires a separate review of the route and static overlay. The minimal static overlay is the built `assays/chromatin/index.html`, `assays/chromatin/overlap/index.html` and the two `assets/histone-overlap-preview.*` files. Service and gateway candidates are `deploy/multisaid-histone-overlap.service` and `deploy/skin-multisaid-histone-overlap.conf`.

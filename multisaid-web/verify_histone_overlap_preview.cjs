@@ -11,12 +11,14 @@ const healthy = "EXP__human__CUTRUN__H3K27ac__GSE226425__GSE226425_H3K27ac_Healt
 const caseSet = "EXP__human__CUTRUN__H3K27ac__GSE226425__GSE226425_H3K27ac_HS_3__0eff567945";
 const pair = healthy + "," + caseSet;
 const researchSite = "https://skin-scsaid.com/details.jsp?said=SAID001#ExperimentInformation";
+const production = process.env.HISTONE_OVERLAP_PRODUCTION === "1";
+const publicSite = new URL(origin).hostname === "skin-multisaid.com";
 
 async function verifyAPI(request) {
     const catalog = await request.get(origin + route + "?view=catalog");
     const data = await catalog.json();
     assert.equal(catalog.status(), 200);
-    assert.equal(data.scope, "local-preview");
+    assert.equal(data.scope, production ? "public" : "local-preview");
     assert.equal(data.scientific_status, "HOLD");
     assert.ok(data.overlap.some(row => row.id === healthy) && data.overlap.some(row => row.id === caseSet));
     const parameters = new URLSearchParams({view: "comparison", sets: pair, mask: 3, limit: 2});
@@ -30,7 +32,9 @@ async function verifyAPI(request) {
     const head = await request.head(origin + route + "?" + parameters);
     assert.equal(head.status(), 200);
     assert.equal((await head.body()).length, 0);
-    assert.equal((await request.post(origin + route, {data: {sets: pair}})).status(), 501);
+    // The public nginx listener blocks writes before the read-only worker sees them.
+    const deniedWrite = await request.post(origin + route, {data: {sets: pair}});
+    assert.equal(deniedWrite.status(), publicSite ? 403 : production ? 405 : 501);
     const unknown = new URLSearchParams({view: "comparison", sets: healthy + ",other", mask: 3});
     assert.equal((await request.get(origin + route + "?" + unknown)).status(), 404);
     assert.equal((await request.get(origin + route + "?" + parameters + "&mask=1")).status(), 400);
@@ -76,6 +80,12 @@ async function verifyPage(browser, width, expectedSpans) {
         await indicator.waitFor({state: "hidden"});
         const caseCheckbox = panel.getByRole("checkbox", {name: /GSM7074771/});
         const healthyCheckbox = panel.getByRole("checkbox", {name: /GSM7074768/});
+        for (const other of await panel.getByRole("checkbox").all()) {
+            if (!pair.split(",").includes(await other.inputValue()) && await other.isChecked()) {
+                await other.focus();
+                await other.press("Space");
+            }
+        }
         for (const box of [caseCheckbox, healthyCheckbox]) {
             if (!await box.isChecked()) {
                 await box.focus();
@@ -126,7 +136,7 @@ async function verifyPage(browser, width, expectedSpans) {
         assert.equal(await intervals.locator("tbody tr").first().innerText(), initial);
 
         const download = panel.getByRole("button", {name: "Download filtered TSV"});
-        const saved = page.waitForEvent("download");
+        const saved = page.waitForEvent("download", {timeout: publicSite ? 120000 : 30000});
         await download.focus();
         await download.press("Enter");
         await spinner(page, download);
