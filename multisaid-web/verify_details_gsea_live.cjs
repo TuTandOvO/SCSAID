@@ -23,6 +23,7 @@ const MOBILE = {width: 390, height: 844};
 const USAGE = 'node multisaid-web/verify_details_gsea_live.cjs ORIGIN --run '
     + '[--desktop] [--mobile] [--pair=human|mouse|both] [--timeout=300]';
 const LOADER = '.multisaid-loading:popover-open, .multisaid-loading:not([popover]):not([hidden])';
+const RETRYABLE_READ = new Set([429, 502, 503, 504]);
 
 function options() {
     const {positionals, values} = parseArgs({
@@ -184,15 +185,25 @@ async function runGsea(page, origin, panel, guard, timeout) {
     assert.equal(await run.getAttribute('aria-disabled'), 'false');
     const statusResponses = [];
     const collectStatus = response => {
-        if (matches(response.request(), origin, 'GET', '/details-gsea/status')) statusResponses.push(response);
+        if (matches(response.request(), origin, 'GET', '/details-gsea/status') &&
+                !RETRYABLE_READ.has(response.status())) statusResponses.push(response);
     };
     page.on('response', collectStatus);
     try {
-        const submission = page.waitForResponse(item => matches(item.request(), origin, 'POST', '/details-gsea'));
-        const result = page.waitForResponse(item => matches(item.request(), origin, 'GET', '/details-gsea/result'), {timeout});
+        const submission = page.waitForResponse(item => matches(item.request(), origin, 'POST', '/details-gsea'), {timeout});
+        const result = page.waitForResponse(item => matches(item.request(), origin, 'GET', '/details-gsea/result') &&
+            !RETRYABLE_READ.has(item.status()), {timeout});
+        const failedSubmission = page.waitForEvent('requestfailed', {
+            predicate: request => matches(request, origin, 'POST', '/details-gsea'), timeout,
+        }).then(request => {
+            const failure = request.failure();
+            throw new Error(`Comparison GSEA submission failed in the browser: ${failure?.errorText ?? 'no HTTP response'}`);
+        });
+        const uiFailure = alert.waitFor({state: 'visible', timeout}).then(async () => {
+            throw new Error(await alert.innerText());
+        });
         // A failure before the held POST is sent closes the browser context.
-        submission.catch(() => {});
-        result.catch(() => {});
+        for (const pending of [submission, result, failedSubmission, uiFailure]) pending.catch(() => {});
         guard.allowGsea();
         await run.focus();
         await Promise.all([
@@ -202,15 +213,11 @@ async function runGsea(page, origin, panel, guard, timeout) {
         await pendingUi(page, panel, run);
         guard.releaseGsea(true);
 
-        const accepted = await readJson(await submission, 202, 'Details GSEA submission');
+        const submitted = await Promise.race([submission, failedSubmission, uiFailure]);
+        const accepted = await readJson(submitted, 202, 'Details GSEA submission');
         assert.match(accepted.jobId, /^[a-f0-9]{32}$/);
         assert.ok(['queued', 'running', 'done'].includes(accepted.state), 'Unexpected submission state');
-        const response = await Promise.race([
-            result,
-            alert.waitFor({state: 'visible', timeout}).then(async () => {
-                throw new Error(await alert.innerText());
-            }),
-        ]);
+        const response = await Promise.race([result, uiFailure]);
         assert.deepEqual([...new URL(response.url()).searchParams], [['jobId', accepted.jobId]]);
         const statuses = await Promise.all(statusResponses.map(async item => {
             assert.deepEqual([...new URL(item.url()).searchParams], [['jobId', accepted.jobId]]);
@@ -353,6 +360,6 @@ async function main() {
 }
 
 main().catch(error => {
-    console.error(error.message);
+    console.error(error.stack ?? error.message);
     process.exitCode = 1;
 });
