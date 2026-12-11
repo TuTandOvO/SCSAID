@@ -21,3 +21,16 @@ The builder uses the existing Histone overlap engine to generate the experiment 
 ## Worked readback
 
 The real public pair consists of corrected Healthy_2 GSM7074768 and HS_3 GSM7074771. Their 51,028 and 27,781 peak records cover 34,614,358 and 13,478,576 bp, respectively. They share 10,064,065 bp over a 38,028,869 bp union, giving a Jaccard of 0.2646427638960286. The comparison describes these two peak sets and their respective depth and peak calls. It does not estimate a group or disease effect. [GSM7074768 BED](https://skin-multisaid.com/data/histone-20261208-v1/GSM7074768.native.bed) · [GSM7074771 BED](https://skin-multisaid.com/data/histone-20261208-v1/GSM7074771.native.bed)
+
+## Interactive public-data preview
+
+Start the local preview with the same verified source directory. Stage at least two corrected BEDs to enable the workspace. When more are staged, select any two to four. The preview uses scientific HOLD for every comparison.
+
+```sh
+python local_preview.py --histone-overlap-source "$PUBLIC_SOURCE_DIRECTORY" --port 8789
+node verify_histone_overlap_preview.cjs http://127.0.0.1:8789
+```
+
+Open [Histone peak-set overlap on localhost](http://127.0.0.1:8789/assays/chromatin/overlap/) or follow **Compare Histone peak sets** from the local Histone browse page. Select the libraries, compare, and use **Exact membership** to filter the interval table. **Download filtered TSV** exports the full matching interval set, including rows beyond the current page. The preview serves GET and HEAD on `/api/review/chromatin/peak-overlap`. The dedicated page and API are available only with the explicit input option.
+
+For independent public admission, install the approved source manifest, public experiment catalog, and admitted corrected BEDs with a release-specific service. Register only the reviewed read-only catalog, bounded comparison and TSV operations in that service and the public gateway. A standard generated Histone overlap page can use the same dedicated UI assets and point to the admitted endpoint, with an entry link in the published Histone catalog template. The temporary page-shell adapter is for local preview. This workspace does not change the other Histone queries or which peak sources they use.

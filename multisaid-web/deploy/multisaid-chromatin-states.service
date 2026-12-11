@@ -1,0 +1,27 @@
+[Unit]
+Description=MultiSAID Roadmap chromatin-state reference
+After=network.target
+
+[Service]
+Type=simple
+DynamicUser=yes
+WorkingDirectory=/srv/multisaid/chromatin-states/current
+ExecStart=/usr/bin/python3 -I -B chromatin_states.py --serve states.sqlite --port 9212
+NoNewPrivileges=yes
+PrivateTmp=yes
+ProtectSystem=strict
+ProtectHome=yes
+ProtectKernelTunables=yes
+ProtectKernelModules=yes
+ProtectControlGroups=yes
+RestrictAddressFamilies=AF_INET AF_UNIX
+CapabilityBoundingSet=
+UMask=0077
+MemoryMax=96M
+CPUQuota=50%
+TasksMax=16
+Restart=on-failure
+RestartSec=3
+
+[Install]
+WantedBy=multi-user.target

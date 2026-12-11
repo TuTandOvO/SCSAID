@@ -1,0 +1,77 @@
+@font-face {
+    font-family: "Inter Variable";
+    src: url("inter-variable.woff2?v=20261203-inter-r2") format("woff2");
+    font-style: normal;
+    font-weight: 100 900;
+    font-display: swap;
+}
+
+.histone-overlap-preview {
+    --multisaid-font: "Inter Variable", Helvetica, Arial, system-ui, sans-serif;
+    --multisaid-text-weight: 300;
+    --multisaid-control-weight: 200;
+    min-width: 0;
+    max-width: 76rem;
+    margin-inline: auto;
+    padding-inline: clamp(12px, 2vw, 24px);
+}
+
+.histone-overlap-back {
+    display: inline-block;
+    margin-block: 12px 16px;
+}
+
+.histone-overlap-preview :is(h1, h2, h3, legend),
+.histone-overlap-preview .chip-card th {
+    --multisaid-role-weight: var(--multisaid-text-weight);
+}
+
+.histone-overlap-preview h2 {
+    font-size: 1.125rem;
+    margin-block: 22px 12px;
+}
+
+.histone-overlap-preview .histone-overlap-choices {
+    min-inline-size: 0;
+    border: 1px solid #dce2e7;
+    border-radius: 4px;
+    padding: 12px 16px;
+    margin: 14px 0 12px;
+}
+
+.histone-overlap-preview .histone-overlap-libraries {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(min(100%, 174px), 1fr));
+    gap: 6px 14px;
+}
+
+.histone-overlap-preview .histone-overlap-library {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    min-height: 36px;
+    cursor: pointer;
+}
+
+.histone-overlap-preview .histone-overlap-library input {
+    margin: 0;
+    width: 1rem;
+    height: 1rem;
+    accent-color: #316b99;
+}
+
+.histone-overlap-preview .chip-table-wrap:focus-visible {
+    outline: 2px solid #245f8f;
+    outline-offset: 2px;
+}
+
+.histone-overlap-preview .histone-overlap-results {
+    min-width: 0;
+}
+
+.histone-overlap-preview .chip-button[aria-disabled="true"] {
+    opacity: .55;
+    cursor: default;
+    background: white;
+    border-color: #cbd2d8;
+}

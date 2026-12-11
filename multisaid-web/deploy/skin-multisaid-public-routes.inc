@@ -57,6 +57,12 @@ location = /api/chromatin/annotations {
     proxy_pass http://127.0.0.1:9207;
 }
 
+location = /api/chromatin/states {
+    if ($host != skin-multisaid.com) { return 404; }
+    include /etc/nginx/snippets/skin-multisaid-public-api-proxy.conf;
+    proxy_pass http://127.0.0.1:9212;
+}
+
 location ~ ^/api/review/wgbs/(catalog|bins)$ {
     include /etc/nginx/snippets/skin-multisaid-public-api-proxy.conf;
     proxy_pass http://127.0.0.1:9194;

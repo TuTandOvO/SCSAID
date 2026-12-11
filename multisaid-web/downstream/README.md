@@ -75,18 +75,31 @@ The browser check uses a public GRCh38 Histone experiment and verifies both
 reference tracks and their downloadable intervals at desktop and mobile
 widths. Roadmap documents the [model and state definitions](https://egg2.wustl.edu/roadmap/web_portal/chr_state_learning.html).
 
+The production route is `GET /api/chromatin/states`. Install the exact
+`multisaid-chromatin-states.service` unit and the scoped public Nginx
+location, then publish the matching Histone page and scripts. The
+checksum-verified SQLite index lives beside `chromatin_states.py` in
+`/srv/multisaid/chromatin-states/current`. Check the service over loopback
+with `X-MultiSAID-Public: 1` and verify the public Histone workflow before
+promoting the release. The service accepts reference-ID and GRCh38 locus
+queries up to 500 kb.
+
 ## Fit a candidate model on native histone marks
 
-Use the [ChromHMM 1.28 manual](https://compbio.mit.edu/ChromHMM/ChromHMM_manual.pdf)
-to review the input mode. The offline wrapper accepts reviewed narrow BED
-peak calls in the `BinarizeBed -peaks` mode. Broad marks need a separately
-reviewed read-level binarization with compatible controls.
+The offline wrapper defaults to `BinarizeBed -peaks` for reviewed narrow peak calls.
+Use `--input-mode paired-bam` for read-level binarization of a reviewed mark panel
+that can include broad marks. All signal and input control libraries in this mode
+must be paired-end BAMs. ChromHMM counts each proper pair once at the fragment
+midpoint and uses a corresponding input control for binarization. The wrapper
+passes the control directory explicitly and supplies four columns per row to
+`BinarizeBam`. [ChromHMM 1.28 manual, pp. 6–9](https://compbio.mit.edu/ChromHMM/ChromHMM_manual.pdf#page=9),
+[pinned preprocessing source](https://github.com/jernst98/ChromHMM/blob/419d249bfb4ab4daee77255ea220c27ec3dd2bff/edu/mit/compbio/ChromHMM/Preprocessing.java).
 
 Provide one TSV row per context and histone mark. Each context needs an
 evidence reference proving a common specimen or biological pool across
-its marks. List the same mark panel in each context and pin the library
-BEDs, chromosome sizes and locally installed ChromHMM JAR by SHA-256.
-Use these exact column names in the input order below.
+its marks. List the same mark panel in each context and pin the input files,
+chromosome sizes and locally installed ChromHMM JAR by SHA-256.
+The narrow peak panel columns are tab-separated in this exact order.
 
 ```text
 context  study  specimen  assembly  mark  accession  bed  sha256  matching_evidence  peak_kind
@@ -97,12 +110,45 @@ python3 -m downstream.chromhmm_fit PANEL.tsv PEAK_DIR SIZES.tsv CHROMHMM.jar NEW
   --assembly GRCh38 --sizes-sha256 "$SIZES_SHA256" --jar-sha256 "$JAR_SHA256" --states 8
 ```
 
+The paired BAM panel columns are tab-separated in this exact order.
+
+```text
+context  study  specimen  assembly  mark  accession  bam  sha256  matching_evidence  control_accession  control_study  control_specimen  control_assembly  control_bam  control_sha256  control_evidence
+```
+
+Use the accession-level evidence for the same specimen or shared biological pool
+and verified assembly across marks. Each `control_evidence` must identify the
+reviewed relationship between that IP library and its compatible input control,
+including any required alignment and library-preparation checks. Enter the same
+canonical study, specimen or pool, and assembly on both sides of that pairing.
+Marks can reuse a control from that specimen when the source evidence supports it.
+The two BAM paths are relative to `BAM_DIR`. Use one signal library per mark per
+context and a separate input library.
+
+```sh
+JAR_SHA256=4f87091329df1148db1f3c53286efcae2502e95ca9e2310d9fb88762a1baab6d
+python3 -m downstream.chromhmm_fit PANEL.tsv BAM_DIR SIZES.tsv CHROMHMM.jar NEW_OUTPUT \
+  --input-mode paired-bam --assembly GRCh38 --sizes-sha256 "$SIZES_SHA256" \
+  --jar-sha256 "$JAR_SHA256" --states 8
+```
+
+Paired mode uses `samtools` to check each staged BAM, compare its chromosome
+names and lengths with the pinned sizes file, and check for usable paired-end
+records. The preflight scans each unique BAM for unpaired and proper-pair
+records. Stage the run on private scratch with room for one copy of each
+unique input BAM. Matching records and tool checks are recorded in the
+candidate manifest.
+
 The command records the input checksums, the fitted state intervals,
 emission probabilities, and the unsegmented partial bins at chromosome
 ends. It stores a candidate for scientific review outside the web root.
 Select and validate the number of states with the actual specimen panel.
 The publicly documented GSE212824 conditions still need an accession-level
 specimen or pool receipt before a matched native fit can be reported.
+
+Run `python3 -m unittest downstream.test_chromhmm_fit` from `multisaid-web`
+to check the input, tool command, and candidate output contracts with fixture
+data and mocked subprocesses.
 
 ## Staging prepared data
 

@@ -1,4 +1,4 @@
-"""Fit a candidate ChromHMM model from verified, specimen-matched native peak sets."""
+"""Fit a candidate ChromHMM model offline from verified native histone data."""
 
 import argparse
 from collections import defaultdict
@@ -16,6 +16,12 @@ from .chromatin_states import digest
 ASSEMBLIES = {"GRCh37": "hg19", "GRCh38": "hg38", "GRCm38": "mm10", "GRCm39": "mm39"}
 COLUMNS = ("context", "study", "specimen", "assembly", "mark", "accession", "bed", "sha256",
            "matching_evidence", "peak_kind")
+BAM_COLUMNS = (*COLUMNS[:6], "bam", "sha256", "matching_evidence", "control_accession",
+               "control_study", "control_specimen", "control_assembly", "control_bam",
+               "control_sha256", "control_evidence")
+CHROMHMM_VERSION = "1.28"
+CHROMHMM_SOURCE = "419d249bfb4ab4daee77255ea220c27ec3dd2bff"
+CHROMHMM_JAR_SHA256 = "4f87091329df1148db1f3c53286efcae2502e95ca9e2310d9fb88762a1baab6d"
 TOKEN = re.compile(r"[A-Za-z0-9][A-Za-z0-9_-]{0,63}")
 MARK = re.compile(r"H[1-4][A-Za-z0-9]+")
 CHECKSUM = re.compile(r"[0-9a-f]{64}")
@@ -40,11 +46,12 @@ def read_sizes(path):
     return sizes
 
 
-def read_panel(path, assembly):
+def read_panel(path, assembly, *, paired_bam=False):
+    columns = BAM_COLUMNS if paired_bam else COLUMNS
     with path.open(encoding="utf-8", newline="") as source:
         reader = csv.DictReader(source, delimiter="\t")
-        if reader.fieldnames != list(COLUMNS):
-            raise ValueError(f"Panel columns must be {' '.join(COLUMNS)}")
+        if reader.fieldnames != list(columns):
+            raise ValueError(f"Panel columns must be {' '.join(columns)}")
         rows = list(reader)
     contexts = defaultdict(list)
     accessions = set()
@@ -54,7 +61,7 @@ def read_panel(path, assembly):
                 or not MARK.fullmatch(row["mark"])
                 or row["assembly"] != assembly or row["accession"] in accessions):
             raise ValueError("Each row needs one unique library, a histone mark and the selected assembly")
-        if row["peak_kind"] != "narrow":
+        if not paired_bam and row["peak_kind"] != "narrow":
             raise ValueError("ChromHMM peak binarization requires reviewed narrow peak calls")
         contexts[row["context"]].append(row)
         accessions.add(row["accession"])
@@ -67,11 +74,39 @@ def read_panel(path, assembly):
             raise ValueError(f"{name} needs documented matching from one specimen or one shared pool")
         marks = {track["mark"] for track in tracks}
         if len(marks) < 2 or len(marks) != len(tracks):
-            raise ValueError(f"{name} needs at least two distinct marks with one native peak set each")
+            raise ValueError(f"{name} needs at least two distinct marks with one native library each")
         mark_sets.append(marks)
     if any(marks != mark_sets[0] for marks in mark_sets):
         raise ValueError("Contexts in a joint model must contain the same histone marks")
+    if paired_bam:
+        verify_control_manifest(rows, accessions)
     return rows, tuple(contexts), mark_sets[0]
+
+
+def verify_control_manifest(rows, accessions):
+    ip_hashes = {row["sha256"] for row in rows}
+    if len(ip_hashes) != len(rows):
+        raise ValueError("Each paired BAM mark must have a distinct alignment file")
+    controls = {}
+    by_hash = {}
+    for row in rows:
+        accession = row["control_accession"]
+        scope = (row["study"], row["specimen"], row["assembly"])
+        control_scope = (row["control_study"], row["control_specimen"], row["control_assembly"])
+        checksum = row["control_sha256"]
+        if (not TOKEN.fullmatch(accession) or accession in accessions or scope != control_scope
+                or checksum in ip_hashes):
+            raise ValueError("Each control must be a distinct library from the same study, specimen and assembly")
+        identity = (*scope, row["control_bam"], checksum)
+        if controls.setdefault(accession, identity) != identity or by_hash.setdefault(checksum, accession) != accession:
+            raise ValueError(f"Inconsistent identity for control library {accession}")
+
+
+def input_path(root, relative):
+    path = (root / relative).resolve(strict=True)
+    if not path.is_relative_to(root) or not path.is_file():
+        raise ValueError("Inputs must resolve to regular files inside the provided input directory")
+    return path
 
 
 def stage_peaks(source, destination, sizes):
@@ -91,6 +126,84 @@ def stage_peaks(source, destination, sizes):
     if count == 0:
         raise ValueError(f"Empty peak set {source.name}")
     return count
+
+
+def bam_reference_lengths(header):
+    sizes = {}
+    for line in header.splitlines():
+        if not line.startswith("@SQ\t"):
+            continue
+        fields = dict(field.split(":", 1) for field in line.split("\t")[1:])
+        name, size = fields.get("SN", ""), fields.get("LN", "")
+        if not name or name in sizes or not size.isdecimal() or int(size) < 1:
+            raise ValueError("Invalid or repeated BAM reference sequence")
+        sizes[name] = int(size)
+    return sizes
+
+
+def stage_bam(source, destination, expected, sizes):
+    if source.suffix.lower() != ".bam":
+        raise ValueError(f"Expected a paired BAM file for {source.name}")
+    # Copy before verification so the bytes passed to ChromHMM are the pinned bytes.
+    shutil.copyfile(source, destination)
+    verify(destination, expected)
+    with gzip.open(destination, "rb") as stream:
+        if stream.read(4) != b"BAM\x01":
+            raise ValueError(f"{source.name} is not a BAM file")
+    path = str(destination)
+    subprocess.run(["samtools", "quickcheck", "-v", path], check=True, capture_output=True)
+    header = subprocess.run(["samtools", "view", "-H", path], check=True, capture_output=True, text=True)
+    references = bam_reference_lengths(header.stdout)
+    if any(references.get(chrom) != size for chrom, size in sizes.items()):
+        raise ValueError(f"BAM reference names or lengths differ from the verified assembly in {source.name}")
+    unpaired = subprocess.run(["samtools", "view", "-c", "-F", "0x1", path],
+                              check=True, capture_output=True, text=True)
+    if int(unpaired.stdout) != 0:
+        raise ValueError(f"{source.name} includes reads without the paired-end flag")
+    proper = subprocess.run(["samtools", "view", "-c", "-f", "0x43", "-F", "0x90c", path],
+                            check=True, capture_output=True, text=True)
+    count = int(proper.stdout)
+    if count < 1:
+        raise ValueError(f"{source.name} has no primary, properly paired mapped first reads")
+    return count
+
+
+def stage_inputs(panel, root, work, sizes, *, paired_bam):
+    inputs = work / ("bam" if paired_bam else "beds")
+    inputs.mkdir()
+    controls = work / "controls"
+    if paired_bam:
+        controls.mkdir()
+    control_files = {}
+    table = work / "cellmark.tsv"
+    records = []
+    with table.open("w", encoding="ascii") as stream:
+        for index, row in enumerate(panel):
+            fields = [row["context"], row["mark"]]
+            if paired_bam:
+                name = f"{index:04d}.bam"
+                source = input_path(root, row["bam"])
+                reads = stage_bam(source, inputs / name, row["sha256"], sizes)
+                accession = row["control_accession"]
+                if accession not in control_files:
+                    control_name = f"{len(control_files):04d}.bam"
+                    source = input_path(root, row["control_bam"])
+                    control_reads = stage_bam(source, controls / control_name, row["control_sha256"], sizes)
+                    control_files[accession] = control_name, control_reads
+                control_name, control_reads = control_files[accession]
+                fields.extend([name, control_name])
+                records.append(dict(row, proper_primary_first_reads=reads,
+                                    control_proper_primary_first_reads=control_reads))
+            else:
+                name = f"{index:04d}.bed"
+                source = input_path(root, row["bed"])
+                verify(source, row["sha256"])
+                count = stage_peaks(source, inputs / name, sizes)
+                fields.append(name)
+                records.append(dict(row, peak_rows=count))
+            stream.write("\t".join(fields) + "\n")
+    mode = ["BinarizeBam", "-paired", "-c", str(controls)] if paired_bam else ["BinarizeBed", "-peaks", "-e", "1"]
+    return inputs, table, mode, records
 
 
 def verify_segments(path, fitted_sizes, bin_size, state_count):
@@ -127,12 +240,15 @@ def verify_emissions(path, marks, state_count):
 
 
 def fit(args):
-    peaks_root = args.peaks.resolve(strict=True)
+    paired_bam = getattr(args, "input_mode", "narrow-peaks") == "paired-bam"
+    input_root = args.peaks.resolve(strict=True)
     output = args.output.resolve()
     if output.exists():
         raise ValueError("Choose a new output directory")
     if args.states < 2 or args.bin_size < 1 or args.threads < 1:
         raise ValueError("Use at least two states, a positive bin size and a positive thread count")
+    if paired_bam and args.jar_sha256 != CHROMHMM_JAR_SHA256:
+        raise ValueError(f"Paired BAM mode requires the pinned official ChromHMM {CHROMHMM_VERSION} JAR")
     verify(args.jar, args.jar_sha256)
     verify(args.sizes, args.sizes_sha256)
     sizes = read_sizes(args.sizes)
@@ -140,32 +256,20 @@ def fit(args):
     if not all(fitted_sizes.values()):
         raise ValueError("Each supplied chromosome needs at least one full bin")
     omitted_ends = {chrom: [fitted_sizes[chrom], size] for chrom, size in sizes.items() if size != fitted_sizes[chrom]}
-    panel, contexts, marks = read_panel(args.panel, args.assembly)
+    panel, contexts, marks = read_panel(args.panel, args.assembly, paired_bam=paired_bam)
     with TemporaryDirectory(prefix=".chromhmm-", dir=output.parent) as temporary:
         work = Path(temporary)
-        beds = work / "beds"
-        beds.mkdir()
         result = work / "candidate"
         result.mkdir()
-        table = work / "cellmark.tsv"
-        input_records = []
-        with table.open("w", encoding="ascii") as stream:
-            for i, row in enumerate(panel):
-                source = (peaks_root / row["bed"]).resolve(strict=True)
-                if not source.is_relative_to(peaks_root) or not source.is_file():
-                    raise ValueError("Peak files must resolve inside the provided peak directory")
-                verify(source, row["sha256"])
-                name = f"{i:04d}.bed"
-                count = stage_peaks(source, beds / name, sizes)
-                stream.write(f'{row["context"]}\t{row["mark"]}\t{name}\n')
-                input_records.append(dict(row, peak_rows=count))
+        inputs, table, binarize, input_records = stage_inputs(panel, input_root, work, sizes, paired_bam=paired_bam)
         java = ["java", "-Djava.awt.headless=true", "-jar", str(args.jar.resolve())]
         bin_size = str(args.bin_size)
         binary = work / "binary"
         model = result / "model"
         with (result / "chromhmm.log").open("w", encoding="utf-8") as log:
-            subprocess.run(java + ["BinarizeBed", "-peaks", "-e", "1", "-b", bin_size, str(args.sizes.resolve()),
-                                   str(beds), str(table), str(binary)], check=True, stdout=log, stderr=subprocess.STDOUT)
+            subprocess.run(java + binarize + ["-b", bin_size, str(args.sizes.resolve()),
+                                              str(inputs), str(table), str(binary)],
+                           check=True, stdout=log, stderr=subprocess.STDOUT)
             subprocess.run(java + ["LearnModel", "-b", bin_size, "-l", str(args.sizes.resolve()), "-r", "200",
                                    "-p", str(args.threads), "-s", str(args.seed), "-noautoopen", "-nobrowser",
                                    "-noimage", "-noenrich",
@@ -180,25 +284,32 @@ def fit(args):
         emissions = model / f"emissions_{args.states}.txt"
         verify_emissions(emissions, marks, args.states)
         shutil.copyfile(args.panel, result / "panel.tsv")
-        (result / "candidate.json").write_text(json.dumps({
+        candidate = {
             "schema": 1, "status": "scientific review required", "assembly": args.assembly,
-            "method": "ChromHMM from native narrow peaks", "states": args.states, "marks": sorted(marks),
+            "method": "ChromHMM from paired native BAMs with matched input controls" if paired_bam
+                      else "ChromHMM from native narrow peaks",
+            "states": args.states, "marks": sorted(marks),
             "bin_size": args.bin_size, "seed": args.seed, "threads": args.threads,
             "unsegmented_chromosome_tails": omitted_ends,
             "jar_sha256": args.jar_sha256, "sizes_sha256": args.sizes_sha256,
             "emissions_sha256": digest(emissions), "inputs": input_records, "segments": outputs,
-        }, indent=2) + "\n", encoding="utf-8")
+        }
+        if paired_bam:
+            candidate.update(chromhmm_version=CHROMHMM_VERSION, chromhmm_source_revision=CHROMHMM_SOURCE,
+                             binarization="BinarizeBam -paired with matched input controls")
+        (result / "candidate.json").write_text(json.dumps(candidate, indent=2) + "\n", encoding="utf-8")
         result.rename(output)
 
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("panel", type=Path, help="Tab-separated panel with verified specimen and library provenance")
-    parser.add_argument("peaks", type=Path, help="Root of pinned native BED or BED.gz inputs")
+    parser.add_argument("peaks", type=Path, metavar="inputs", help="Root of pinned native BED/BED.gz or BAM inputs")
     parser.add_argument("sizes", type=Path, help="Tab-separated chromosome lengths for the selected assembly")
     parser.add_argument("jar", type=Path, help="Locally installed official ChromHMM executable")
     parser.add_argument("output", type=Path, help="New candidate output directory outside the website root")
     parser.add_argument("--assembly", choices=ASSEMBLIES, required=True)
+    parser.add_argument("--input-mode", choices=("narrow-peaks", "paired-bam"), default="narrow-peaks")
     parser.add_argument("--sizes-sha256", required=True)
     parser.add_argument("--jar-sha256", required=True)
     parser.add_argument("--states", type=int, required=True)
@@ -211,7 +322,8 @@ def main():
     except (OSError, ValueError) as error:
         parser.error(str(error))
     except subprocess.CalledProcessError as error:
-        parser.error(f"{error.cmd[4]} exited with status {error.returncode}. Check the vetted input set and ChromHMM version.")
+        command = error.cmd[4] if error.cmd[0] == "java" else " ".join(error.cmd[:2])
+        parser.error(f"{command} exited with status {error.returncode}. Check the vetted input set and tool versions.")
 
 
 if __name__ == "__main__":

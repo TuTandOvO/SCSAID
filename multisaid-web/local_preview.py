@@ -5,7 +5,6 @@ import argparse
 from functools import partial
 from http.client import HTTPConnection, HTTPException, HTTPSConnection
 from http.server import SimpleHTTPRequestHandler, ThreadingHTTPServer
-import json
 from pathlib import Path
 import re
 import shutil
@@ -14,7 +13,10 @@ from threading import BoundedSemaphore
 from urllib.parse import parse_qs, urlsplit
 
 from build_site import build, copy_mirna_references
-from downstream.chromatin_states import ChromatinStates
+from downstream.chromatin_states import ROUTE as CHROMATIN_STATES_ROUTE, ChromatinStates, response as state_response
+from downstream.histone_overlap_preview import (
+    PAGE as HISTONE_OVERLAP_PAGE, ROUTE as HISTONE_OVERLAP_ROUTE, HistoneOverlapPreview, install_preview_page,
+)
 from full_catalog.inventory_api import Inventory, application
 
 
@@ -68,8 +70,13 @@ class PreviewHandler(SimpleHTTPRequestHandler):
         target = urlsplit(self.path)
         if target.scheme or target.netloc:
             return self.send_error(400)
-        if target.path == "/api/chromatin/states":
+        if target.path == CHROMATIN_STATES_ROUTE:
             return self.serve_chromatin_states(target.query, head_only)
+        if target.path == HISTONE_OVERLAP_ROUTE:
+            overlap = self.server.histone_overlap
+            if overlap is None:
+                return self.send_error(404)
+            return overlap.serve(self, target.query, head_only)
         if target.path.startswith("/api/downstream/"):
             if self.server.downstream is not None:
                 return self.server.downstream.serve(self, head_only)
@@ -108,16 +115,8 @@ class PreviewHandler(SimpleHTTPRequestHandler):
         reference = self.server.chromatin_states
         if reference is None:
             return self.send_error(404)
-        try:
-            values = parse_qs(query, keep_blank_values=True, strict_parsing=True, max_num_fields=5)
-            if any(len(items) != 1 for items in values.values()):
-                raise ValueError("Use each chromatin-state parameter once")
-            result = reference.query({k: v[0] for k, v in values.items()}) if values else reference.catalog()
-            status = 200
-        except ValueError as error:
-            status, result = 400, {"error": str(error)}
-        body = json.dumps(result, separators=(",", ":")).encode("utf-8")
-        self.send_response(status)
+        status, body = state_response(reference, query)
+        self.send_response(int(status.partition(" ")[0]))
         self.send_header("Content-Type", "application/json; charset=utf-8")
         self.send_header("Content-Length", str(len(body)))
         self.send_header("X-Content-Type-Options", "nosniff")
@@ -183,6 +182,7 @@ def main():
     parser.add_argument("--wgbs-sample-review", action="store_true", help="Preview the WGBS library QC explorer on localhost")
     parser.add_argument("--chip-matrix-port", type=int, help="Loopback port of the chromatin matrix service")
     parser.add_argument("--chromatin-states-index", type=Path, help="Verified Roadmap chromatin-state SQLite index")
+    parser.add_argument("--histone-overlap-source", type=Path, help="Verified public Histone manifest, catalog and corrected BEDs")
     parser.add_argument("--chip-annotation-port", type=int, help="Loopback port of the annotated peak service")
     parser.add_argument("--downstream-archive", type=Path, help="Verified local copy of the sealed epigenomics archive")
     parser.add_argument("--downstream-cache", type=Path, help="Local directory with the derived SQLite indexes")
@@ -192,6 +192,7 @@ def main():
     args = parser.parse_args()
     try:
         states = ChromatinStates(args.chromatin_states_index) if args.chromatin_states_index else None
+        overlap = HistoneOverlapPreview(args.histone_overlap_source) if args.histone_overlap_source else None
     except (OSError, ValueError) as error:
         parser.error(str(error))
     downstream = None
@@ -226,12 +227,15 @@ def main():
                 parser.error(str(error))
         else:
             build(site, public_data=True, release_manifest=MANIFEST, public_mirna_evidence=args.public_mirna_evidence, **features)
+        if overlap:
+            install_preview_page(site)
         packages = Path(__file__).resolve().parents[1] / "packages" / "dist"
         shutil.copytree(packages, site / "packages")
         handler = partial(PreviewHandler, directory=str(site))
         with ThreadingHTTPServer(("127.0.0.1", args.port), handler) as server:
             server.downstream = downstream
             server.chromatin_states = states
+            server.histone_overlap = overlap
             server.data_ports = services
             server.mirna_api = application(Inventory(args.mirna_inventory, ("mirna",))) if args.mirna_inventory else None
             if downstream:
@@ -239,11 +243,13 @@ def main():
             elif args.wgbs_sample_review:
                 assay = "methylation"
             else:
-                assay = "accessibility" if args.atac_matrix_port else "chromatin" if (services or states) else "mirna"
+                assay = "accessibility" if args.atac_matrix_port else "chromatin" if (services or states or overlap) else "mirna"
             print(f"http://127.0.0.1:{server.server_port}/assays/{assay}/", flush=True)
             if downstream:
                 print(f"Histone downstream: http://127.0.0.1:{server.server_port}/assays/chromatin/?analysis=downstream",
                       flush=True)
+            if overlap:
+                print(f"Histone peak overlap: http://127.0.0.1:{server.server_port}{HISTONE_OVERLAP_PAGE}", flush=True)
             try:
                 server.serve_forever()
             except KeyboardInterrupt:

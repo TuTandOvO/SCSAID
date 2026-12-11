@@ -22,7 +22,11 @@ PUBLIC_ROOT = f"https://skin-multisaid.com/data/{RELEASE}/"
 CATALOG_URL = "https://skin-multisaid.com/api/review/chromatin/catalog"
 MANIFEST_HASH = "baf8324bbf5eb1087164f081d76236c74a52933c620cce56be92d6b57ba3ea28"
 CATALOG_HASH = "1174c3d3b5ef20d9c921d3db8cecc8c6ecad9f858b6de19a626cab6145b4d8b5"
-LIBRARIES = {f"GSM{index}" for index in range(7074767, 7074772)}
+LIBRARY_LABELS = {
+    "GSM7074767": "Healthy 1", "GSM7074768": "Healthy 2", "GSM7074769": "HS 1",
+    "GSM7074770": "HS 2", "GSM7074771": "HS 3",
+}
+LIBRARIES = frozenset(LIBRARY_LABELS)
 
 
 def checksum(path):
@@ -57,6 +61,7 @@ def source_records(source):
         records[gsm] = {
             "id": exp["id"], "module": "Histone", "study": exp["study"], "assembly": exp["assembly"],
             "target": exp["target"], "assay": exp["assay"], "libraries": [gsm],
+            "label": f"{LIBRARY_LABELS[gsm]} · {gsm}",
             "source": filename, "source_url": row["url"], "source_bytes": int(row["bytes"]),
             "sha256": row["sha256"], "version": "Corrected MACS2 peaks, public December 8 supplement",
             "status": "HOLD",
@@ -86,9 +91,13 @@ def read_bed(path, record, chromosomes):
 class PublicPeakOverlap(Overlap):
     """Use the existing comparison, pagination and export with public BEDs as its only input."""
 
-    def __init__(self, source, libraries):
+    def __init__(self, source, libraries=None):
         source_index, self.chromosomes = source_records(source)
-        if not 2 <= len(libraries) <= 4 or len(set(libraries)) != len(libraries):
+        if libraries is None:
+            libraries = [gsm for gsm, row in source_index.items() if (source / row["source"]).is_file()]
+            if len(libraries) < 2:
+                raise ValueError("Stage at least two corrected public peak BED files for the preview")
+        elif not 2 <= len(libraries) <= 4 or len(set(libraries)) != len(libraries):
             raise ValueError("Select two to four distinct corrected public libraries")
         if any(gsm not in source_index for gsm in libraries):
             raise ValueError("Unknown corrected public library")

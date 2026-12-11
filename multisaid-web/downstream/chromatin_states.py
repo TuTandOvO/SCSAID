@@ -11,6 +11,8 @@ from pathlib import Path
 import re
 import sqlite3
 from tempfile import TemporaryDirectory
+from urllib.parse import parse_qs
+from wsgiref.simple_server import make_server
 
 ASSEMBLY = "GRCh38"
 MODEL = "Roadmap 15-state core-marks model"
@@ -47,6 +49,7 @@ STATES = {
 }
 MAX_WINDOW = 500_000
 SCHEMA = 1
+ROUTE = "/api/chromatin/states"
 
 
 def source_name(epigenome):
@@ -201,13 +204,60 @@ class ChromatinStates:
         }
 
 
+def response(reference, query):
+    try:
+        if len(query) > 512:
+            raise ValueError("Chromatin-state query is too long")
+        values = parse_qs(query, keep_blank_values=True, strict_parsing=True, max_num_fields=5)
+        if any(len(items) != 1 for items in values.values()):
+            raise ValueError("Use each chromatin-state parameter once")
+        result = reference.query({key: items[0] for key, items in values.items()}) if values else reference.catalog()
+        status = "200 OK"
+    except ValueError as error:
+        status, result = "400 Bad Request", {"error": str(error)}
+    except sqlite3.Error:
+        status, result = "503 Service Unavailable", {"error": "The chromatin-state reference is temporarily unavailable."}
+    return status, json.dumps(result, separators=(",", ":")).encode("utf-8")
+
+
+def application(reference):
+    def serve(environ, start_response):
+        method = environ.get("REQUEST_METHOD")
+        headers = []
+        if environ.get("PATH_INFO") != ROUTE or environ.get("HTTP_X_MULTISAID_PUBLIC") != "1":
+            status, body = "404 Not Found", b'{"error":"Unknown chromatin-state route."}'
+        elif method not in {"GET", "HEAD"}:
+            status, body = "405 Method Not Allowed", b'{"error":"Use GET or HEAD for the chromatin-state reference."}'
+            headers.append(("Allow", "GET, HEAD"))
+        else:
+            status, body = response(reference, environ.get("QUERY_STRING", ""))
+        headers.extend((
+            ("Content-Type", "application/json; charset=utf-8"),
+            ("Content-Length", str(len(body))),
+            ("Cache-Control", "public, max-age=600" if status == "200 OK" else "no-store"),
+        ))
+        start_response(status, headers)
+        return [b"" if method == "HEAD" else body]
+
+    return serve
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("source", type=Path, help="Directory containing the two official Roadmap BED gzip files")
-    parser.add_argument("output", type=Path, help="New SQLite index outside the public document root")
+    parser.add_argument("source", type=Path, nargs="?", help="Directory containing the official Roadmap BED gzip files")
+    parser.add_argument("output", type=Path, nargs="?", help="New SQLite index outside the public document root")
+    parser.add_argument("--serve", type=Path, metavar="INDEX", help="Serve the verified index on loopback")
+    parser.add_argument("--port", type=int, default=9212)
     args = parser.parse_args()
     try:
-        build_reference(args.source, args.output)
+        if args.serve and not (args.source or args.output):
+            reference = ChromatinStates(args.serve)
+            with make_server("127.0.0.1", args.port, application(reference)) as server:
+                server.serve_forever()
+        elif args.source and args.output and not args.serve:
+            build_reference(args.source, args.output)
+        else:
+            parser.error("Provide source and output to build the index, or --serve INDEX to serve it")
     except (OSError, ValueError, sqlite3.Error) as error:
         parser.error(str(error))
 
