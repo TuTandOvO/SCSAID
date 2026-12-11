@@ -211,6 +211,13 @@ AUCell, Scanpy and UCell each returned 338 finite cell scores across eight
 groups. Group means and medians reconciled with the returned cell scores.
 The ssGSEA and GSVA charts display one score per cell-group mean profile.
 Each method returned eight distinct scores in the same acceptance case.
+Their MultiSAID worker reports the native NES for ssGSEA and ES for GSVA.
+The `group_scores` field preserves finite scores, including zero, and reports
+`score: null` with status `unscored` when GSEApy returns no finite estimate.
+The public gateway sends only those two methods to the loopback worker.
+Install `scrna_group_scores.py` with the gateway, plus
+`deploy/multisaid-group-score.service` and the
+`deploy/multisaid-scrna-public-group-score.conf` gateway drop-in.
 One directed CellPhoneDB test returned 70 nominally significant
 interactions, all Fibroblast to Keratinocyte. The check reconciled its
 heatmap counts, dot plot and interaction table. Archived SCORPION targets

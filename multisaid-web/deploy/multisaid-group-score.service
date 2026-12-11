@@ -1,0 +1,38 @@
+[Unit]
+Description=MultiSAID scRNA cell-group scoring worker
+After=network.target
+
+[Service]
+Type=simple
+DynamicUser=yes
+User=multisaid-group-score
+RuntimeDirectory=multisaid-group-score
+RuntimeDirectoryMode=0700
+UMask=0077
+WorkingDirectory=/run/multisaid-group-score
+Environment=TMPDIR=/run/multisaid-group-score
+Environment=MPLCONFIGDIR=/run/multisaid-group-score/matplotlib
+Environment=PYTHONDONTWRITEBYTECODE=1
+Environment=OPENBLAS_NUM_THREADS=1 OMP_NUM_THREADS=1 MKL_NUM_THREADS=1
+ExecStart=/root/miniconda3/envs/scrna/bin/python -B /srv/multisaid/scrna-public/scrna_group_scores.py --port 18094 --data /root/SkinDB/download_data --registry /opt/SkinDB_web/src/main/resources/mapping.csv.json --orthologs /root/SkinDB/cpdb_data/mouse_to_human_genes.json
+Restart=on-failure
+RestartSec=3
+NoNewPrivileges=yes
+ProtectSystem=strict
+ProtectHome=read-only
+PrivateTmp=yes
+PrivateDevices=yes
+ProtectKernelTunables=yes
+ProtectKernelModules=yes
+ProtectControlGroups=yes
+RestrictAddressFamilies=AF_UNIX AF_INET AF_INET6
+IPAddressDeny=any
+IPAddressAllow=localhost
+MemoryAccounting=yes
+MemoryMax=5G
+MemorySwapMax=0
+CPUAccounting=yes
+CPUQuota=100%
+
+[Install]
+WantedBy=multi-user.target

@@ -183,36 +183,44 @@ def use_group_profile_scores(content):
          "annotation using AUCell, Scanpy score_genes, UCell, ssGSEA, or GSVA.",
          "Score a custom, MSigDB, or uploaded GMT gene set. AUCell, Scanpy and UCell score individual cells. "
          "ssGSEA and GSVA score one mean expression profile per selected cell group."),
-        (summary, "var profileMode = method === 'ssgsea' || method === 'gsva';\n                            " + summary),
+        (summary, """var profileMode = method === 'ssgsea' || method === 'gsva';
+                            var scoredProfiles = profileMode && Array.isArray(data.group_scores) ? data.group_scores : null;
+                            var scoreSummary = scoredProfiles || [];"""),
         (group, group + """
                                 if (profileMode) {
-                                    if (group && Number.isFinite(group.mean)) {
+                                    if (!scoredProfiles && group && Number.isFinite(group.mean)) {
                                         scoreSummary.push({group: ct, score: group.mean, n_cells: group.n_cells});
                                     }
                                     return;
                                 }"""),
         (publish, publish + "\n                                scoring_unit: profileMode ? 'cell-group mean profile' : 'cell',"),
-        (render, "if (profileMode) renderGssProfiles(scoreSummary, title);\n"
+        (render, "if (profileMode) renderGssProfiles(scoreSummary, title, data.score_metric);\n"
                  "                            else " + render),
-        (renderer, """function renderGssProfiles(scores, methodLabel) {
+        (renderer, """function renderGssProfiles(scores, methodLabel, metric) {
                     var chart = $('#gssViolinPlot').show();
-                    if (!scores.length) {
+                    var estimates = scores.filter(function(row) { return Number.isFinite(row.score); });
+                    var unscored = scores.filter(function(row) { return !Number.isFinite(row.score); });
+                    if (unscored.length) {
+                        var names = unscored.map(function(row) { return row.group; });
+                        $('#gssGeneInfo').append(document.createTextNode(' | No estimate: ' + names.join(', ')));
+                    }
+                    if (!estimates.length) {
                         chart.text('No cell-group scores are available.');
                         return;
                     }
                     Plotly.newPlot('gssViolinPlot', [{
                         type: 'bar', orientation: 'h',
-                        x: scores.map(function(row) { return row.score; }),
-                        y: scores.map(function(row) { return row.group; }),
-                        customdata: scores.map(function(row) { return row.n_cells; }),
+                        x: estimates.map(function(row) { return row.score; }),
+                        y: estimates.map(function(row) { return row.group; }),
+                        customdata: estimates.map(function(row) { return row.n_cells; }),
                         marker: { color: '#337ab7' },
                         hovertemplate: '%{y}<br>Score: %{x}<br>Contributing cells: %{customdata}<extra></extra>'
                     }], {
                         title: { text: methodLabel + ' score per cell-group mean profile' },
-                        xaxis: { title: 'Group profile score' },
+                        xaxis: { title: metric || 'Group profile score' },
                         yaxis: { automargin: true, autorange: 'reversed' },
                         margin: { l: 30, r: 20, t: 60, b: 60 },
-                        height: Math.max(360, 130 + 28 * scores.length)
+                        height: Math.max(360, 130 + 28 * estimates.length)
                     }, figConfig('geneset_group_profiles_' + said, { responsive: true }));
                 }
 
@@ -253,11 +261,13 @@ class PublicCatalog(NavigateCatalogMixin, AboutCatalog, Catalog):
     session_cookie = "__Host-MULTISAID_PUBLIC_SCRNA_SESSION"
     native_help_links = True
 
-    def __init__(self, port, header, *, psospotter_port=None, psospotter_read_only=False, details_gsea_port=None):
+    def __init__(self, port, header, *, psospotter_port=None, psospotter_read_only=False, details_gsea_port=None,
+                 group_score_port=None):
         super().__init__(port, header)
         self.psospotter_port = psospotter_port
         self.psospotter_read_only = psospotter_read_only
         self.details_gsea_port = details_gsea_port
+        self.group_score_port = group_score_port
         self.specimen_cache = OrderedDict()
         self.specimen_cache_lock = Lock()
 
@@ -479,6 +489,19 @@ class PublicCatalog(NavigateCatalogMixin, AboutCatalog, Catalog):
         if path == "/cpdb-api":
             if params.keys() != {"action"} or params["action"] not in {"run-analysis", "geneset-score"}:
                 raise RequestError(400, "Choose an available cell analysis action.")
+            if self.group_score_port is not None and params["action"] == "geneset-score":
+                from scrna_group_scores import ROUTE as GROUP_SCORE_ROUTE, ScoreInputError, profile_requested
+
+                try:
+                    profile = profile_requested(body)
+                except ScoreInputError as error:
+                    raise RequestError(400, str(error)) from error
+                if profile:
+                    kind = headers["Content-Type"]
+                    if kind.partition(";")[0].strip().lower() != "application/x-www-form-urlencoded":
+                        raise RequestError(415, "Unsupported analysis request format.")
+                    return self.read(GROUP_SCORE_ROUTE, "", JSON_TYPES, method="POST", body=body,
+                                     headers={"Content-Type": kind}, timeout=325, local_port=self.group_score_port)
         elif query:
             raise RequestError(400, "Unexpected scRNA-seq analysis parameters.")
         return super().post(path, urlencode(params), params, headers, body)
@@ -605,6 +628,8 @@ if __name__ == "__main__":
                         help="Read isolated jobs while sending new submissions to the legacy service")
     parser.add_argument("--details-gsea-port", type=int, default=os.environ.get("MULTISAID_DETAILS_GSEA_PORT"),
                         help="Isolated Details GSEA HTTP port on 127.0.0.1")
+    parser.add_argument("--group-score-port", type=int, default=os.environ.get("MULTISAID_GROUP_SCORE_PORT"),
+                        help="Isolated group scoring HTTP port on 127.0.0.1")
     parser.add_argument("--header", required=True, type=Path)
     args = parser.parse_args()
     if args.psospotter_port is not None and not 1 <= args.psospotter_port <= 65535:
@@ -613,7 +638,10 @@ if __name__ == "__main__":
         parser.error("--psospotter-read-only requires --psospotter-port")
     if args.details_gsea_port is not None and not 1 <= args.details_gsea_port <= 65535:
         parser.error("--details-gsea-port must be between 1 and 65535")
+    if args.group_score_port is not None and not 1 <= args.group_score_port <= 65535:
+        parser.error("--group-score-port must be between 1 and 65535")
     catalog = PublicCatalog(args.source_port, args.header, psospotter_port=args.psospotter_port,
-                            psospotter_read_only=args.psospotter_read_only, details_gsea_port=args.details_gsea_port)
+                            psospotter_read_only=args.psospotter_read_only, details_gsea_port=args.details_gsea_port,
+                            group_score_port=args.group_score_port)
     handler = partial(PublicHandler, catalog=catalog)
     ThreadingHTTPServer(("127.0.0.1", args.port), handler).serve_forever()
