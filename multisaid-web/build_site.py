@@ -468,7 +468,7 @@ def downstream_entry(enabled, module, public_atac_results=False):
 
 
 DOWNSTREAM_ASSET_VERSION = "20261203-analysis-navigation-2"
-HISTONE_OVERLAP_SLOT = "<!--histone-overlap-entry-->"
+HISTONE_CATALOG_MOUNT = '<div data-chip-browser data-chip-matrices data-chip-annotations></div>'
 HISTONE_OVERLAP_ENTRY = f'<p class="wrap"><a href="{HISTONE_OVERLAP_PAGE}">Compare Histone peak sets</a></p>'
 
 
@@ -1444,12 +1444,13 @@ def build(output, *, review=False, spatial_review=False, mirna_review=False, chr
         if public_data and not downstream_review:
             from deploy.overlay_review import install
             install(staging, private=False)
+        if public_histone_overlap and not downstream_review:
             histone = staging / "assays/chromatin/index.html"
             contents = histone.read_text(encoding="utf-8")
-            if contents.count(HISTONE_OVERLAP_SLOT) != 1:
-                raise ValueError("The Histone catalog is missing its peak overlap entry slot.")
+            if contents.count(HISTONE_CATALOG_MOUNT) != 1:
+                raise ValueError("Expected one sample browser in the Histone catalog.")
             histone.write_text(contents.replace(
-                HISTONE_OVERLAP_SLOT, HISTONE_OVERLAP_ENTRY if public_histone_overlap else "", 1
+                HISTONE_CATALOG_MOUNT, HISTONE_OVERLAP_ENTRY + HISTONE_CATALOG_MOUNT, 1
             ), encoding="utf-8")
         staging.rename(output)
 
