@@ -193,9 +193,8 @@ AI Interpretation use their scSAID services through the MultiSAID origin.
 The Browse selection opens the Integrated UMAP viewer on that origin.
 AI Interpretation uses the preview's own session cookie and requires
 the user to choose a provider, supply their API key, and give consent.
-The deployed scSAID enrichment servlet serves sample GSEA and ORA.
-It requires a dataset accession and returns HTTP 400 for the Details
-page's comparison-job GSEA requests on both origins.
+The scSAID enrichment servlet serves sample GSEA and ORA by dataset
+accession. The public comparison workflow has a separate worker.
 
 Install the gateway unit and the scRNA preview snippet referenced by
 `deploy/skin-multisaid-preview.conf` on the private website host. The
@@ -205,6 +204,24 @@ representative UMAP annotation selector through the private loopback listener:
 
 ```sh
 node multisaid-web/verify_scrna.cjs http://127.0.0.1:9189 --private-inventory
+```
+
+### Public sample-comparison GSEA
+
+On Dataset Details, complete a pairwise DEG comparison, open **Comparison
+GSEA**, and choose a shared cell type and a registered gene-set library.
+The worker uses the full archived signed Wilcoxon ranking. Positive NES
+favors sample A. Each comparison is exploratory and has one sample per side.
+Use the original sample panel for sample GSEA and ORA.
+
+`deploy/multisaid-details-gsea.service` serves the worker on `127.0.0.1:18093`.
+The gateway drop-in and exact public Nginx include activate the comparison
+routes. Verify the isolated worker first. Run these checks on the official
+site from `multisaid-web/`.
+
+```sh
+python3 verify_details_gsea_service.py https://skin-multisaid.com --gateway --run
+node verify_details_gsea_live.cjs https://skin-multisaid.com --run --desktop --mobile
 ```
 
 ### Public psoSpotter

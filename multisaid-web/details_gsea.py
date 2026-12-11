@@ -142,17 +142,41 @@ def _run_prerank(ranking, gene_sets):
     if engine_version != GSEAPY_VERSION:
         raise RuntimeError(f"GSEApy {GSEAPY_VERSION} is required")
 
-    import gseapy
+    from gseapy.gsea import Prerank
+    import numpy as np
     import pandas as pd
 
-    result = gseapy.prerank(
+    class CompactPrerank(Prerank):
+        def to_df(self, gsea_summary, gmt, rank_metric, indices=None):
+            # Prerank.run has computed the joint FDR already. Keep the summary
+            # and leading edge without retaining each term's full score curve.
+            self.compact_rows = []
+            for summary in gsea_summary:
+                curve = np.array(summary.run_es)
+                leading = []
+                if len(curve) > 1:
+                    if summary.es >= 0:
+                        peak = curve.argmax()
+                        leading = [hit for hit in summary.hits if hit <= peak]
+                    else:
+                        trough = curve.argmin()
+                        leading = [hit for hit in summary.hits if hit >= trough]
+                        leading.reverse()
+                self.compact_rows.append({
+                    "Term": summary.term, "ES": summary.es, "NES": summary.nes,
+                    "NOM p-val": summary.pval, "FDR q-val": summary.fdr,
+                    "Lead_genes": ";".join(str(gene) for gene in rank_metric.index[leading]),
+                })
+
+    result = CompactPrerank(
         rnk=pd.DataFrame(ranking, columns=["gene", "score"]), gene_sets=gene_sets,
         min_size=MIN_SET_SIZE, max_size=MAX_SET_SIZE, permutation_num=PERMUTATIONS,
         weight=1.0, ascending=None, no_plot=True, outdir=None, seed=SEED, threads=1,
     )
+    result.run()
     if list(result.ranking.items()) != ranking:
         raise RuntimeError("GSEApy changed the verified gene ranking")
-    return result.res2d.to_dict("records")
+    return result.compact_rows
 
 
 def _fit(rank, eligible):

@@ -1,0 +1,38 @@
+[Unit]
+Description=MultiSAID Details GSEA worker
+After=network.target
+
+[Service]
+Type=simple
+DynamicUser=yes
+User=multisaid-details-gsea
+RuntimeDirectory=multisaid-details-gsea
+RuntimeDirectoryMode=0700
+UMask=0077
+WorkingDirectory=/run/multisaid-details-gsea
+Environment=MPLCONFIGDIR=/run/multisaid-details-gsea/matplotlib
+Environment=TMPDIR=/run/multisaid-details-gsea
+Environment=PYTHONDONTWRITEBYTECODE=1
+Environment=OPENBLAS_NUM_THREADS=1 OMP_NUM_THREADS=1 MKL_NUM_THREADS=1
+ExecStart=/root/miniconda3/envs/scrna/bin/python -B /srv/multisaid/details-gsea/current/details_gsea_service.py --port 18093 --gmt-dir /root/SkinDB/gmt
+Restart=on-failure
+RestartSec=3
+NoNewPrivileges=yes
+ProtectSystem=strict
+ProtectHome=read-only
+PrivateTmp=yes
+PrivateDevices=yes
+ProtectKernelTunables=yes
+ProtectKernelModules=yes
+ProtectControlGroups=yes
+RestrictAddressFamilies=AF_UNIX AF_INET AF_INET6
+IPAddressDeny=any
+IPAddressAllow=localhost
+MemoryAccounting=yes
+MemoryMax=5G
+MemorySwapMax=0
+CPUAccounting=yes
+CPUQuota=100%
+
+[Install]
+WantedBy=multi-user.target

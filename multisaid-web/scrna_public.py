@@ -7,6 +7,7 @@ from hashlib import sha256
 from html import escape
 from http.server import ThreadingHTTPServer
 import json
+import os
 from pathlib import Path
 import re
 from threading import BoundedSemaphore, Lock
@@ -52,16 +53,22 @@ OLD_CHART_FONT = re.compile(r"""(["'])(?:Nunito|Montserrat)\s*,\s*sans-serif\1""
 ANALYSIS_SESSION_PATHS = {"/details.jsp", "/ai-interpretation"}
 ISOLATED_PSOSPOTTER_SESSION = "MULTISAID_PSOSPOTTER_ISOLATED_SESSION"
 AI_KEY_HEADER = "X-scSAID-Provider-Key"
+DETAILS_GSEA_POST = "/details-gsea"
+DETAILS_GSEA_READS = {"/details-gsea/status", "/details-gsea/result"}
+DETAILS_GSEA_OWNER = "X-MultiSAID-Details-GSEA-Owner"
+DETAILS_GSEA_JOB = re.compile(r"[0-9a-f]{32}")
+DETAILS_GSEA_JSON = re.compile(r"application/json(?:;\s*charset=utf-8)?", re.I)
+DETAILS_GSEA_REQUEST_MAX = 2048
 SPECIMEN_MAX_AGE = 300
 SPECIMEN_CACHE_SIZE = 256
 PUBLIC_GET_ROUTES = frozenset({
     "/browse.jsp", "/details.jsp", "/cpdb-api", "/ai-interpretation", "/umap_png", "/umap_pdf",
     DASH, f"{DASH}_favicon.ico", *JSON_QUERIES, *DOWNLOAD_ROUTES, *HELP_ROUTES,
-    *STATIC_TYPES, *HELP_ASSETS, *NAVIGATE_GET_ROUTES, *ABOUT_ROUTES, *ABOUT_ASSETS,
+    *STATIC_TYPES, *HELP_ASSETS, *NAVIGATE_GET_ROUTES, *ABOUT_ROUTES, *ABOUT_ASSETS, *DETAILS_GSEA_READS,
 })
 PUBLIC_GET_ASSET_PATTERN = DASH_ASSET
 ANALYSIS_POST_ROUTES = frozenset({*JSON_POSTS, "/cpdb-api"})
-PUBLIC_POST_ROUTES = ANALYSIS_POST_ROUTES | NAVIGATE_POST_ROUTES | ABOUT_POSTS
+PUBLIC_POST_ROUTES = ANALYSIS_POST_ROUTES | NAVIGATE_POST_ROUTES | ABOUT_POSTS | {DETAILS_GSEA_POST}
 SORT_FIELDS = {"said", "gse", "gsm", "species", "n_cells", "condition", "tissue"}
 ACCESSION = re.compile(r"(?:SAID[0-9]{1,3}|GSE[0-9]{1,12}|GSM[0-9]{1,12})")
 SAID = re.compile(r"SAID[0-9]{3}")
@@ -187,10 +194,11 @@ class PublicCatalog(NavigateCatalogMixin, AboutCatalog, Catalog):
     session_cookie = "__Host-MULTISAID_PUBLIC_SCRNA_SESSION"
     native_help_links = True
 
-    def __init__(self, port, header, *, psospotter_port=None, psospotter_read_only=False):
+    def __init__(self, port, header, *, psospotter_port=None, psospotter_read_only=False, details_gsea_port=None):
         super().__init__(port, header)
         self.psospotter_port = psospotter_port
         self.psospotter_read_only = psospotter_read_only
+        self.details_gsea_port = details_gsea_port
         self.specimen_cache = OrderedDict()
         self.specimen_cache_lock = Lock()
 
@@ -201,8 +209,7 @@ class PublicCatalog(NavigateCatalogMixin, AboutCatalog, Catalog):
             response.body = native_typography(response.body.decode("utf-8")).encode("utf-8")
         return response
 
-    @staticmethod
-    def secure_document(response, html, *, dash=False):
+    def secure_document(self, response, html, *, dash=False):
         html = html.replace('<meta name="robots" content="noindex, nofollow">\n', "", 1)
         html = html.replace("window.open(url, '_blank');", "window.open(url, '_blank', 'noopener');")
         html = native_typography(OLD_WEB_FONT_LINK.sub("", html))
@@ -212,6 +219,9 @@ class PublicCatalog(NavigateCatalogMixin, AboutCatalog, Catalog):
         # The native Details page starts a DEG job on every visit. Wait until the panel is shown.
         if 'id="DEGResults"' in html:
             html = DEG_START.sub(DEG_ON_VIEW, html, count=1)
+            if self.details_gsea_port is not None:
+                from details_gsea_ui import patch_details_gsea
+                html = patch_details_gsea(html)
         return Catalog.secure_document(response, html, dash=dash)
 
     def browse(self, params):
@@ -352,6 +362,23 @@ class PublicCatalog(NavigateCatalogMixin, AboutCatalog, Catalog):
                     return response
         return self.navigate_get(path, params, headers)
 
+    def details_gsea_read(self, path, params, owner):
+        if self.details_gsea_port is None or not owner:
+            raise RequestError(404, "This comparison enrichment job is unavailable.")
+        if params.keys() != {"jobId"} or not DETAILS_GSEA_JOB.fullmatch(params["jobId"]):
+            raise RequestError(400, "Choose a valid comparison enrichment job.")
+        return self.read(path, urlencode(params), JSON_TYPES, headers={DETAILS_GSEA_OWNER: owner},
+                         timeout=8, local_port=self.details_gsea_port)
+
+    def details_gsea_submit(self, body, owner):
+        if self.details_gsea_port is None:
+            raise RequestError(404, "Comparison enrichment is unavailable.")
+        if not owner:
+            raise RequestError(403, "Open the dataset in MultiSAID before running comparison GSEA.")
+        return self.read(DETAILS_GSEA_POST, "", JSON_TYPES, method="POST", body=body,
+                         headers={"Content-Type": "application/json", DETAILS_GSEA_OWNER: owner},
+                         timeout=8, local_port=self.details_gsea_port)
+
     def get(self, path, query, params, headers, *, isolated_session=None):
         if path == "/browse.jsp":
             return self.browse(params)
@@ -419,6 +446,8 @@ class PublicHandler(Handler):
             raise RequestError(404, "This scRNA-seq route is unavailable.")
         if self.command in {"GET", "HEAD"} and read:
             params = parameters(url.query)
+            if path in DETAILS_GSEA_READS:
+                return self.catalog.details_gsea_read(path, params, self.details_gsea_owner())
             headers = self.session_headers(path)
             if path in PSOSPOTTER_READS:
                 return self.catalog.get(path, url.query, params, headers, isolated_session=self.isolated_session())
@@ -444,6 +473,12 @@ class PublicHandler(Handler):
     def isolated_session(self):
         return cookie_value(self.headers.get("Cookie", ""), ISOLATED_PSOSPOTTER_SESSION)
 
+    def details_gsea_owner(self):
+        session = cookie_value(self.headers.get("Cookie", ""), self.catalog.session_cookie)
+        if session:
+            return sha256(f"details-gsea:{session}".encode("ascii")).hexdigest()[:32]
+        return None
+
     def post_request(self, path, query, params):
         if self.headers.get("Transfer-Encoding") or any(
             len(self.headers.get_all(name, [])) > 1
@@ -456,6 +491,8 @@ class PublicHandler(Handler):
         if path in ABOUT_POSTS:
             length = validate_feedback_request(path, query, self.headers)
             return self.catalog.about_post(path, query, self.headers, self.read_body(length))
+        if path == DETAILS_GSEA_POST:
+            return self.details_gsea_submission(query)
 
         content_type = self.headers.get("Content-Type", "")
         if len(content_type) > 160 or not all(32 <= ord(char) <= 126 for char in content_type):
@@ -479,6 +516,18 @@ class PublicHandler(Handler):
             body = self.read_body(int(length))
         return self.catalog.post(path, query, params, headers, body)
 
+    def details_gsea_submission(self, query):
+        if self.catalog.details_gsea_port is None:
+            raise RequestError(404, "Comparison enrichment is unavailable.")
+        if query:
+            raise RequestError(400, "Unexpected comparison enrichment parameters.")
+        if not DETAILS_GSEA_JSON.fullmatch(self.headers.get("Content-Type", "")):
+            raise RequestError(415, "Send comparison enrichment as JSON.")
+        length = self.headers.get("Content-Length", "")
+        if not re.fullmatch(r"[0-9]{1,4}", length) or not 0 < int(length) <= DETAILS_GSEA_REQUEST_MAX:
+            raise RequestError(413, "The comparison enrichment request is missing or too large.")
+        return self.catalog.details_gsea_submit(self.read_body(int(length)), self.details_gsea_owner())
+
     def read_body(self, length):
         body = self.rfile.read(length)
         if len(body) != length:
@@ -495,13 +544,17 @@ if __name__ == "__main__":
     parser.add_argument("--psospotter-port", type=int, help="Isolated psoSpotter HTTP port on 127.0.0.1")
     parser.add_argument("--psospotter-read-only", action="store_true",
                         help="Read isolated jobs while sending new submissions to the legacy service")
+    parser.add_argument("--details-gsea-port", type=int, default=os.environ.get("MULTISAID_DETAILS_GSEA_PORT"),
+                        help="Isolated Details GSEA HTTP port on 127.0.0.1")
     parser.add_argument("--header", required=True, type=Path)
     args = parser.parse_args()
     if args.psospotter_port is not None and not 1 <= args.psospotter_port <= 65535:
         parser.error("--psospotter-port must be between 1 and 65535")
     if args.psospotter_read_only and args.psospotter_port is None:
         parser.error("--psospotter-read-only requires --psospotter-port")
+    if args.details_gsea_port is not None and not 1 <= args.details_gsea_port <= 65535:
+        parser.error("--details-gsea-port must be between 1 and 65535")
     catalog = PublicCatalog(args.source_port, args.header, psospotter_port=args.psospotter_port,
-                            psospotter_read_only=args.psospotter_read_only)
+                            psospotter_read_only=args.psospotter_read_only, details_gsea_port=args.details_gsea_port)
     handler = partial(PublicHandler, catalog=catalog)
     ThreadingHTTPServer(("127.0.0.1", args.port), handler).serve_forever()

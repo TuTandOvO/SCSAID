@@ -1,6 +1,7 @@
-"""Details GSEA contract fixtures and an optional real-engine direction check."""
+"""Details GSEA contract fixtures and optional real-engine checks."""
 
 from hashlib import sha256
+from importlib import import_module
 from importlib.metadata import PackageNotFoundError, version
 from pathlib import Path
 from tempfile import TemporaryDirectory
@@ -200,6 +201,49 @@ class DetailsGseaTests(unittest.TestCase):
         self.assertLess(reverse_scores["Positive"], 0)
         self.assertGreater(reverse_scores["Negative"], 0)
         self.assertEqual(forward, self.run_core(list(reversed(rows))))
+
+    @unittest.skipUnless(has_pinned_engine(), "Install pinned GSEApy for the real-engine fixture")
+    def test_compact_prerank_matches_official_scores_and_leading_edges(self):
+        import gseapy
+        import pandas as pd
+
+        rows = [dict(row, score=0 if 30 <= index < 50 else row["score"])
+                for index, row in enumerate(self.rows)]
+        genes = [row["gene"] for row in rows]
+        sets = {
+            "Positive": genes[:20], "Negative": genes[-20:],
+            "Spread": genes[::3], "Mixed": genes[12:24] + genes[54:65],
+        }
+        self.write_gmt(sets)
+        ordered = sorted(rows, key=lambda row: (-row["score"], row["gene"]))
+        symbols = {f"G{index:06d}": row["gene"] for index, row in enumerate(ordered)}
+        codes = {gene: code for code, gene in symbols.items()}
+        ranked = [(codes[row["gene"]], row["score"]) for row in ordered]
+        coded_sets = {term: [codes[gene] for gene in members] for term, members in sets.items()}
+        reference = gseapy.prerank(
+            rnk=pd.DataFrame(ranked, columns=["gene", "score"]), gene_sets=coded_sets,
+            min_size=15, max_size=500, permutation_num=1000, weight=1.0,
+            ascending=None, no_plot=True, outdir=None, seed=42, threads=1,
+        )
+        gsea_module = import_module("gseapy.gsea")
+        with patch.object(gsea_module, "prerank_rs", wraps=gsea_module.prerank_rs) as engine:
+            result = self.run_core(rows)
+        engine.assert_called_once()
+        names, scores, tested, weight, lower, upper, permutations, threads, seed = engine.call_args.args
+        self.assertEqual(list(zip(names, scores)), ranked)
+        self.assertEqual({term: set(genes) for term, genes in tested.items()},
+                         {term: set(genes) for term, genes in coded_sets.items()})
+        self.assertEqual((weight, lower, upper, permutations, threads, seed), (1.0, 15, 500, 1000, 1, 42))
+        expected = {
+            row["Term"]: dict(
+                term=row["Term"], es=row["ES"], nes=row["NES"], pval=row["NOM p-val"], fdr=row["FDR q-val"],
+                leading=[symbols[code] for code in row["Lead_genes"].split(";") if code],
+                size=len(sets[row["Term"]]),
+            )
+            for row in reference.res2d.to_dict("records")
+        }
+        self.assertEqual(result["provenance"]["tested_terms"], len(sets))
+        self.assertEqual(result["rows"], sorted(expected.values(), key=lambda row: (-abs(row["nes"]), row["term"])))
 
 
 if __name__ == "__main__":
