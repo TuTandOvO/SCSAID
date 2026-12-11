@@ -207,6 +207,23 @@ representative UMAP annotation selector through the private loopback listener:
 node multisaid-web/verify_scrna.cjs http://127.0.0.1:9189 --private-inventory
 ```
 
+### Public psoSpotter
+
+The public gateway runs new psoSpotter jobs on `multisaid-psospotter.service`,
+an isolated Tomcat instance on `127.0.0.1:18092`. Prepare the pinned Python
+worker with `deploy/prepare-psospotter-worker.py`, then build the Catalina base
+with `deploy/prepare-psospotter-app.py`. Use the private, verified copy of the
+Tomcat JARs listed in `deploy/psospotter-tomcat-9.0.115.sha256`. The shared
+scSAID installation is a read-only source for these inputs.
+
+The worker uses 17,134 one-to-one ortholog rows from Ensembl release 116.
+The exact BioMart query is in `deploy/ensembl116-effective-query.xml`. Keep
+the normalized TSV and its receipt with the candidate. Verify the direct
+worker with `verify_psospotter_service.py` and the two synthetic H5AD fixtures
+before enabling the gateway drop-in. Repeat against the official site after
+activation. Pass `--psospotter-read-only` to send new jobs to the legacy
+service while continuing to serve accepted isolated jobs.
+
 ### scRNA-seq Download Center
 
 The private header opens `/download.jsp` on the MultiSAID origin. The

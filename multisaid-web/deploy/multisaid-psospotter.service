@@ -1,0 +1,41 @@
+[Unit]
+Description=MultiSAID isolated psoSpotter servlet and worker
+After=network.target
+
+[Service]
+Type=simple
+DynamicUser=yes
+User=multisaid-psospotter
+Group=multisaid-psospotter
+StateDirectory=multisaid-psospotter
+StateDirectoryMode=0700
+UMask=0077
+WorkingDirectory=/var/lib/multisaid-psospotter
+Environment=PYTHONDONTWRITEBYTECODE=1
+Environment=XDG_CACHE_HOME=/var/lib/multisaid-psospotter/cache
+Environment=OPENBLAS_NUM_THREADS=2 OMP_NUM_THREADS=2 MKL_NUM_THREADS=2
+ExecStartPre=/usr/bin/mkdir -m 0700 -p /var/lib/multisaid-psospotter/tmp /var/lib/multisaid-psospotter/work/ROOT /var/lib/multisaid-psospotter/cache /var/lib/multisaid-psospotter/runtime/psospotter
+ExecStart=/usr/lib/jvm/java-11-openjdk-amd64/bin/java -Xms64m -Xmx384m -Djava.awt.headless=true -Dcatalina.home=/srv/multisaid/psospotter/tomcat-9.0.115 -Dcatalina.base=/srv/multisaid/psospotter/current -Djava.io.tmpdir=/var/lib/multisaid-psospotter/tmp -Djava.util.logging.config.file=/srv/multisaid/psospotter/current/conf/logging.properties -Djava.util.logging.manager=org.apache.juli.ClassLoaderLogManager -cp /srv/multisaid/psospotter/tomcat-9.0.115/bin/bootstrap.jar:/srv/multisaid/psospotter/tomcat-9.0.115/bin/tomcat-juli.jar org.apache.catalina.startup.Bootstrap start
+Restart=on-failure
+RestartSec=3
+NoNewPrivileges=yes
+ProtectHome=read-only
+ProtectSystem=strict
+PrivateTmp=yes
+PrivateDevices=yes
+ProtectKernelTunables=yes
+ProtectKernelModules=yes
+ProtectControlGroups=yes
+RestrictAddressFamilies=AF_UNIX AF_INET AF_INET6
+IPAddressDeny=any
+IPAddressAllow=localhost
+TimeoutStopSec=30
+MemoryAccounting=yes
+MemoryHigh=4G
+MemoryMax=6G
+CPUAccounting=yes
+CPUQuota=200%
+TasksMax=128
+
+[Install]
+WantedBy=multi-user.target

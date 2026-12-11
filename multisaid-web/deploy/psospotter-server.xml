@@ -1,0 +1,19 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<Server port="-1">
+  <Listener className="org.apache.catalina.startup.VersionLoggerListener"/>
+  <Service name="MultiSAID-psoSpotter">
+    <Connector address="127.0.0.1" port="18092" protocol="HTTP/1.1"
+               connectionTimeout="20000" maxThreads="12" acceptCount="24"
+               maxParameterCount="48" maxPartCount="16"
+               maxPostSize="52428800" maxSwallowSize="52428800"/>
+    <Engine name="MultiSAID-psoSpotter" defaultHost="localhost">
+      <Host name="localhost" appBase="webapps" autoDeploy="false"
+            createDirs="false" deployOnStartup="false" unpackWARs="false">
+        <Context docBase="ROOT" path=""
+                 workDir="/var/lib/multisaid-psospotter/work/ROOT">
+          <Manager pathname=""/>
+        </Context>
+      </Host>
+    </Engine>
+  </Service>
+</Server>

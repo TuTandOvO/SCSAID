@@ -4,7 +4,7 @@ import argparse
 from dataclasses import dataclass, field
 from functools import partial
 from html import escape, unescape
-from http.client import HTTPSConnection, HTTPException
+from http.client import HTTPConnection, HTTPSConnection, HTTPException
 from http.cookies import CookieError, SimpleCookie
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 import json
@@ -166,11 +166,17 @@ class Catalog:
         self.port = port
         self.header = header
 
-    def read(self, path, query, kinds, *, method="GET", body=None, headers=None, timeout=18, session_cookie=None):
+    def read(self, path, query, kinds, *, method="GET", body=None, headers=None, timeout=18,
+             session_cookie=None, local_port=None):
         target = path + ("?" + query if query else "")
-        connection = LoopbackHTTPS(SOURCE_HOST, self.port, timeout=timeout)
+        if local_port is None:
+            host = SOURCE_HOST
+            connection = LoopbackHTTPS(host, self.port, timeout=timeout)
+        else:
+            host = "127.0.0.1"
+            connection = HTTPConnection(host, local_port, timeout=timeout)
         # The source analytics filter excludes machine reads that explicitly request JSON.
-        upstream_headers = {"Host": SOURCE_HOST, "Accept": "application/json", "Accept-Encoding": "identity"}
+        upstream_headers = {"Host": host, "Accept": "application/json", "Accept-Encoding": "identity"}
         upstream_headers.update(headers or {})
         try:
             connection.request(method, target, body=body, headers=upstream_headers)

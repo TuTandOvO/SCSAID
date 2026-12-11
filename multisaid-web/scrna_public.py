@@ -21,7 +21,8 @@ from scrna_gateway import (
 )
 from scrna_navigate import (
     ANALYSIS_LOADING_VERSION, NAVIGATE_GET_ROUTES, NAVIGATE_JSON_MAX, NAVIGATE_POST_ROUTES, NAVIGATE_SESSION_PATHS,
-    PSOSPOTTER_POST, PSOSPOTTER_SESSION, NavigateCatalogMixin, navigate_upload_body, with_native_scrna_navigation,
+    PSOSPOTTER_POST, PSOSPOTTER_READS, PSOSPOTTER_SESSION, NavigateCatalogMixin, api_query, navigate_upload_body,
+    require, with_native_scrna_navigation,
 )
 
 
@@ -49,6 +50,7 @@ OLD_CSS_FONT = re.compile(
 )
 OLD_CHART_FONT = re.compile(r"""(["'])(?:Nunito|Montserrat)\s*,\s*sans-serif\1""", re.I)
 ANALYSIS_SESSION_PATHS = {"/details.jsp", "/ai-interpretation"}
+ISOLATED_PSOSPOTTER_SESSION = "MULTISAID_PSOSPOTTER_ISOLATED_SESSION"
 AI_KEY_HEADER = "X-scSAID-Provider-Key"
 SPECIMEN_MAX_AGE = 300
 SPECIMEN_CACHE_SIZE = 256
@@ -185,8 +187,10 @@ class PublicCatalog(NavigateCatalogMixin, AboutCatalog, Catalog):
     session_cookie = "__Host-MULTISAID_PUBLIC_SCRNA_SESSION"
     native_help_links = True
 
-    def __init__(self, port, header):
+    def __init__(self, port, header, *, psospotter_port=None, psospotter_read_only=False):
         super().__init__(port, header)
+        self.psospotter_port = psospotter_port
+        self.psospotter_read_only = psospotter_read_only
         self.specimen_cache = OrderedDict()
         self.specimen_cache_lock = Lock()
 
@@ -334,7 +338,21 @@ class PublicCatalog(NavigateCatalogMixin, AboutCatalog, Catalog):
                 }
         return Response(200, "application/json", json.dumps({"files": list(approved.values())}, ensure_ascii=False).encode())
 
-    def get(self, path, query, params, headers):
+    def psospotter_get(self, path, params, headers, isolated_session):
+        if self.psospotter_port is not None and isolated_session:
+            query = api_query(path, params)
+            try:
+                response = self.read(path, query, JSON_TYPES, headers={"Cookie": f"JSESSIONID={isolated_session}"},
+                                     timeout=65, local_port=self.psospotter_port)
+            except RequestError as error:
+                if error.status != 404 or "Cookie" not in headers:
+                    raise
+            else:
+                if response.status != 404 or "Cookie" not in headers:
+                    return response
+        return self.navigate_get(path, params, headers)
+
+    def get(self, path, query, params, headers, *, isolated_session=None):
         if path == "/browse.jsp":
             return self.browse(params)
         if path == "/details.jsp":
@@ -351,6 +369,8 @@ class PublicCatalog(NavigateCatalogMixin, AboutCatalog, Catalog):
             if query and (params.keys() != {"v"} or not ASSET_VERSION.fullmatch(params["v"])):
                 raise RequestError(400, "Unexpected scRNA-seq resource parameters.")
             return self.read(path, "", STATIC_TYPES[path])
+        if path in PSOSPOTTER_READS:
+            return self.psospotter_get(path, params, headers, isolated_session)
         if path in NAVIGATE_GET_ROUTES:
             return self.navigate_get(path, params, headers)
         if path == "/cpdb-api" and params.get("action") not in {"cell-types", "status", "results"}:
@@ -359,7 +379,15 @@ class PublicCatalog(NavigateCatalogMixin, AboutCatalog, Catalog):
             raise RequestError(400, "Choose an available interpretation action.")
         return super().get(path, urlencode(params), params, headers)
 
-    def post(self, path, query, params, headers, body):
+    def post(self, path, query, params, headers, body, *, isolated_session=None):
+        if path == PSOSPOTTER_POST and self.psospotter_port is not None and not self.psospotter_read_only:
+            require(not query and not params)
+            upload_headers = {name: headers[name] for name in ("Content-Type", "Content-Length")}
+            if isolated_session:
+                upload_headers["Cookie"] = f"JSESSIONID={isolated_session}"
+            return self.read(path, "", JSON_TYPES, method="POST", headers=upload_headers, body=body, timeout=120,
+                             session_cookie=(ISOLATED_PSOSPOTTER_SESSION, PSOSPOTTER_POST),
+                             local_port=self.psospotter_port)
         if path in NAVIGATE_POST_ROUTES:
             return self.navigate_post(path, query, params, headers, body)
         if path == "/cpdb-api":
@@ -390,7 +418,11 @@ class PublicHandler(Handler):
         if not read and not post:
             raise RequestError(404, "This scRNA-seq route is unavailable.")
         if self.command in {"GET", "HEAD"} and read:
-            return self.catalog.get(path, url.query, parameters(url.query), self.session_headers(path))
+            params = parameters(url.query)
+            headers = self.session_headers(path)
+            if path in PSOSPOTTER_READS:
+                return self.catalog.get(path, url.query, params, headers, isolated_session=self.isolated_session())
+            return self.catalog.get(path, url.query, params, headers)
         if self.command == "POST" and post:
             return self.post_request(path, url.query, parameters(url.query))
         allowed = ["GET", "HEAD"] if read else []
@@ -408,6 +440,9 @@ class PublicHandler(Handler):
             return {}
         session = cookie_value(self.headers.get("Cookie", ""), name)
         return {"Cookie": f"JSESSIONID={session}"} if session else {}
+
+    def isolated_session(self):
+        return cookie_value(self.headers.get("Cookie", ""), ISOLATED_PSOSPOTTER_SESSION)
 
     def post_request(self, path, query, params):
         if self.headers.get("Transfer-Encoding") or any(
@@ -431,6 +466,7 @@ class PublicHandler(Handler):
         if path == PSOSPOTTER_POST:
             body = navigate_upload_body(self.headers, self.rfile)
             headers["Content-Length"] = length
+            return self.catalog.post(path, query, params, headers, body, isolated_session=self.isolated_session())
         else:
             max_request = NAVIGATE_JSON_MAX if path in NAVIGATE_POST_ROUTES else MAX_REQUEST
             if not re.fullmatch(r"[0-9]{1,8}", length) or not 0 < int(length) <= max_request:
@@ -456,7 +492,16 @@ if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--port", type=int, default=9197)
     parser.add_argument("--source-port", type=int, default=443)
+    parser.add_argument("--psospotter-port", type=int, help="Isolated psoSpotter HTTP port on 127.0.0.1")
+    parser.add_argument("--psospotter-read-only", action="store_true",
+                        help="Read isolated jobs while sending new submissions to the legacy service")
     parser.add_argument("--header", required=True, type=Path)
     args = parser.parse_args()
-    handler = partial(PublicHandler, catalog=PublicCatalog(args.source_port, args.header))
+    if args.psospotter_port is not None and not 1 <= args.psospotter_port <= 65535:
+        parser.error("--psospotter-port must be between 1 and 65535")
+    if args.psospotter_read_only and args.psospotter_port is None:
+        parser.error("--psospotter-read-only requires --psospotter-port")
+    catalog = PublicCatalog(args.source_port, args.header, psospotter_port=args.psospotter_port,
+                            psospotter_read_only=args.psospotter_read_only)
+    handler = partial(PublicHandler, catalog=catalog)
     ThreadingHTTPServer(("127.0.0.1", args.port), handler).serve_forever()
