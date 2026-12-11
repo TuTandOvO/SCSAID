@@ -200,13 +200,18 @@ window.renderWgbsAnalysis = async function ({r,panels,catalog,masks,signal,read,
     let reference,searchId=0;
     async function geneReference() {
         if(!['GRCh38','GRCm38'].includes(r.reference)) throw Error('Unknown assembly');
-        const response=await fetch('/assets/chip-evidence/'+r.reference+'-genes.tsv.gz',{signal});
-        if(!response.ok) throw Error('Missing gene reference');
-        const bytes=new Uint8Array(await response.arrayBuffer());
-        const text=bytes[0]===31 && bytes[1]===139 ? await new Response(new Blob([bytes]).stream().pipeThrough(new DecompressionStream('gzip'))).text():new TextDecoder().decode(bytes);
-        const lines=text.trimEnd().split('\n');
-        if(lines.shift()!=='id\tsymbol\tchrom\tstart\tend\tstrand\ttss0')throw Error('Unexpected reference');
-        return lines.map(line=>line.split('\t'));
+        const finish = window.MultiSAIDLoading?.start('Loading the gene reference…', {signal, announce: false});
+        try {
+            const response=await fetch('/assets/chip-evidence/'+r.reference+'-genes.tsv.gz',{signal});
+            if(!response.ok) throw Error('Missing gene reference');
+            const bytes=new Uint8Array(await response.arrayBuffer());
+            const text=bytes[0]===31 && bytes[1]===139 ? await new Response(new Blob([bytes]).stream().pipeThrough(new DecompressionStream('gzip'))).text():new TextDecoder().decode(bytes);
+            const lines=text.trimEnd().split('\n');
+            if(lines.shift()!=='id\tsymbol\tchrom\tstart\tend\tstrand\ttss0')throw Error('Unexpected reference');
+            return lines.map(line=>line.split('\t'));
+        } finally {
+            finish?.();
+        }
     }
     geneForm.onsubmit=async e=>{
         e.preventDefault();const seq=++searchId,q=geneInput.value.trim().toUpperCase();

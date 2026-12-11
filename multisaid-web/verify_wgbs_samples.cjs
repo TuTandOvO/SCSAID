@@ -116,7 +116,13 @@ async function verifyMeasurements(page, origin, dir) {
     assert.ok(await mat.locator('thead th').count()>2);
     await page.setViewportSize({width:390,height:844});
     const matrixNav=page.locator('.mi-index a[href="#matrix"]');
+    const analysisMenu=page.getByRole('button',{name:'Analysis menu',exact:true});
+    if (!await matrixNav.isVisible()) {
+        await analysisMenu.click();
+        assert.equal(await analysisMenu.getAttribute('aria-expanded'),'true');
+    }
     await matrixNav.click();
+    assert.equal(new URL(page.url()).hash,'#matrix');
     assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+1));
     if(dir) await page.screenshot({path:path.join(dir,'wgbs-mobile.png')});
     target.searchParams.set('dataset','GSM1051162');

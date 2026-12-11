@@ -330,9 +330,10 @@
         async function compare(value,auto=false){
             request?.abort();request=new AbortController();const {signal}=request;
             const pair=[records.get(first.value),records.get(second.value)];
-            result.replaceChildren();form.hidden=true;gene.disabled=true;
-            if(first.value===second.value){status.textContent='Select two different samples.';return;}
+            result.replaceChildren();form.hidden=true;
+            if(first.value===second.value){gene.disabled=false;status.textContent='Select two different samples.';return;}
             status.textContent='Reading measured panels…';
+            const finish = window.MultiSAIDLoading?.start('Reading feature measurements…', {signal, announce: false});
             try{
                 const key=JSON.stringify(pair.map(r=>r.id));
                 if(key!==currentPair){
@@ -381,7 +382,10 @@
                 if(!result.querySelector('.st-pair-map'))result.querySelector('details').open=true;
             }catch(err){
                 if(!signal.aborted){status.textContent='The measured panels could not be loaded. Source summaries remain available.';options([],value);extras(pair,value,signal);result.querySelector('details').open=true;}
-            }finally{if(!signal.aborted)gene.disabled=false;}
+            }finally{
+                finish?.();
+                if(!signal.aborted)gene.disabled=false;
+            }
         }
         for(const control of [first,second]){control.disabled=false;control.onchange=()=>compare(last,true);}
         gene.onchange=()=>{
