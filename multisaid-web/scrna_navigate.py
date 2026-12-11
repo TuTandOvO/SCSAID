@@ -203,7 +203,10 @@ def asset_path(relative):
     return "/" + relative.lstrip("/")
 
 
-def native_scripts(source, *, allow_inline):
+ANALYSIS_LOADING_VERSION = "20261211-analysis-loading"
+
+
+def native_scripts(source, *, allow_inline, versioned=()):
     scripts = []
     for attrs, code in SCRIPT.findall(source):
         location = SRC.search(attrs)
@@ -211,6 +214,8 @@ def native_scripts(source, *, allow_inline):
             path = asset_path(location.group(1))
             if path in NAVIGATE_SCRIPTS and path not in {"/JS/site-preferences.js", "/JS/analysis-help.js"}:
                 defer = " defer" if re.search(r"\bdefer\b", attrs, re.I) else ""
+                if path in versioned:
+                    path += f"?v={ANALYSIS_LOADING_VERSION}"
                 scripts.append(f'<script src="{path}"{defer}></script>')
         elif not attrs.strip() and allow_inline:
             scripts.append(f"<script>{code}</script>")
@@ -236,6 +241,198 @@ def selected_gene_controls(main, params, initial):
     if anchor not in main:
         raise RequestError(502, "The scRNA-seq Expression controls are temporarily unavailable.")
     return main.replace(anchor, chooser + anchor, 1), SELECTED_GENE_SCRIPT
+
+
+COMPARE_STATUS_POLL = re.compile(
+    r"^    function pollDegStatus\(condA, condB\) \{.+?^    \}", re.M | re.S,
+)
+
+
+def retry_compare_status(match):
+    original = match.group()
+    replacements = (
+        ("function pollDegStatus(condA, condB) {", "function pollDegStatus(condA, condB, failures, jobId) {"),
+        ("if (!state.degJobId) return;",
+         "jobId = jobId || state.degJobId;\n"
+         "        if (!jobId || jobId !== state.degJobId) return;\n"
+         "        failures = failures || 0;"),
+        ('$.getJSON("condition-compare/status", { jobId: state.degJobId })',
+         '$.getJSON("condition-compare/status", { jobId: jobId })'),
+        (".done(function (s) {",
+         ".done(function (s) {\n"
+         "                if (jobId !== state.degJobId) return;"),
+        ("setTimeout(function () { pollDegStatus(condA, condB); }, 2500);",
+         "setTimeout(function () { pollDegStatus(condA, condB, 0, jobId); }, 2500);"),
+        (".fail(function (xhr) {",
+         ".fail(function (xhr) {\n"
+         "                if (jobId !== state.degJobId) return;\n"
+         "                if (failures < 2 && [500, 502, 503, 504].indexOf(xhr.status) !== -1) {\n"
+         "                    setTimeout(function () {\n"
+         "                        pollDegStatus(condA, condB, failures + 1, jobId);\n"
+         "                    }, 2500 * (failures + 1));\n"
+         "                    return;\n"
+         "                }"),
+    )
+    if any(original.count(before) != 1 for before, _ in replacements):
+        return original
+    for before, after in replacements:
+        original = original.replace(before, after, 1)
+    return original
+
+
+def patch_native_script(source, replacements, functions=()):
+    edits = list(replacements)
+    for name, changes in functions:
+        match = re.search(rf"^    function {name}\([^\n]*\n.*?^    \}}", source, re.M | re.S)
+        if not match:
+            return source
+        original = match.group()
+        if any(before not in original for before, _ in changes):
+            return source
+        updated = original
+        for before, after in changes:
+            updated = updated.replace(before, after)
+        edits.append((original, updated))
+    if any(source.count(before) != 1 for before, _ in edits):
+        return source
+    for before, after in edits:
+        source = source.replace(before, after, 1)
+    return source
+
+
+COMPARE_LOADING = """
+    window.MultiSAIDCompareUsesSharedLoading = true;
+    var comparisonLoads = Object.create(null);
+
+    function endComparisonLoad(key, run) {
+        if (!run || comparisonLoads[key] !== run) return false;
+        delete comparisonLoads[key];
+        if (run.button) $(run.button).removeAttr("aria-disabled");
+        run.finish?.();
+        return true;
+    }
+
+    function beginComparisonLoad(key, label, button) {
+        endComparisonLoad(key, comparisonLoads[key]);
+        var run = { button: button, finish: window.MultiSAIDLoading?.start(label, { announce: false }) };
+        comparisonLoads[key] = run;
+        if (button) $(button).attr("aria-disabled", "true");
+        return run;
+    }
+
+    function endComparisonJob(key, run) {
+        if (!endComparisonLoad(key, run)) return false;
+        $(key === "deg" ? "#runProgress" : "#gseaProgress").prop("hidden", true);
+        return true;
+    }
+
+    function clearGseaLoad() {
+        endComparisonLoad("gsea", comparisonLoads.gsea);
+        endComparisonLoad("gseaResult", comparisonLoads.gseaResult);
+        $("#gseaProgress").prop("hidden", true);
+        gseaPollTicks = 0;
+    }
+
+    function clearDegLoad() {
+        state.degJobId = null;
+        endComparisonLoad("deg", comparisonLoads.deg);
+        endComparisonLoad("degResult", comparisonLoads.degResult);
+        $("#runProgress").prop("hidden", true);
+    }
+
+    window.addEventListener("pagehide", function () {
+        if (comparisonLoads.deg) clearDegLoad();
+        else endComparisonLoad("degResult", comparisonLoads.degResult);
+        if (comparisonLoads.gsea) {
+            clearGseaLoad();
+            state.gseaJobId = null;
+        } else {
+            endComparisonLoad("gseaResult", comparisonLoads.gseaResult);
+        }
+        endComparisonLoad("conditions", comparisonLoads.conditions);
+        endComparisonLoad("libraries", comparisonLoads.libraries);
+    });
+"""
+
+
+def compare_read_loading(key, label, url, *callbacks):
+    changes = [(f'$.getJSON("{url}"',
+                f'var run = beginComparisonLoad("{key}", "{label}");\n        $.getJSON("{url}"')]
+    for callback in callbacks:
+        changes.append((callback, f'{callback}\n                if (!endComparisonLoad("{key}", run)) return;'))
+    return tuple(changes)
+
+
+def compare_loading(source):
+    return patch_native_script(source, (
+        ("    // -------- Conditions loader", COMPARE_LOADING + "\n    // -------- Conditions loader"),
+        ('            state.gseaJobId = null;\n            Plotly.purge',
+         '            clearGseaLoad();\n            state.gseaJobId = null;\n            Plotly.purge'),
+    ), (
+        ("loadConditions", compare_read_loading("conditions", "Loading conditions…", "conditions",
+                                               ".done(function (rows) {", ".fail(function (xhr) {")),
+        ("loadGmtCatalog", compare_read_loading("libraries", "Loading gene-set libraries…", "gmt-catalog",
+                                               ".done(function (data) {") + (
+            ('$("#gseaGmtSelect").prop("disabled", libs.length === 0);\n            });',
+             '$("#gseaGmtSelect").prop("disabled", libs.length === 0);\n'
+             '            }).fail(function () { endComparisonLoad("libraries", run); });'),
+        )),
+        ("loadDeg", compare_read_loading("degResult", "Loading differential genes…", "condition-compare/result",
+                                        ".done(function (rows) {", ".fail(function (xhr) {")),
+        ("loadGsea", compare_read_loading("gseaResult", "Loading enriched gene sets…", "condition-gsea/result",
+                                         ".done(function (rows) {", ".fail(function (xhr) {")),
+        ("clearResults", (("function clearResults() {",
+                           "function clearResults() {\n        clearDegLoad();\n        clearGseaLoad();"),)),
+        ("runCompare", (
+            ("if (!a || !b || a === b) return;", "if (comparisonLoads.deg || !a || !b || a === b) return;"),
+            ('$("#runProgress").prop("hidden", false);\n        $("#runBtn").prop("disabled", true);\n        clearResults();',
+             'clearResults();\n        var run = beginComparisonLoad("deg", "Comparing conditions…", "#runBtn");\n'
+             '        $("#runProgress").prop("hidden", Boolean(window.MultiSAIDLoading));'),
+            (".done(function (resp) {",
+             ".done(function (resp) {\n            if (comparisonLoads.deg !== run) return;\n"
+             '            if (!resp?.jobId) {\n                endComparisonJob("deg", run);\n'
+             '                $("#runError").text("The server did not return a comparison job ID.").prop("hidden", false);\n'
+             "                return;\n            }"),
+            ("pollDegStatus(a, b);", "pollDegStatus(a, b, 0, resp.jobId, run);"),
+            (".fail(function (xhr) {", '.fail(function (xhr) {\n            if (!endComparisonLoad("deg", run)) return;'),
+        )),
+        ("pollDegStatus", (
+            ("function pollDegStatus(condA, condB, failures, jobId) {",
+             "function pollDegStatus(condA, condB, failures, jobId, run) {"),
+            ("if (!jobId || jobId !== state.degJobId) return;",
+             "if (!jobId || jobId !== state.degJobId || comparisonLoads.deg !== run) return;"),
+            ("if (jobId !== state.degJobId) return;",
+             "if (jobId !== state.degJobId || comparisonLoads.deg !== run) return;"),
+            ("pollDegStatus(condA, condB, 0, jobId);", "pollDegStatus(condA, condB, 0, jobId, run);"),
+            ("pollDegStatus(condA, condB, failures + 1, jobId);", "pollDegStatus(condA, condB, failures + 1, jobId, run);"),
+            ('$("#runProgress").prop("hidden", true);',
+             'endComparisonJob("deg", run);'),
+        )),
+        ("runGsea", (
+            ("if (!state.degJobId) return;", "if (!state.degJobId || comparisonLoads.gsea) return;"),
+            ('$("#gseaProgress").prop("hidden", false);\n        $("#runGseaBtn").prop("disabled", true);',
+             'clearGseaLoad();\n        state.gseaJobId = null;\n'
+             '        var run = beginComparisonLoad("gsea", "Running gene-set enrichment…", "#runGseaBtn");\n'
+             '        $("#gseaProgress").prop("hidden", Boolean(window.MultiSAIDLoading));'),
+            (".done(function (resp) {",
+             ".done(function (resp) {\n            if (comparisonLoads.gsea !== run) return;\n"
+             '            if (!resp?.jobId) {\n                endComparisonJob("gsea", run);\n'
+             '                $("#gseaError").text("The server did not return an enrichment job ID.").prop("hidden", false);\n'
+             "                return;\n            }"),
+            ("pollGseaStatus();", "pollGseaStatus(run);"),
+            (".fail(function (xhr) {", '.fail(function (xhr) {\n            if (!endComparisonLoad("gsea", run)) return;'),
+        )),
+        ("pollGseaStatus", (
+            ("function pollGseaStatus() {", "function pollGseaStatus(run) {"),
+            ("if (!state.gseaJobId) return;", "if (!state.gseaJobId || comparisonLoads.gsea !== run) return;"),
+            (".done(function (s) {", ".done(function (s) {\n                if (comparisonLoads.gsea !== run) return;"),
+            (".fail(function (xhr) {", ".fail(function (xhr) {\n                if (comparisonLoads.gsea !== run) return;"),
+            ("setTimeout(pollGseaStatus, GSEA_POLL_INTERVAL_MS);",
+             "setTimeout(function () { pollGseaStatus(run); }, GSEA_POLL_INTERVAL_MS);"),
+            ('$("#gseaProgress").prop("hidden", true);',
+             'endComparisonJob("gsea", run);'),
+        )),
+    ))
 
 
 def compare_script(source):
@@ -266,11 +463,11 @@ def compare_script(source):
         '            deepLink = new URLSearchParams();',
         1,
     )
-    return source
+    return compare_loading(COMPARE_STATUS_POLL.sub(retry_compare_status, source, count=1))
 
 
 def psospotter_script(source):
-    return source.replace(
+    source = source.replace(
         '        return null;\n    }\n\n    function buildFormData()',
         '        var tooLarge = Object.values(selectedFiles()).reduce(function (bytes, file) {\n'
         '            return bytes + (file ? file.size : 0);\n'
@@ -282,6 +479,66 @@ def psospotter_script(source):
         '        return null;\n    }\n\n    function buildFormData()',
         1,
     )
+    return patch_native_script(source, (
+        ("    function setDisabled(disabled) {",
+         "    var activeRun = null;\n\n    function setDisabled(disabled) {"),
+        ('        els.jobLoader.hidden = runState !== "running";',
+         '        els.jobLoader.hidden = Boolean(window.MultiSAIDLoading) || runState !== "running";'),
+    ), (
+        ("setDisabled", (
+            ("        els.runBtn.disabled = disabled;",
+             '        els.runBtn.setAttribute("aria-disabled", String(disabled));\n'
+             "        if (!disabled && activeRun) {\n"
+             "            var run = activeRun;\n"
+             "            activeRun = null;\n"
+             "            run.abort();\n"
+             "        }"),
+        )),
+        ("pollStatus", (
+            ("function pollStatus() {", "function pollStatus(run) {"),
+            ("if (!state.jobId) return;", "if (activeRun !== run || !state.jobId) return;"),
+            ('            headers: { Accept: "application/json" }',
+             '            headers: { Accept: "application/json" },\n            signal: run.signal'),
+            (".then(function (status) {", ".then(function (status) {\n                if (activeRun !== run) return;"),
+            (".catch(function (error) {", ".catch(function (error) {\n                if (activeRun !== run) return;"),
+            ("loadResult();", "loadResult(run);"),
+            ("window.setTimeout(pollStatus, 2000)", "window.setTimeout(function () { pollStatus(run); }, 2000)"),
+        )),
+        ("loadResult", (
+            ("function loadResult() {", "function loadResult(run) {"),
+            ("if (!state.jobId) return;", "if (activeRun !== run || !state.jobId) return;"),
+            ('            headers: { Accept: "application/json" }',
+             '            headers: { Accept: "application/json" },\n            signal: run.signal'),
+            (".then(function (text) {", ".then(function (text) {\n                if (activeRun !== run) return;"),
+            (".catch(function (error) {", ".catch(function (error) {\n                if (activeRun !== run) return;"),
+            ('                setDisabled(false);\n                showMessage("Job completed successfully.", "", "success");',
+             '                showMessage("Job completed successfully.", "", "success");'),
+            ("els.downloadJsonBtn.disabled = false;",
+             "els.downloadJsonBtn.disabled = false;\n                setDisabled(false);"),
+        )),
+        ("submitJob", (
+            ("event.preventDefault();", "event.preventDefault();\n        if (activeRun) return;"),
+            ("        setDisabled(true);",
+             "        var run = activeRun = new AbortController();\n"
+             '        window.MultiSAIDLoading?.start("Running psoSpotter…", { signal: run.signal, announce: false });\n'
+             "        setDisabled(true);"),
+            ("body: buildFormData()", "body: buildFormData(),\n            signal: run.signal"),
+            (".then(function (payload) {\n                state.jobId = payload.jobId;",
+             ".then(function (payload) {\n                if (activeRun !== run) return;\n"
+             '                if (!payload?.jobId) throw new Error("The server did not return a job ID.");\n'
+             "                state.jobId = payload.jobId;"),
+            ("pollStatus();", "pollStatus(run);"),
+            ("            .catch(function (error) {",
+             "            .catch(function (error) {\n                if (activeRun !== run) return;"),
+        )),
+        ("bindEvents", (
+            ("form.addEventListener(\"submit\", submitJob);",
+             'form.addEventListener("submit", submitJob);\n'
+             '        window.addEventListener("pagehide", function () {\n'
+             "            if (!activeRun) return;\n"
+             "            stopPolling();\n            state.jobId = null;\n            setDisabled(false);\n        });"),
+        )),
+    ))
 
 
 def with_native_scrna_navigation(html, active=None):
@@ -326,6 +583,13 @@ class NavigateCatalogMixin:
                 response.body = compare_script(response.body.decode()).encode()
             if path == "/JS/psospotter.js" and response.status == 200:
                 response.body = psospotter_script(response.body.decode()).encode()
+            if (path == "/JS/page-loading.js" and response.status == 200
+                    and params.get("v") == ANALYSIS_LOADING_VERSION):
+                response.body = (
+                    b'document.addEventListener("DOMContentLoaded", function () {\n'
+                    b'    if (window.MultiSAIDCompareUsesSharedLoading && window.MultiSAIDLoading) return;\n'
+                    + response.body + b'\n}, { once: true });\n'
+                )
             return response
         if path in NAVIGATE_JSON_GETS:
             query = api_query(path, params)
@@ -360,9 +624,13 @@ class NavigateCatalogMixin:
             raise RequestError(502, "The scRNA-seq Navigate layout is temporarily unavailable.")
         end += len("</main>")
         main = source[start.start():end]
+        versioned = {
+            "/compare.jsp": ("/JS/compare.js", "/JS/page-loading.js"),
+            "/psospotter.jsp": ("/JS/psospotter.js",),
+        }.get(path, ())
         foot = native_scripts(source[end:body_end], allow_inline=path in {
             "/gene-search.jsp", "/deg-search.jsp", "/gene-details",
-        })
+        }, versioned=versioned)
         body_attrs = ""
         if path in {"/gene-search.jsp", "/deg-search.jsp"}:
             main = main.replace(' onsubmit="return false;"', "", 1)
@@ -399,7 +667,7 @@ class NavigateCatalogMixin:
         styles = [asset_path(link) for link in LINK.findall(head.group(1))]
         css = "\n".join(f'<link rel="stylesheet" href="{link}">' for link in styles if link in NAVIGATE_STYLES)
         inline_css = "\n".join(STYLE.findall(head.group(1)))
-        head_scripts = native_scripts(head.group(1), allow_inline=False)
+        head_scripts = native_scripts(head.group(1), allow_inline=False, versioned=versioned)
         try:
             header = self.header.read_text(encoding="utf-8")
         except OSError as exc:

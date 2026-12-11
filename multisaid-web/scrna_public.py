@@ -20,7 +20,7 @@ from scrna_gateway import (
     STATIC_TYPES, Catalog, Handler, RequestError, Response, cookie_value, parameters,
 )
 from scrna_navigate import (
-    NAVIGATE_GET_ROUTES, NAVIGATE_JSON_MAX, NAVIGATE_POST_ROUTES, NAVIGATE_SESSION_PATHS,
+    ANALYSIS_LOADING_VERSION, NAVIGATE_GET_ROUTES, NAVIGATE_JSON_MAX, NAVIGATE_POST_ROUTES, NAVIGATE_SESSION_PATHS,
     PSOSPOTTER_POST, PSOSPOTTER_SESSION, NavigateCatalogMixin, navigate_upload_body, with_native_scrna_navigation,
 )
 
@@ -345,6 +345,8 @@ class PublicCatalog(NavigateCatalogMixin, AboutCatalog, Catalog):
             return self.about_page(path, query)
         if path in ABOUT_ASSETS:
             return self.about_asset(path, query, params)
+        if path == "/JS/page-loading.js" and params.get("v") == ANALYSIS_LOADING_VERSION:
+            return self.navigate_get(path, params, headers)
         if path in STATIC_TYPES:
             if query and (params.keys() != {"v"} or not ASSET_VERSION.fullmatch(params["v"])):
                 raise RequestError(400, "Unexpected scRNA-seq resource parameters.")
