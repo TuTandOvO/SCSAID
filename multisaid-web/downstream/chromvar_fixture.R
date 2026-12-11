@@ -149,6 +149,23 @@ fixture_test <- function() {
   stopifnot(isTRUE(all.equal(corrected, unname(result$deviations[1L, ]), tolerance = 1e-10)),
             isTRUE(all.equal(z, unname(result$z_scores[1L, ]), tolerance = 1e-10)))
 
+  compressed <- receipt
+  invisible(Rsamtools::bgzip(file("assembly.fa"), dest = file("assembly.fa.bgz"), overwrite = FALSE))
+  invisible(Rsamtools::indexFa(file("assembly.fa.bgz")))
+  for (key in c("fasta", "fasta_index", "fasta_gzindex")) {
+    name <- switch(key, fasta = "assembly.fa.bgz", fasta_index = "assembly.fa.bgz.fai",
+                   fasta_gzindex = "assembly.fa.bgz.gzi")
+    compressed$files[[key]] <- list(path = name, sha256 = sha256(file(name)))
+  }
+  write_receipt(compressed)
+  compressed_input <- prepare_chromvar(receipt_path, sha256(receipt_path), TRUE)
+  stopifnot(identical(compressed_input$sequences, prepared$sequences))
+  stopifnot(identical(run_chromvar(compressed_input)$z_scores, result$z_scores))
+  compressed$files$fasta_gzindex <- NULL
+  write_receipt(compressed)
+  expect_error(prepare_chromvar(receipt_path, sha256(receipt_path), TRUE), "separately frozen adjacent .gzi")
+  write_receipt(receipt)
+
   main(c("check", receipt_path, pin, file("input-check.rds"), "--fixture"))
   main(c("run", receipt_path, pin, file("candidate.rds"), "--fixture"))
   stopifnot(identical(readRDS(file("candidate.rds"))$z_scores, result$z_scores))

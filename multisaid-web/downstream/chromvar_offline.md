@@ -4,7 +4,7 @@ The driver accepts one frozen, single-library GRCh38 fragment-count dataset. The
 
 ## Freeze the inputs
 
-Archive a JSON receipt and its independently recorded SHA-256 before running either command. The receipt describes the dataset, count production, native QC gate, genome and motif provenance. Every input has a path and SHA-256. Paths can be absolute or relative to the receipt. The FASTA is uncompressed, indexed and uses native peak chromosome names. Archive the matching adjacent `.fai`. Validate the reference against the frozen assembly source and preserve the exact sequence bytes. The driver checks the 24 UCSC primary nuclear chromosome sizes and peak bounds.
+Archive a JSON receipt and its independently recorded SHA-256 before running either command. The receipt describes the dataset, count production, native QC gate, genome and motif provenance. Every input has a path and SHA-256. Paths can be absolute or relative to the receipt. The FASTA uses native peak chromosome names. Use an uncompressed or indexed BGZF FASTA. Archive the matching adjacent `.fai` and, for BGZF, the adjacent `.gzi`. Validate the reference against the frozen assembly source and preserve the exact sequence bytes. The driver checks the 24 UCSC primary nuclear chromosome sizes and peak bounds.
 
 | Receipt field | Value or format |
 | --- | --- |
@@ -15,7 +15,7 @@ Archive a JSON receipt and its independently recorded SHA-256 before running eit
 | `qc_provenance` | Archived per-cell QC workflow and threshold identity |
 | `reference_release`, `motif_release` | Exact assembly/reference and versioned motif publication identity |
 | `parameters` | Positive integers `min_cell_fragments`, `min_peak_fragments`, `min_motif_peaks` (at least 2), `seed`. Declare thresholds before comparing motifs or browsing deviations. |
-| `files` | Keys `h5ad`, `peaks`, `cells`, `fasta`, `fasta_index`, `pfm`. Each maps to an object with string fields `path` and `sha256`. |
+| `files` | Keys `h5ad`, `peaks`, `cells`, `fasta`, `fasta_index`, `pfm`. Each maps to an object with string fields `path` and `sha256`. An indexed BGZF FASTA also requires `fasta_gzindex`. |
 
 Use the native H5AD `X` cells-by-peaks CSR count layer. Export the following sidecars from the same frozen native build. Maintain exact row order and identifiers from `var/_index` and `obs/_index`.
 
@@ -40,3 +40,20 @@ The run uses all eligible native primary-contig peaks above the fixed fragment t
 [chromVAR](https://greenleaflab.github.io/chromVAR/articles/Introduction.html) computes GC from the frozen reference and uses its native matched background procedure with 50 draws per peak, `w=0.1`, `bs=50`, and the predeclared seed. It matches on GC and pooled fragment accessibility within the library. It computes pooled peak expectation and then reports bias-corrected deviations and Z-scores. The internal RDS includes identities, motif incidence, background indices, peak expectation and both score matrices for independent readback. Unscored entries can remain missing. There is no sample or donor contrast in this pilot.
 
 Archive input, software and result checksums with the candidate and native source validation record. The synthetic and single-library outputs have scientific HOLD and are ineligible for release. Test native fragment readback and motif deviation reproducibility in source-backed data, and use independent donors before interpreting or publishing group-level activity. Motif-associated accessibility is an indirect signal, and closely related transcription factors can share motifs.
+
+## SSc1 native input and fragment reconstruction
+
+GSE312129 SSc1 is [GSM9338143 GEX](https://www.ncbi.nlm.nih.gov/geo/query/acc.cgi?acc=GSM9338143) with the joint filtered Cell Ranger ARC feature matrix, and [GSM9338144 ATAC](https://www.ncbi.nlm.nih.gov/geo/query/acc.cgi?acc=GSM9338144) with the fragment records. The MultiSAID [versioned public release](https://skin-multisaid.com/data/20261204-atac-downstream-v1/release-manifest.json) provides the matching V8 H5AD and released cell/peak tables. Its native H5AD SHA-256 is `fc26936fb64787895b27cc25005d239278c907fee7576b9b254d9858b20b3b8f`. Cell Ranger provided 6,836 called barcodes. V8 archived 5,930 approved depth/TSS cells and retained 5,299 after removing 631 predicted doublets.
+
+Independent source readback matched all 5,299 retained barcodes and 62,956 native peaks, including their ordered public sidecars. The entire retained sparse block equals the original [GEO filtered feature H5](https://ftp.ncbi.nlm.nih.gov/geo/samples/GSM9338nnn/GSM9338143/suppl/GSM9338143_SSC1_filtered_feature_bc_matrix.h5), which has SHA-256 `d0f412a317d9c71394f5a28571e25039350f6a334449db84cd5ac991c381dd58`. The matching block has 9,421,829 nonzero entries and 20,155,869 counts. The [Cell Ranger ARC 2.0 algorithm](https://www.10xgenomics.com/support/cn/software/cell-ranger-arc/2.0/algorithms-overview/algorithms-overview) defines those peak-matrix counts as transposition cut sites. The input for the fragment-count chromVAR pilot is generated separately.
+
+The [official fragment gzip](https://ftp.ncbi.nlm.nih.gov/geo/samples/GSM9338nnn/GSM9338144/suppl/GSM9338144_SSC1_atac_fragments.tsv.gz) is 2,504,226,756 bytes. Its header identifies Cell Ranger ARC 2.0.0 and the 2020-A GRCh38 reference FASTA identifier `b6f131840f9f337e7b858c3d1e89d7ce0321b243`. Verify full size and gzip integrity, then record the SHA-256 before building. A resumed HTTPS read should preserve the source Last-Modified value and total byte length. Archive the transfer and checksum receipt in a private analysis directory. The [reference package metadata archived by Broad](https://personal.broadinstitute.org/bjames/ref/refdata-cellranger-arc-GRCh38-2020-A-2.0.0/reference.json) declares the same FASTA identifier. Verify the exact FASTA SHA-1 to that identifier before pinning its plain or BGZF bytes for the candidate.
+
+```sh
+c++ -std=c++17 -O2 -Wall -Wextra ssc1_fragment_counter.cpp -lz -o "$ATTEMPT_DIR/fragment-counter"
+python ssc1_fragment_fixture.py "$ATTEMPT_DIR/fragment-counter"
+python ssc1_fragment_counts.py "$NATIVE_H5AD" "$OFFICIAL_FRAGMENT_GZIP" "$FRAGMENT_SHA256" \
+  "$ATTEMPT_DIR/fragment-counter" "$ATTEMPT_DIR/ssc1-input"
+```
+
+The counter reads the native barcode order and disjoint BED0 peak axis, then counts each deduplicated record once per overlapping peak. A fragment can overlap multiple disjoint peaks, with each peak receiving one contribution. The fifth TSV column is duplicate read support and is recorded for QC rather than used as a count multiplier. Touching endpoints do not overlap. The builder checks the full source size and checksum, validates sort order and unique retained fragment records, checks sparse totals and all retained barcode identities, and independently re-reads three chr1 intervals for every cell. A truncated transfer cannot enter this stage. The completed input archive includes the R-ready H5AD, both sidecars and a checksum receipt for the offline pilot. Use these three files and the separately frozen indexed reference and PFM in the chromVAR receipt above.

@@ -42,10 +42,20 @@ read_receipt <- function(path, expected, fixture) {
                   is_integer_value(parameters$min_motif_peaks, 2) &&
                   is_integer_value(parameters$seed), "Missing or invalid fixed analysis thresholds")
   keys <- c("h5ad", "peaks", "cells", "fasta", "fasta_index", "pfm")
+  if (!is.null(receipt$files$fasta_gzindex)) keys <- c(keys, "fasta_gzindex")
   paths <- lapply(keys, function(key) frozen_file(dirname(path), receipt$files[[key]]))
   names(paths) <- keys
   require_valid(identical(normalizePath(paths$fasta_index), normalizePath(paste0(paths$fasta, ".fai"))),
                 "FASTA index must be the adjacent .fai")
+  connection <- file(paths$fasta, open = "rb")
+  on.exit(close(connection), add = TRUE)
+  compressed <- identical(as.integer(readBin(connection, "raw", n = 2L)), c(31L, 139L))
+  require_valid(compressed == !is.null(paths$fasta_gzindex),
+                "A BGZF FASTA requires a separately frozen adjacent .gzi")
+  if (compressed) {
+    require_valid(identical(normalizePath(paths$fasta_gzindex), normalizePath(paste0(paths$fasta, ".gzi"))),
+                  "FASTA compression index must be the adjacent .gzi")
+  }
   list(receipt = receipt, paths = paths, sha256 = expected)
 }
 
@@ -109,7 +119,11 @@ prepare_chromvar <- function(path, expected, fixture = FALSE) {
                   !anyDuplicated(peaks[c("chrom", "start0", "end0")]), "Invalid or duplicate peak coordinates")
   count_matrix <- read_native_counts(paths$h5ad, peaks, cells)
 
-  reference <- Rsamtools::FaFile(paths$fasta, index = paths$fasta_index)
+  reference <- if (is.null(paths$fasta_gzindex)) {
+    Rsamtools::FaFile(paths$fasta, index = paths$fasta_index)
+  } else {
+    Rsamtools::FaFile(paths$fasta, index = paths$fasta_index, gzindex = paths$fasta_gzindex)
+  }
   reference_ranges <- Rsamtools::scanFaIndex(reference)
   lengths <- stats::setNames(IRanges::width(reference_ranges),
                              as.character(GenomicRanges::seqnames(reference_ranges)))
