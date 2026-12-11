@@ -16,7 +16,7 @@ function transformed(kind, path) {
 function testGatewayDispatch() {
     const result = spawnSync('python3', ['-B', '-c', `
 from scrna_gateway import RequestError, Response
-from scrna_navigate import ANALYSIS_LOADING_VERSION
+from scrna_navigate import ANALYSIS_LOADING_VERSION, PSOSPOTTER_LOADING_VERSION, native_scripts
 from scrna_public import PublicCatalog
 
 path = '/JS/page-loading.js'
@@ -40,6 +40,13 @@ except RequestError as error:
     assert error.status == 400
 else:
     raise AssertionError('Resource accepted an unexpected parameter')
+paths = ('/JS/compare.js', '/JS/page-loading.js', '/JS/psospotter.js')
+tags = ''.join(f'<script src="{resource}"></script>' for resource in paths)
+versioned = native_scripts(tags, allow_inline=False, versioned=paths)
+assert f'/JS/compare.js?v={version}' in versioned
+assert f'/JS/page-loading.js?v={version}' in versioned
+assert f'/JS/psospotter.js?v={PSOSPOTTER_LOADING_VERSION}' in versioned
+assert f'/JS/psospotter.js?v={version}' not in versioned
 `], {cwd: __dirname, encoding: 'utf8'});
     assert.equal(result.status, 0, result.stderr);
 }
@@ -183,11 +190,13 @@ async function testPsoSpotter(source) {
     const {context, active, nextPoll} = runtime();
     const requests = [];
     const nodes = new Map();
-    context.fetch = (path, {signal}) => new Promise((resolve) => requests.push({path, signal, resolve}));
+    context.FormData = FormData;
+    context.summaries = [];
+    context.fetch = (path, {signal, body}) => new Promise((resolve) => requests.push({path, signal, body, resolve}));
     context.document = { getElementById(key) {
         if (nodes.has(key)) return nodes.get(key);
         const element = {
-            attrs: {}, handlers: {}, value: '', disabled: false,
+            attrs: {}, handlers: {}, value: '', files: [], disabled: false,
             setAttribute(name, value) { this.attrs[name] = value; },
             querySelectorAll() { return []; },
             addEventListener(name, callback) { this.handlers[name] = callback; },
@@ -197,11 +206,10 @@ async function testPsoSpotter(source) {
     }};
     runInNewContext(source.replace('    restoreState();\n    bindEvents();', `
         validate = function () { return null; };
-        buildFormData = function () {};
         resetResults = function () {};
         setProgress = function () {};
         showMessage = function () {};
-        renderSummary = function () {};
+        renderSummary = function (payload, run) { summaries.push({payload, run}); };
         renderSingle = function () {};
         updateGeneCount = function () {};
         bindEvents();`), context);
@@ -216,17 +224,30 @@ async function testPsoSpotter(source) {
     });
     const flush = () => new Promise(setImmediate);
     submit(event);
+    submit(event);
+    assert.equal(requests.length, 1);
     assert.equal(button.attrs['aria-disabled'], 'true');
     assert.equal(button.disabled, false);
+    assert.equal(nodes.get('psospotterForm').attrs['aria-busy'], undefined);
+    for (const name of ['singleSpecies', 'crossDirection', 'panelK', 'geneList', 'singleH5ad',
+        'trainH5ad', 'testH5ad', 'quickstartBtn', 'clearBtn']) {
+        assert.equal(nodes.get(name).disabled, false, name);
+    }
     const stale = requests.at(-1);
     clear();
     assert(stale.signal.aborted);
     assert.equal(active.size, 0);
+    nodes.get('singleSpecies').value = 'mouse';
+    nodes.get('geneList').value = 'Krt14';
     submit(event);
+    nodes.get('singleSpecies').value = 'human';
+    nodes.get('geneList').value = 'COL1A1';
     stale.resolve(response({jobId: 'stale'}));
     await flush();
     assert.equal(requests.length, 2);
     const current = requests.at(-1);
+    assert.equal(current.body.get('species'), 'mouse');
+    assert.equal(current.body.get('genes'), 'Krt14');
     current.resolve(response({jobId: 'current'}));
     await flush();
     assert.equal(requests.at(-1).path, 'psospotter/status?jobId=current');
@@ -241,6 +262,7 @@ async function testPsoSpotter(source) {
     requests.at(-1).resolve(response({mode: 'single'}));
     await flush();
     assert.equal(active.size, 0);
+    assert.equal(context.summaries[0].run.species, 'mouse');
     assert.equal(button.attrs['aria-disabled'], 'false');
     assert.equal(nodes.get('downloadJsonBtn').disabled, false);
     submit(event);

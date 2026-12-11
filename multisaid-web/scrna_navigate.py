@@ -204,6 +204,7 @@ def asset_path(relative):
 
 
 ANALYSIS_LOADING_VERSION = "20261211-analysis-loading"
+PSOSPOTTER_LOADING_VERSION = "20261211-psospotter-controls"
 
 
 def native_scripts(source, *, allow_inline, versioned=()):
@@ -215,7 +216,8 @@ def native_scripts(source, *, allow_inline, versioned=()):
             if path in NAVIGATE_SCRIPTS and path not in {"/JS/site-preferences.js", "/JS/analysis-help.js"}:
                 defer = " defer" if re.search(r"\bdefer\b", attrs, re.I) else ""
                 if path in versioned:
-                    path += f"?v={ANALYSIS_LOADING_VERSION}"
+                    version = PSOSPOTTER_LOADING_VERSION if path == "/JS/psospotter.js" else ANALYSIS_LOADING_VERSION
+                    path += f"?v={version}"
                 scripts.append(f'<script src="{path}"{defer}></script>')
         elif not attrs.strip() and allow_inline:
             scripts.append(f"<script>{code}</script>")
@@ -486,19 +488,41 @@ def psospotter_script(source):
          '        els.jobLoader.hidden = Boolean(window.MultiSAIDLoading) || runState !== "running";'),
     ), (
         ("setDisabled", (
-            ("        els.runBtn.disabled = disabled;",
+            ('        form.setAttribute("aria-busy", disabled ? "true" : "false");\n'
+             "        els.runBtn.disabled = disabled;",
              '        els.runBtn.setAttribute("aria-disabled", String(disabled));\n'
              "        if (!disabled && activeRun) {\n"
              "            var run = activeRun;\n"
              "            activeRun = null;\n"
-             "            run.abort();\n"
+             "            run.controller.abort();\n"
              "        }"),
+            ("        els.singleSpecies.disabled = disabled;\n"
+             "        els.crossDirection.disabled = disabled;\n"
+             "        els.panelK.disabled = disabled;\n"
+             "        els.geneList.disabled = disabled;\n"
+             "        els.singleH5ad.disabled = disabled;\n"
+             "        els.trainH5ad.disabled = disabled;\n"
+             "        els.testH5ad.disabled = disabled;\n"
+             "        for (var i = 0; i < els.modeInputs.length; i++) els.modeInputs[i].disabled = disabled;\n"
+             "        if (els.quickstartBtn) els.quickstartBtn.disabled = disabled;\n"
+             "        if (els.quickstartChips) {\n"
+             '            Array.prototype.forEach.call(els.quickstartChips.querySelectorAll("button"), function (button) {\n'
+             "                button.disabled = disabled;\n"
+             "            });\n"
+             "        }\n", ""),
+        )),
+        ("renderSummary", (
+            ("function renderSummary(payload) {", "function renderSummary(payload, run) {"),
+            ("payload.mode || currentMode()", "payload.mode || run.mode"),
+            ("input.species || activeSpecies()", "input.species || run.species"),
+            ('input.train_species || "human"', "input.train_species || run.trainSpecies"),
+            ('input.test_species || "mouse"', "input.test_species || run.testSpecies"),
         )),
         ("pollStatus", (
             ("function pollStatus() {", "function pollStatus(run) {"),
             ("if (!state.jobId) return;", "if (activeRun !== run || !state.jobId) return;"),
             ('            headers: { Accept: "application/json" }',
-             '            headers: { Accept: "application/json" },\n            signal: run.signal'),
+             '            headers: { Accept: "application/json" },\n            signal: run.controller.signal'),
             (".then(function (status) {", ".then(function (status) {\n                if (activeRun !== run) return;"),
             (".catch(function (error) {", ".catch(function (error) {\n                if (activeRun !== run) return;"),
             ("loadResult();", "loadResult(run);"),
@@ -508,21 +532,30 @@ def psospotter_script(source):
             ("function loadResult() {", "function loadResult(run) {"),
             ("if (!state.jobId) return;", "if (activeRun !== run || !state.jobId) return;"),
             ('            headers: { Accept: "application/json" }',
-             '            headers: { Accept: "application/json" },\n            signal: run.signal'),
+             '            headers: { Accept: "application/json" },\n            signal: run.controller.signal'),
             (".then(function (text) {", ".then(function (text) {\n                if (activeRun !== run) return;"),
             (".catch(function (error) {", ".catch(function (error) {\n                if (activeRun !== run) return;"),
             ('                setDisabled(false);\n                showMessage("Job completed successfully.", "", "success");',
              '                showMessage("Job completed successfully.", "", "success");'),
+            ("renderSummary(state.lastResult);", "renderSummary(state.lastResult, run);"),
+            ('if (state.lastResult.mode === "cross")', 'if ((state.lastResult.mode || run.mode) === "cross")'),
             ("els.downloadJsonBtn.disabled = false;",
              "els.downloadJsonBtn.disabled = false;\n                setDisabled(false);"),
         )),
         ("submitJob", (
             ("event.preventDefault();", "event.preventDefault();\n        if (activeRun) return;"),
+            ('        showFormError("");', '        var data = buildFormData();\n        showFormError("");'),
             ("        setDisabled(true);",
-             "        var run = activeRun = new AbortController();\n"
-             '        window.MultiSAIDLoading?.start("Running psoSpotter…", { signal: run.signal, announce: false });\n'
+             "        var run = activeRun = {\n"
+             "            controller: new AbortController(),\n"
+             '            mode: data.get("mode"),\n'
+             '            species: data.get("species"),\n'
+             '            trainSpecies: data.get("trainSpecies"),\n'
+             '            testSpecies: data.get("testSpecies")\n'
+             "        };\n"
+             '        window.MultiSAIDLoading?.start("Running psoSpotter…", { signal: run.controller.signal, announce: false });\n'
              "        setDisabled(true);"),
-            ("body: buildFormData()", "body: buildFormData(),\n            signal: run.signal"),
+            ("body: buildFormData()", "body: data,\n            signal: run.controller.signal"),
             (".then(function (payload) {\n                state.jobId = payload.jobId;",
              ".then(function (payload) {\n                if (activeRun !== run) return;\n"
              '                if (!payload?.jobId) throw new Error("The server did not return a job ID.");\n'
