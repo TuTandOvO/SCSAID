@@ -1028,6 +1028,11 @@
       box.innerHTML = help('The screen was run. No eligible interactions were retained.');
       return;
     }
+    const unit = c.feature('Spatial CCI')?.observation_unit;
+    const networkTitle = {
+      spot: 'Spot-level Candidate Network',
+      cell: 'Cell-level Candidate Network',
+    }[unit] || 'Candidate Interaction Network';
     strata(box, all, (host, group) => {
       const scored = 'score' in group[0],
         pairs = group
@@ -1059,7 +1064,7 @@
         [lo, hi] = span(edges.map((p) => p.sum)),
         [min, max] = span(pairs.map((p) => p.v)),
         [low, high] = span(pairs.map((p) => p.count));
-      const labelScore = scored ? 'Communication Score' : 'Candidate Count';
+      const labelScore = scored ? 'Co-detection Score' : 'Candidate Count';
       let edge = null,
         chosen = null,
         col = 0,
@@ -1078,7 +1083,7 @@
         '<button data-reset-all>Reset / Show All</button>' +
         grid(
           '<h3>' +
-            (names[0] === 'spot' ? 'Spot-level Interaction Network · archived groups' : 'Communication Network') +
+            networkTitle +
             '</h3><div data-net></div>',
           '<h3>LR Interaction Matrix</h3><div data-dots></div>',
         ) +

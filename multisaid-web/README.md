@@ -344,6 +344,19 @@ These summaries describe observed RNA at the resolution of capture spots.
 node multisaid-web/verify_spatial_pair.cjs http://127.0.0.1:8797
 ```
 
+### Archived spatial interactions
+
+Neighborhood Enrichment uses cross-spot RNA-abundance associations for
+mixed observations and reference-label enrichment for cell-resolved
+observations. The candidate network shows directed ligand–receptor
+co-detection. Its scope, observation unit, denominators and review status
+follow the selected archive. Spot-level outputs use `spot → spot`.
+
+Public readback for GSE312129 SSC1 returned 55 neighborhood rows and 38
+spot-level candidates. Cellular Xenium sample GSE278431 RLKO1 returned 28
+neighborhood rows and 18 directed candidates. The browser check opened
+both plot inspectors with the keyboard at desktop and mobile widths.
+
 ### Spatial Tissue Architecture
 
 The Visium **Map layer** control switches between molecular expression,
