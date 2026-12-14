@@ -84,3 +84,13 @@
 }
 #genome .chip-card, #genome .chip-card * { --multisaid-role-weight:300; }
 #genome .chip-card :is(button, [role="button"], .subtitle) { --multisaid-role-weight:200; }
+
+.chip-marks .chip-field { width:min(100%,42rem); grid-template-columns:minmax(0,1fr); }
+.chip-mark-row { margin:12px 0; font-size:.875rem; color:#333; }
+.chip-mark-row svg { display:block; width:100%; height:20px; background:#f4f6f7; margin-top:4px; }
+.chip-mark-result > p[role=status] { font-size:1rem; color:#245f8f; margin-top:18px; }
+.chip-marks { scroll-margin-top:145px; }
+.chip-mark-selection { display:none; }
+@media (max-width:800px) {
+    .chip-marks .chip-mark-selection:not(:empty) { display:block; }
+}

@@ -384,11 +384,20 @@
             }
         }
         const bookmark=link('Link to this interval','#genome');
+        const marks = window.chipMarks?.mount(ctx,
+            {el,svg,metric,note,select,field,block,button,table,details,link,state,subrequest,locusName}, () => {
+                if (!validShare) return marks.update(null);
+                if (!hasLoaded) return draw(locus);
+                syncLocus(true);
+                marks.update(locus);
+            });
+        if (marks?.available) navigation.append(link('Compare peaks across marks','#cross-mark-peaks'));
         function syncLocus(updateAddress) {
             const url=new URL(location.href);
             for (const [key,value] of Object.entries({...locus,sample:library.value})) url.searchParams.set(key,value);
             if (peer.value) url.searchParams.set(pairKey,peer.value);
             else url.searchParams.delete(pairKey);
+            marks?.sync(url);
             if (updateAddress) history.replaceState(history.state,'',url);
             url.hash='genome';
             bookmark.href=url.href;
@@ -412,6 +421,7 @@
             syncLocus(share);
             updateAnnotations?.(locus);
             updateStates?.();
+            marks?.update(locus);
             loadPeaks(0);
             loadTrack();
         }
