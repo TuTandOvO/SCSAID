@@ -1,0 +1,61 @@
+@font-face {
+  font-family: "Inter Variable";
+  src: url("inter-variable.woff2?v=20261203-inter-r2") format("woff2");
+  font-weight: 100 900;
+  font-display: swap;
+}
+:is(#roi-selection,#region-comparison) > .sx {
+  --multisaid-font: "Inter Variable", Helvetica, Arial, system-ui, sans-serif;
+  --multisaid-text-weight: 300;
+  --multisaid-control-weight: 200;
+  --multisaid-role-weight: 300;
+}
+:is(#roi-selection,#region-comparison) > .sx * { --multisaid-role-weight: 300; }
+:is(#roi-selection,#region-comparison) > .sx button { --multisaid-role-weight: 200; }
+.sx .sx-coordinates, .sx .sx-contrast {
+  border-top: 1px solid #ddd;
+  padding-top: 12px;
+  margin-top: 16px;
+}
+.sx .sx-coordinates > summary { font-size: 14px; }
+.sx .sx-coordinates .sx-tools input { width: 120px; }
+.sx .sx-coordinates textarea {
+  display: block;
+  width: min(100%,380px);
+  font: inherit;
+  border: 1px solid #ccc;
+  border-radius: 4px;
+  padding: 6px 12px;
+  margin: 8px 0;
+  resize: vertical;
+}
+.sx .sx-contrast .sx-tools .sx-omit {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-height: 34px;
+  font-size: 14px;
+}
+.sx .sx-contrast .sx-tools .sx-omit input { width: 16px; min-height: 0; height: 16px; margin: 0; }
+.sx .sx-contrast .sx-table-wrap table { min-width: 420px; font-variant-numeric: tabular-nums; }
+.sx .sx-contrast .sx-table-wrap td:last-child { min-width: 78px; }
+.sx .sx-contrast .sx-table-wrap :is(td,th):not(:first-child) { text-align: right; }
+.sx .sx-contrast .sx-table-wrap tr:nth-child(4) { background: #f0f6fb; }
+.sx .sx-contrast .sx-table-wrap td:first-child { white-space: nowrap; }
+.sx :is(.sx-contrast,.sx-coordinates) :focus-visible { outline: 2px solid #337ab7; outline-offset: 2px; }
+@media (max-width: 560px) {
+  .sx :is(.sx-contrast,.sx-coordinates) .sx-tools { display: grid; grid-template-columns: repeat(2,minmax(0,1fr)); }
+  .sx :is(.sx-contrast,.sx-coordinates) .sx-tools :is(input[type=number],select) { width: 100%; }
+  .sx :is(.sx-contrast,.sx-coordinates) .sx-tools :is(.sx-omit,button) { grid-column: 1/-1; }
+}
+@media (max-width: 560px) {
+  .sx .sx-contrast .sx-table-wrap table { min-width: 100%; width: 100%; }
+  .sx .sx-contrast .sx-table-wrap :is(td,th),
+  .sx .sx-contrast .sx-table-wrap td:last-child {
+    min-width: 0;
+    font-size: 12px;
+    padding: 8px 3px;
+    white-space: normal;
+  }
+  .sx .sx-contrast .sx-table-wrap td:first-child { white-space: normal; }
+}

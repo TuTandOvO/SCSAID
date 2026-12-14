@@ -323,6 +323,19 @@ reviewer.
 node multisaid-web/verify_spatial_region.cjs http://127.0.0.1:8797
 ```
 
+### Spatial region comparison
+
+Open [Interactive Region Explorer](https://skin-multisaid.com/assays/spatial/regions.html?dataset=human%3AGSE312129%3ASSC1&gene=KRT14).
+Drag or tap two corners, or choose **Enter region coordinates** to type rectangle corners or polygon vertices in the displayed units. Observations on the boundary count. Select two regions from one sample and gene to compare counts, mean, median and percentage above zero. Toggle **Exclude shared observations** to remove shared indices from both regions. Missing expression stays blank in exports and measured zeros count toward the denominator.
+
+**Download comparison** exports both polygons, sample, gene, observation axis, source, review status, overlap policy and full precision summaries. **Download all selected ROIs** exports the observation rows. The differences are descriptive. Regions from one sample cannot establish replicated differential expression.
+
+Run the browser regression offline with Playwright Core and a Chromium executable configured via `CHROME_PATH`.
+
+```sh
+node multisaid-web/tools/check_spatial_regions.cjs
+```
+
 ### Spatial Molecular Patterns
 
 Choose a comparison slide in the Visium viewer to inspect the displayed

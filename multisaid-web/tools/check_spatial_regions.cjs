@@ -1,0 +1,114 @@
+// Offline browser regression. Run with playwright-core on NODE_PATH and CHROME_PATH set.
+const {chromium} = require('playwright-core');
+const assert = require('node:assert/strict');
+const path = require('node:path');
+const assets = path.resolve(__dirname,'../shared_web/assets');
+async function run(browser) {
+  const page = await browser.newPage({viewport:{width:390,height:844},isMobile:true,hasTouch:true});
+  const errors = [];
+  page.on('pageerror',e=>errors.push(e.message));
+  page.setDefaultTimeout(5000);
+  await page.route('**/*', route => {
+    const name = new URL(route.request().url()).pathname.slice(1);
+    if (name) return route.fulfill({path:path.join(assets,name)});
+    return route.fulfill({contentType:'text/html; charset=utf-8', body:
+      '<meta name="viewport" content="width=device-width,initial-scale=1">'+
+      '<link rel="stylesheet" href="spatial-interactions-exact.css">'+
+      '<link rel="stylesheet" href="multisaid-loading.css">'+
+      '<section id="roi-selection"><h2>Selection</h2></section>'+
+      '<section id="region-comparison"><h2 id="region-comparison-heading">Summary</h2></section>'+
+      '<script src="multisaid-loading.js"></script><script src="spatial-measure.js"></script>'+
+      '<script src="spatial-interactions-exact.js"></script>'});
+  });
+  await page.goto('https://fixture.invalid/?gene=A');
+  await page.evaluate(()=>{
+    const meta={features:[],options:[]};
+    window.readSpatialResource=async()=>({ok:true,json:async()=>({})});
+    window.STReview={
+      english:s=>s, samples:[{id:'one'},{id:'two'}],
+      switchSample:dataset=>{
+        document.dispatchEvent(new Event('st:review-changing'));
+        document.dispatchEvent(new CustomEvent('st:review-ready',{detail:{dataset,meta}}));
+      },
+      api:async({dataset,view,target})=>{
+        if(view==='overview-map')return {
+          dataset,kind:'points',axis_key:dataset,unit:'pixels',review_status:'HOLD',
+          x:[0,1,2,3,4], y:[0,1,2,3,4],ids:['a','b','c','d','e'],
+        };
+        if (target==='FAIL') throw Error('Unavailable');
+        if (target==='SLOW') await new Promise(resolve=>setTimeout(resolve,900));
+        return {axis_key:target==='BAD'?'mismatch':dataset,
+          values:target==='A'?[0,null,2,6,10]:[0,1,2,3,4]};
+      },
+    };
+    STReview.switchSample('one');
+  });
+  const form = page.locator('.sx-coordinates');
+  const table = page.locator('[data-differences] tbody');
+  const summary = page.locator('#region-comparison > .sx > .sx-table-wrap tbody tr');
+  const canvas = page.locator('canvas.sx-roi');
+  const input = page.locator('#roi-selection .sx input[type=search]');
+  const spin = page.locator('.multisaid-loading__ring');
+  const add = async values=>{
+    for (let i=0;i<4;i++) await form.locator('input').nth(i).fill(String(values[i]));
+    await form.locator('input').last().press('Enter');
+  };
+  const metric = async i=>table.locator('tr').nth(i).locator('td').allTextContents();
+  await form.locator('summary').first().press('Enter');
+  await add([0,0,0,2]);
+  assert.equal(await summary.count(),0);
+  await add([2,2,0,0]);
+  await form.locator('summary').last().press('Enter');
+  await form.locator('textarea').fill('2,2\n3,3\n4,4');
+  await form.getByText('Add polygon').click();
+  assert.equal(await summary.count(),1);
+  await form.locator('textarea').fill('2,2\n2,4\n4,4\n4,2');
+  await form.getByText('Add polygon').click();
+  assert.deepEqual(await metric(0),['Observations','3','3','0']);
+  assert.deepEqual(await metric(1),['Measured','2','3','-1']);
+  assert.deepEqual(await metric(3),['Mean','1','6','-5']);
+  await page.locator('[data-exclude]').check();
+  assert.deepEqual(await metric(3),['Mean','0','8','-8']);
+  await page.locator('[data-right]').selectOption('0');
+  assert.ok(await page.locator('[data-compare-csv]').isHidden());
+  await page.locator('[data-right]').selectOption('1');
+  async function choose(gene) {
+    await input.fill(gene);
+    await input.press('Enter');
+  }
+  await choose('SLOW');
+  await spin.waitFor();
+  assert.ok(await input.evaluate(el=>document.activeElement===el));
+  await choose('A');
+  await spin.waitFor({state:'hidden'});
+  await page.waitForTimeout(950);
+  assert.deepEqual(await metric(3),['Mean','0','8','-8']);
+  for (const gene of ['BAD','FAIL']) {
+    await choose(gene);
+    await spin.waitFor({state:'hidden'});
+    assert.deepEqual(await metric(3),['Mean','—','—','—']);
+  }
+  await choose('B');
+  await spin.waitFor({state:'hidden'});
+  assert.deepEqual(await metric(3),['Mean','0.5','3.5','-3']);
+  assert.equal(await form.locator('input').first().inputValue(),'2');
+  await page.locator('.sx-sample').selectOption('two');
+  await canvas.waitFor();
+  await canvas.tap({position:{x:8,y:8}});
+  await canvas.tap({position:{x:360,y:304}});
+  assert.equal(await summary.count(),3);
+  await page.locator('[data-right]').selectOption('2');
+  assert.ok(await page.locator('[data-compare-csv]').isHidden());
+  assert.match(await page.locator('[data-differences]').innerText(),/same sample/);
+  await page.getByRole('button',{name:'Remove ROI 3'}).click();
+  assert.equal(await summary.count(),2);
+  await page.locator('[data-clear]').click();
+  assert.equal(await summary.count(),0);
+  assert.ok(await page.locator('[data-export]').isDisabled());
+  assert.deepEqual(errors,[]);
+  console.log('Passed coordinate, touch, overlap, missing values, stale response, failed vector, focus and mixed sample checks.');
+}
+(async()=>{
+  const browser = await chromium.launch({headless:true,executablePath:process.env.CHROME_PATH});
+  try { await run(browser); } finally { await browser.close(); }
+})().catch(e=>{console.error(e);process.exitCode=1});

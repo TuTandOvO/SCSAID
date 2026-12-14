@@ -272,8 +272,10 @@
       );
   }
   function save(name, lines) {
+    // Treat user-entered feature names as text when opening a CSV in a spreadsheet.
+    const literal = v => typeof v === 'string' && /^[\s]*[=+@-]/.test(v) && !Number.isFinite(Number(v)) ? "'"+v : v;
     const csv = lines
-      .map((row) => row.map((v) => '"' + String(v ?? '').replaceAll('"', '""') + '"').join(','))
+      .map((row) => row.map((v) => '"' + String(literal(v) ?? '').replaceAll('"', '""') + '"').join(','))
       .join('\r\n');
     const url = URL.createObjectURL(new Blob([csv], { type: 'text/csv;charset=utf-8' })),
       a = document.createElement('a');
@@ -281,6 +283,150 @@
     a.download = name;
     a.click();
     setTimeout(() => URL.revokeObjectURL(url), 5000);
+  }
+  // Observation indices are meaningful only on the exact reviewed sample axis.
+  function compareRegions(root, a, b) {
+    const output = $(root, '[data-differences]');
+    const download = $(root, '[data-compare-csv]');
+    download.hidden = true;
+    download.onclick = null;
+    if (a === b || !a || !b) {
+      output.textContent = 'Select two different regions.';
+      return;
+    }
+    if (a.dataset !== b.dataset || !a.axis || a.axis !== b.axis || a.gene !== b.gene) {
+      output.textContent = 'Choose regions from the same sample, observation axis and gene. Source scales can differ across samples.';
+      return;
+    }
+    const overlap = new Set(a.indices);
+    const shared = new Set(b.indices.filter(i => overlap.has(i)));
+    const exclude = $(root, '[data-exclude]').checked;
+    function stats(r) {
+      const values = [];
+      let n = 0;
+      for (let j = 0; j < r.indices.length; j++) {
+        if (exclude && shared.has(r.indices[j])) continue;
+        n++;
+        const v = num(r.rows[j][6]);
+        if (v != null) values.push(v);
+      }
+      values.sort((x, y) => x - y);
+      const k = values.length;
+      return [n, k, n-k,
+        k ? values.reduce((sum,x) => sum+x, 0)/k : null,
+        k ? (values[Math.floor((k-1)/2)] + values[Math.floor(k/2)])/2 : null,
+        k ? 100*values.filter(v => v>0).length/k : null];
+    }
+    const left = stats(a), right = stats(b);
+    const names = ['Observations','Measured','Missing','Mean','Median','Above zero (%)'];
+    const records = names.map((name,i) => [name,left[i],right[i],
+      left[i] == null || right[i] == null ? null : left[i]-right[i]]);
+    const ids = [a,b].map(r=>'ROI '+(selections.indexOf(r)+1));
+    const headers = ['Metric', ...ids, 'A − B'];
+    const intro = a.gene + ' · ' + shared.size + ' shared observations ' +
+      (exclude ? 'excluded from both regions.' : 'included in both regions.');
+    output.innerHTML = '<p role="status">'+E(intro)+'</p>' +
+      '<div class="sx-table-wrap" tabindex="0" aria-label="Region differences">' +
+      table(headers, records.map(([name,...xs])=>[name,...xs.map(fmt)])) + '</div>' +
+      help('Expression uses measured observations, including zeros. A dash means no measurement. The last row reports differences in percentage points. These descriptive summaries do not test differential expression.') +
+      help(E(a.source)+' · Review status '+E(a.review));
+    download.hidden = false;
+    download.onclick = () => save('spatial-region-comparison.csv', [
+      ['Sample','Feature','Source','Review status','Axis','A','B','Shared observations','Shared policy',
+        'Metric','A value','B value','A minus B','A field','B field','A polygon','B polygon'],
+      ...records.map(row=>[a.dataset,a.gene,a.source,a.review,a.axis,...ids,shared.size,exclude?'Exclude':'Include',
+        ...row,a.fov,b.fov,JSON.stringify(a.poly),JSON.stringify(b.poly)]),
+    ]);
+  }
+  function regionControls(root, refresh, redraw) {
+    if (!selections.length) return;
+    const rows = root.querySelectorAll('tbody tr');
+    const head = document.createElement('th');
+    head.textContent = 'Edit';
+    $(root,'thead tr').prepend(head);
+    rows.forEach((row,i) => {
+      const remove = document.createElement('button');
+      remove.textContent = 'Remove';
+      remove.setAttribute('aria-label','Remove ROI '+(i+1));
+      remove.onclick = () => {
+        selections.splice(i,1);
+        refresh();
+        redraw();
+        const buttons = root.querySelectorAll('tbody button');
+        const next = buttons[Math.min(i,buttons.length-1)] || document.getElementById('region-comparison-heading');
+        if (!buttons.length) next.tabIndex = -1;
+        next.focus({preventScroll:true});
+      };
+      row.insertCell(0).append(remove);
+    });
+    if (selections.length < 2) return;
+    const form = document.createElement('div');
+    form.className = 'sx-contrast';
+    form.innerHTML = '<h3>Compare two regions</h3><div class="sx-tools">' +
+      '<label>Region A<select data-left></select></label><label>Region B<select data-right></select></label>' +
+      '<label class="sx-omit"><input type="checkbox" data-exclude> Exclude shared observations</label></div>' +
+      '<div data-differences aria-live="polite"></div><button data-compare-csv>Download comparison (CSV)</button>';
+    const left = $(form,'[data-left]'), right = $(form,'[data-right]');
+    const previous = root._regionPair;
+    for (const [i,r] of selections.entries()) {
+      const text = 'ROI '+(i+1)+' · '+r.dataset.split(':').pop() + (r.fov ? ' · '+r.fov : '');
+      for (const select of [left,right]) select.add(new Option(text,i));
+    }
+    const last = selections.length-1;
+    const partner = selections.findIndex((r,i) => i!==last && r.dataset===selections[last].dataset);
+    left.selectedIndex = selections.includes(previous?.a) ? selections.indexOf(previous.a) : Math.max(0,partner);
+    right.selectedIndex = selections.includes(previous?.b) ? selections.indexOf(previous.b) : last;
+    if (right.selectedIndex === left.selectedIndex) right.selectedIndex = left.selectedIndex===last ? 0 : last;
+    const exclude = $(form,'[data-exclude]');
+    exclude.checked = previous?.exclude ?? false;
+    function update() {
+      const a=selections[left.selectedIndex], b=selections[right.selectedIndex];
+      root._regionPair = {a,b,exclude:exclude.checked};
+      compareRegions(form,a,b);
+    }
+    form.onchange = update;
+    root.querySelector('.sx-table-wrap').after(form);
+    update();
+  }
+  function coordinateEntry(host, unit, add) {
+    const details = document.createElement('details');
+    details.className = 'sx-coordinates';
+    details.innerHTML = '<summary>Enter region coordinates</summary>' +
+      '<p class="sx-help" data-limits></p><form class="sx-tools">' +
+      ['X1','Y1','X2','Y2'].map(key=>'<label>'+key+'<input type="number" step="any" required name="'+key+'"></label>').join('') +
+      '<button type="submit">Add rectangle</button></form>' +
+      '<details><summary>Enter polygon vertices</summary><form><label>Vertices in order, one x,y pair per line' +
+      '<textarea rows="4" required placeholder="100,100&#10;100,300&#10;250,300"></textarea></label>' +
+      '<button type="submit">Add polygon</button></form></details><p role="status"></p>';
+    $(host,'[data-tools]').after(details);
+    const fields = [...details.querySelectorAll('input')];
+    const vertices = $(details,'textarea');
+    const result = $(details,'[role=status]');
+    $(details,'form').onsubmit = e => {
+      e.preventDefault();
+      const [a,b,c,d] = fields.map(field=>field.valueAsNumber);
+      if (a===c || b===d) {
+        result.textContent = 'Use different X and Y values for the two corners.';
+        return;
+      }
+      result.textContent = add([[a,b],[a,d],[c,d],[c,b]]);
+    };
+    vertices.form.onsubmit = e => {
+      e.preventDefault();
+      const points = vertices.value.trim().split(/\r?\n/).map(line=>line.trim().split(/,\s*|\s+/).map(num));
+      if (points.some(p => p.length!==2 || p.some(v=>v==null)) || new Set(points.map(String)).size<3) {
+        result.textContent = 'Enter at least three distinct numeric x,y pairs, one per line.';
+        return;
+      }
+      result.textContent = add(points);
+    };
+    return ({x0,y0,x1,y1}) => {
+      const limits = [x0,y0,x1,y1];
+      fields.forEach((field,i)=>{field.value='';field.placeholder=String(limits[i]);});
+      vertices.value = result.textContent = '';
+      $(details,'[data-limits]').textContent = (unit || 'Source coordinates')+' · X '+x0+' to '+x1+
+        ', Y '+y0+' to '+y1+'. Enter opposite corners in either order. Centers on the boundary are included.';
+    };
   }
   // One transform is used for display, hit testing and ROI export in native units.
   function tissue(host, m, config) {
@@ -326,19 +472,30 @@
       ctx = canvas.getContext('2d'),
       tip = $(host, '.sx-tip'),
       status = $(host, '[data-status]');
+    let corner;
+    const setBounds = config.roi ? coordinateEntry(host,m.unit,poly=>{
+      corner=null;
+      pick(poly);
+      return status.textContent;
+    }) : null;
     function field() {
       ids = indices(m, fov);
       const [x0, x1] = span(ids.map((i) => m.x[i])),
         [y0, y1] = span(ids.map((i) => m.y[i]));
       xf = { x0, x1, y0, y1 };
+      corner = null;
+      setBounds?.(xf);
       zoom = 1;
       dx = dy = 0;
       draft = [];
       start = drag = null;
       config.onField?.(fov);
+      legend();
+    }
+    function legend() {
       $(host, '[data-key]').innerHTML =
         config.legend +
-        (config.roi ? '<span>Drag a rectangle to select observations in this sample.</span>' : '');
+        (config.roi ? '<span>Drag a rectangle, tap two corners or enter coordinates below.</span>' : '');
       if (config.scale) {
         const box=document.createElement('div');
         $(host,'[data-key]').prepend(box);
@@ -388,7 +545,7 @@
         ctx.fill();
         const [x, y] = xf.to(poly[0]);
         ctx.fillStyle = '#152939';
-        ctx.font = 'bold 14px Arial';
+        ctx.font = '300 14px "Inter Variable", Helvetica, Arial, sans-serif';
         ctx.fillText(name || '●', x, y - 4);
       }
       if (mode === 'zoom' && start && drag) outline(rectangle(xf.back(start), xf.back(drag)), '', true);
@@ -398,6 +555,7 @@
         });
         if (start && drag && mode === 'rect') outline(rectangle(xf.back(start), xf.back(drag)), '', true);
         if (mode === 'polygon') outline(draft, '', false);
+        if (corner) outline([corner], '●', false);
         $(host, '[data-undo]').hidden = $(host, '[data-finish]').hidden = mode !== 'polygon';
         $(host, '[data-undo]').disabled = !draft.length;
         $(host, '[data-finish]').disabled = draft.length < 3;
@@ -417,6 +575,13 @@
       return [e.clientX - b.left, e.clientY - b.top];
     }
     function pick(poly) {
+      // Reject points and straight lines before checking inclusive boundaries.
+      const [x0,y0] = poly[0];
+      const other = poly.find(([x,y])=>x!==x0 || y!==y0);
+      if (!other || !poly.some(([x,y]) => (x-x0)*(other[1]-y0)!==(y-y0)*(other[0]-x0))) {
+        status.textContent = 'A region must enclose an area.';
+        return;
+      }
       const chosen = ids.filter((i) => {
         let inside = false;
         for (let a = 0, b = poly.length - 1; a < poly.length; b = a++) {
@@ -424,11 +589,15 @@
             [u, v] = poly[b],
             px = m.x[i],
             py = m.y[i];
+          if (px>=Math.min(x,u) && px<=Math.max(x,u) && py>=Math.min(y,v) && py<=Math.max(y,v)
+              && (px-x)*(v-y)===(py-y)*(u-x)) return true;
           if (y > py !== v > py && px < ((u - x) * (py - y)) / (v - y) + x) inside = !inside;
         }
         return inside;
       });
       if (chosen.length) config.onPick(chosen, poly, fov);
+      const entry = $(host,'.sx-coordinates [role=status]');
+      if (entry) entry.textContent = '';
       status.textContent = chosen.length
         ? chosen.length.toLocaleString() + ' observations in this region.'
         : 'No observations selected.';
@@ -485,8 +654,17 @@
         dy = (dy + h / 2 - (a[1] + p[1]) / 2) * k;
         zoom *= k;
       } else if (config.roi && mode === 'polygon') draft.push(xf.back(p));
-      else if (config.roi && mode === 'rect' && Math.hypot(p[0] - a[0], p[1] - a[1]) > 2)
-        pick(rectangle(xf.back(a), xf.back(p)));
+      else if (config.roi && mode === 'rect') {
+        const moved = Math.hypot(p[0]-a[0],p[1]-a[1]) > (e.pointerType==='touch' ? 8 : 2);
+        if (moved || corner) {
+          const first = moved ? xf.back(a) : corner;
+          corner = null;
+          pick(rectangle(first,xf.back(p)));
+        } else {
+          corner = xf.back(p);
+          status.textContent = 'First corner set. Tap the opposite corner to add the region.';
+        }
+      }
       else if (Math.hypot(p[0] - a[0], p[1] - a[1]) < 4) {
         const near = points.find(([x, y]) => Math.hypot(x - p[0], y - p[1]) < 10);
         if (near) {
@@ -527,6 +705,8 @@
       $(host, '[data-mode]').onchange = (e) => {
         mode = e.target.value;
         draft = [];
+        corner = null;
+        status.textContent = '';
         draw();
       };
       $(host, '[data-undo]').onclick = () => {
@@ -536,6 +716,8 @@
       $(host, '[data-finish]').onclick = () => pick(draft);
       $(host, '[data-clear]').onclick = () => {
         selections.length = 0;
+        corner = null;
+        $(host,'.sx-coordinates [role=status]').textContent = '';
         draft = [];
         status.textContent = '';
         config.refresh();
@@ -602,12 +784,22 @@
       else observer.disconnect();
     });
     observer.observe(canvas);
-    return { draw, magnify };
+    return {
+      draw, magnify,
+      update(next) {
+        config = next;
+        tip.hidden = true;
+        legend();
+      },
+    };
   }
   function roi(c) {
     const box = shell('roi-selection'),
       comparison = shell('region-comparison');
     function summary() {
+      const focusKey = ['data-left','data-right','data-exclude','data-compare-csv'].find(
+        key => comparison.contains(document.activeElement) && document.activeElement.hasAttribute(key));
+      if (!selections.length) delete comparison._regionPair;
       comparison.innerHTML = selections.length
         ? '<div class="sx-table-wrap">' +
           table(
@@ -642,7 +834,10 @@
           ),
         ),
       );
+      regionControls(comparison, summary, () => viewer?.draw());
+      if (focusKey) $(comparison,'['+focusKey+']')?.focus({preventScroll:true});
     }
+    let viewer;
     summary();
     box.innerHTML =
       '<div class="sx-tools">' +
@@ -653,12 +848,13 @@
       input = $(box, 'input');
     let turn = 0,
       field;
-    async function render(gene) {
+    async function render(gene, vector) {
+      const finish = window.MultiSAIDLoading?.start('Loading region measurements…',{signal:c.ctrl.signal});
       const n = ++turn;
-      target.textContent = 'Loading observations…';
+      if (!viewer) target.textContent = 'Loading observations…';
       try {
         const m = await map(c);
-        if (n !== turn) return;
+        if (n !== turn || state!==c || c.ctrl.signal.aborted) return;
         if (m.kind !== 'points') {
           input.parentElement.hidden = true;
           const r = await rows(c, c.option('Region Explorer'));
@@ -679,16 +875,16 @@
         let vals = Array(m.ids.length).fill(null),
           message = '';
         try {
-          vals = await values(c, gene);
+          if (vector === null) throw Error('Missing expression');
+          vals = vector ?? await values(c, gene);
         } catch {
           message =
             'This feature has no matching expression vector. Select a measured gene. Coordinates remain available.';
         }
-        if (n !== turn) return;
+        if (n !== turn || state!==c || c.ctrl.signal.aborted) return;
         const expressionScale = window.STMeasure.scale(vals);
         input.value = gene;
-        target.replaceChildren();
-        tissue(target, m, {
+        const settings = {
           roi: true,
           fov: field,
           onField: (v) => (field = v),
@@ -719,6 +915,9 @@
             selections.push({
               dataset: c.ds,
               axis: m.axis_key,
+              axisLength: m.ids.length,
+              source: m.notes?.gene || 'Source units',
+              review: m.review_status || 'Unspecified',
               indices: ids,
               fov,
               gene,
@@ -733,51 +932,65 @@
             summary();
           },
           refresh: summary,
-        });
+        };
+        if (viewer) viewer.update(settings);
+        else viewer = tissue(target, m, settings);
       } catch (e) {
-        if (n === turn) problem(target, e);
+        if (n === turn && state===c && !c.ctrl.signal.aborted) problem(target, e);
+      } finally {
+        finish?.();
       }
     }
-    let switchId = 0;
+    let switchTask;
     const change = async (gene) => {
-      const ticket = ++switchId;
+      switchTask?.abort();
+      const task = switchTask = new AbortController();
+      const cancel = () => task.abort();
+      c.ctrl.signal.addEventListener('abort',cancel,{once:true});
+      const finish = window.MultiSAIDLoading?.start('Updating selected regions…',{signal:task.signal});
       ++turn;
-      const pending = new Map();
-      for (const r of selections) {
-        if (!pending.has(r.dataset))
-          pending.set(
-            r.dataset,
-            window.STReview.api({ view: 'overview-gene', dataset: r.dataset, target: gene }, c.ctrl.signal).catch(
-              () => null,
-            ),
-          );
+      try {
+        const url = new URL(location.href);
+        url.searchParams.set('gene', gene);
+        history.replaceState(history.state, '', url);
+        document.dispatchEvent(new CustomEvent('multisaid:spatial-feature', { detail: { gene } }));
+        // Read each sample once. Commit the vectors together so a superseded
+        // request cannot mix two genes in the table or downloaded file.
+        const datasets = unique([...selections.map(r=>r.dataset),c.ds]);
+        const m = await map(c);
+        if (task.signal.aborted || state !== c) return;
+        const results = new Map(await Promise.all(datasets.map(async dataset => {
+          try {
+            return [dataset,await window.STReview.api({view:'overview-gene',dataset,target:gene},task.signal)];
+          } catch { return [dataset,null]; }
+        })));
+        if (task.signal.aborted || state !== c) return;
+        for (const r of selections) {
+          const data = results.get(r.dataset);
+          const valid = data?.axis_key === r.axis && Array.isArray(data?.values) && data.values.length === r.axisLength;
+          r.gene = gene;
+          let total = 0;
+          r.measured = 0;
+          r.rows.forEach((row,j) => {
+            const v = valid ? num(data.values[r.indices[j]]) : null;
+            row[6] = v;
+            if (v !== null) {
+              total += v;
+              r.measured++;
+            }
+          });
+          r.mean = r.measured ? total/r.measured : null;
+        }
+        const current = results.get(c.ds);
+        const valid = current?.axis_key === m.axis_key && Array.isArray(current?.values) && current.values.length===m.ids.length;
+        summary();
+        await render(gene,valid ? current.values : null);
+      } catch (error) {
+        if (!task.signal.aborted) problem(target,error);
+      } finally {
+        c.ctrl.signal.removeEventListener('abort',cancel);
+        finish?.();
       }
-      const snapshot = selections.slice();
-      if (snapshot.length) comparison.textContent = 'Reading the selected gene across regions…';
-      const url = new URL(location.href);
-      url.searchParams.set('gene', gene);
-      history.replaceState(history.state, '', url);
-      document.dispatchEvent(new CustomEvent('multisaid:spatial-feature', { detail: { gene } }));
-      target.textContent = 'Reading measured expression…';
-      for (const r of snapshot) {
-        const data = await pending.get(r.dataset);
-        if (ticket !== switchId || state !== c) return;
-        const valid = data?.axis_key === r.axis && Array.isArray(data?.values);
-        r.gene = gene;
-        let total = 0;
-        r.measured = 0;
-        r.rows.forEach((row, j) => {
-          const v = valid ? num(data.values[r.indices[j]]) : null;
-          row[6] = v;
-          if (v !== null) {
-            total += v;
-            r.measured++;
-          }
-        });
-        r.mean = r.measured ? total / r.measured : null;
-      }
-      summary();
-      render(gene);
     };
     bindGene(c, input, change);
     if (c.option('Spatial Expression')) {
