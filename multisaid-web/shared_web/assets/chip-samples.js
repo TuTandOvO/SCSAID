@@ -211,7 +211,11 @@
         let scheduled = false;
         function update() {
             scheduled = false;
-            const line = (innerWidth < 1200 ? nav.getBoundingClientRect().bottom : 50) + 36;
+            // Native anchor scrolling applies the document padding and the target margin.
+            const header = innerWidth < 1200 ? nav.getBoundingClientRect().bottom : 50;
+            const margin = parseFloat(getComputedStyle(observed[1]).scrollMarginTop) || 0;
+            const padding = parseFloat(getComputedStyle(document.documentElement).scrollPaddingTop) || 0;
+            const line = Math.max(header + 36, margin + padding + 2);
             let active = 0;
             observed.forEach((sec, i) => { if (sec.getBoundingClientRect().top <= line) active = i; });
             links.forEach((a, i) => {
@@ -304,24 +308,7 @@
             }
             const libraries = studyEvidence?.experiments[id].libraries || [];
             const nav = makeNavigation();
-            const hero = el('section', null, 'mi-hero');
-            hero.id = 'overview';
-            const inner = el('div', null, 'mi-inner');
-            const heading = el('div');
-            const eyebrow = el('p', 'Study ', 'mi-eyebrow');
-            eyebrow.append(el('code', record.study));
             const title = assayNames[experiment.assay] || record.platform;
-            heading.append(eyebrow, el('h1', experiment.target + ' · ' + title),
-                el('p', libraries.length === 1
-                    ? [libraries[0].gsm, libraries[0].title].filter(Boolean).join(' · ')
-                    : experiment.replicates.join(' · '), 'mi-subtitle'));
-            inner.append(heading, factList([
-                ['Archived peaks', number.format(experiment.peaks)], ['Species', speciesName(record.species)],
-                ['Assembly', record.reference], ['Source libraries', experiment.replicates.length],
-                ['Peak format', experiment.peak_type],
-            ], 'mi-hero-facts'));
-            hero.append(inner);
-
             const content = el('div', null, 'mi-content');
             const study = publications?.archive === catalog.archive ? publications.studies[record.study] : null;
             if (study) {
@@ -349,7 +336,7 @@
             experiment.replicates.forEach((gsm, i) => { if (i) samples.append(', '); samples.append(geo(gsm)); });
             overview.append(factList([
                 ['GEO study', geo(record.study)], ['Source libraries', samples],
-                ['Archive', record.metrics?.Archive || catalog.archive], ['Archive method', experiment.method],
+                ['Peak format', experiment.peak_type], ['Archive', record.metrics?.Archive || catalog.archive], ['Archive method', experiment.method],
                 ['Control policy', experiment.control_policy], ['Archived public-use review', catalog.summary?.public_status],
             ], 'mi-facts'));
             const identifier = el('details', null, 'chip-identifier');
@@ -372,6 +359,13 @@
             content.append(overview);
 
             const sections = {};
+            const hero = window.makeEpigenomicsOverview({
+                nav, id: experiment.replicates.join(' · '), species: speciesName(record.species),
+                accession: record.study, study, title: experiment.target + ' — ' + title,
+                technology: title, sampleTitle: libraries[0]?.title || record.label, brief: content.querySelector('.mi-study'),
+                facts: [['Archived peaks', number.format(experiment.peaks)],
+                    ['Source libraries', experiment.replicates.length], ['Assembly', record.reference]],
+            });
             const observed = [hero];
             for (const [key, label] of sectionsInfo.slice(1)) {
                 const section = el('section', null, 'chip-panel');
@@ -386,7 +380,7 @@
                 content.append(section);
             }
             root.classList.add('chip-detail');
-            root.replaceChildren(nav, hero, content);
+            root.replaceChildren(hero, nav, content);
             document.title = record.label + ' · ' + record.study + ' | MultiSAID';
             document.querySelector('#inventory-find-dataset')?.addEventListener('click', () => {
                 location.assign(backUrl() + '#catalog-search');

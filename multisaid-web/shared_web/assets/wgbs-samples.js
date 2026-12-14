@@ -132,12 +132,6 @@
             const s=meta?.samples?.[id], study=meta?.studies?.[r.study], m=r.metrics;
             const nav=node('aside',null,'mi-index'), links=node('nav');
             analysisNavigation(nav,links);
-            const hero=node('section',null,'mi-hero'); hero.id='overview';
-            const inner=node('div',null,'mi-inner'), title=node('div'), eyebrow=node('p','Dataset ','mi-eyebrow');
-            eyebrow.append(node('code',r.study));
-            title.append(eyebrow,node('h1',s?.title || r.sample),node('p',[r.sample,s?.tissue,s?.condition,'Scientific review '+(m['Public review'] || 'not reported')].filter(Boolean).join(' · '),'mi-subtitle'));
-            inner.append(title,facts([['CpGs ≥5× · original QC',m['CpGs ≥5×']?.toLocaleString('en-US') || 'Not reported'],['Species',r.species],['Assembly',r.reference],['Study',r.study],['Assay','WGBS']], 'mi-hero-facts'));
-            hero.append(inner);
             const content=node('div',null,'mi-content'), studyCard=node('section',null,'mi-study');
             function studyRow(label,value) {
                 if (!value) return;
@@ -155,7 +149,7 @@
             const qc=node('section',null,'mi-qc'); qc.append(node('h2','Metadata & QC'));
             qc.id='wg-library-qc';
             const entries=Object.entries(m).map(([key,v])=>[key,typeof v==='number' ? v.toLocaleString('en-US',{maximumFractionDigits:3}) : v]);
-            qc.append(facts([['Tissue',s?.tissue],['Condition',s?.condition],...entries],'mi-facts'));
+            qc.append(facts([['Submitted title',s?.title || r.sample],['Tissue',s?.tissue],['Condition',s?.condition],...entries],'mi-facts'));
             if (s?.characteristics?.length) {
                 const extra=node('details'), ul=node('ul');
                 for (const t of s.characteristics) ul.append(node('li',t));
@@ -166,7 +160,13 @@
             for (const [key,title] of sections.slice(1)) {
                 const panel=node('section',null,'wg-panel');panel.id=key; panel.append(node('h2',title));content.append(panel);panels[key]=panel;
             }
-            host.classList.add('wg-detail');host.replaceChildren(nav,hero,content);
+            const hero=window.makeEpigenomicsOverview({
+                nav, id:r.sample, species:r.species, study, accession:r.study,
+                condition:s?.condition, tissue:s?.tissue, technology:'WGBS', sampleTitle:s?.title,
+                brief:studyCard, facts:[['CpGs ≥5× · original',m['CpGs ≥5×']?.toLocaleString('en-US')],
+                    ['Tissue',s?.tissue],['Assembly',r.reference]],
+            });
+            host.classList.add('wg-detail');host.replaceChildren(hero,nav,content);
             window.renderWgbsQuality?.(qc,r);
             document.title=r.sample+' · '+r.study+' | MultiSAID';
             document.querySelector('#inventory-find-dataset')?.addEventListener('click',()=>location.assign(backHref()+'#catalog-search'));
