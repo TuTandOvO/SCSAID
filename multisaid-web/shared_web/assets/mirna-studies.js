@@ -280,7 +280,7 @@
       host.onclick = (e) => {
         const b = e.target.closest('button');
         if (!b) return;
-        if (b.hasAttribute('data-csv')) csv(id, sorted, undefined, options.credit);
+        if (b.hasAttribute('data-csv')) csv(options.filename || id, sorted, undefined, options.credit);
         else if (b.dataset.sort) {
           state.dir = k === b.dataset.sort ? -state.dir : 1;
           state.sort = b.dataset.sort;
@@ -316,8 +316,8 @@
       mirnas: 'picked term offset',
       gene: 'picked term offset',
       score: 'picked term offset',
-      collection: 'term',
-      analysis: 'axis search focus',
+      collection: 'term termSearch',
+      analysis: 'axis search focus picked term mirnas gene termSearch qcut',
       reset: 'gene mirnas score picked term offset termSearch qcut',
     };
     for (const k of (clears[key] || '').split(' ')) delete p[k];
@@ -1210,7 +1210,7 @@
       '<small>' + Math.round(value * 100) + '%</small>',
     );
   }
-  function networkGraph(rows, p) {
+  function networkGraph(rows, p, consensusMode=false) {
     if (!rows.length) return empty('No edges match the selected direction, evidence and filters.');
     const limit = [12, 24, 40, 100].includes(+p.edgeCount) ? +p.edgeCount : 12;
     const shown = rows.slice(0, limit);
@@ -1239,7 +1239,7 @@
         txt(X+10,y+4,short(name,narrow?10:32),'start')+'</g>';
     }
     const scale = Math.max(.75,Math.min(+p.zoom||1,3));
-    return note('First '+shown.length+' edges on this page. Select a miRNA to narrow the query or a gene to inspect evidence. GO follows the current filters. Archived pathway statistics use the full comparison.')+
+    return note(consensusMode ? 'First '+shown.length+' matching edges. Select a miRNA to filter or a gene to inspect its evidence. GO and KEGG use the full archived target group.' : 'First '+shown.length+' edges on this page. Select a miRNA to narrow the query or a gene to inspect evidence. GO follows the current filters. Archived pathway statistics use the full comparison.')+
       tools(menu('edgeCount','Edges in graph',[12,24,40,100],limit),zoom('zoom',scale))+
       svg('miRNA and target gene network',w,h,body,scale);
   }
@@ -1671,9 +1671,121 @@
       ],
     };
   }
+  // Only the retained consensus analyses have archived network / enrichment sets.
+  const consensus = {
+    psoriasis_whole_paired: 'Psoriasis · paired whole skin',
+    psoriasis_skin_exact: 'Psoriasis · skin layers',
+    psoriasis_three_whole: 'Psoriasis · three whole-skin studies',
+    mouse_age: 'Mouse · aging',
+    mouse_Zswim8: 'Mouse · Zswim8',
+  };
+  function crossTabs(view) {
+    return tools(...[['','Concordance'],['network','Regulatory network'],['terms','GO & KEGG']].map(
+      ([id,label])=>'<button type="button" '+set('xview',id)+' aria-pressed="'+(view===id)+'">'+label+'</button>'));
+  }
+  const archiveBase = '/data/assay-supplement/20261214-v1/';
+  const archiveCache = new Map();
+  async function archived(file) {
+    if (!archiveCache.has(file)) {
+      const response = await fetch(archiveBase+file,{headers:{Accept:'application/json'}});
+      if (!response.ok || !response.headers.get('content-type')?.includes('json')) throw Error();
+      const data = await response.json();
+      if (archiveCache.size >= 6) archiveCache.delete(archiveCache.keys().next().value);
+      archiveCache.set(file,data);
+    }
+    return archiveCache.get(file);
+  }
+  async function consensusResults(c, analysis, p) {
+    const view = p.xview;
+    const edges = view==='network';
+    const direction = p.direction==='down'?'down':'up';
+    const predicted = p.evidence==='computational_prediction';
+    const evidence = predicted?'computational_prediction':'experimental_reporter';
+    const collection = p.collection==='KEGG'?'KEGG':'GO';
+    const header = panel('Cross-study analysis',tools(
+      menu('analysis','Archived analysis',c.cross.filter(a=>Object.hasOwn(consensus,a.id)).map(a=>[a.id,consensus[a.id]]),analysis.id),
+      menu('direction','Shared direction',[['up','Up'],['down','Down']],direction),
+      menu('evidence','Target evidence',[
+        ['experimental_reporter','Reporter-supported'],['computational_prediction','Predicted · miRDB v6']
+      ],evidence),
+    ) + flag(analysis.level) + note(esc(analysis.note)) + crossTabs(view));
+    const title = edges?'Consensus target network':'Consensus enrichment';
+    const result = (body, after=[])=>({html:header+panel(title,body),after});
+    let group,rows,credits;
+    try {
+      const index = await archived('mirna.json');
+      if(index.version!==c.release) throw Error();
+      credits = index.credits;
+      const analysisData = index.analyses.find(a=>a.id===analysis.id);
+      group = analysisData.groups.find(g=>g.direction===direction && g.evidence===evidence);
+      if (!group.edges) return result(empty('No mature miRNA with mapped targets was retained for this direction and evidence family. Choose another direction or evidence family.'));
+      const n = edges?group.edges:group[collection].tested;
+      if (!n) return result(empty('No terms were tested for this selection.'));
+      const file = edges?group.edgeFile:group[collection].file;
+      if (file!=='mirna/'+analysis.id+'-'+direction+'-'+evidence+'-'+(edges?'edges':collection)+'.json') throw Error();
+      rows = (await archived(file)).rows;
+      if (rows.length!==n || rows.some(r=>r.evidence!==evidence || r.direction!==direction ||
+        (!edges && r.collection!==collection))) throw Error();
+    } catch {
+      archiveCache.clear();
+      return result(empty('The selected archive could not be loaded. The concordance table is still available.')+
+        action('xview',view,'Retry'));
+    }
+    const filename = [analysis.id,direction,evidence,edges?'edges':collection].join('-');
+    if (edges) {
+      const matching=rows.filter(r=>(!p.mirnas || p.mirnas===r.MIMAT) && contains(
+        [r.mature_name,r.MIMAT,r.target_symbol,r.target_entrez].join(' '),p.gene||''));
+      const picked=matching.find(r=>r.target_entrez===p.picked)||matching[0];
+      const detail=picked?'<h3>'+esc(picked.target_symbol||picked.target_entrez)+'</h3>'+
+        tools('<a href="https://www.ncbi.nlm.nih.gov/gene/'+encodeURIComponent(picked.target_entrez)+'" target="_blank" rel="noopener">Entrez '+esc(picked.target_entrez)+'</a>',
+          action('gene',picked.target_entrez,'Filter to gene'))+
+        note(esc(picked.mature_name+' · '+picked.MIMAT+' · '+pretty(picked.source)+
+          (predicted?' · score '+fmt(picked.score):picked.pmids?' · PMID '+picked.pmids:''))) : '';
+      const controls = tools(field('gene','miRNA, gene or ID',p.gene||''),
+        p.mirnas?action('mirnas','','Remove '+p.mirnas):'', action('reset','','Reset filters'),
+        flag(matching.length.toLocaleString()+' of '+group.edges.toLocaleString()+' edges'));
+      return result(controls + note('These reference interactions involve miRNAs with a shared direction across studies. They do not establish regulation in the sampled tissue.')+
+        '<details><summary>Evidence sources</summary>'+note(esc(credits.targets))+'</details>'+
+        networkGraph(matching,p,true)+detail+'<div id="mr-consensus-edges"></div>',[
+        ()=>table('mr-consensus-edges',matching,{
+          filename,credit:credits.targets,
+          keys:['mature_name','MIMAT','target_symbol','target_entrez','source',predicted?'score':'pmids'],
+          labels:{mature_name:'Mature miRNA',target_symbol:'Target',target_entrez:'Entrez',pmids:'PMIDs'},
+          active:r=>r===picked,
+          render:{mature_name:r=>action('mirnas',r.MIMAT,r.mature_name),target_symbol:r=>action('picked',r.target_entrez,r.target_symbol||r.target_entrez)},
+        }),
+      ]);
+    }
+    const kegg=collection==='KEGG';
+    const stats=group[collection];
+    const threshold=num(p.qcut)&&+p.qcut>=0&&+p.qcut<=1 ? +p.qcut : 1;
+    const matching=rows.filter(r=>r.bh_fdr<=threshold && contains(r.term+' '+pretty(r.name||''),p.termSearch||''));
+    const selected=matching.find(r=>r.term===p.term)||matching[0];
+    const plotted=matching.filter(r=>r.overlap>0).slice(0,20).map(r=>({...r,name:r.name||r.term}));
+    const detail=selected?'<h3>'+esc(pretty(selected.name||selected.term))+'</h3>'+
+      note('Overlap '+selected.overlap+' of '+selected.query_n+' query genes · '+selected.term_n+' of '+selected.background_n+' background genes · BH '+fmt(selected.bh_fdr))+
+      '<a target="_blank" rel="noopener" href="'+(kegg?'https://www.kegg.jp/pathway/':'https://amigo.geneontology.org/amigo/term/')+
+      encodeURIComponent(selected.term)+'">'+esc(selected.term)+' ↗</a>':'';
+    return result(tools(menu('collection','Collection',['GO','KEGG'],collection),
+      cutoff('qcut','Maximum BH FDR',threshold),field('termSearch',kegg?'Pathway ID':'Term or GO ID',p.termSearch||''))+
+      note(stats.tested.toLocaleString()+' terms tested · '+stats.passing.toLocaleString()+' at BH < 0.05. Archived statistics use the complete target group, independent of network filters.')+
+      '<details><summary>Source and attribution</summary>'+note(esc(credits[collection]))+'</details>'+
+      (plotted.length?termPlot(plotted,p):matching.length?note('The matching terms have no overlapping targets.'):'')+
+      detail+'<div id="mr-consensus-terms"></div>',[
+      ()=>table('mr-consensus-terms',matching,{
+        filename,credit:credits[collection],
+        keys:['term',...(kegg?[]:['name']),'overlap','fold_enrichment','p','bh_fdr'],
+        labels:{term:kegg?'Pathway':'GO ID',name:'Term',fold_enrichment:'Fold enrichment',p:'P',bh_fdr:'BH FDR'},
+        active:r=>r===selected,
+        render:{term:r=>action('term',r.term,r.term),name:r=>esc(pretty(r.name))},
+      }),
+    ]);
+  }
   async function cross(c, p) {
     const analysis = c.cross.find((r) => r.id === (p.analysis || c.cross[0].id));
     if (!analysis) throw Error('Unknown or retired analysis.');
+    const available = Object.hasOwn(consensus,analysis.id);
+    if (available && ['network','terms'].includes(p.xview)) return consensusResults(c,analysis,p);
     const data = await read('cross', { analysis: analysis.id });
     const rows = data.rows.filter((r) => contains(Object.values(r).join(' '), p.search || ''));
     const keys = Object.keys(data.rows[0] || {}),
@@ -1701,13 +1813,14 @@
           'Archived analysis',
           c.cross.map((r) => [
             r.id,
-            r.id === 'wounds' ? 'Wounds · paired miRNA–mRNA evidence' : pretty(r.id),
+            r.id === 'wounds' ? 'Wounds · paired miRNA–mRNA evidence' : consensus[r.id] || pretty(r.id),
           ]),
           analysis.id,
         ),
         field('search', 'Search all fields', p.search || ''),
         axis ? menu('axis', 'Comparison axis', axes, axis) : '',
       ) +
+        (available ? crossTabs('') : '') +
         flag(analysis.level) +
         '<details><summary>Original review note</summary><p lang="en">' +
         esc(analysis.note) +
@@ -1956,8 +2069,22 @@
     }
     if (tab==='cross-study') {
       section(panels[0],'comparison','Across studies');
-      section(panels[1],'joint','Paired miRNA–mRNA');
-      if (!panels[1]) {
+      const supplement = find('Cross-study analysis');
+      if (supplement) {
+        supplement.classList.add('mr-scope');
+        const edges = $('mr-consensus-edges');
+        const terms = $('mr-consensus-terms');
+        const graphic = panels[1].querySelector(':scope > .mr-scroll');
+        if (edges || terms) {
+          section(panels[1],edges?'consensus-network':'consensus-enrichment',edges?'Target network':'GO & KEGG');
+          if (graphic) {
+            if (terms) graphic.before(graphic.nextElementSibling);
+            split(graphic,edges || terms,edges?'Selected gene':'Selected term');
+          }
+          shortcuts.push([(edges||terms).id,'Results table']);
+        }
+      } else section(panels[1],'joint','Paired miRNA–mRNA');
+      if (!panels[1] || supplement) {
         const joint = node('a','mr-action','Paired miRNA–mRNA');
         joint.href=path+'?tab=cross-study&analysis=wounds#joint';
         header.append(joint);
