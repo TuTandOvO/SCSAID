@@ -77,18 +77,43 @@
     }
     return;
   }
-  main.prepend(nav,work);
-  if (tab === 'browser' || !Object.hasOwn(tabs, tab)) return;
-  // Detach the catalog before its script normalizes the URL. The study view
-  // owns its own query parameters, including study and layer identifiers.
-  main.querySelector('[data-mirna-catalog]')?.remove();
-  main.classList.add('mr-study');
-  nav.querySelector('[data-tab=browser]').textContent='←  Sample Browser';
-  nav.querySelector('[data-tab=studies]').before(Object.assign(document.createElement('p'),{textContent:'Study analysis'}));
-  nav.querySelector('[data-tab=targets]').before(Object.assign(document.createElement('p'),{textContent:'Regulation'}));
+  // The study index and sample browser share the same navigation as each analysis.
+  const browser = tab === 'browser' || !Object.hasOwn(tabs,tab);
+  main.classList.add('mr-layout',browser ? 'mr-library' : 'mr-study');
+  const icon = name => '<svg class="concept-icon" width="16" height="16" aria-hidden="true"><use href="/assets/vellum-icons.svg#'+name+'"></use></svg>';
+  const icons={browser:'specimen-card',studies:'library-stack',expression:'expression-bars',
+    differential:'differential-bars',targets:'regulatory-network','cross-study':'integrated-embedding'};
+  for (const a of nav.children) {
+    a.insertAdjacentHTML('afterbegin',icon(icons[a.dataset.tab]));
+    if(browser && a.dataset.tab==='browser')a.setAttribute('aria-current','page');
+  }
+  nav.querySelector('[data-tab=browser]').before(Object.assign(document.createElement('p'),{textContent:'Browse'}));
+  nav.querySelector('[data-tab=expression]').before(Object.assign(document.createElement('p'),{textContent:'Analyses'}));
   nav.querySelector('[data-tab=cross-study]').before(Object.assign(document.createElement('p'),{textContent:'Integration'}));
-  const current=nav.querySelector('[aria-current]');
-  if(current)nav.scrollLeft=Math.max(0,current.offsetLeft-nav.clientWidth/3);
+  const toggle=document.createElement('button');
+  toggle.type='button';
+  toggle.className='mr-menu';
+  toggle.setAttribute('aria-expanded','false');
+  toggle.setAttribute('aria-controls','mr-nav');
+  toggle.innerHTML='<span aria-hidden="true">☰</span> microRNA analyses';
+  function closeNav(focus=false) {
+    toggle.setAttribute('aria-expanded','false');
+    if(focus)toggle.focus({preventScroll:true});
+  }
+  toggle.onclick=()=>{
+    const open=toggle.getAttribute('aria-expanded')!=='true';
+    toggle.setAttribute('aria-expanded',String(open));
+    if(open)nav.querySelector('[aria-current="page"]')?.focus({preventScroll:true});
+  };
+  document.addEventListener('keydown',e=>{
+    if(e.key==='Escape' && toggle.getAttribute('aria-expanded')==='true')closeNav(true);
+  });
+  document.addEventListener('click',e=>{
+    if(!toggle.contains(e.target) && (!nav.contains(e.target) || e.target.closest('a')))closeNav();
+  });
+  main.prepend(toggle,nav,work);
+  if(browser)return;
+  main.querySelector('[data-mirna-catalog]')?.remove();
   work.hidden = false;
   document.title = tabs[tab] + ' | microRNA | MultiSAID';
   const events = work;
@@ -203,6 +228,11 @@
     a.click();
     setTimeout(() => URL.revokeObjectURL(a.href), 30000);
   }
+  const columnName = key => ({
+    id:'ID',accession:'Accession',gsm:'GSM',mirna:'miRNA',mature_name:'Mature miRNA',
+    mature_id:'Mature ID',target_entrez:'Entrez ID',target_symbol:'Target',pmids:'PMIDs',
+    bh_fdr:'BH FDR',p:'P value',q:'Adjusted P',gsm_id:'GSM ID',score_type:'Score type'
+  })[key] || pretty(key).replace(/^[a-z]/,c=>c.toUpperCase());
   const tableState = new Map();
   function table(id, rows, options = {}) {
     const host = $(id);
@@ -236,7 +266,7 @@
             '"><button data-sort="' +
             esc(key) +
             '">' +
-            esc(options.labels?.[key] || pretty(key)) +
+            esc(options.labels?.[key] || columnName(key)) +
             (key !== k ? '' : state.dir > 0 ? ' ↑' : ' ↓') +
             '</button></th>',
         )
@@ -368,7 +398,9 @@
     clearTimeout(timer);
     timer = setTimeout(() => change(el.dataset.key, el.value, true), 250);
   });
-  window.addEventListener('popstate', (event) => {
+  let renderedQuery;
+  window.addEventListener('popstate', () => {
+    if (location.search === renderedQuery) return;
     clearTimeout(timer);
     tableState.clear();
     render();
@@ -775,6 +807,9 @@
           value: r.values[focus.i],
         })),
         {
+          keys: ranked.every(r => r.id === r.name)
+            ? ['name', 'accession', 'value']
+            : ['name', 'accession', 'id', 'value'],
           labels: { value: focus.gsm },
           active: (r) => r.id === chosen.id,
           render: { name: (r) => action('mirna', r.id, r.name) },
@@ -823,7 +858,9 @@
       const bars = ranked.slice(0, 10);
       if (!bars.includes(chosen)) bars.push(chosen);
       const [min, max] = extent([0, ...bars.map((r) => r.values[focus.i])]),
-        X = (v) => 196 + (326 * (v - min)) / (max - min);
+        plotWidth = window.matchMedia('(max-width: 540px)').matches ? 352 : 464,
+        labelX = 140,
+        X = (v) => labelX + ((plotWidth - labelX - 83) * (v - min)) / (max - min);
       html += panel(
         'Expression profile',
         (p.mirna && !exact(chosen, p.mirna)
@@ -833,13 +870,17 @@
           esc(chosen.name) +
           '</h3>' +
           reference +
-          note(esc([chosen.accession, chosen.id, data.unit].filter(Boolean).join(' · '))) +
+          note(esc([
+            identifiers.join(',') === (chosen.accession || '').replace(/[,;] */g, ',') ? '' : chosen.accession,
+            chosen.id === chosen.name ? '' : chosen.id,
+            data.unit,
+          ].filter(Boolean).join(' · '))) +
           '<div class="mr-grid"><div><h3>Highest values in ' +
           esc(focus.gsm) +
           '</h3>' +
           svg(
             'Top ten features and selection',
-            625,
+            plotWidth,
             bars.length * 29 + 15,
             bars
               .map((r, i) => {
@@ -852,7 +893,7 @@
                   '><title>' +
                   esc(r.name + ' · ' + fmt(v)) +
                   '</title>' +
-                  txt(188, y + 14, short(r.name), 'end') +
+                  txt(labelX - 6, y + 14, short(r.name, 19), 'end') +
                   '<rect x="' +
                   Math.min(x, X(0)) +
                   '" y="' +
@@ -862,7 +903,7 @@
                   '" height="20" fill="' +
                   (r === chosen ? '#17639a' : '#8ab8d3') +
                   '"/>' +
-                  txt(532, y + 14, fmt(v), 'start') +
+                  txt(plotWidth - 3, y + 14, fmt(v), 'end') +
                   '</g>'
                 );
               })
@@ -984,7 +1025,11 @@
     const id = p.study || supplied?.study || 'GSE245676';
     const list = c.contrasts.filter((r) => r.study === id);
     const item = p.contrast ? list.find((r) => r.version === p.contrast) : list[0];
-    const choices = list.map((r) => [r.version, r.case + ' vs ' + r.reference + ' · ' + r.version]);
+    const choices = list.map((r) => {
+      const same = list.filter(x=>x.case===r.case && x.reference===r.reference);
+      const name = pretty(r.case)+' vs '+pretty(r.reference);
+      return [r.version,same.length>1?name+' · '+r.version:name];
+    });
     const controls = tools(
       menu(
         'study',
@@ -1952,6 +1997,126 @@
     }
     columns.append(inspection);
   }
+  window.addEventListener('hashchange',()=>{
+    for(const a of nav.querySelectorAll('.mr-jump'))a.classList.toggle('is-section',location.hash===a.hash);
+  });
+  function polishWorkspace() {
+    const scopes=[...work.querySelectorAll(':scope > .mr-scope')];
+    const source=scopes[0];
+    for(const select of work.querySelectorAll('select'))select.title=select.selectedOptions[0]?.textContent||'';
+    if(tab==='studies'){
+      const panel=$('mr-studies').parentNode;
+      panel.classList.add('mr-index');
+      const counts=panel.querySelector('.mr-counts');
+      panel.before(counts);
+      counts.classList.add('mr-overall');
+      for(const span of counts.children) {
+        const [value,...name]=span.textContent.split(' ');
+        span.replaceChildren(node('strong','',value),node('span','',name.join(' ')));
+      }
+      const search=panel.querySelector('[type=search]');
+      search.placeholder='Accession, title or topic';
+      panel.querySelector('h2').textContent='Find a study';
+      panel.querySelector('.mr-note').textContent='Select a study for sample QC and exclusions, or open its profiles, matrices or comparisons directly.';
+    }
+    if(source) {
+      const tools=source.querySelector(':scope > .mr-tools');
+      if(tab==='expression'){
+        source.querySelector('h2').textContent='Study and expression source';
+        const meta=source.querySelector('details');
+        const study=source.querySelector(':scope > p:not(.mr-note)');
+        const qc=source.querySelector(':scope > .mr-note');
+        if(meta && study && qc){
+          meta.querySelector('summary').after(study,qc);
+          meta.querySelector('summary').textContent='Study metadata, QC and exclusions';
+          source.append(meta);
+        }
+        const measures=source.querySelector('.mr-measures');
+        if(measures) {
+          const sample=measures.querySelector('[data-key=sample]')?.parentElement;
+          const search=measures.querySelector('[data-key=search]');
+          if(sample)sample.setAttribute('class','mr-sample-filter');
+          if(search)search.placeholder='miRNA or MIMAT ID';
+        }
+      }
+      if(['targets','differential'].includes(tab)){
+        const detail=source.querySelector('details');
+        const label=source.querySelector(':scope > b');
+        if(label && detail) {
+          const flag=source.querySelector('.mr-flag');
+          const row=node('div','mr-context');
+          if(flag)row.append(flag);
+          row.append(label);
+          detail.before(row);
+        }
+        if(tab==='targets' && scopes.length>1){
+          const filters=scopes[1];
+          const primary=filters.querySelector('.mr-tools');
+          const second=filters.querySelector('.mr-tools:has(a[href*="cross-omics"])');
+          const methods=filters.querySelector('.mr-methods');
+          const controls=node('div','mr-disclosures');
+          if(primary) {
+            primary.classList.add('mr-subfilters');
+            source.append(primary);
+          }
+          const choices=filters.querySelector('#mr-choices');
+          if(choices)source.append(choices);
+          for(const element of [...filters.children]){
+            if(element.tagName!=='H2' && element!==methods && element!==second &&
+                (element.textContent.trim() || element.children.length))source.append(element);
+          }
+          if(detail)controls.append(detail);
+          if(methods)controls.append(methods);
+          if(second)controls.append(second);
+          source.append(controls);
+          filters.remove();
+        }
+      }
+      if(tools)tools.classList.add('mr-primary-filters');
+    }
+    for(const panel of work.querySelectorAll('.mr-panel')){
+      const zoom=panel.querySelector(':scope > .mr-tools:has(button[data-set=zoom],button[data-set=termZoom])');
+      if(zoom){
+        const head=panel.querySelector('h2');
+        const row=node('div','mr-plot-head');
+        head.before(row);
+        row.append(head,zoom);
+      }
+      const modes=panel.querySelector(':scope > .mr-tools:has([data-set=xview])');
+      if(modes)modes.classList.add('mr-segments');
+      const chart=panel.querySelector(':scope > .mr-columns');
+      if(chart && ['target-network','consensus-network'].includes(panel.id)){
+        const notes=[...panel.querySelectorAll(':scope > .mr-note')];
+        for(const note of notes)chart.after(note);
+      }
+    }
+    const matrix=$('mr-rank');
+    if(matrix){
+      const profile=work.querySelector('.mr-profile');
+      const key=profile?.querySelector(':scope > h3');
+      const action=profile?.querySelector(':scope > a');
+      if(key && action){
+        const row=node('div','mr-feature');
+        key.before(row);
+        row.append(key,action);
+      }
+    }
+    const joint=$('joint');
+    if(joint && $('mr-cross')){
+      const summary=$('mr-cross');
+      const detail=node('details','mr-methods');
+      summary.before(detail);
+      detail.append(node('summary','','Show measured edges by contrast and evidence'),summary);
+    }
+    for(const field of work.querySelectorAll('input[type=search]')){
+      if(!field.placeholder)field.placeholder=field.parentNode.firstChild.textContent.trim();
+    }
+    for(const span of work.querySelectorAll('.mr-counts:not(.mr-overall) span')) {
+      const m=span.textContent.match(/^([0-9,]+) (.+)$/);
+      if(m)span.replaceChildren(node('strong','',m[1]),' '+m[2]);
+    }
+  }
+
   function organize(c, p) {
     work.dataset.module = tab;
     const panels = [...work.querySelectorAll(':scope > .mr-panel')];
@@ -1960,10 +2125,10 @@
     const header = work.querySelector('.mr-heading-actions');
     const study = work.querySelector('[data-key=study]')?.value;
     const counts = c.contrasts.filter(r=>r.study===study).length;
-    if (study && records.some(r=>r.study===study)) {
+    if (study) {
       const sampleLink = node('a','mr-inline-link',study+' samples');
       sampleLink.href = path+'?'+new URLSearchParams({study});
-      header.append(sampleLink);
+      if(records.some(r=>r.study===study))header.append(sampleLink);
       if (tab==='expression' && counts) {
         const toDE = node('a','mr-action','Compare groups');
         toDE.href = path+'?'+new URLSearchParams({tab:'differential',study});
@@ -2014,6 +2179,8 @@
           const across = grid.lastElementChild;
           const conditions = node('section','mr-panel mr-conditions');
           conditions.append(node('h2','','Expression by condition'),across);
+          const explanation = grid.nextElementSibling;
+          if(explanation?.classList.contains('mr-note')) conditions.append(explanation);
           across.querySelector('h3').textContent = profile.querySelector('h3').textContent;
           group.after(conditions);
           section(group,'profile','Profile & matrix');
@@ -2100,14 +2267,20 @@
       }
     }
     for (const a of nav.querySelectorAll('[data-jump]')) a.remove();
-    let after = nav.querySelector('[aria-current]');
+    let after = nav.querySelector('[aria-current=page]');
     for (const [id,label] of shortcuts) {
       const a = node('a','mr-jump',label);
       a.dataset.jump=id;
       a.href='#'+id;
+      a.classList.toggle('is-section',location.hash===a.hash);
+      a.onclick=()=>{
+        const dest=$(id);
+        if(dest){dest.tabIndex=-1;dest.focus({preventScroll:true});}
+      };
       after.after(a);
       after=a;
     }
+    polishWorkspace();
     for (const chart of work.querySelectorAll('svg[data-chart-scale]')) {
       const v = chart.viewBox.baseVal;
       const scale = Number(chart.dataset.chartScale) || 1;
@@ -2133,6 +2306,7 @@
   });
 
   async function render() {
+    renderedQuery=location.search;
     const token = ++revision,
       p = params();
     if (!p.study && p.cohort) p.study = p.cohort;

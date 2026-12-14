@@ -107,7 +107,7 @@
         if (selected && !rows.includes(selected)) rows.push(selected);
         const width = Math.max(210, host.clientWidth);
         const left = Math.min(145, Math.round(width * .38));
-        const right = width - 26, top = 10, bottom = top + rows.length * 24;
+        const right = width - (width >= 420 ? 52 : 26), top = 10, bottom = top + rows.length * 24;
         const tickSize = ranked[0].value > 10 ? 5 : 2;
         const max = Math.max(tickSize, Math.ceil(ranked[0].value / tickSize) * tickSize);
         const x = value => left + (right - left) * value / max;
@@ -127,6 +127,7 @@
             row.append(svg('title', {}, item.names + ' · ' + decimal.format(item.cpm) + ' CPM'),
                 svg('text', {x: left - 6, y: y + 16, 'text-anchor': 'end'}, label),
                 svg('rect', {x: left, y: y + 3, width: x(item.value) - left, height: 17}));
+            if (width >= 420) row.append(svg('text', {x:x(item.value)+7, y:y+16, class:'mp-bar-value'},item.value.toFixed(2)));
             row.addEventListener('click', () => select(item));
             row.addEventListener('keydown', event => {
                 if (event.key === 'Enter' || event.key === ' ') {
@@ -389,29 +390,39 @@
                     }
                     const visible = rows.slice(0,10);
                     const frame = node('div',undefined,'mp-chart-frame');
-                    const plot = svg('svg',{class:'mp-chart',viewBox:'0 0 820 '+(visible.length*30+54),role:'group','aria-label':isGO?'GO terms for selected mature accession':'Linked reference targets'});
                     const max = Math.max(...visible.map(r=>Number(r.fold_enrichment)||0),1);
-                    const mid = 23+15*visible.length;
-                    if (!isGO) plot.append(svg('text',{x:183,y:mid,'text-anchor':'end'},accession),svg('circle',{cx:198,cy:mid-4,r:7,fill:'#245f90'}));
-                    for (const [i,r] of visible.entries()) {
-                        const y=24+30*i;
-                        const item=svg('a',{href:link(fragment,isGO?{term:r.term}:{picked:r.target_entrez})});
-                        if (isGO) {
-                            const title=r.name.replace(/^GO[A-Z]+_/,'').replaceAll('_',' ').toLowerCase();
-                            item.append(svg('title',{},title+' · '+r.term+' · BH '+r.bh_fdr),
-                                svg('text',{x:378,y:y+4,'text-anchor':'end'},title.length>46?title.slice(0,45)+'…':title),
-                                svg('rect',{x:392,y:y-7,width:267*Number(r.fold_enrichment)/max,height:14,fill:r.bh_fdr<.05?'#286c9e':'#94bacc'}),
-                                svg('text',{x:681,y:y+4},'BH '+Number(r.bh_fdr).toPrecision(3)));
-                        } else {
-                            item.append(svg('title',{},r.mature_name+' → '+r.target_symbol+' · '+r.source),
-                                svg('path',{d:'M198 '+(mid-4)+' C 315 '+(mid-4)+' 339 '+y+' 452 '+y,stroke:'#89a9bd',fill:'none'}),
-                                svg('circle',{cx:452,cy:y,r:5,fill:'#178374'}),svg('text',{x:467,y:y+4},r.target_symbol||r.target_entrez),
-                                svg('text',{x:615,y:y+4},pred?'Score '+Number(r.score).toFixed(2):r.source.replaceAll('_',' ')));
+                    const screen = matchMedia('(max-width:700px)');
+                    const draw = () => {
+                        const small = screen.matches;
+                        const step = small ? 40 : 30;
+                        const plot = svg('svg',{class:'mp-chart',viewBox:'0 0 '+(small?326:820)+' '+(visible.length*step+54),role:'group','aria-label':isGO?'GO terms for selected mature accession':'Linked reference targets'});
+                        const mid = 24+step*(visible.length-1)/2;
+                        const start = small ? 109 : 198, end = small ? 150 : 452;
+                        if (!isGO) plot.append(svg('text',{x:start-12,y:mid+4,'text-anchor':'end'},accession),
+                            svg('circle',{cx:start,cy:mid,r:7,fill:'#245f90'}));
+                        for (const [i,r] of visible.entries()) {
+                            const y=24+step*i;
+                            const item=svg('a',{href:link(fragment,isGO?{term:r.term}:{picked:r.target_entrez})});
+                            if (isGO) {
+                                const title=r.name.replace(/^GO[A-Z]+_/,'').replaceAll('_',' ').toLowerCase();
+                                const limit=small?40:46;
+                                item.append(svg('title',{},title+' · '+r.term+' · BH '+r.bh_fdr),
+                                    svg('text',{x:small?2:378,y:small?y-8:y+4,'text-anchor':small?'start':'end'},title.length>limit?title.slice(0,limit-1)+'…':title),
+                                    svg('rect',{x:small?2:392,y:small?y:y-7,width:(small?205:267)*Number(r.fold_enrichment)/max,height:small?11:14,fill:r.bh_fdr<.05?'#286c9e':'#94bacc'}),
+                                    svg('text',{x:small?218:681,y:small?y+10:y+4},'BH '+Number(r.bh_fdr).toPrecision(3)));
+                            } else {
+                                item.append(svg('title',{},r.mature_name+' → '+r.target_symbol+' · '+r.source),
+                                    svg('path',{d:'M'+start+' '+mid+' C '+(small?123:315)+' '+mid+' '+(small?131:339)+' '+y+' '+end+' '+y,stroke:'#89a9bd',fill:'none'}),
+                                    svg('circle',{cx:end,cy:y,r:5,fill:'#178374'}),svg('text',{x:end+13,y:y+4},r.target_symbol||r.target_entrez),
+                                    svg('text',{x:small?end+13:615,y:small?y+18:y+4,class:'mp-source'},pred?'Score '+Number(r.score).toFixed(2):r.source.replaceAll('_',' ')));
+                            }
+                            plot.append(item);
                         }
-                        plot.append(item);
-                    }
-                    if (isGO) plot.append(svg('text',{x:392,y:visible.length*30+35},'Fold enrichment · 0 to '+max.toPrecision(3)));
-                    frame.append(plot);
+                        if (isGO) plot.append(svg('text',{x:small?2:392,y:visible.length*step+35},'Fold enrichment · 0 to '+max.toPrecision(3)));
+                        frame.replaceChildren(plot);
+                    };
+                    screen.addEventListener('change',draw,{signal:controller.signal});
+                    draw();
                     pending.replaceWith(frame,node('p',isGO?
                       'Top '+visible.length+' of '+rows.length.toLocaleString()+' overlapping GO terms · '+data.summary.terms_BH05+' at BH < 0.05. Dark bars pass this threshold. Background and methods are in the full results.':
                       'First '+visible.length+' of '+data.total.toLocaleString()+' matching edges in source order. Select a gene to inspect its evidence.','mp-hint'));
@@ -457,8 +468,10 @@
         const detail = box('miRNA Detail');
         const facts = node('dl', undefined, 'mp-facts');
         const actions = node('div', undefined, 'mp-actions');
+        const selectedLabel = node('h4',null,'mp-selected');
+        selectedLabel.setAttribute('aria-live','polite');
         const detailControls = node('div');
-        detail.append(facts, actions, detailControls);
+        detail.append(selectedLabel, facts, actions, detailControls);
         const initial = new URLSearchParams(location.search).get('mirna')?.toLowerCase() || '';
         const matches = initial ? ranked.filter(item => item.cluster.toLowerCase() === initial ||
             [...item.names.split(','), ...item.accessions.split(',')].some(value => value.trim().toLowerCase() === initial)) : [];
@@ -489,7 +502,8 @@
                 drawPlot(plot, ranked, null, choose);
                 return;
             }
-            const values = {'Mature miRNA': selected.names, Accession: selected.accessions, 'Sequence cluster': selected.cluster,
+            selectedLabel.textContent = selected.names;
+            const values = {Accession: selected.accessions, 'Sequence cluster': selected.cluster,
                 Sample: record.id, 'Mature reads': integer.format(selected.reads), CPM: decimal.format(selected.cpm),
                 'log₂(CPM + 1)': selected.value.toFixed(3)};
             facts.replaceChildren();
@@ -542,6 +556,9 @@
             fragments.append(row);
         }
         body.append(fragments);
+        const matchedCount = node('span',integer.format(ranked.length)+' detected','mp-found');
+        matchedCount.setAttribute('role','status');
+        search.placeholder='miRNA, MIMAT or cluster';
         search.addEventListener('input', () => {
             const q = search.value.trim().toLowerCase();
             let visible = 0;
@@ -549,6 +566,8 @@
                 row.hidden = !row.dataset.search.includes(q);
                 if (!row.hidden) visible++;
             }
+            matchedCount.textContent = integer.format(visible)+' of '+integer.format(ranked.length);
+            save.disabled = visible === 0;
             noMatch.hidden = visible !== 0;
             frame.hidden = visible === 0;
         });
@@ -567,7 +586,9 @@
             setTimeout(()=>URL.revokeObjectURL(entry.href),30000);
         });
         save.classList.add('mp-download');
-        field.before(save);
+        const toolbar=node('div',undefined,'mp-toolbar');
+        field.before(toolbar);
+        toolbar.append(field,matchedCount,save);
         root.replaceChildren(node('h2', 'Expression Results'), both, results);
         drawDetails();
         const resize = new ResizeObserver(() => {

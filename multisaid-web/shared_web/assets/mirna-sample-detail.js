@@ -26,6 +26,15 @@
         a.href = href;
         return a;
     }
+    const sampleNav = host.querySelector('.mi-index nav');
+    const start = sampleNav.querySelector('[href="#overview"]');
+    start.lastChild.textContent = 'Sample Overview';
+    const sublink = (id, title) => {
+        const a = link(title, '#' + id);
+        a.className = 'mi-subsection';
+        return a;
+    };
+    start.after(sublink('study-record','Study design'), sublink('sample-qc','Metadata & QC'));
     async function addExactCanonicalLink(record, container) {
         const finishLoading = window.MultiSAIDLoading?.start("Loading sample evidence…");
         try {
@@ -84,12 +93,43 @@
             box.append(row);
         }
         const [title,summary,design,pmids,source] = box.children;
-        const methods = node('details');
-        methods.append(node('summary','Study summary and experimental design'),summary,design);
+        box.id = 'study-record';
+        // Keep the study design visible, even for GEO records with long abstracts.
+        for (const field of [summary,design]) {
+            const value = field.querySelector('.mi-study-value');
+            if (value.textContent.length <= 520) continue;
+            const toggle = node('button','Read more','mi-expand');
+            toggle.type = 'button';
+            value.classList.add('mi-brief');
+            toggle.setAttribute('aria-expanded','false');
+            toggle.onclick = () => {
+                const closed = value.classList.toggle('mi-brief');
+                toggle.setAttribute('aria-expanded',String(!closed));
+                toggle.textContent = closed ? 'Read more' : 'Show less';
+            };
+            field.append(toggle);
+        }
         const refs = node('div',null,'mi-links');
         refs.append(pmids,source);
-        box.replaceChildren(title,refs,methods);
+        box.replaceChildren(title,refs,summary,design);
         return box;
+    }
+    function downloadQc(payload) {
+        const button = node('button','Download run QC','mi-download');
+        button.type = 'button';
+        button.addEventListener('click', () => {
+            const quote = raw => {
+                const value = String(raw ?? '');
+                const cell = /^[=+@-]/.test(value.trim()) && !Number.isFinite(Number(value)) ? "'"+value : value;
+                return '"' + cell.replaceAll('"','""') + '"';
+            };
+            const text = [payload.columns,...payload.rows].map(row=>row.map(quote).join(',')).join('\r\n');
+            const file = link('Run QC',URL.createObjectURL(new Blob([text],{type:'text/csv;charset=utf-8'})));
+            file.download = id + '-run-qc.csv';
+            file.click();
+            setTimeout(()=>URL.revokeObjectURL(file.href),30000);
+        });
+        return button;
     }
     function qualityTable(payload) {
         const wrap = node('div', null, 'mi-qc-scroll');
@@ -163,13 +203,17 @@
             const matched = meta && meta.study === record.study && meta.species === record.species ? meta : {};
             const study = window.MultiSAIDMirnaMetadata?.studies[record.study];
             const species = record.species === 'human' ? 'Human' : record.species === 'mouse' ? 'Mouse' : record.species;
-            const title = [species, matched.condition].filter(Boolean).join(' · ') + (matched.tissue ? ' — ' + matched.tissue : '');
+            const capitalize = value => value ? value[0].toUpperCase() + value.slice(1) : '';
+            const tissue = capitalize(matched.tissue);
+            const title = [species, capitalize(matched.condition)].filter(Boolean).join(' · ') +
+                (tissue && tissue!==capitalize(matched.condition) ? ' — ' + tissue : '');
             const eyebrow = node('div', 'Dataset ', 'mi-eyebrow'); eyebrow.append(node('code', id));
             hero.replaceChildren(eyebrow, node('h1', title), node('p', study?.title || record.study, 'mi-subtitle'),
                 listFacts([['Detected miRNA clusters', record.metrics['Detected mature clusters']], ['Study ID', record.study],
-                    ['Species', species], ['Tissue', matched.tissue], ['Condition', matched.condition], ['Technology', record.platform]], 'mi-hero-facts'));
+                    ['Species', species], ['Tissue', tissue], ['Condition', capitalize(matched.condition)], ['Technology', record.platform]], 'mi-hero-facts'));
             document.title = record.id + ' · microRNA | MultiSAID';
             const quality = node('section', null, 'mi-qc');
+            quality.id = 'sample-qc';
             const qcBody = node('div', null, 'mi-qc-body');
             qcBody.append(listFacts([['Sample ID', id], ['Reference', record.reference],
                 ['Mature-assigned reads', record.metrics['Mature-assigned reads']], ['Sequencing runs', record.metrics['Sequencing runs']],
@@ -180,7 +224,35 @@
             }
             const qcResult = node('div', 'Loading run QC…');
             qcResult.setAttribute('role', 'status');
-            qcBody.append(qcResult, link('View Expression Results', '#expression'));
+            const actions = node('div', null, 'mi-tools');
+            actions.append(link('View Expression Results', '#expression'));
+            const studyLayer = node('div',null,'mi-layer');
+            studyLayer.hidden=true;
+            qcBody.append(qcResult, actions, studyLayer);
+            // The sample archive and the preferred study matrix can differ.
+            // Only join on the exact series and unique GEO accession.
+            fetch('/api/review/mirna/analysis?' + new URLSearchParams({view:'qc',study:record.study}),{signal})
+                .then(res => res.ok ? res.json() : null)
+                .then(result => {
+                    const rows = result?.rows?.filter(r=>r.gsm===record.sample);
+                    if (signal.aborted || rows?.length!==1) return;
+                    const row=rows[0];
+                    const details = [];
+                    if (row.model_condition) details.push('Study group · '+row.model_condition);
+                    if (row.matrix_unit) details.push('Study matrix · '+row.matrix_unit);
+                    if (row.omission_or_limit) details.push(row.omission_or_limit);
+                    if (!details.length) return;
+                    studyLayer.append(node('p',details.join('  /  ')),
+                        link('Open study expression and QC', '/assays/mirna/?'+new URLSearchParams({
+                            tab:'expression',study:record.study,sample:record.sample})));
+                    studyLayer.hidden=false;
+                    if (!matched.condition && row.model_condition && row.model_condition!==matched.tissue) {
+                        const hint=hero.querySelector('.mi-hero-facts > div:nth-child(5)');
+                        hint.querySelector('dt').textContent='Study group';
+                        hint.querySelector('dd').textContent=capitalize(row.model_condition);
+                    }
+                }).catch(()=>{ /* The inventory remains usable without the study index. */ });
+
             addExactCanonicalLink(record, qcBody);
             quality.append(node('h2', 'Metadata & QC'), qcBody);
             overview.replaceChildren(studyBrief(study, record), quality);
@@ -195,6 +267,7 @@
                     combined.rows.push(...page.rows);
                 }
                 qcResult.replaceChildren(qualityTable(combined));
+                if (combined.rows.length) actions.append(downloadQc(combined));
             } catch { qcResult.textContent = 'Run QC could not be loaded. Reload the page to retry.'; }
         } finally {
             finishLoading?.();

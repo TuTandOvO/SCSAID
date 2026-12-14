@@ -323,6 +323,7 @@ function renderAssayCatalog({host, records, title, description, columns, facets,
         unit: 'samples',
         searchText: record => [record.id, record.label, record.sample, record.study, record.condition, record.tissue].join(' '),
     });
-    const nav = document.getElementById('mr-nav');
-    if (nav) host.querySelector('.page-hero').after(nav);
+    host.querySelector('.page-hero__eyebrow').textContent = 'microRNA';
+    host.querySelector('.page-hero__title').textContent = 'Sample Browser';
+    host.querySelector('#inventory-search').placeholder = 'Search samples or studies';
 })();
