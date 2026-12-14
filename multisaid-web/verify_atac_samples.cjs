@@ -33,14 +33,24 @@ async function verifyAtacCatalog(page, origin, width) {
     const focused=page.locator('#regions [data-focused-analysis]');
     const target=new URL(await focused.getAttribute('href'),origin);
     assert.equal(target.searchParams.get('dataset'),'GSM9338165');
-    const selection=page.url();
-    assert.equal(target.searchParams.get('return'),new URL(selection).pathname+new URL(selection).search);
+    const selection=new URL(page.url());
+    const interval=await page.getByLabel('Genomic interval · GRCh38',{exact:true}).inputValue();
+    const [chrom,start,end]=interval.split(/[:-]/);
+    assert.deepEqual(['chrom','start','end'].map(key=>target.searchParams.get(key)),[chrom,start,end]);
+    selection.searchParams.set('locus',interval);
+    selection.hash='genome';
+    assert.equal(target.searchParams.get('return'),selection.pathname+selection.search);
     if (width===1440) {
         await focused.click();
-        await page.locator('#element-rows tr').first().waitFor({timeout:30000});
+        await page.locator('#review-results').waitFor({timeout:30000});
         assert.equal(await page.locator('#library').inputValue(),'GSM9338165');
+        assert.equal(await page.locator('#chrom').inputValue(),chrom);
+        assert.equal(await page.locator('#region-start').inputValue(),start);
+        assert.equal(await page.locator('#region-end').inputValue(),end);
+        assert.ok(await page.locator('#element-rows tr').count() > 0 ||
+            (await page.locator('#results-status').innerText()).includes('No shared regulatory elements'));
         await page.locator('a.back-link').click();
-        await page.locator('.mi-qc').waitFor();assert.equal(page.url(),selection);
+        await page.locator('.mi-qc').waitFor();assert.equal(page.url(),selection.href);
     }
     await page.locator('.mi-index a[href="#clustering"]').click();
     const overflow=await page.evaluate(()=>document.documentElement.scrollWidth-innerWidth);

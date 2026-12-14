@@ -51,14 +51,34 @@ window.renderAtacAnalysis = async function ({record, panels, evidenceIndex, embe
     const focused=record.review_url ? new URL(record.review_url,location.origin) : null;
     if (focused && (focused.origin!==location.origin || focused.pathname!=='/review/atac/' || focused.searchParams.getAll('dataset').length!==1 ||
             focused.searchParams.get('dataset')!==record.sample)) throw Error('Invalid linked cCRE library.');
-    function focusHref() {
-        const dest=new URL(focused.href);
-        dest.searchParams.set('return',location.pathname+location.search);
-        return dest.pathname+dest.search;
+    // The common cCRE registry uses primary GRCh38 chromosomes and a 500 kb limit.
+    // Never truncate a wider native peak window to fit the comparison.
+    const comparisonLinks=[];
+    let shownInterval;
+    function syncComparisonLinks() {
+        if (!focused) return;
+        const range=shownInterval;
+        const compatible=range && record.reference==='GRCh38' && range.end-range.start<=500000 &&
+            /^chr(?:[1-9]|1[0-9]|2[0-2]|X|Y)$/.test(range.chrom);
+        const dest=new URL(focused.href), back=new URL(location.href);
+        if (range) back.searchParams.set('locus',serialize(range));
+        if (compatible) {
+            for (const [name,value] of Object.entries(range)) dest.searchParams.set(name,value);
+        }
+        dest.searchParams.set('return',back.pathname+back.search);
+        for (const {a,here} of comparisonLinks) {
+            a.href=dest.pathname+dest.search;
+            a.hidden=here && !compatible;
+            a.textContent=here?'Compare cCREs here':range && !compatible ?
+                'Open cCRE viewer at default locus' : 'Open cCRE comparison viewer';
+        }
     }
-    function focusedLink() {
-        const a=link('Open cCRE comparison viewer',focusHref());a.dataset.focusedAnalysis='';
-        a.addEventListener('click',()=>{a.href=focusHref();});
+    function focusedLink(here=false) {
+        const a=link('Open cCRE comparison viewer','#');
+        a.dataset.focusedAnalysis='';
+        comparisonLinks.push({a,here});
+        syncComparisonLinks();
+        a.addEventListener('click',syncComparisonLinks);
         return a;
     }
     const regionTool=record.tools.find(t=>t.id==='peaks' && t.kind==='region');
@@ -90,6 +110,8 @@ window.renderAtacAnalysis = async function ({record, panels, evidenceIndex, embe
             try {
                 const seq=++serial;
                 track.replaceChildren();peakResults.replaceChildren();bookmark.hidden=true;
+                shownInterval=null;
+                syncComparisonLinks();
                 if (!candidate) {locus=null;msg.textContent='Enter a valid interval within the maximum window.';return;}
                 locus=candidate;position=offset;
                 input.value=fmt(locus);
@@ -101,6 +123,8 @@ window.renderAtacAnalysis = async function ({record, panels, evidenceIndex, embe
                     const rows=result.rows;
                     if (result.offset!==offset || !Array.isArray(rows) || !rows.every(r=>r.length===5 && r[0]===locus.chrom &&
                         r[1]<locus.end && r[2]>locus.start && r.slice(1).every(Number.isFinite))) throw Error('Unexpected native peaks');
+                    shownInterval=locus;
+                    syncComparisonLinks();
                     const shared=new URL(location.href);shared.searchParams.set('locus',fmt(locus));
                     shared.hash='genome';bookmark.href=shared.pathname+shared.search+shared.hash;bookmark.hidden=false;
                     if (!rows.length) {msg.textContent='No indexed native peaks overlap this interval.';return;}
@@ -144,6 +168,10 @@ window.renderAtacAnalysis = async function ({record, panels, evidenceIndex, embe
         }
         controls.append(button('Pan left',()=>move(-.5,1)),button('Pan right',()=>move(.5,1)),
             button('Zoom in',()=>move(0,.5)),button('Zoom out',()=>move(0,2)),bookmark);
+        if (focused) {
+            controls.append(focusedLink(true));
+            regionCard.append(note('For the same locus in the cCRE viewer, choose a primary GRCh38 interval of at most 500 kb.'));
+        }
         browser.append(controls);
         form.addEventListener('submit',e=>{e.preventDefault();draw(parse(input.value));});
         jumpLocus=(chrom,start,end)=>{

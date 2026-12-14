@@ -24,6 +24,25 @@ let retryLocus;
 let selectedElement = null;
 const inspector = window.createAtacElementInspector?.({onSelect: selectElement});
 
+const ranking = window.createAtacIntervalRanking?.({
+    api, pageSize, maxOffset,
+    async inspect(fields, row, source) {
+        // Keep the editor in sync with the result the user chose, even after unsent edits.
+        for (const [id,key] of [['library','library'],['compare','compare'],['chrom','chrom'],
+            ['region-start','start'],['region-end','end']]) byId(id).value = fields[key];
+        syncComparisonOptions();
+        syncChromosomeBounds();
+        if (pageData?.offset===row.offset) inspector.select(row.element);
+        else await query(fields,row.offset,{preferredId:row.element});
+        if (selectedElement===row.element && document.activeElement===source) {
+            byId('atac-element-select').focus({preventScroll:true});
+            byId('atac-element-inspector').scrollIntoView({block:'center'});
+        }
+    },
+});
+const backLink = document.querySelector('.atac-review a.back-link');
+if (backLink && new URL(backLink.href).searchParams.has('locus')) backLink.hash='genome';
+
 function node(tag, value) {
     const element = document.createElement(tag);
     element.textContent = value;
@@ -287,6 +306,7 @@ function readSharedLocus(params) {
 
 async function query(fields, offset, {share = true, preferredId = null} = {}) {
     request?.abort();
+    ranking?.cancel();
     retryLocus = undefined;
     hideRetry(locusRetry, status);
     const previous = pageData ? ' The last locus remains visible.' : '';
@@ -313,6 +333,7 @@ async function query(fields, offset, {share = true, preferredId = null} = {}) {
         }
         render(page, preferredId);
         activeQuery = fields;
+        ranking?.update(page,catalog,fields);
         if (share) shareLocus();
     } catch (error) {
         if (request === pending && !pending.signal.aborted) {

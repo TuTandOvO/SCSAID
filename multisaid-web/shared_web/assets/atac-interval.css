@@ -1,0 +1,121 @@
+@font-face {
+    font-family: "Inter Variable";
+    src: url("inter-variable.woff2?v=20261203-inter-r2") format("woff2");
+    font-weight: 100 900;
+    font-display: swap;
+}
+#main .atac-review {
+    --multisaid-font: "Inter Variable", Helvetica, Arial, system-ui, sans-serif;
+    --multisaid-text-weight: 300;
+    --multisaid-control-weight: 200;
+    --multisaid-role-weight: 300;
+}
+#main .atac-review * { --multisaid-role-weight: 300; }
+#main .atac-review :is(button, .lead, [role="button"]) { --multisaid-role-weight: 200; }
+#interval-ranking {
+    margin: 20px 0;
+    padding: 18px;
+    border: 1px solid #ddd;
+    border-radius: 4px;
+    background: #fff;
+    font-size: 14px;
+    overflow-wrap: anywhere;
+}
+#interval-ranking h3 { font-size: 18px; margin: 0; }
+#interval-ranking p { line-height: 1.5; margin: 8px 0 14px; }
+#interval-ranking [hidden], #interval-ranking[hidden] { display: none; }
+#interval-ranking .rank-tools {
+    display: flex;
+    align-items: end;
+    flex-wrap: wrap;
+    gap: 12px;
+    margin-bottom: 14px;
+}
+#interval-ranking .rank-tools label {
+    display: grid;
+    gap: 4px;
+    min-width: 0;
+    max-width: 100%;
+    color: #555;
+    font-size: 13px;
+}
+#interval-ranking :is(select,input,button) {
+    padding: 6px 10px;
+    color: #333;
+    background: white;
+    border: 1px solid #ccc;
+    border-radius: 4px;
+    min-height: 35px;
+    min-width: 0;
+    max-width: 100%;
+    font-size: 14px;
+}
+#interval-ranking button { cursor: pointer; }
+#interval-ranking button:disabled { opacity: .5; cursor: default; }
+#interval-ranking button:hover:enabled { border-color: #337ab7; background: #eef6fc; }
+#interval-ranking :focus-visible { outline: 2px solid #337ab7; outline-offset: 2px; }
+#rank-count { align-self: center; }
+#rank-status { margin-left: 10px; }
+#rank-context { color: #40515c; }
+#interval-ranking :is(td,th) { white-space: nowrap; }
+#interval-ranking td button { color: #286090; border: 0; text-decoration: underline; text-underline-offset: 3px; }
+#rank-rows .more-a { color: #205c4e; background: #eff8f4; }
+#rank-rows .more-b { color: #8c4c2b; background: #fdf5ef; }
+@media (max-width: 680px) {
+    #interval-ranking { padding: 12px; }
+    #interval-ranking .rank-tools { gap: 8px; }
+    #interval-ranking label { flex: 1 0 46%; }
+    #interval-ranking label :is(input,select) { width: 100%; }
+    #rank-status { display: block; margin: 8px 0; }
+    #interval-ranking :is(td,th) { padding: 5px 6px; }
+    #interval-ranking td button { padding: 2px 0; }
+    #interval-ranking button { min-height: 42px; }
+}
+#rank-rows :is(.narrow-label,.narrow-range) { display: none; }
+@media (max-width: 680px) {
+    #interval-ranking .review-table { display: block; min-width: 0; }
+    #interval-ranking thead {
+        position: absolute;
+        width: 1px;
+        height: 1px;
+        overflow: hidden;
+        clip-path: inset(50%);
+    }
+    #rank-rows { display: block; }
+    #rank-rows tr {
+        display: grid;
+        grid-template-columns: minmax(0,1fr);
+        padding: 8px;
+        border-bottom: 1px solid #ddd;
+    }
+    #rank-rows.rank-paired tr { grid-template-columns: repeat(3,minmax(0,1fr)); }
+    #interval-ranking #rank-rows td {
+        min-width: 0;
+        white-space: normal;
+        line-height: 1.4;
+        font-size: 13px;
+        padding: 5px;
+        border: none;
+    }
+    #interval-ranking #rank-rows .rank-id {
+        grid-column: 1/-1;
+        grid-row: 1;
+        padding-block: 0;
+        display: flex;
+        align-items: center;
+        flex-wrap: wrap;
+        column-gap: 12px;
+    }
+    #interval-ranking #rank-rows .rank-annotation {
+        grid-row: 2;
+        grid-column: 1/-1;
+        color: #555;
+        padding-top: 0;
+    }
+    #rank-rows .wide-coordinate { display: none; }
+    #rank-rows :is(.narrow-label,.narrow-range) { display: block; font-size: 11px; color: #555; }
+    #rank-rows .narrow-label { margin-bottom: 4px; }
+}
+@media (max-width: 374px) {
+    #interval-ranking .rank-tools label:nth-child(n+3) { flex-basis: 100%; }
+}

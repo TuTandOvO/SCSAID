@@ -421,6 +421,33 @@ node multisaid-web/verify_wgbs_sensitivity.cjs http://127.0.0.1:8797
 
 ### ATAC cCRE inspector
 
+In [Genome Browser](https://skin-multisaid.com/assays/accessibility/?dataset=human%3AGSE312129%3AGSM9338143&locus=chr1%3A800000-1300000#genome),
+choose **Compare cCREs here** for a primary GRCh38 interval of at most
+500 kb. The link preserves the exact zero-based, end-exclusive window.
+Wider native intervals keep a separate link to the viewer's default locus.
+
+Choose a second library, select **View locus**, then **Rank all cCREs**.
+The ranking checks the complete set of interval pages, class tags and
+library-specific denominators before displaying results. A − B uses the
+difference between whole-element endpoints per million assigned cCRE
+insertions, calculated from unrounded counts. The sign follows the library
+order. These are descriptive library measurements. The comparison cannot
+establish differential accessibility or correct for study and cell mixture.
+
+A ranked accession opens its source page and inspector. **Download filtered
+TSV** includes every matching element, the selected window, release and
+evidence status, and both raw and normalized values. The single-library
+view keeps true zero counts and omits the comparison columns.
+
+With Playwright Core and Chromium available, run the offline checks first.
+The second command reads public data and verifies the full comparison.
+Add `--stage` to use the local shared browser files with the public APIs.
+
+```sh
+node multisaid-web/tools/check_atac_interval_offline.cjs
+node multisaid-web/tools/check_atac_interval.cjs
+```
+
 Choose a regulatory element from either accessibility track, the cCRE
 picker, or the table. The inspector shows the full GRCh38 coordinates,
 SCREEN annotation, whole-element fragment endpoints and each library's

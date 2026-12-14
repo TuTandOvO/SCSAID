@@ -15,7 +15,9 @@
     <script defer src="/assets/catalog-return.js?v=20261129-atac-element"></script>
     <script defer src="/assets/genome-navigation.js?v=20261129-atac-element"></script>
     <script defer src="/assets/atac-element-inspector.js?v=20261129-atac-element"></script>
-    <script defer src="/assets/atac-review.js?v=20261203-ux"></script>
+    <link rel="stylesheet" href="/assets/atac-interval.css?v=20261214-locus">
+    <script defer src="/assets/atac-interval.js?v=20261214-locus"></script>
+    <script defer src="/assets/atac-review.js?v=20261214-locus"></script>
 </head>
 <body data-release="public-data">
     <a class="skip" href="#main">Skip to main content</a>
@@ -100,6 +102,34 @@
                 <canvas id="locus-chart" role="img" aria-label="Accessibility across this page of regulatory elements" aria-describedby="atac-chart-note"></canvas>
                 <figcaption id="atac-chart-note">Tracks share a scale for the cCREs on this results page, measured in fragment endpoints per million assigned cCRE insertions. Gray marks indicate zero insertions. Select a mark, use the picker below, or choose a cCRE in the table.</figcaption>
             </figure>
+            <section id="interval-ranking" aria-labelledby="interval-ranking-heading" hidden>
+                <h3 id="interval-ranking-heading">Whole-interval cCRE ranking</h3>
+                <p class="muted">Rank overlapping cCREs across all pages using fragment endpoints per million assigned cCRE insertions. These library summaries are descriptive. Differences can reflect sequencing depth, cell composition and study design.</p>
+                <button type="button" id="rank-locus">Rank all cCREs</button>
+                <span role="status" id="rank-status"></span>
+                <div id="rank-results" hidden>
+                    <p id="rank-context"></p>
+                    <div class="rank-tools">
+                        <label>cCRE ID<input type="search" id="rank-search" placeholder="EH38E…" maxlength="48"></label>
+                        <label>Class<select id="rank-class"></select></label>
+                        <label>Detection<select id="rank-detected"></select></label>
+                        <label>Order by<select id="rank-order"></select></label>
+                    </div>
+                    <div class="rank-tools">
+                        <button type="button" id="rank-prev">Previous</button>
+                        <span role="status" id="rank-count"></span>
+                        <button type="button" id="rank-next">Next</button>
+                        <button type="button" id="rank-download">Download filtered TSV</button>
+                    </div>
+                    <div class="review-table-wrap" tabindex="0" role="region" aria-label="Ranked cCREs">
+                        <table class="review-table" aria-label="Whole-interval ranking">
+                            <thead><tr id="rank-columns"></tr></thead>
+                            <tbody id="rank-rows"></tbody>
+                        </table>
+                    </div>
+                    <p class="muted">Open an element to inspect it on the tracks. Counts cover the entire element, including bases outside the query. Start is zero-based and end is exclusive.</p>
+                </div>
+            </section>
             <section class="atac-element-inspector" id="atac-element-inspector" aria-labelledby="atac-element-heading" hidden>
                 <div class="atac-element-head">
                     <h3 id="atac-element-heading"><svg class="concept-icon" width="20" height="20" aria-hidden="true" focusable="false"><use href="/assets/vellum-icons.svg#regulatory-element"></use></svg>Regulatory element inspector</h3>
