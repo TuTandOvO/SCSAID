@@ -131,9 +131,63 @@
             link('Original study', 'https://doi.org/10.1038/s44320-026-00195-9'));
         update();
     }
+    const pairKey = row => row.gene + ':' + row.region;
+    const validFdr = value => Number.isFinite(value) && value >= 0 && value <= 1;
+    async function originalPanel(data, signal) {
+        // Compare frozen test families only. Never re-adjust after filtering.
+        const pages = await Promise.all([0, 200].map(async offset => {
+            const url = '/api/downstream/paired-links?module=ATAC&offset='+offset+'&limit=200';
+            const response = await fetch(url, {signal});
+            if (!response.ok) throw Error('Original panel unavailable');
+            const page = await response.json();
+            const meta = page.metadata;
+            const fields = ['study','assembly','cells','donors','window_bp','permutations','scientific_status','status'];
+            if (page.offset !== offset || page.total !== 357 || meta.region_count !== 357 ||
+                page.rows.length !== Math.min(200,357-offset) ||
+                fields.some(key => meta[key] !== data[key]) ||
+                meta.genes.join() !== data.genes.slice(0,3).join()) throw Error('Panel mismatch');
+            return page.rows;
+        }));
+        const original = new Map(pages.flat().map(row => [pairKey(row),row]));
+        if (original.size !== 357) throw Error('Incomplete original panel');
+        const values = new Map();
+        for (const row of data.rows) {
+            const key = pairKey(row);
+            const prior = original.get(key);
+            if (!data.genes.slice(0,3).includes(row.gene)) continue;
+            if (!prior || !validFdr(prior.fdr) || prior.donors !== data.donors ||
+                ['chr','start','end','distance_tss','rho','p','loo_min','loo_max'].some(k => prior[k] !== row[k])) {
+                throw Error('Inconsistent pair');
+            }
+            values.set(key,prior.fdr);
+        }
+        if (values.size !== original.size) throw Error('Unmatched original pairs');
+        return values;
+    }
+    function downloadPairs(rows, comparing) {
+        const fields = ['study','assembly','scientific_status','gene','region','chr','start','end','distance_tss',
+            'rho','p','fdr_8_genes',...(comparing ? ['fdr_3_genes','below_0.05'] : []),'loo_min','loo_max'];
+        function field(value) {
+            if (value == null) return '';
+            if (typeof value === 'number') return String(value);
+            return String(value).replace(/[\r\n\t]/g,' ').replace(/^[=+@-]/,"'$&");
+        }
+        const lines = rows.map(row => fields.map(k=>field(row[k])).join('\t'));
+        const blob = new Blob([[fields.join('\t'),...lines,''].join('\n')],{type:'text/tab-separated-values;charset=utf-8'});
+        const url = URL.createObjectURL(blob);
+        const a = link('Download',url);
+        a.download = 'GSE312129-exploratory-'+(comparing?'3-vs-8':'8-genes')+'.tsv';
+        document.body.append(a);
+        a.click();
+        a.remove();
+        setTimeout(()=>URL.revokeObjectURL(url),30000);
+    }
     function accessibility(host, data) {
+        if (data.genes.length !== 8 || data.rows.length !== 637 || data.region_count !== 637 ||
+            new Set(data.rows.map(pairKey)).size !== 637 ||
+            data.rows.some(r=>!data.genes.includes(r.gene) || !validFdr(r.fdr))) throw Error('Incomplete panel');
         const gene = choice('Panel gene', [['','All genes'], ...data.genes.map(g=>[g,g])]);
-        const threshold = choice('Show pairs', [['strict','BH FDR < 0.05'],['all','All tested pairs']]);
+        const threshold = choice('Show pairs', [['strict','8 genes · BH FDR < 0.05'],['all','All tested pairs']]);
         const sort = choice('Order by', [['fdr','Lowest FDR'],['rho','Largest |ρ|'],['distance_tss','Nearest to TSS']]);
         const search = el('input');
         search.type = 'search';
@@ -141,13 +195,18 @@
         const label = el('label','cCRE ID');
         label.append(search);
         const controls = el('div',null,'ds-controls');
-        controls.append(gene.label,threshold.label,sort.label,label);
+        const compare = el('button','Compare 3 vs 8 genes');
+        const download = el('button','Download filtered TSV');
+        compare.type = download.type = 'button';
+        const summary = note('');
+        summary.setAttribute('role','status');
+        controls.append(gene.label,threshold.label,sort.label,label,compare);
         const pager = el('div', null, 'ds-controls');
         const back = el('button','Previous'), next = el('button','Next');
         back.type = next.type = 'button';
         const count = el('span');
         count.setAttribute('role','status');
-        pager.append(back,count,next,link('Group statistics (JSON)',path),link('Original three-gene analysis','#downstream-paired'));
+        pager.append(back,count,next,download,link('Group statistics (JSON)',path),link('Original three-gene analysis','#downstream-paired'));
         const body = el('div');
         const facts = el('dl',null,'ds-facts');
         for (const [name,value] of [['Donors',data.donors],['Paired cells',data.cells],['Tested pairs',data.region_count],
@@ -157,21 +216,40 @@
             facts.append(fact);
         }
         host.append(note('GSE312129 · GRCh38 · Exploratory · Scientific review HOLD · 14 Dec 2026. The expanded panel uses the same donors as the original three-gene analysis. BH correction covers all 637 pairs separately from the original 357.'),
-            facts, controls, pager, body, note('RNA and accessibility were aggregated by donor across whole skin. Two-sided permutations compare centered ranks within condition. Cell composition can affect associations. The leave-one-out range shows sensitivity to individual donors. These associations do not establish direct regulation.'));
+            facts, controls, summary, pager, body, note('RNA and accessibility were aggregated by donor across whole skin. Two-sided permutations compare centered ranks within condition. Cell composition can affect associations. The leave-one-out range shows sensitivity to individual donors. These associations do not establish direct regulation.'));
         let start = 0;
         const limit = 12;
+        let prior, pending, filtered;
+        const filters = {
+            strict: r=>r.fdr<0.05, all: ()=>true, shared: r=>r.fdr_3_genes != null,
+            changed: r=>r.fdr_3_genes != null && (r.fdr<0.05)!==(r.fdr_3_genes<0.05),
+            both: r=>r.fdr_3_genes != null && r.fdr_3_genes<0.05 && r.fdr<0.05,
+            original: r=>r.fdr_3_genes != null && r.fdr_3_genes<0.05, added: r=>r.fdr_3_genes == null
+        };
+        function annotate(r) {
+            const q = prior?.get(pairKey(r));
+            const hit = r.fdr<0.05;
+            const status = q == null ? (hit?'Yes (new pair)':'No (new pair)') :
+                q<0.05 ? (hit?'Both':'3 only') : (hit?'8 only':'Neither');
+            return {...r,study:data.study,assembly:data.assembly,scientific_status:data.scientific_status,
+                fdr_3_genes:q,fdr_8_genes:r.fdr,'below_0.05':status};
+        }
         function render() {
             const key = sort.select.value;
             const query = search.value.trim().toUpperCase();
-            const rows = data.rows.filter(r=>(!gene.select.value || r.gene === gene.select.value)
-                && (threshold.select.value==='all' || r.fdr<0.05) && r.region.includes(query))
+            const rows = data.rows.map(annotate).filter(r=>(!gene.select.value || r.gene === gene.select.value)
+                && filters[threshold.select.value](r) && r.region.includes(query))
                 .sort((a,b)=>(Math.abs(a[key])-Math.abs(b[key]))*(key==='rho'?-1:1) || a.p-b.p);
+            filtered = rows;
+            download.disabled = !rows.length;
             const end = Math.min(rows.length, start+limit);
             count.textContent = rows.length ? (start+1)+'–'+end+' of '+rows.length : 'No matching pairs';
             back.disabled = !start;
             next.disabled = end >= rows.length;
             body.replaceChildren(rows.length ? table('Expanded RNA and ATAC associations', [
-                ['Gene','gene'],['cCRE','region'],['ρ','rho'],['P','p'],['BH FDR','fdr'],
+                ['Gene','gene'],['cCRE','region'],
+                ...(prior ? [['3-gene FDR','fdr_3_genes'],['8-gene FDR','fdr'],['FDR < 0.05','below_0.05']] : [['BH FDR','fdr']]),
+                ['ρ','rho'],['P','p'],
                 ['Leave-one-out min','loo_min'],['Max','loo_max'],['Distance to TSS (bp)','distance_tss'],
                 ['Chromosome','chr'],['Start (0-based)','start'],['End','end'],
             ], rows.slice(start,end)) : note('No pair meets these filters. Choose all tested pairs or clear the cCRE search.'));
@@ -179,6 +257,53 @@
         for (const item of [gene.select,threshold.select,sort.select,search]) {
             item.addEventListener(item===search?'input':'change',()=>{start=0;render();});
         }
+        download.onclick = () => downloadPairs(filtered,Boolean(prior));
+        compare.onclick = async () => {
+            if (pending) { pending.abort(); return; }
+            if (prior) {
+                prior = null;
+                threshold.select.options.length = 2;
+                if (!threshold.select.value) threshold.select.value = 'strict';
+                compare.textContent = 'Compare 3 vs 8 genes';
+                summary.textContent = '';
+                start = 0;
+                render();
+                return;
+            }
+            const initialFilter = threshold.select.value;
+            const task = pending = new AbortController();
+            const cancel = () => task.abort();
+            window.addEventListener('pagehide',cancel);
+            const finish = window.MultiSAIDLoading?.start('Comparing panels…',{signal:task.signal});
+            compare.textContent = 'Cancel comparison';
+            summary.textContent = '';
+            try {
+                const values = await originalPanel(data,task.signal);
+                if (task.signal.aborted) return;
+                prior = values;
+                for (const [id,caption] of [['shared','Shared pairs'],['changed','Crossed 0.05'],['both','Below 0.05 in both'],
+                    ['original','3 genes · BH FDR < 0.05'],['added','New pairs in 8 genes']]) {
+                    threshold.select.add(new Option(caption,id));
+                }
+                const all = data.rows.map(annotate);
+                const n = id => all.filter(filters[id]).length;
+                summary.textContent = 'Full panels · '+n('original')+' of 357 pairs below 0.05 with 3 genes, '+
+                    n('strict')+' of 637 with 8 genes. Of 357 shared pairs, '+n('both')+' were below 0.05 in both and '+
+                    n('changed')+' crossed the threshold. A dash marks a pair absent from the original panel. Filters leave FDR values unchanged.';
+                compare.textContent = 'Hide comparison';
+                if (initialFilter === 'strict' && threshold.select.value === initialFilter) threshold.select.value = 'shared';
+                start = 0;
+                render();
+            } catch {
+                if (!task.signal.aborted) summary.textContent = 'Could not verify the original panel. Try comparing again.';
+                task.abort();
+            } finally {
+                window.removeEventListener('pagehide',cancel);
+                if (!prior) compare.textContent = 'Compare 3 vs 8 genes';
+                pending = null;
+                finish?.();
+            }
+        };
         back.onclick = () => { start-=limit; render(); };
         next.onclick = () => { start+=limit; render(); };
         render();
@@ -198,21 +323,40 @@
         } else {
             target.before(panel);
         }
+        const retry = el('button','Retry');
+        retry.type = 'button';
+        retry.onclick = load;
         async function load() {
-            host.replaceChildren(note('Loading study summaries…'));
+            if (retry.getAttribute('aria-disabled') === 'true') return;
+            const retrying = host.contains(retry);
+            retry.setAttribute('aria-disabled','true');
+            const controller = new AbortController();
+            const cancel = () => controller.abort();
+            window.addEventListener('pagehide',cancel);
+            const finish = window.MultiSAIDLoading?.start('Loading study summaries…',{signal:controller.signal});
+            if (retrying) host.firstChild.textContent = 'Loading study summaries…';
+            else host.replaceChildren(note('Loading study summaries…'));
             try {
-                const response = await fetch(path);
+                const response = await fetch(path,{signal:controller.signal});
                 if (!response.ok) throw Error('Unavailable');
                 const data = await response.json();
                 if (data.study!==accession || data.version!==version) throw Error('Study mismatch');
-                host.replaceChildren();
-                if (wgbs) methylation(host,data,target);
-                else accessibility(host,data);
+                const content = el('div');
+                if (wgbs) methylation(content,data,target);
+                else accessibility(content,data);
+                const restore = document.activeElement === retry;
+                host.replaceChildren(...content.childNodes);
+                if (restore) {
+                    title.tabIndex = -1;
+                    title.focus({preventScroll:true});
+                }
             } catch {
-                const retry = el('button','Retry');
-                retry.type='button';
-                retry.onclick=load;
-                host.replaceChildren(note('Study summaries are temporarily unavailable.'),retry);
+                if (retrying) host.firstChild.textContent = 'Study summaries are temporarily unavailable.';
+                else host.replaceChildren(note('Study summaries are temporarily unavailable.'),retry);
+            } finally {
+                retry.removeAttribute('aria-disabled');
+                window.removeEventListener('pagehide',cancel);
+                finish?.();
             }
         }
         await load();

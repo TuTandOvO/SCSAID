@@ -1,0 +1,18 @@
+@font-face {
+    font-family: "Inter Variable";
+    src: url("inter-variable.woff2?v=20261203-inter-r2") format("woff2");
+    font-weight: 100 900;
+    font-display: swap;
+}
+#atac-expanded-pairs {
+    --multisaid-font: "Inter Variable", Helvetica, Arial, system-ui, sans-serif;
+    --multisaid-text-weight: 300;
+    --multisaid-control-weight: 200;
+    scroll-margin-top: 110px;
+}
+#atac-expanded-pairs :is(h3, th, td, dt, dd, p, label, input, select, a, span) {
+    --multisaid-role-weight: 300;
+}
+#atac-expanded-pairs button { --multisaid-role-weight: 200; }
+#atac-expanded-pairs .ds-scroll :is(td, th) { white-space: nowrap; }
+#atac-expanded-pairs .ds-controls > * { min-width: 0; max-width: 100%; }
