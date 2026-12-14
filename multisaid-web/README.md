@@ -561,6 +561,38 @@ web root. The website server verified all ten histology images and 60
 expression vectors after the private deployment. The scientific release
 still holds these slides from public use.
 
+## Paired mature microRNA profiles
+
+Open [two human samples](https://skin-multisaid.com/assays/mirna/?dataset=GSM1243287&profilePeer=GSM1243288#expression)
+or [two mouse samples](https://skin-multisaid.com/assays/mirna/?dataset=GSM1262633&profilePeer=GSM1262634#expression).
+Under **Expression Results**, enter a second GSM accession in **Compare full profiles**.
+The chart uses log₂(CPM + 1) on both axes. Select a point or a table name
+to inspect the cluster and open either detected sample. Search by mature name,
+MIMAT or cluster ID, filter by detection and order by the absolute CPM difference
+or by one sample’s CPM. **Download filtered TSV** saves all matching rows in the
+displayed order. **Link to this pair** opens the two original profiles with
+default filters.
+
+Both profiles must share the study, species, platform and archived miRBase
+23.1 reference, with equal reference sizes and positive mature-assigned reads.
+The existing profile reader checks each detection total, assigned-read sum,
+cluster identity and CPM. The join uses unique cluster IDs and checks shared
+aliases. An absent detection becomes zero only after the complete profiles
+pass those checks. Clusters with zero reads in both samples contribute only to
+the omitted count. Each CPM uses the corresponding sample’s mature-assigned
+read count. The signed difference is B minus A in CPM. These descriptive
+comparisons retain each sample’s review status and carry no significance test.
+
+Run the following checks with Playwright Core and a headless Chromium executable.
+For predeployment checks set `MIRNA_STAGE` to the built site root. The staged
+checks additionally simulate corrupt profiles and cancellation.
+
+```sh
+node multisaid-web/tools/check_mirna_pair.cjs
+node multisaid-web/tools/check_mirna_pair.cjs --mobile
+node multisaid-web/verify_mirna_sample_comparison.cjs https://skin-multisaid.com
+```
+
 ## Private mature microRNA reviewer
 
 The route `/review/mirna/` serves 2,763 mature sequence clusters across

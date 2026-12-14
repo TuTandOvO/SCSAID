@@ -5,7 +5,7 @@
     if (!host || !url.searchParams.has('dataset')) return;
     const id = url.searchParams.get('dataset');
     const back = new URL(url);
-    for (const key of ['dataset', 'mirna', 'cluster', 'target_mirna', 'target_gene', 'enrich_mirna', 'enrich_pathway']) back.searchParams.delete(key);
+    for (const key of ['dataset', 'profilePeer', 'mirna', 'cluster', 'target_mirna', 'target_gene', 'enrich_mirna', 'enrich_pathway']) back.searchParams.delete(key);
     back.hash = '';
     host.querySelector('.mi-back').href = back.pathname + back.search;
     const hero = host.querySelector('#mi-hero-summary');

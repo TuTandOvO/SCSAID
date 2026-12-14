@@ -590,6 +590,10 @@
         field.before(toolbar);
         toolbar.append(field,matchedCount,save);
         root.replaceChildren(node('h2', 'Expression Results'), both, results);
+        if (window.createMirnaProfilePair) {
+            const loadRanked = async (sample, token) => rank(await fromArchive(sample, token), sample);
+            results.before(window.createMirnaProfilePair(record, ranked, loadRanked, signal));
+        }
         drawDetails();
         const resize = new ResizeObserver(() => {
             if (!signal.aborted) drawPlot(plot, ranked, selected, choose);

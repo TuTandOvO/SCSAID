@@ -81,9 +81,9 @@
         matches[missing] = indexed ?? {...feature, reads: 0, cpm: 0, undetected: true};
     }
 
-    function attachSampleSuggestions(peer, record, signal) {
+    function attachSampleSuggestions(peer, record, signal, scope = "comparison") {
         const list = element('datalist');
-        list.id = `mirna-comparison-peers-${record.id}`;
+        list.id = `mirna-${scope}-peers-${record.id}`;
         peer.setAttribute('list', list.id);
         const hint = element('small');
         hint.id = `${list.id}-status`;
@@ -121,6 +121,315 @@
         });
         return [list, hint];
     }
+
+    // rank() has already reconciled each complete profile with its own denominator.
+    // The shared archive indexes detections. Absence can mean zero only on this verified axis.
+    function joinProfiles(records, first, second) {
+        const prefix = {human: 'h', mouse: 'm'}[records[0].species];
+        const axisSize = records[0].metrics['Reference clusters'];
+        const byId = new Map();
+        const aliases = value => value.split(',').map(s => s.trim()).sort().join(',');
+        for (const [index, profile] of [first, second].entries()) {
+            for (const item of profile) {
+                const {cluster, names, accessions, reads, cpm} = item;
+                if (!prefix || !cluster.startsWith(prefix + '_mirbase_') || !/^[hm]_mirbase_\d+$/.test(cluster)) {
+                    throw new Error('A cluster identifier disagrees with the selected species.');
+                }
+                const row = byId.get(cluster) || {cluster, names, accessions, counts: [0, 0], cpms: [0, 0]};
+                if (aliases(names) !== aliases(row.names) || aliases(accessions) !== aliases(row.accessions)) {
+                    throw new Error('The two profiles disagree on mature cluster identities.');
+                }
+                row.counts[index] = reads;
+                row.cpms[index] = cpm;
+                byId.set(cluster, row);
+            }
+        }
+        if (byId.size > axisSize) throw new Error('The detected clusters exceed the reference size.');
+        return Array.from(byId.values(), row => ({
+            ...row,
+            group: !row.counts[0] ? 'b' : !row.counts[1] ? 'a' : 'both',
+            delta: Number((row.cpms[1] - row.cpms[0]).toFixed(6)),
+            search: [row.names, row.accessions, row.cluster].join(' ').toLowerCase(),
+        }));
+    }
+
+    function control(text, input) {
+        const field = element('label', text);
+        field.append(input);
+        return field;
+    }
+
+    function pairButton(text, type = 'button') {
+        const button = element('button', text);
+        button.className = 'mp-button';
+        button.type = type;
+        return button;
+    }
+
+    function exportProfiles(records, rows) {
+        const [a,b] = records;
+        const lines = [['study','species','reference','cluster','mature_names','accessions',
+            'sample_A','reads_A','assigned_reads_A','CPM_A','review_A',
+            'sample_B','reads_B','assigned_reads_B','CPM_B','review_B','CPM_B_minus_A','detected_in','source_release']];
+        for (const row of rows) {
+            const fields = (sample, i) => [sample.id, row.counts[i], sample.metrics['Mature-assigned reads'],
+                row.cpms[i], sample.metrics['Public review'] ?? 'Unreported'];
+            lines.push([a.study, a.species, a.reference, row.cluster, row.names, row.accessions,
+                ...fields(a, 0), ...fields(b, 1), Number(row.delta.toFixed(6)),
+                row.group === 'both' ? 'both' : row.group.toUpperCase(), 'mirna_processed_v1']);
+        }
+        const safe = value => typeof value === 'string' ?
+            value.replace(/[\t\r\n]/g, ' ').replace(/^(?=\s*[=+@-])/, "'") : value;
+        const blob = new Blob([lines.map(line => line.map(safe).join('\t')).join('\n') + '\n'],
+            {type: 'text/tab-separated-values;charset=utf-8'});
+        const link = element('a');
+        link.href = URL.createObjectURL(blob);
+        link.download = a.id + '-' + b.id + '-detected-miRNA.tsv';
+        link.click();
+        setTimeout(() => URL.revokeObjectURL(link.href), 30000);
+    }
+
+    function pairPlot(host, rows, max, inspect) {
+        const svg = (name, attrs, text) => {
+            const el = document.createElementNS('http://www.w3.org/2000/svg', name);
+            for (const [key, value] of Object.entries(attrs)) el.setAttribute(key, value);
+            if (text !== undefined) el.textContent = text;
+            return el;
+        };
+        const chart = svg('svg', {viewBox: '0 0 340 325', role: 'img',
+            'aria-label': 'Paired expression on log₂(CPM + 1) axes. All points are available in the table.'});
+        const scale = v => v * 254 / max;
+        for (let n = 0; n <= max; n += max / 4) {
+            const x = 52 + scale(n), y = 272 - scale(n);
+            chart.append(svg('path', {d: 'M52 ' + y + 'H306 M' + x + ' 18V272', class: 'mp-grid'}),
+                svg('text', {x, y: 291, 'text-anchor': 'middle'}, n),
+                svg('text', {x: 43, y: y + 4, 'text-anchor': 'end'}, n));
+        }
+        chart.append(svg('path', {d: 'M52 272 L306 18', stroke: '#657883', 'stroke-dasharray': '4 4'}),
+            svg('text', {x: 179, y: 316, 'text-anchor': 'middle'}, 'A · log₂(CPM + 1)'),
+            svg('text', {transform: 'translate(14 145) rotate(-90)', 'text-anchor': 'middle'}, 'B · log₂(CPM + 1)'));
+        const points = new Map();
+        for (const row of rows) {
+            const point = svg('circle', {cx: 52 + scale(Math.log2(1 + row.cpms[0])),
+                cy: 272 - scale(Math.log2(1 + row.cpms[1])), r: 3.2, 'data-group': row.group});
+            point.append(svg('title', {}, row.names + ' · ' + row.cluster));
+            point.addEventListener('pointerenter', () => inspect(row));
+            point.addEventListener('click', () => inspect(row));
+            chart.append(point);
+            points.set(row, point);
+        }
+        const ring = svg('circle', {r: 6, fill: 'none', stroke: '#193c59', 'stroke-width': 2, 'pointer-events': 'none'});
+        chart.append(ring);
+        host.replaceChildren(chart);
+        return row => {
+            for (const attr of ['cx', 'cy']) ring.setAttribute(attr, points.get(row).getAttribute(attr));
+        };
+    }
+    function showProfiles(host, records, rows) {
+        const [a, b] = records;
+        const counts = {both: 0, a: 0, b: 0};
+        for (const row of rows) counts[row.group]++;
+        const describe = (r, tag) => tag + ' · ' + r.id + ' · ' +
+            number.format(r.metrics['Mature-assigned reads']) + ' assigned reads · ' +
+            (r.metrics['Public review'] ?? 'Unreported');
+        const summary = element('div');
+        summary.className = 'mp-pair-summary';
+        summary.append(element('span', describe(a, 'A')), element('span', describe(b, 'B')));
+        const hint = element('p', a.reference + ' · ' + a.study + ' · ' + a.species +
+            '. Each CPM uses that sample’s mature-assigned reads. Zero means no reads on the shared reference. ' +
+            number.format(a.metrics['Reference clusters'] - rows.length) +
+            ' clusters without reads in either sample are omitted. Differences are descriptive.');
+        hint.className = 'mp-hint';
+        const toolbar = element('div');
+        toolbar.className = 'mp-pair-tools';
+        const search = element('input');
+        search.type = 'search';
+        search.placeholder = 'Name, MIMAT or cluster';
+        const subset = element('select');
+        subset.add(new Option('Either (' + number.format(rows.length) + ')', 'all'));
+        for (const [key, title] of [['both','Both'], ['a','A only'], ['b','B only']]) {
+            subset.add(new Option(title + ' (' + number.format(counts[key]) + ')', key));
+        }
+        const order = element('select');
+        for (const [key, title] of [['difference','Largest CPM gap'], ['a','Highest A CPM'], ['b','Highest B CPM']]) {
+            order.add(new Option(title, key));
+        }
+        const download = pairButton('Download filtered TSV');
+        const share = element('a', 'Link to this pair');
+        const link = new URL('/assays/mirna/', location.origin);
+        link.searchParams.set('dataset', a.id);
+        link.searchParams.set('profilePeer', b.id);
+        link.hash = 'expression';
+        share.href = link.href;
+        toolbar.append(control('Find a cluster', search), control('Detected in', subset), control('Order by', order),
+            download, share);
+        const count = element('p');
+        count.setAttribute('role', 'status');
+        const view = element('div');
+        view.className = 'mp-pair-view';
+        const plot = element('div');
+        const graph = element('div');
+        const focus = element('div');
+        focus.className = 'mp-pair-focus';
+        focus.setAttribute('aria-live', 'polite');
+        plot.append(graph, focus);
+        const frame = element('div');
+        frame.className = 'mp-pair-table';
+        frame.setAttribute('role', 'region');
+        frame.setAttribute('aria-label', 'Paired mature expression values');
+        frame.tabIndex = 0;
+        const table = element('table');
+        const header = table.createTHead().insertRow();
+        for (const title of ['Mature miRNA', 'A reads', 'B reads', 'A CPM', 'B CPM', 'B − A CPM']) {
+            const th = element('th', title);
+            th.scope = 'col';
+            header.append(th);
+        }
+        const body = table.createTBody();
+        frame.append(table);
+        view.append(plot, frame);
+        host.replaceChildren(summary, hint, toolbar, count, view);
+        const max = 4 * Math.max(1, Math.ceil(Math.log2(1 + Math.max(...rows.flatMap(row => row.cpms))) / 4));
+        let filtered = [];
+        function render() {
+            const needle = search.value.trim().toLowerCase();
+            const score = row => order.value === 'a' ? row.cpms[0] :
+                order.value === 'b' ? row.cpms[1] : Math.abs(row.delta);
+            filtered = rows.filter(row => (subset.value === 'all' || row.group === subset.value) &&
+                row.search.includes(needle)).sort((x, y) => score(y) - score(x) || x.cluster.localeCompare(y.cluster));
+            download.disabled = !filtered.length;
+            view.hidden = !filtered.length;
+            count.textContent = filtered.length ? number.format(filtered.length) +
+                ' clusters · Select a point or a name to inspect its values. The dashed line marks equal CPM.' :
+                'No clusters match these filters.';
+            body.replaceChildren();
+            frame.scrollTop = frame.scrollLeft = 0;
+            if (!filtered.length) return;
+            const buttons = new Map();
+            let selected;
+            const mark = pairPlot(graph, filtered, max, inspect);
+            function inspect(row) {
+                if (selected === row) return;
+                buttons.get(selected)?.setAttribute('aria-pressed', 'false');
+                selected = row;
+                buttons.get(row).setAttribute('aria-pressed', 'true');
+                mark(row);
+                focus.replaceChildren(element('strong', row.names), element('span', row.accessions + ' · ' + row.cluster),
+                    element('span', 'A ' + number.format(row.cpms[0]) + ' CPM · B ' + number.format(row.cpms[1]) + ' CPM'));
+                for (const [index, record] of records.entries()) {
+                    if (!row.counts[index]) continue;
+                    const detail = element('a', 'Open ' + record.id);
+                    detail.href = '/assays/mirna/?' + new URLSearchParams({dataset: record.id, mirna: row.cluster}) + '#expression';
+                    focus.append(detail);
+                }
+            }
+            const frag = document.createDocumentFragment();
+            for (const row of filtered) {
+                const tr = element('tr');
+                const select = pairButton(row.names);
+                select.className = 'mp-link-button';
+                select.setAttribute('aria-pressed', 'false');
+                select.addEventListener('click', () => inspect(row));
+                buttons.set(row, select);
+                tr.insertCell().append(select);
+                for (const value of [...row.counts, ...row.cpms, row.delta]) tr.insertCell().textContent = number.format(value);
+                frag.append(tr);
+            }
+            body.append(frag);
+            inspect(filtered[0]);
+        }
+        search.addEventListener('input', render);
+        order.addEventListener('change', render);
+        subset.addEventListener('change', render);
+        download.addEventListener('click', () => exportProfiles(records, filtered));
+        render();
+    }
+
+    window.createMirnaProfilePair = function (record, ranked, loadRanked, signal) {
+        const panel = element('section');
+        panel.className = 'mp-box mp-pair';
+        const heading = element('h3', 'Compare full profiles');
+        const form = element('form');
+        form.className = 'mp-pair-tools';
+        const peer = element('input');
+        peer.required = true;
+        peer.maxLength = 32;
+        peer.placeholder = 'GSM accession';
+        const [options, help] = attachSampleSuggestions(peer, record, signal, 'profiles');
+        const compare = pairButton('Compare profiles', 'submit');
+        const cancel = pairButton('Cancel');
+        cancel.hidden = true;
+        const status = element('p');
+        status.setAttribute('role', 'status');
+        const output = element('div');
+        output.className = 'mp-pair-result';
+        form.append(control('Second profile from ' + record.study, peer), compare, cancel, options, help);
+        panel.append(heading, element('p', 'Compare all mature clusters detected in ' + record.id +
+            ' or a second sample from the same study.'), form, status, output);
+        let pending;
+        function reset() {
+            pending?.abort();
+            pending = null;
+            cancel.hidden = true;
+            output.replaceChildren();
+            status.textContent = '';
+        }
+        peer.addEventListener('input', reset);
+        cancel.addEventListener('click', () => {
+            reset();
+            status.textContent = 'Comparison cancelled.';
+            compare.focus({preventScroll: true});
+        });
+        signal.addEventListener('abort', reset, {once: true});
+        form.addEventListener('submit', async event => {
+            event.preventDefault();
+            reset();
+            const id = peer.value.trim().toUpperCase();
+            if (signal.aborted) return;
+            if (!/^GSM\d+$/.test(id) || id === record.id) {
+                status.textContent = 'Enter a different sample’s GSM accession.';
+                return;
+            }
+            const request = new AbortController();
+            pending = request;
+            cancel.hidden = false;
+            const finish = window.MultiSAIDLoading?.start('Comparing microRNA profiles…', {signal: request.signal});
+            try {
+                const second = await inventory('detail', {dataset: id}, request.signal);
+                if (request.signal.aborted) return;
+                if (second.id !== id || !compatibleSamples(record, second) || !record.platform ||
+                    record.platform !== second.platform || !sharesArchivedCountMatrix([record, second])) {
+                    throw new Error('Choose a sample with the same study, species, platform and mature reference.');
+                }
+                const other = await loadRanked(second, request.signal);
+                if (request.signal.aborted) return;
+                const records = [record, second];
+                showProfiles(output, records, joinProfiles(records, ranked, other));
+            } catch (error) {
+                if (!request.signal.aborted) {
+                    output.replaceChildren();
+                    status.textContent = error.message || 'The second profile could not be loaded. Try again.';
+                }
+            } finally {
+                finish?.();
+                if (pending === request) {
+                    pending = null;
+                    cancel.hidden = true;
+                }
+            }
+        });
+        const ids = new URLSearchParams(location.search).getAll('profilePeer');
+        if (ids.length === 1 && /^GSM\d+$/.test(ids[0])) {
+            peer.value = ids[0];
+            queueMicrotask(() => {
+                if (!signal.aborted && panel.isConnected) {
+                    form.requestSubmit();
+                    panel.scrollIntoView({block: 'start', behavior: 'instant'});
+                }
+            });
+        } else if (ids.length) status.textContent = 'The comparison link needs one valid GSM accession.';
+        return panel;
+    };
 
     function resultTable(records, matches) {
         const table = element('table');
