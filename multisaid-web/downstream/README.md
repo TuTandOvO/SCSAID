@@ -86,6 +86,10 @@ queries up to 500 kb.
 
 ## Fit a candidate model on native histone marks
 
+See the [WT1 mouse epidermis workflow](chromhmm_wt1.md) for a source-pinned
+two-mark example with four real model fits and independent bin and state
+verification. Its results remain internal pending scientific review.
+
 The offline wrapper defaults to `BinarizeBed -peaks` for reviewed narrow peak calls.
 Use `--input-mode paired-bam` for read-level binarization of a reviewed mark panel
 that can include broad marks. All signal and input control libraries in this mode
