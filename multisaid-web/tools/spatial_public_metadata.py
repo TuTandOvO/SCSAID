@@ -148,7 +148,8 @@ def fields(study, row):
     if study == 'GSE308952' and 'Day 4 following injury' in title:
         condition = 'Wound day 4'
     if study == 'GSE306162' and title == 'DPCP Visium HD D0-D3':
-        condition = 'DPCP, days 0 and 3'
+        # GEO Series overall_design: day 0 controls and days 1, 2, 3 in one block.
+        condition = 'DPCP, days 0–3'
     if tissue.lower()=='skin':
         tissue='Skin'
     return condition,tissue,site

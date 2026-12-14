@@ -377,7 +377,7 @@ window.SpatialPublicMetadata = Object.freeze({
     "mouse:GSE289263:GSM8788021_0025294_Region_3": ["GSM8788021", "Expanded mice at time point PI-7", "Skin", "", "GEO accession"],
     "mouse:GSE295061:GSM8941357": ["GSM8941357", "WT control", "Whole skin", "", "GEO accession"],
     "mouse:GSE295061:GSM8941358": ["GSM8941358", "Utx-cKO", "Whole skin", "", "GEO accession"],
-    "mouse:GSE306162:GSM9194282": ["GSM9194282", "DPCP, days 0 and 3", "Skin", "", "GEO accession"],
+    "mouse:GSE306162:GSM9194282": ["GSM9194282", "DPCP, days 0\u20133", "Skin", "", "GEO accession"],
     "mouse:GSE308952:GSM9256713": ["GSM9256713", "Wound day 4", "Regenerating skin wound", "", "GEO accession"],
     "mouse:GSE310658:GSM9305563": ["GSM9305563", "Mock (epicutaneous PBS)", "Whole dorsal skin", "", "GEO accession"],
     "mouse:GSE310658:GSM9305564": ["GSM9305564", "Epicutaneous SspA+HDM", "Whole dorsal skin", "", "GEO accession"],
