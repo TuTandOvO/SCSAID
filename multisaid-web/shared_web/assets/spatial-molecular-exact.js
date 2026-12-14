@@ -755,12 +755,57 @@
     });
     control.disabled = !rows.length;
   }
+  function descriptiveEffects(root, ctx) {
+    const box = details(root, 'GSE301280 · 25 exploratory comparisons · effect sizes only', true);
+    box.id='st-exploratory';
+    const content=div(box);
+    let busy=false, ready=false;
+    async function show(){
+      if(!box.open || busy || ready) return;
+      busy=true;
+      content.replaceChildren();
+      note(content,'Loading archived effects…');
+      try {
+        const r=await fetch('/data/assay-supplement/20261214-v1/spatial.json',{signal:ctx.signal});
+        if(!r.ok) throw Error();
+        const archive=await r.json();
+        if(archive.comparisons.length!==25) throw Error();
+        content.replaceChildren();
+        note(content,archive.comparisonNote+' These summaries are independent of the cohort selected in the volcano plot.');
+        const tools=div(content,'dg-tools');
+        const selectStudy=select(tools,'Exploratory comparison',archive.comparisons.map(entry=>[
+          entry.id,entry.cellType+' · '+entry.case+' vs '+entry.reference]),archive.comparisons[0].id,paint);
+        const query=input(tools,'Gene','Search the 100-gene panel',paint);
+        const label=note(content,''), controls=div(content,'mx-row'), rows=div(content);
+        function paint() {
+          const entry=archive.comparisons.find(c=>c.id===selectStudy.value);
+          const text=query.value.trim().toUpperCase();
+          const filtered=entry.rows.filter(row=>row.gene.toUpperCase().includes(text));
+          label.textContent=entry.method+' · '+filtered.length+' of '+entry.genes+' available genes · '+entry.status;
+          controls.replaceChildren();
+          download(controls,entry.id,filtered,{id:'GSE301280',meta:{version:archive.version,access:'public',
+            public_admission:'Group effects only',review_status:archive.comparisonNote}},
+            {...entry,title:entry.method},{gene:text});
+          gridTable(rows,filtered,[['Gene','gene'],[entry.method.startsWith('edgeR')?'log2 fold change':'Mean log2 difference','effect',fmt]],null,null,12);
+        }
+        paint();ready=true;
+      } catch(err) {
+        if(ctx.signal.aborted)return;
+        content.replaceChildren();
+        warn(content,'Unable to read the separate exploratory effect table.');
+        btn(content,'Retry',show);
+      } finally {busy=false;}
+    }
+    box.ontoggle=show;
+    if(ctx.id.includes(':GSE301280:'))box.open=true;
+  }
   async function deg(root, ctx) {
     const candidates = window.STReview.samples.filter((s) => s.available.includes('DEG'));
     const own = candidates.some((s) => s.id === ctx.id),
       fallback = candidates.find((s) => s.id === 'human:GSE314158:CosMx_TMA2') || candidates[0];
     if (!candidates.length) return warn(root, 'No eligible comparisons.');
     el(root, 'h2', '', 'Differential Expression by Study');
+    descriptiveEffects(root, ctx);
     const method = div(root),
       filter = card(root, 'dg', 'Analysis Filters');
     filter.classList.add('mx-filter');

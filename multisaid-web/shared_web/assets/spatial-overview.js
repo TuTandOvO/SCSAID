@@ -177,7 +177,7 @@
                 scale=window.STMeasure.scale(layer.values,rows);
                 scale.legend(box,value=>{setting=value;draw();},
                     mode.value==='gene' ? matched ? 'log(1 + UMI per 10,000 panel UMIs)' : window.STReview.english(source.notes.gene || 'Source expression')
-                    : mode.value==='raw' ? 'Raw UMI' : '',setting);
+                    : mode.value==='raw' ? 'Raw UMI' : mode.value==='normalized' ? 'log1p (host counts per 10,000)' : '',setting);
                 if (n!==rows.length) box.append(node('small',count(rows.length-n)+' missing values shown in grey.'));
             }
         }
@@ -226,7 +226,7 @@
         function rememberLayer() {
             const next=new URL(location.href);
             next.searchParams.set('layer',mode.value);
-            if (['gene','raw'].includes(mode.value) && feature) next.searchParams.set('gene',feature);
+            if (['gene','raw','normalized'].includes(mode.value) && feature) next.searchParams.set('gene',feature);
             history.replaceState(history.state,'',next);
             document.dispatchEvent(new CustomEvent('multisaid:spatial-feature',{detail:{gene:next.searchParams.get('gene')}}));
         }
@@ -318,6 +318,29 @@
             } else link.href=canvas.toDataURL('image/png');
             link.click();
         };
+        // Recovered mouse Xenium panels include a separate pre-normalized host
+        // matrix. Never normalize an API vector or attach it to another cell axis.
+        const supplement='/data/assay-supplement/20261214-v1/';
+        let normalizedCache, normalizedIndex;
+        async function archive(file) {
+            const res=await fetch(supplement+file);
+            if(!res.ok) throw Error('Missing archive');
+            return res.json();
+        }
+        async function normalized(target) {
+            if(!dataset.startsWith('mouse:GSE289263:')) return;
+            normalizedIndex ||= (await archive('spatial.json')).normalized;
+            const entry=normalizedIndex.find(a=>a.dataset===dataset);
+            const symbol=entry?.genes.find(g=>g.toLowerCase()===target.toLowerCase());
+            if(!symbol) return;
+            if(!/^spatial\/[a-f0-9]{20}\.json$/.test(entry.file) || entry.axis_key!==source.axis_key) throw Error();
+            normalizedCache ||= await archive(entry.file);
+            const d=normalizedCache, values=d.values[symbol];
+            if(d.axis_key!==source.axis_key || d.dataset!==dataset || d.n!==source.ids.length ||
+               values?.length!==source.ids.length || !values.every(Number.isFinite)) throw Error();
+            return {title:symbol+' · log1p CP10K',values,
+                note:'Archived ln(1 + 10,000 × host count / host library size). Targeted 100-gene host panel.'};
+        }
         const queryPublic=async q=>(await read(tissue+'search',{slide:slide.sample,q})).matches.filter(m=>m.targeted);
         async function expression(activate=true) {
             const ticket=++geneTicket, target=gene.value.trim();
@@ -342,13 +365,22 @@
                     const result=await api('overview-gene',{target});
                     if (ticket!==geneTicket) return;
                     if (result.axis_key!==source.axis_key || result.values.length!==source.ids.length) throw Error();
+                    let norm, failed=false;
+                    if(dataset.startsWith('mouse:GSE289263:')){
+                        try {norm=await normalized(target);} catch {failed=true;}
+                        if(ticket!==geneTicket)return;
+                        delete layers.normalized;
+                        mode.querySelector('option[value="normalized"]')?.remove();
+                        if(norm) {layers.normalized=norm;addLayer('normalized',norm.title);}
+                    }
                     feature=target;
-                    layer={title:target+' · expression',values:result.values,note:source.notes.gene};
+                    layer={title:target+(norm?' · host counts':' · expression'),values:result.values,note:source.notes.gene,
+                        message:failed?'The normalized archive could not be verified. Showing the source measurement. Retry with Show expression.':''};
                 }
                 layers.gene=layer; addLayer('gene',layer.title);
                 if (!activate) {status.textContent='';return;}
                 mode.value='gene'; refresh(); rememberLayer();
-                status.textContent='';
+                status.textContent=layer.message || (layers.normalized?'Use Map layer to switch between host counts and stored log1p CP10K.':'');
                 for (const id of ['st-native-viewer','st-sample-map-viewer']) {
                     const link=$(id); if (!link.href) continue;
                     const next=new URL(link.href); next.searchParams.set('gene',feature); link.href=next.href;
@@ -409,8 +441,9 @@
         refresh(true);
         const requested = url.searchParams.get('layer');
         if (requested && Object.hasOwn(layers,requested)) { mode.value=requested; refresh(); }
-        if (matched || url.searchParams.has('gene') || ['gene','raw'].includes(requested)) {
-            await expression(requested ? ['gene','raw'].includes(requested) : url.searchParams.has('gene') || !layers.domain);
+        if (matched || dataset.startsWith('mouse:GSE289263:') || url.searchParams.has('gene') || ['gene','raw','normalized'].includes(requested)) {
+            await expression(requested ? ['gene','raw','normalized'].includes(requested) : url.searchParams.has('gene') || !layers.domain);
+            if (requested==='normalized' && layers.normalized && mode.value==='gene') {mode.value='normalized';refresh();rememberLayer();}
             if (requested==='raw' && layers.raw && mode.value==='gene') {mode.value='raw';refresh();rememberLayer();}
         }
     }
