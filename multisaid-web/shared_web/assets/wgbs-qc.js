@@ -80,9 +80,10 @@
         return details;
     }
 
-    window.renderWgbsQuality = async function(host, record) {
+    window.renderWgbsQuality = async function(host, record, decisions) {
         const finishLoading = window.MultiSAIDLoading?.start("Loading methylation quality data…");
         try {
+            if (decisions) decisions.textContent='Loading scientific use decisions…';
             const panel=node('section'); panel.className='wg-cycle-review';
             panel.append(node('h3','Read-position bias'));
             host.append(panel);
@@ -114,11 +115,17 @@
                     methylated_region_analysis:'Methylated-region analysis', dmr_inference:'Differential region inference',
                     reference_methylome:'Reference methylome', cross_study_integration:'Cross-study integration'};
                 for(const [key,label] of Object.entries(labels)) {
-                    list.append(node('li',label+' · '+r.uses[key]));
+                    list.append(node('li',label+' · '+(r.uses[key] || 'Not reported')));
                 }
                 scope.append(node('summary','Scientific use decisions'), list);
                 panel.append(scope);
+                if (decisions) {
+                    const review=node('p','Scientific use decisions · '+record.sample+' · '+file.release);
+                    const description=node('p','Archive QC covers technical checks. Each scientific use has a separate review decision. HOLD means that use is awaiting approval.');
+                    decisions.replaceChildren(review,list.cloneNode(true),description);
+                }
             } catch {
+                if (decisions) decisions.textContent='Scientific use decisions could not be verified for this library.';
                 panel.append(node('p','Read-position QC evidence could not be loaded for this library.'));
             }
         } finally {

@@ -166,8 +166,17 @@
                 brief:studyCard, facts:[['CpGs ≥5× · original',m['CpGs ≥5×']?.toLocaleString('en-US')],
                     ['Tissue',s?.tissue],['Assembly',r.reference]],
             });
+            // These are independent decisions. A technically passing library can be on hold.
+            const review=node('details',null,'wg-review-status');
+            const heading=node('summary');
+            heading.append(node('span','Archive QC · '+(m['Archive QC'] || 'Not reported')),
+                node('span','Visualization review · '+(m['Public review'] || 'Not reported')));
+            const decisions=node('div');
+            decisions.append(node('p','Scientific use decisions are unavailable.'));
+            review.append(heading,decisions);
+            hero.querySelector('.mi-hero-facts').after(review);
             host.classList.add('wg-detail');host.replaceChildren(hero,nav,content);
-            window.renderWgbsQuality?.(qc,r);
+            window.renderWgbsQuality?.(qc,r,decisions);
             document.title=r.sample+' · '+r.study+' | MultiSAID';
             document.querySelector('#inventory-find-dataset')?.addEventListener('click',()=>location.assign(backHref()+'#catalog-search'));
             const highlight=()=>{

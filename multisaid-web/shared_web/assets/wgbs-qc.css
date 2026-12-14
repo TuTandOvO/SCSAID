@@ -7,3 +7,37 @@
 .wg-cycle-counts table { width:100%; font-size:14px; font-variant-numeric:tabular-nums; }
 .wg-cycle-counts td,.wg-cycle-counts th { padding:4px 8px; text-align:right; }
 .wg-cycle-review details label { display:block; margin:8px 0; }
+
+@font-face {
+    font-family: "Inter Variable";
+    src: url("inter-variable.woff2?v=20261203-inter-r2") format("woff2");
+    font-weight: 100 900;
+    font-display: swap;
+}
+#main .wg-detail .wg-review-status {
+    --multisaid-font: "Inter Variable", Helvetica, Arial, system-ui, sans-serif;
+    --multisaid-role-weight: 300;
+    color: #fff;
+    font-size: 14px;
+    line-height: 1.5;
+    border-top: 1px solid rgb(255 255 255 / 18%);
+    padding-top: 16px;
+    margin: -18px 0 0;
+    overflow-wrap: anywhere;
+}
+#main .wg-review-status summary { display: list-item; color: inherit; }
+#main .wg-review-status summary:focus-visible { outline: 2px solid white; outline-offset: 4px; }
+#main .wg-review-status summary span { display: inline-block; margin-right: 24px; }
+#main .wg-review-status summary span:last-child { margin-right: 0; }
+#main .wg-review-status p { font-size: inherit; color: inherit; margin: 12px 0 0; }
+#main .wg-review-status ul {
+    display: grid;
+    grid-template-columns: repeat(auto-fit,minmax(min(310px,100%),1fr));
+    gap: 6px 24px;
+    padding: 0;
+    margin: 12px 0;
+    list-style: none;
+}
+@media (max-width: 560px) {
+    #main .wg-review-status summary span:last-child { display: block; padding-left: 1em; }
+}

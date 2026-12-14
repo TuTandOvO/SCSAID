@@ -70,6 +70,24 @@ async function verifySpatial(page) {
     console.log('PASS · Spatial GO and descriptive contrasts preserve their archived identity, HOLD and filter context in TSV exports.');
 }
 
+async function verifyWgbsReview(page, sample) {
+    const review = page.locator('.mi-hero .wg-review-status');
+    const summary = review.locator('summary');
+    await summary.waitFor();
+    assert.match(await summary.innerText(), /Archive QC · PASS/);
+    assert.match(await summary.innerText(), /Visualization review · HOLD/);
+    await summary.press('Enter');
+    await review.locator('li').last().waitFor();
+    assert.ok(await summary.evaluate(element => element === document.activeElement));
+    assert.ok((await review.innerText()).includes(sample+' · strict_release_20261120'));
+    const labels = await review.locator('li').allTextContents();
+    assert.equal(labels.length,6);
+    assert.ok(labels.every(label => label.endsWith(' · HOLD')));
+    assert.deepEqual(labels, await page.locator('.wg-cycle-review details ul li').allTextContents());
+    await summary.press('Enter');
+    assert.equal(await review.locator('ul').isVisible(),false);
+}
+
 async function verifyWgbs(page) {
     const route = '/assays/methylation/';
     await go(page, route, {dataset: 'GSM7295284'}, 'differential');
@@ -116,13 +134,15 @@ async function verifyWgbs(page) {
     await enrichment.getByText('No eligible gene set was tested for this selection.', {exact: true}).waitFor();
     assert.equal(await enrichment.getByRole('button', {name: 'Export page TSV'}).count(), 0);
     assert.match(await page.locator('.mi-hero').innerText(), /HOLD/);
+    await verifyWgbsReview(page, 'GSM7295284');
 
     await go(page, route, {dataset: 'GSM3633635'}, 'differential');
     await page.locator('#wg-private-diff').getByText(
         'Not applicable. No eligible independent group contrast was archived for this study.',
         {exact: true},
     ).waitFor();
-    console.log('PASS · WGBS corrected DMR export and scoped no-call, no-significant-term, no-eligible-test and no-contrast states.');
+    await verifyWgbsReview(page, 'GSM3633635');
+    console.log('PASS · WGBS scientific use decisions, corrected DMR export and scoped no-call, no-significant-term, no-eligible-test and no-contrast states.');
 }
 
 async function verifyMirna(page) {
