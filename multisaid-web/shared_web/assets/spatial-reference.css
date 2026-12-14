@@ -56,3 +56,32 @@ body.st-analysis-page main .st-module-heading h1 {letter-spacing:normal}
   #cross-study-comparison .toolbar>label {min-width:0;flex:1 1 145px}
   #cross-study-comparison .toolbar select.filter-select {width:100%!important}
 }
+
+/* Compact quantitative legends stay next to the map they describe. */
+.st-value-scale {
+  display:flex; flex-wrap:wrap; gap:6px 12px; align-items:center; max-width:100%;
+  font-size:12px; color:#395366; line-height:1.4; font-variant-numeric:tabular-nums;
+}
+.st-value-scale .st-strip { width:156px; max-width:100%; padding-top:4px; }
+.st-value-scale .st-gradient { height:10px; border-radius:2px; box-shadow:0 0 0 1px #9ab4c44f inset; }
+.st-value-scale .st-ticks { display:flex; justify-content:space-between; gap:5px; margin-top:2px; font-size:11px; }
+.st-value-scale .st-scale-note { color:#536b79; }
+.st-value-scale .st-scale-title { font-weight:600; }
+.st-value-scale select[aria-label="Color range"] {
+  max-width:100%; width:auto; min-width:0; height:29px; padding:3px 7px;
+  border:1px solid #bacbd5; border-radius:4px; font-size:12px; color:#36546b; background:#fff;
+}
+.st-value-scale .st-single-value { display:inline-block; width:16px; height:11px; }
+.mx .mx-chart-readout { display:flex; flex-wrap:wrap; gap:6px 12px; align-items:center; margin:8px 0; font-size:13px; line-height:1.6; color:#3c5669; min-height:32px; }
+.mx .mx-chart-readout button { font-size:12px; }
+.mx .mx-chart-readout button[hidden] { display:none; }
+.mx .dg-volcano circle[data-active] { stroke:#122f46; stroke-width:1.8; opacity:1; }
+.mx .dg-volcano circle[data-muted] { opacity:.15; }
+.mx .mx-legend .st-value-scale { margin:3px 0; }
+.mx .mx-legend .st-strip { min-width:132px; }
+#st-cross-result .st-value-scale { margin:6px 0; }
+#ov-tools .st-value-scale { padding:4px 0; }
+.sx .sx-expression .st-value-scale span { flex-basis:auto; margin:0; font-size:12px; color:inherit; }
+.sx .sx-expression .st-value-scale .st-ticks span { font-size:11px; }
+.mx .mx-chart-readout + .dg-legend { margin-top:0; }
+.mx .dg-card:has(> .dg-grid) { scroll-margin-top:72px; }

@@ -28,7 +28,8 @@
     `<option value="${raw(v)}" ${selected ? 'selected' : ''}>${esc(title)}</option>`;
   const field = (s) => s.replaceAll('_', ' ');
   const num = (v) => (v == null || !String(v).trim() || !Number.isFinite(Number(v)) ? null : Number(v));
-  const short = (v) => (num(v) === null || !/[.eE]/.test(String(v)) ? v : Number(Number(v).toPrecision(5)));
+  const short = (v, key) => window.STMeasure.isProbability(key) ? window.STMeasure.probability(v)
+    : num(v) === null || !/[.eE]/.test(String(v)) ? v : window.STMeasure.number(v);
   const crop = (v, n = 29) => { const s=english(v); return s.length > n ? s.slice(0,n-1)+'…' : s; };
   const pick = (keys, names) => names.split(' ').find((k) => keys.includes(k));
   const palette = [
@@ -540,7 +541,7 @@
         scroll.innerHTML = '<table><thead><tr>' + keys.map(k =>
           '<th><button type="button">' + esc(field(k)) + '</button></th>').join('') +
           '</tr></thead><tbody>' + order.map(r => '<tr tabindex="0">' + keys.map(k =>
-            '<td>' + esc(short(r[k] ?? '')) + '</td>').join('') + '</tr>').join('') + '</tbody></table>';
+            '<td>' + esc(short(r[k] ?? '', k)) + '</td>').join('') + '</tr>').join('') + '</tbody></table>';
         scroll.querySelectorAll('th button').forEach((b, i) => b.onclick = () => {
           const k = keys[i], sign = scroll.dataset.sort === k ? -1 : 1;
           scroll.dataset.sort = sign === 1 ? k : '';
@@ -1299,7 +1300,7 @@
             <div class="sr-line"><button data-prev ${data.offset ? '' : 'disabled'}>Previous</button><button data-next ${end < data.count ? '' : 'disabled'}>Next</button>
             <button data-export>Save filtered TSV</button><span class="sr-sub">Select a row for its fields and available links.</span></div>
             <div class="sr-scroll"><table><thead><tr>${data.columns.map((k, j) => `<th><button data-sort="${j}">${esc(field(k))} ${data.sort === k ? (query.descending === '1' ? '↓' : '↑') : ''}</button></th>`).join('')}</tr></thead>
-            <tbody>${data.rows.map((r, j) => `<tr data-row="${j}" tabindex="0">${r.map((v) => `<td title="${esc(crop(v, 1600))}">${esc(crop(String(short(v)), 120))}</td>`).join('')}</tr>`).join('')}</tbody></table></div>`;
+            <tbody>${data.rows.map((r, j) => `<tr data-row="${j}" tabindex="0">${r.map((v,i) => `<td title="${esc(crop(v, 1600))}">${esc(crop(String(short(v,data.columns[i])), 120))}</td>`).join('')}</tr>`).join('')}</tbody></table></div>`;
           const detail = $(out, '[data-selected]');
           async function linked(gene, target) {
             const expr = meta.options.find((t) => t.feature === 'Spatial Expression');

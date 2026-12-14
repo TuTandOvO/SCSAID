@@ -14,10 +14,6 @@
         el.textContent = value;
         return el;
     };
-    const ramp = Array.from({length: 256}, (_, i) => {
-        const t = i / 255;
-        return `rgb(${Math.round(227-208*t)},${Math.round(237-156*t)},${Math.round(245-86*t)})`;
-    });
     const colors = i => i < 0 ? missing : palette[i % palette.length];
     const axis = spots => ({
         ids: spots.map(s => s.barcode), x: spots.map(s => s.x), y: spots.map(s => s.y),
@@ -60,6 +56,9 @@
         const spotOrder = matched ? source.ids.map(id => byBarcode.get(id)) : [];
         const image = $('st-sample-histology');
         const layers = {...source.layers};
+        const unit = window.STMeasure.unit(record.platform);
+        if (unit === 'Spot' && layers.cell) layers.cell = {...layers.cell,title:'Dominant cell-type label'};
+        if (unit === 'Bin' && layers.cell) layers.cell = {...layers.cell,title:'Bin cell-type label'};
         const mode = $('ov-layer'), field = $('ov-field'), gene = $('ov-gene');
         const canvas = $('ov-canvas'), ctx = canvas.getContext('2d');
         const imageToggle = $('tissueVisible'), annotationToggle = $('regionVisible'), spotsToggle = $('ov-points-visible');
@@ -67,7 +66,7 @@
         let fullImage = false, imageReady = false, feature = '', geneTicket = 0, suggest, searchTimer;
         let active = source, geometry = source, rows = [], shown = [], selected = -1;
         let width = 1, height = 1, fit = 1, cx = 0, cy = 0, zoom = 1, dx = 0, dy = 0;
-        let selectedLabel = null, low = 0, high = 1, pixel = 1, frame = 0;
+        let selectedLabel = null, scale, setting = "robust", pixel = 1, frame = 0;
         const points = matched ? axis(spotOrder.map(i => registered.spots[i])) : null;
         const initial = url.searchParams.get('gene') || (record.species === 'mouse' ? 'Krt14' : 'KRT14');
         gene.value = initial;
@@ -112,7 +111,7 @@
                 if (x < -r || y < -r || x > width+r || y > height+r) continue;
                 const v = layer.values?.[i];
                 ctx.fillStyle = layer.codes ? (annotationToggle.checked ? colors(layer.codes[i]) : '#a4afb9') : v == null ? missing :
-                    ramp[Math.round(255*(v-low)/(high-low || 1))];
+                    scale.color(v);
                 if (r <= 1.3) ctx.fillRect(x-r,y-r,2*r,2*r);
                 else { ctx.beginPath(); ctx.arc(x,y,r,0,Math.PI*2); ctx.fill(); if (r>=3 && layer.codes) {ctx.strokeStyle='#fff';ctx.lineWidth=.5;ctx.stroke();} }
             }
@@ -158,7 +157,7 @@
         function legend() {
             const layer=layers[mode.value], box=$('regionLegend');
             shown=selectedLabel === null ? rows : rows.filter(i => layer.codes[i] === selectedLabel);
-            $('ov-count').textContent=count(shown.length)+' of '+count(rows.length)+' observations'+(field.value ? ' in this field' : '');
+            $('ov-count').textContent=count(shown.length)+' of '+count(rows.length)+' '+window.STMeasure.unit(record.platform).toLowerCase()+'s'+(field.value ? ' in this field' : '');
             $('ov-title').textContent=layer.title;
             box.replaceChildren();
             if (layer.codes) {
@@ -174,15 +173,11 @@
                 }
                 if (layer.labels.length>palette.length) box.append(node('small','Colors repeat. Select a label to isolate it.'));
             } else {
-                low=Infinity; high=-Infinity; let n=0;
-                for (const i of rows) {
-                    const v=layer.values[i]; if (v==null) continue;
-                    n++; low=Math.min(low,v); high=Math.max(high,v);
-                }
-                if (n) {
-                    const bar=node('div',''); bar.className='ov-ramp';
-                    box.append(bar,node('p',fmt(low)+' to '+fmt(high)));
-                }
+                const n=rows.reduce((count,i)=>count+Number(layer.values[i]!=null),0);
+                scale=window.STMeasure.scale(layer.values,rows);
+                scale.legend(box,value=>{setting=value;draw();},
+                    mode.value==='gene' ? matched ? 'log(1 + UMI per 10,000 panel UMIs)' : window.STReview.english(source.notes.gene || 'Source expression')
+                    : mode.value==='raw' ? 'Raw UMI' : '',setting);
                 if (n!==rows.length) box.append(node('small',count(rows.length-n)+' missing values shown in grey.'));
             }
         }
@@ -300,7 +295,28 @@
         $('ov-save').onclick=()=>{
             const link=node('a','');
             link.download=('ST-'+(data?'reviewed-':'')+record.sample+'-'+mode.value+'-'+feature+'.png').replace(/[^\w.-]/g,'_');
-            link.href=canvas.toDataURL('image/png'); link.click();
+            const layer=layers[mode.value];
+            if (!layer.codes) {
+                const exported=node('canvas',''), g=exported.getContext('2d');
+                exported.width=canvas.width; exported.height=canvas.height+Math.round(pixel*80);
+                g.fillStyle='#fff';g.fillRect(0,0,exported.width,exported.height);
+                g.drawImage(canvas,0,0);g.scale(pixel,pixel);
+                g.fillStyle='#243e56';g.font='13px sans-serif';
+                const unit=$('regionLegend').querySelector('.st-scale-title')?.textContent;
+                g.fillText([record.sample,layer.title,unit].filter(Boolean).join(' · '),10,height+20,width-20);
+                const ticks=[...$('regionLegend').querySelectorAll('.st-ticks span')];
+                const note=$('regionLegend').querySelector('.st-scale-note');
+                if (ticks.length) {
+                    const a=+ticks[0].textContent, b=+ticks.at(-1).textContent;
+                    for (let x=0;x<150;x++) {
+                        g.fillStyle=scale.color(a+(b-a)*x/149);g.fillRect(10+x,height+31,1,11);
+                    }
+                    g.fillStyle='#243e56';g.fillText(ticks.map(e=>e.textContent).join('  →  '),10,height+61,160);
+                    g.fillText(note.textContent,176,height+42,Math.max(1,width-186));
+                } else g.fillText($('regionLegend').innerText,10,height+48,width-20);
+                link.href=exported.toDataURL('image/png');
+            } else link.href=canvas.toDataURL('image/png');
+            link.click();
         };
         const queryPublic=async q=>(await read(tissue+'search',{slide:slide.sample,q})).matches.filter(m=>m.targeted);
         async function expression(activate=true) {

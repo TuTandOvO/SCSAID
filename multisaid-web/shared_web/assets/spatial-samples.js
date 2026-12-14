@@ -548,10 +548,7 @@
 
     function observationUnit(platform) {
         if (/geomx/i.test(platform)) return 'Areas of interest';
-        if (/xenium|cosmx|merfish/i.test(platform)) return 'Cells';
-        if (/stereo-seq|visium hd/i.test(platform)) return 'Bins';
-        if (/slide-seq/i.test(platform)) return 'Beads';
-        return /visium/i.test(platform) ? 'Spots' : 'Observations';
+        return window.STMeasure.unit(platform) + 's';
     }
 
     function resultTable(data) {
@@ -716,7 +713,7 @@
                 ['Median detected features', median('detected_features')],
                 ['Median library total', median('library_total')],
                 ['Median mitochondrial fraction', median('mt_percent',true)],
-                ['Eligible observations', /^\d+$/.test(fields.eligible_axis_n) ? observationCount(Number(fields.eligible_axis_n)) : null],
+                ['Eligible ' + unit.toLowerCase(), /^\d+$/.test(fields.eligible_axis_n) ? observationCount(Number(fields.eligible_axis_n)) : null],
                 ['Expression QC', quality], ['Review status', archivedQC], ['Normalization', method]];
             if (slide && catalog?.normalization) summary.push(['Tissue panel display', compact.at(-1)[1]]);
             const grid = document.createDocumentFragment();
@@ -794,6 +791,14 @@
             const status = byId('st-sample-status');
             const ids = current.searchParams.getAll('dataset');
             if (!ids.length) ids.push(...current.searchParams.getAll('id'));
+            if (!ids.length) {
+                // Use the same public default as the other ST workspaces on a direct visit.
+                const initial='human:GSE312129:SSC1';
+                ids.push(initial);
+                current.searchParams.set('dataset',initial);
+                history.replaceState(history.state,'',current);
+                document.dispatchEvent(new CustomEvent('multisaid:spatial-slide',{detail:{sample:initial}}));
+            }
             const [id] = ids;
             const browserUrl = `${address(folder, returnState())}#dataset-preview`;
             const back = document.querySelector('[data-st-navigation] .sample-browser-back');

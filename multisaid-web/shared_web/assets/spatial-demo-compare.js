@@ -230,6 +230,7 @@
             }
             host.append(figure,caption,readout);
             const frame={map,indices:[]};
+            const legend=element('div');caption.before(legend);let setting='robust';
             function paint(){
                 figure.replaceChildren();readout.textContent='';
                 let left=Infinity,right=-Infinity,top=Infinity,bottom=-Infinity,max=0,min=0,n=0;
@@ -240,6 +241,8 @@
                     top=Math.min(top,map.y[i]);bottom=Math.max(bottom,map.y[i]);
                     const v=expr.values[i];if(Number.isFinite(v)){n++;max=Math.max(max,v);min=Math.min(min,v);}
                 });
+                const expressionScale=window.STMeasure.scale(expr.values,ids);
+                expressionScale.legend(legend,choice=>{setting=choice;paint();},feature,setting);
                 const w=right-left,h=bottom-top,scale=Math.min(508/(w||1),308/(h||1));
                 const r=Math.min(6,Math.max(.8,125/Math.sqrt(ids.length)));
                 const dense=ids.length>7000;
@@ -253,8 +256,8 @@
                 const dots=[];
                 for(const i of ids){
                     const x=280+(map.x[i]-left-w/2)*scale,y=180+(map.y[i]-top-h/2)*scale,v=expr.values[i];
-                    const fill=Number.isFinite(v)?'hsl('+(240-240*(v-min)/(max-min||1))+' 65% 48%)':'#cbd1d6';
-                    const label=()=>map.ids[i]+' · '+feature+' '+(Number.isFinite(v)?number.format(v):'not measured');
+                    const fill=expressionScale.color(v);
+                    const label=()=>map.ids[i]+' · '+feature+' '+(Number.isFinite(v)?window.STMeasure.number(v):'not measured');
                     if(dense){
                         ctx.fillStyle=fill;ctx.beginPath();ctx.arc(x,y,r,0,Math.PI*2);ctx.fill();dots.push({x,y,label});
                     }else{
@@ -271,8 +274,7 @@
                     readout.textContent=hit?hit.label():'';
                 };
                 figure.append(plot);
-                caption.textContent=feature+' expression · '+(n?'blue '+number.format(min)+' to '+(max===min?'blue ':'red ')+number.format(max):'no measured values')+
-                    ' · '+n.toLocaleString()+' of '+ids.length.toLocaleString()+' measured.';
+                caption.textContent=n.toLocaleString()+' of '+ids.length.toLocaleString()+' '+window.STMeasure.unit(record.platform).toLowerCase()+'s measured.';
                 if(map.notes?.gene)caption.append(' '+window.STReview.english(map.notes.gene));
                 if(n!==ids.length)caption.append(' Gray marks missing values.');
             }

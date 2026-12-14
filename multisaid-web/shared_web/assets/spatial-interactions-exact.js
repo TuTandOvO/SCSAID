@@ -12,7 +12,7 @@
     unique = (a) => Array.from(new Set(a)),
     num = (x) => (x == null || String(x).trim() === '' || !Number.isFinite(+x) ? null : +x),
     fmt = (x) =>
-      num(x) == null ? '—' : Number((+x).toPrecision(4)).toLocaleString('en-US', { maximumSignificantDigits: 4 }),
+      num(x) == null ? '—' : window.STMeasure.number(x),
     short = (s, n = 20) => (s.length > n ? s.slice(0, n - 1) + '…' : s),
     opts = (a, selected) =>
       a
@@ -339,6 +339,11 @@
       $(host, '[data-key]').innerHTML =
         config.legend +
         (config.roi ? '<span>Drag a rectangle to select observations in this sample.</span>' : '');
+      if (config.scale) {
+        const box=document.createElement('div');
+        $(host,'[data-key]').prepend(box);
+        config.scale.legend(box, draw, config.titleScale || 'Sample scale');
+      }
       draw();
     }
     function draw() {
@@ -680,7 +685,7 @@
             'This feature has no matching expression vector. Select a measured gene. Coordinates remain available.';
         }
         if (n !== turn) return;
-        const [lo, hi] = span(vals);
+        const expressionScale = window.STMeasure.scale(vals);
         input.value = gene;
         target.replaceChildren();
         tissue(target, m, {
@@ -688,16 +693,13 @@
           fov: field,
           onField: (v) => (field = v),
           title: 'Draw a region on the expression map',
-          color: (i) => (num(vals[i]) == null ? null : heat(fraction(vals[i], lo, hi))),
+          scale: message ? null : expressionScale,
+          color: (i) => expressionScale.color(vals[i]),
           note: (i) => gene + ' ' + fmt(vals[i]) + ' · ' + label(m, i),
           legend:
             message ||
             esc(gene) +
-              ' expression · blue ' +
-              fmt(lo) +
-              ' to red ' +
-              fmt(hi) +
-              ' (source units). Gray indicates missing expression.',
+              ' expression · ' + E(m.notes?.gene || 'Source units') + '. Gray indicates missing expression.',
           onPick: (ids, poly, fov) => {
             const data = ids.map((i) => [
               m.ids[i],
@@ -859,7 +861,7 @@
         .sort((a, b) => (b.v ?? -Infinity) - (a.v ?? -Infinity));
       const names = unique(pairs.flatMap((p) => [p.a, p.b])),
         max = spot ? 1 : Math.max(1, ...pairs.map((p) => Math.abs(p.v))),
-        metric = spot ? 'Cross-spot abundance correlation' : 'Neighborhood enrichment z score',
+        metric = spot ? 'Cross-' + window.STMeasure.unit('', c.feature('Neighborhood Enrichment')?.observation_unit).toLowerCase() + ' abundance correlation' : 'Neighborhood enrichment z score',
         hint = first.undirected_edges || first.all_edges || (first.distance_cap_um && first.edges);
       const n = names.length,
         sz = Math.min(80, Math.max(24, 305 / n)),
@@ -1032,6 +1034,8 @@
     const networkTitle = {
       spot: 'Spot-level Candidate Network',
       cell: 'Cell-level Candidate Network',
+      bin: 'Bin-level Candidate Network',
+      'segmented Stereo-seq cell-bin': 'Cell-bin Candidate Network',
     }[unit] || 'Candidate Interaction Network';
     strata(box, all, (host, group) => {
       const scored = 'score' in group[0],
@@ -1776,9 +1780,10 @@
               loc.textContent = 'The source matrix has no matching feature.';
               return;
             }
-            const [a, b] = isCell ? [0, 1] : span(vals),
+            const expressionScale = isCell ? null : window.STMeasure.scale(vals),
               selectedRegion = region;
             canvas = tissue(loc, m, {
+              scale: expressionScale,
               color: (i) =>
                 group(i) !== selectedRegion || (focus != null && index.size && index.get(i) !== focus)
                   ? null
@@ -1788,11 +1793,11 @@
                       : null
                     : vals[i] == null
                       ? null
-                      : heat(fraction(vals[i], a, b)),
+                      : expressionScale.color(vals[i]),
               note: (i) => (isCell ? label(m, i, layer) : name + ' ' + fmt(vals[i])),
               legend: isCell
                 ? 'Matched observation labels in the selected region. The curve uses archived bin summaries.'
-                : 'Selected region · source expression ' + fmt(a) + ' to ' + fmt(b),
+                : 'Selected region · ' + E(m.notes?.gene || 'Source expression'),
             });
           }
           if (isCell) {

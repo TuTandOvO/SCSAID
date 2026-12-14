@@ -17,6 +17,7 @@
   ];
   const labels = ['deg', 'svg-go', 'pathways', 'domains', 'niches', 'cell-distribution'];
   const style = ['dg', 'sg', 'sv', 'dm', 'nc', 'dm'];
+  const { probability, isProbability } = window.STMeasure;
   const valid = (x) => x !== null && x !== undefined && x !== '' && Number.isFinite(+x);
   const fmt = (x) =>
     valid(x)
@@ -219,7 +220,9 @@
         const row = body.insertRow();
         cols.forEach((c) => {
           const v = value(r, c);
-          row.insertCell().textContent = c[2] ? c[2](v) : (v ?? '—');
+          const td = row.insertCell();
+          td.textContent = isProbability(c[0]) ? probability(v) : c[2] ? c[2](v) : (v ?? '—');
+          if (isProbability(c[0]) && valid(v)) td.title = 'Recorded value: ' + v;
         });
         if (choose) {
           row.tabIndex = 0;
@@ -353,6 +356,7 @@
     if (ctx.geometry) return ctx.geometry;
     return (ctx.geometry = (async () => {
       const a = await ctx.read('overview-map');
+      a.displayUnit = window.STMeasure.unit('',ctx.meta.features.find(r => r.feature === 'Spatial Expression')?.observation_unit);
       if (a.kind !== 'points') throw Error('This sample records areas without spatial coordinates.');
       const base = '/api/review/spatial/',
         sid = ctx.id.split(':').slice(2).join(':');
@@ -399,7 +403,7 @@
       zoomBar = top;
     const display = opts.continuous
       ? select(opts.path ? top : p, opts.path ? 'Display' : 'Display Mode', [
-          ['spot', 'Spot View'],
+          ['spot', (a.displayUnit || 'Observation') + ' View'],
           ['hex', 'Hexagon View'],
           ['smooth', 'Smoothed View'],
         ])
@@ -413,7 +417,7 @@
       values = [],
       selected = null,
       focus = null,
-      range = [0, 1],
+      valueScale, rangeMode = 'robust',
       paletteMap = new Map(),
       density = false;
     const zoomBy = (f) => {
@@ -511,7 +515,7 @@
         g.globalAlpha = 1;
       }
       points = [];
-      const [lo, hi] = range;
+
       if (mode === 'smooth' || density) g.filter = 'blur(' + Math.min(14, Math.max(2, r * 0.7)) + 'px)';
       for (const i of ids) {
         const x = axis.x[i] * span + ox,
@@ -522,7 +526,7 @@
         g.fillStyle = missing
           ? '#bec6cc'
           : opts.continuous
-            ? blue((v - lo) / (hi - lo || 1))
+            ? valueScale.color(v)
             : paletteMap.get(v);
         const faded =
           (selected != null && !opts.domain && (opts.path ? domain[i] !== selected : v !== selected)) ||
@@ -609,12 +613,13 @@
     return {
       set(v, s = '') {
         values = v;
-        range = bounds(v);
+
         read.textContent = '';
         legend.replaceChildren();
         if (opts.continuous) {
-          if (range[0] === Infinity) note(legend, 'No measured values on this axis.');
-          else scale(legend, ...range, s);
+          valueScale = window.STMeasure.scale(v);
+          valueScale.legend(legend, choice => { rangeMode=choice; draw(); }, s, rangeMode);
+          if (field) note(legend,'Sample-wide scale across fields.');
         } else {
           const n = counts(v);
           paletteMap = new Map([...n.keys()].sort(cmp).map((k, i) => [k, palette[i % palette.length]]));
@@ -654,12 +659,19 @@
       const id = ++ticket;
       p.replaceChildren();
       const c = card(p, 'sg', name + ' · Spatial Expression');
+      const link = new URL('details.html', location.href);
+      link.search = location.search;
+      link.searchParams.set('dataset', ctx.id);
+      link.searchParams.set('gene', name);
+      link.searchParams.set('layer', 'gene');
+      link.hash = 'spatial-map';
+      el(c,'a','','Open this gene in Sample Overview').href = link.href;
       await guard(c, async () => {
         const [a, v] = await Promise.all([geometry(ctx), expression(ctx, name)]);
         if (ticket !== id) return;
         spatialMap(c, a, { continuous: true, title: name, signal: ctx.signal }).set(
           v,
-          a.notes?.expression || 'Recorded expression',
+          window.STReview.english(a.notes?.gene || 'Recorded expression'),
         );
       });
     };
@@ -698,9 +710,19 @@
     label(s, 0, 0, ylabel, { transform: 'translate(20 230) rotate(-90)', 'text-anchor': 'middle' });
     rows.forEach((r) => {
       const e = svg(s, 'circle', { cx: X(x(r)), cy: Y(y(r)), r: 4, fill: color(r), opacity: 0.8 });
-      interactive(e, name(r) + ' · ' + fmt(x(r)) + ' · ' + fmt(y(r)), () => click(r));
+      const description = cut.describe?.(r) || name(r) + ' · ' + fmt(x(r)) + ' · ' + fmt(y(r));
+      interactive(e, description, () => click(r));
+      if (cut.preview) {
+        e.onpointerenter = () => cut.preview(r, description);
+        if (cut.muted(r)) e.setAttribute('data-muted','');
+        if (cut.feature(r)) {
+          e.setAttribute('data-active','');
+          e.setAttribute('r','6');
+        }
+      }
       e.tabIndex = -1;
     });
+    for (const dot of s.querySelectorAll('circle[data-active]')) s.append(dot);
   }
   function download(p, title, rows, ctx, item, filters) {
     const control = btn(p, 'Download TSV', () => {
@@ -757,6 +779,7 @@
       summary = div(filter, 'dg-summary'),
       plot = card(root, 'dg', 'Volcano Plot'),
       chartBox = div(plot, 'dg-volcano'),
+      hover = div(plot, 'mx-chart-readout'),
       key = div(plot, 'dg-legend');
     const result = card(root, 'dg', 'DEG Table'),
       controls = div(result, 'dg-controls');
@@ -810,9 +833,9 @@
         );
       gridTable(left, Object.entries(r), [
         ['Model field', (x) => pretty(x[0])],
-        ['Value', (x) => (valid(x[1]) ? fmt(x[1]) : x[1])],
+        ['Value', (x) => (isProbability(x[0]) ? probability(x[1]) : valid(x[1]) ? fmt(x[1]) : x[1])],
       ]);
-      note(c, 'Effect ' + fmt(fc(r)) + ' · Adjusted P ' + fmt(fdr(r)) + ' · ' + names[group(r)]);
+      note(c, 'Effect ' + fmt(fc(r)) + ' · Adjusted P ' + probability(fdr(r)) + ' · ' + names[group(r)]);
       const info = div(right);
       note(
         right,
@@ -881,24 +904,44 @@
           matched.length.toLocaleString() +
           ' match filters',
       );
+      hover.replaceChildren();
       plot.firstChild.textContent = tested ? 'Volcano Plot' : 'Descriptive effects';
       if (tested) {
         const min = rows.reduce((m, r) => (+fdr(r) > 0 ? Math.min(m, +fdr(r)) : m), 1);
+        const describe = r => gene(r) + ' · Effect ' + fmt(fc(r)) + ' · Adjusted P ' + probability(fdr(r)) + ' · ' + names[group(r)];
+        const readout = el(hover,'span','','Hover for values. Select a gene to inspect its expression and model.');
+        let current;
+        const show = btn(hover,'Gene details', () => { if (current) openGene(current); });
+        show.hidden=true;
+        const inspect = (r, label) => {
+          current = r;
+          readout.textContent = label;
+          show.hidden=false;
+        };
+        const openGene = r => {
+          inspect(r,describe(r));
+          choose(r);
+          detail.scrollIntoView({block:'start'});
+        };
+        const selectedRows = new Set(matched);
+        if (matched.length === 1) inspect(matched[0], describe(matched[0]));
         dots(
           chartBox,
           rows,
           fc,
-          (r) => (valid(fdr(r)) ? -Math.log10(+fdr(r) || Math.max(Number.MIN_VALUE, min / 10)) : null),
+          (r) => (valid(fdr(r)) ? (+fdr(r) > 0 ? -Math.log10(+fdr(r)) : 1 - Math.log10(min)) : null),
           gene,
           'log2 fold change',
           '−log10(adjusted P)',
           (r) =>
             searchText && String(gene(r)).toLowerCase().includes(searchText) ? '#181f29' : colors[group(r)],
-          choose,
-          { symmetric: true, x: +effect.value, y: -Math.log10(+cutoff.value), label: 'FDR ' + cutoff.value },
+          openGene,
+          { symmetric: true, x: +effect.value, y: -Math.log10(+cutoff.value), label: 'FDR ' + cutoff.value,
+            describe, preview: inspect, muted: r => !selectedRows.has(r),
+            feature: r => !!searchText && selectedRows.has(r) },
         );
         if (rows.some((r) => valid(fdr(r)) && +fdr(r) === 0))
-          note(key, 'Recorded zeros use one tenth of the smallest positive adjusted P for plotting.');
+          note(key, 'Reported zeros have unknown precision. They appear one log unit above the largest finite value for display only.');
       } else
         chartBox.textContent =
           'This comparison has no adjusted P values. The table shows descriptive effects.';
@@ -926,7 +969,7 @@
     }
     function clearComparison() {
       rows = [];
-      for (const element of [summary, chartBox, list, key, save, detail, extra]) element.replaceChildren();
+      for (const element of [summary, chartBox, hover, list, key, save, detail, extra]) element.replaceChildren();
       plot.firstChild.textContent = 'Volcano Plot';
     }
     function failed(n, error) {
@@ -1037,7 +1080,7 @@
       detail.replaceChildren();
       note(
         detail,
-        pretty(r.term) + ' · ' + r.go_id + ' · ' + r.hit_n + ' overlapping genes · adjusted P ' + fmt(fdr(r)),
+        pretty(r.term) + ' · ' + r.go_id + ' · ' + r.hit_n + ' overlapping genes · adjusted P ' + probability(fdr(r)),
       );
       for (const point of plot.querySelectorAll('[data-term]'))
         point.setAttribute('stroke', point.dataset.term === r.go_id ? '#173f5e' : 'white');
@@ -1098,7 +1141,7 @@
                 r: radius(+r.hit_n),
                 fill: color(r), stroke: 'white', 'stroke-width': 2, 'data-term': r.go_id,
               });
-              interactive(g, r.go_id + ' · ' + r.term + ' · ' + fmt(fdr(r)), () => choose(r));
+              interactive(g, r.go_id + ' · ' + r.term + ' · ' + probability(fdr(r)), () => choose(r));
             });
             label(s, 706, rows.length * 33 + 56, 'Gene ratio · overlapping genes / input genes', { 'text-anchor': 'middle' });
             el(legend, 'i', 'sg-q-scale');
@@ -1264,10 +1307,10 @@
         } else values = await expression(ctx, key(r));
         if (n !== ticket) return;
         slot.hidden = false;
-        map.set(values, path ? 'Archived pathway activity' : 'Recorded expression');
+        map.set(values, path ? 'Archived pathway activity' : window.STReview.english(a.notes?.gene || 'Recorded expression'));
         read.textContent =
           values.filter(valid).length.toLocaleString() +
-          ' measured positions. Grey indicates missing or undisplayed values.' +
+          ' measured ' + a.displayUnit.toLowerCase() + 's. Grey indicates missing or undisplayed values.' +
           coverage;
         if (sampled)
           btn(read, 'Load all recorded positions', async (e) => {
@@ -1746,7 +1789,9 @@
     note(
       root,
       window.STReview.english(a.notes.cell || 'Recorded cell labels') +
-        '. Mixed-spot labels are assignments and cannot be interpreted as measured cell counts.',
+        (['Spot','Bin'].includes(a.displayUnit)
+          ? '. Dominant labels describe mixed observations and do not measure cell counts.'
+          : '. Percentages summarize recorded labels on this observation axis.'),
     );
     const pair = div(root, 'mx-pair'),
       left = card(pair, 'dm', 'Spatial Map'),
