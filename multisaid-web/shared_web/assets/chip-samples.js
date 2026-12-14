@@ -5,6 +5,15 @@
     if (!root) return;
 
     const url = new URL(location.href);
+    // The production build injects this link only when the overlap service is enabled.
+    const overlap = root.previousElementSibling?.querySelector('a[href="/assays/chromatin/overlap/"]');
+    function placeOverlap(parent) {
+        if (!overlap || !parent) return;
+        const previous = overlap.parentElement;
+        overlap.classList.add('chip-overlap-link');
+        parent.append(overlap);
+        if (previous?.matches('p.wrap') && !previous.textContent.trim()) previous.remove();
+    }
     const controller = new AbortController();
     const {signal} = controller;
     window.addEventListener('pagehide', event => { if (!event.persisted) controller.abort(); });
@@ -136,6 +145,13 @@
                 unit: 'experiments',
                 searchText: r => [r.id, r.sample, r.study, r.platform, r.target, r.condition, r.tissue, r.titles].flat().join(' '),
             });
+            const selection = listing.querySelector('#view-selected');
+            if (overlap && selection) {
+                const actions = el('div', null, 'chip-catalog-actions');
+                selection.before(actions);
+                placeOverlap(actions);
+                actions.append(selection);
+            }
             if (location.hash === '#catalog-search') {
                 document.querySelector('#inventory-find-dataset')?.click();
                 history.replaceState(null, '', location.pathname + location.search);
@@ -162,7 +178,16 @@
         const nav = el('nav');
         nav.setAttribute('aria-label', 'Experiment analyses');
         const ns = 'http://www.w3.org/2000/svg';
+        let group;
         for (const [id, label, symbol] of sectionsInfo) {
+            if (id === 'overview' || id === 'regions') {
+                const name = id === 'overview' ? 'Data exploration' : 'Downstream analysis';
+                group = el('div', null, 'chip-nav-group');
+                group.setAttribute('role','group');
+                group.setAttribute('aria-label',name);
+                group.append(el('h3',name));
+                nav.append(group);
+            }
             const a = link(label, '#' + id);
             const svg = document.createElementNS(ns, 'svg');
             svg.classList.add('concept-icon');
@@ -173,9 +198,10 @@
             use.setAttribute('href', '/assets/vellum-icons.svg#' + symbol);
             svg.append(use);
             a.prepend(svg);
-            nav.append(a);
+            group.append(a);
         }
-        aside.append(back, el('p', 'Analyses'), nav);
+        aside.append(back, nav);
+        placeOverlap(aside);
         return aside;
     }
 

@@ -191,7 +191,9 @@ window.renderHistoneArchive = async function (ctx, jump, refs, ui) {
     ['wide', '±3 kb · 150 bp steps'],
     ['original', '±2 kb · 100 bp steps'],
   ]);
-  const gene = input('Symbols or Ensembl IDs');
+  const launch = new URL(location.href).searchParams;
+  const requestedGene = launch.get('gene')?.trim() || '';
+  const gene = input('Symbols or Ensembl IDs', requestedGene);
   const tssOut = el('div');
   const loadTss = pages(
     tssOut,
