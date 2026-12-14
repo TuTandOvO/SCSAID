@@ -326,6 +326,109 @@
         };
     }
 
+    // Reference evidence is joined only by species and mature accession.
+    // Each choice cancels both panels so previous evidence cannot linger.
+    function referenceEvidence(record, sections, signal) {
+        const [enrichment, network] = sections;
+        const supported = ['human', 'mouse'].includes(record.species);
+        const controls = node('div', undefined, 'mp-reference');
+        const picker = node('select');
+        picker.setAttribute('aria-label','Mature accession for both reference panels');
+        const evidence = node('select');
+        evidence.setAttribute('aria-label','Target evidence for both reference panels');
+        evidence.add(new Option('Reporter-supported','experimental_reporter'));
+        evidence.add(new Option('Predicted · miRDB','computational_prediction'));
+        controls.hidden = true;
+        controls.append(picker, evidence);
+        const terms = box('GO enrichment');
+        const genes = box('miRNA–target gene network');
+        const basis = node('p', 'Reference targets and GO use the selected mature accession and species. They do not establish regulation in this sample.','mp-hint');
+        const sources = node('details', undefined, 'mp-hint');
+        sources.append(node('summary','Sources and evidence levels'),
+            'Reporter assays · miRTarBase v11 and ',anchor('miRVerified v4','https://doi.org/10.5281/zenodo.19744622'),
+            ' (Haddon, Mahal & Jabbari, ',anchor('CC BY 4.0','https://creativecommons.org/licenses/by/4.0/'),
+            '). Predictions · ',anchor('miRDB v6','https://mirdb.org/policy.html'),
+            ' scores above 80 (Chen & Wang 2020, Liu & Wang 2019). Each source family has a separate reference background.');
+        enrichment.replaceChildren(node('h2','Enrichment Analysis'),controls,basis,sources,terms);
+        network.replaceChildren(node('h2','Regulatory Network'),genes);
+        const info = node('p', 'Select a detected feature in Expression Results.','mp-state');
+        terms.append(info);
+        genes.append(info.cloneNode(true));
+        let request;
+        signal.addEventListener('abort',()=>request?.abort(),{once:true});
+        async function refresh() {
+            request?.abort();
+            const controller = request = new AbortController();
+            const accession = picker.value;
+            const ref = record.species;
+            const pred = evidence.value === 'computational_prediction';
+            const params = {reference:ref,contrast:ref,mirnas:accession,evidence:evidence.value,direction:'up',score:0,gene:''};
+            const link = (fragment,extra={}) => '/assays/mirna/?'+new URLSearchParams({tab:'targets',study:record.study,reference:ref,mirnas:accession,evidence:params.evidence,...extra})+'#'+fragment;
+            const name = picker.selectedOptions[0]?.text;
+            for (const [container,view,fragment] of [[genes,'network','target-network'],[terms,'terms','functional']]) {
+                const head = container.querySelector('h3');
+                const pending = node('p',supported && accession ? 'Loading reference evidence…' : 'No single mature accession is available for this feature and species.','mp-state');
+                container.replaceChildren(head,pending);
+                if (!accession || !supported) continue;
+                const tools = node('div',undefined,'mp-reference');
+                tools.append(node('strong',name),node('span',evidence.selectedOptions[0].text),anchor('Open full results ↗',link(fragment)));
+                if (view==='network') tools.append(anchor('Change evidence','#enrichment'));
+                head.after(tools);
+                const url = '/api/review/mirna/analysis?'+new URLSearchParams({view,...params,...(view==='terms'?{collection:'GO'}:{})});
+                fetch(url,{signal:controller.signal}).then(response=>{
+                    if (!response.ok) throw Error();
+                    return response.json();
+                }).then(data=>{
+                    if (controller.signal.aborted) return;
+                    const isGO = view==='terms';
+                    const rows = isGO ? data.rows.filter(r=>r.bh_fdr!=null).sort((a,b)=>a.bh_fdr-b.bh_fdr) : data.rows;
+                    if (!isGO && rows.some(r=>r.MIMAT!==accession || r.evidence!==params.evidence)) throw Error();
+                    if (!rows.length) {
+                        pending.textContent=isGO ? (data.summary.reason?.replaceAll('_',' ') || 'No overlapping GO terms for these targets.') : 'No mapped target records for this evidence family.';
+                        return;
+                    }
+                    const visible = rows.slice(0,10);
+                    const frame = node('div',undefined,'mp-chart-frame');
+                    const plot = svg('svg',{class:'mp-chart',viewBox:'0 0 820 '+(visible.length*30+54),role:'group','aria-label':isGO?'GO terms for selected mature accession':'Linked reference targets'});
+                    const max = Math.max(...visible.map(r=>Number(r.fold_enrichment)||0),1);
+                    const mid = 23+15*visible.length;
+                    if (!isGO) plot.append(svg('text',{x:183,y:mid,'text-anchor':'end'},accession),svg('circle',{cx:198,cy:mid-4,r:7,fill:'#245f90'}));
+                    for (const [i,r] of visible.entries()) {
+                        const y=24+30*i;
+                        const item=svg('a',{href:link(fragment,isGO?{term:r.term}:{picked:r.target_entrez})});
+                        if (isGO) {
+                            const title=r.name.replace(/^GO[A-Z]+_/,'').replaceAll('_',' ').toLowerCase();
+                            item.append(svg('title',{},title+' · '+r.term+' · BH '+r.bh_fdr),
+                                svg('text',{x:378,y:y+4,'text-anchor':'end'},title.length>46?title.slice(0,45)+'…':title),
+                                svg('rect',{x:392,y:y-7,width:267*Number(r.fold_enrichment)/max,height:14,fill:r.bh_fdr<.05?'#286c9e':'#94bacc'}),
+                                svg('text',{x:681,y:y+4},'BH '+Number(r.bh_fdr).toPrecision(3)));
+                        } else {
+                            item.append(svg('title',{},r.mature_name+' → '+r.target_symbol+' · '+r.source),
+                                svg('path',{d:'M198 '+(mid-4)+' C 315 '+(mid-4)+' 339 '+y+' 452 '+y,stroke:'#89a9bd',fill:'none'}),
+                                svg('circle',{cx:452,cy:y,r:5,fill:'#178374'}),svg('text',{x:467,y:y+4},r.target_symbol||r.target_entrez),
+                                svg('text',{x:615,y:y+4},pred?'Score '+Number(r.score).toFixed(2):r.source.replaceAll('_',' ')));
+                        }
+                        plot.append(item);
+                    }
+                    if (isGO) plot.append(svg('text',{x:392,y:visible.length*30+35},'Fold enrichment · 0 to '+max.toPrecision(3)));
+                    frame.append(plot);
+                    pending.replaceWith(frame,node('p',isGO?
+                      'Top '+visible.length+' of '+rows.length.toLocaleString()+' overlapping GO terms · '+data.summary.terms_BH05+' at BH < 0.05. Dark bars pass this threshold. Background and methods are in the full results.':
+                      'First '+visible.length+' of '+data.total.toLocaleString()+' matching edges in source order. Select a gene to inspect its evidence.','mp-hint'));
+                }).catch(()=>{
+                    if (!controller.signal.aborted) pending.replaceChildren('Reference evidence could not be loaded. ',button('Retry',refresh));
+                });
+            }
+        }
+        picker.onchange=evidence.onchange=refresh;
+        return item => {
+            const ids=[...new Set(item.accessions.split(/[,;] */).filter(v=>/^MIMAT\d+$/.test(v)))];
+            picker.replaceChildren(...ids.map(id=>new Option(id,id)));
+            controls.hidden=!ids.length||!supported;
+            refresh();
+        };
+    }
+
     function expressionView(root, record, ranked, selectEvidence, signal) {
         const profile = box('Expression Profile');
         const plot = node('div', undefined, 'mp-plot');
@@ -391,7 +494,8 @@
                 'log₂(CPM + 1)': selected.value.toFixed(3)};
             facts.replaceChildren();
             for (const [name, value] of Object.entries(values)) facts.append(node('dt', name), node('dd', value));
-            actions.replaceChildren(anchor('View regulatory network', '#network'));
+            actions.replaceChildren(anchor('Enrichment', '#enrichment'),anchor('Regulatory network', '#network'));
+            actions.append(anchor('Study expression', '/assays/mirna/?' + new URLSearchParams({tab:'expression',study:record.study,sample:record.id,mirna:selected.cluster})));
             if (window.createMirnaSampleComparison) actions.append(button('Compare samples', compare));
             for (const raw of selected.accessions.split(',')) {
                 const accession = raw.trim();
@@ -448,7 +552,23 @@
             noMatch.hidden = visible !== 0;
             frame.hidden = visible === 0;
         });
-        root.replaceChildren(node('h2', 'Expression Results'), profile, results, detail);
+        const both = node('div', undefined, 'mp-dual');
+        both.append(profile, detail);
+        const save = button('Download table', () => {
+            const quote = v => '"' + String(v).replaceAll('"','""') + '"';
+            const content = [['Sample','Rank','Mature names','Accessions','Cluster','Mapped reads','CPM','log2(CPM + 1)']];
+            ranked.forEach((r,i) => {
+                if (!rows.get(r.cluster).hidden)
+                    content.push([record.id,i+1,r.names,r.accessions,r.cluster,r.reads,r.cpm,r.value]);
+            });
+            const entry = anchor('Download', URL.createObjectURL(new Blob([content.map(row=>row.map(quote).join(',')).join('\r\n')],{type:'text/csv;charset=utf-8'})));
+            entry.download=record.id+'-expression.csv';
+            entry.click();
+            setTimeout(()=>URL.revokeObjectURL(entry.href),30000);
+        });
+        save.classList.add('mp-download');
+        field.before(save);
+        root.replaceChildren(node('h2', 'Expression Results'), both, results);
         drawDetails();
         const resize = new ResizeObserver(() => {
             if (!signal.aborted) drawPlot(plot, ranked, selected, choose);
@@ -463,7 +583,8 @@
             analysisEvidence(enrichment, 'enrichment', record, expression.hasAttribute('data-mirna-enrichment'), signal),
             analysisEvidence(network, 'network', record, expression.hasAttribute('data-mirna-targets'), signal),
         ];
-        const selectEvidence = evidenceSelection(record, panels, signal);
+        const selectEvidence = panels.some(panel => panel.available) ? evidenceSelection(record, panels, signal)
+            : referenceEvidence(record, [enrichment, network], signal);
         const status = node('p', 'Loading the archived sample profile…', 'mp-state');
         status.setAttribute('role', 'status');
         expression.replaceChildren(node('h2', 'Expression Results'), status);

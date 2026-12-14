@@ -67,7 +67,7 @@ function renderAssayCatalog({host, records, title, description, columns, facets,
     let page = params.has('page') ? Math.max(1, Number.parseInt(params.get('page'), 10) || 1) : oldPage;
     const search = find('#inventory-search');
     search.value = (params.get('q') || '').slice(0, 128);
-    search.parentElement.hidden = !search.value;
+    search.parentElement.hidden = !host.matches('[data-mirna-catalog]') && !search.value;
 
     function labelFor(key, value) {
         if (Array.isArray(value)) return value.length ? value.join(' · ') : missing;
@@ -222,7 +222,12 @@ function renderAssayCatalog({host, records, title, description, columns, facets,
                 td.dataset.label = title;
                 if (key === 'species') td.append(make('span', 'species-badge species-badge--' + record.species,
                     labelFor(key, record.species)));
-                else {
+                else if (key === 'study' && host.matches('[data-mirna-catalog]')) {
+                    const studyLink = make('a', 'mr-study-link', record.study);
+                    studyLink.href = '/assays/mirna/?' + new URLSearchParams({tab:'expression',study:record.study,sample:record.sample});
+                    studyLink.title = 'Open study expression and quality control';
+                    td.append(studyLink);
+                } else {
                     if (key === defaultSort) td.className = 'cell-id';
                     td.textContent = labelFor(key, record[key]);
                 }
@@ -252,6 +257,18 @@ function renderAssayCatalog({host, records, title, description, columns, facets,
         find('#page-total').textContent = 'of ' + pages;
         find('#previous').disabled = page === 1;
         find('#next').disabled = page === pages;
+        if (host.matches('[data-mirna-catalog]')) {
+            const counter = find('#preview-title');
+            counter.textContent = 'Samples';
+            counter.append(make('span', 'mr-total',matches.length.toLocaleString('en-US') + ' of ' + records.length.toLocaleString('en-US')));
+            for (const item of document.querySelectorAll('#mr-nav a[data-tab]')) {
+                const target = new URL(item.href);
+                if (!['expression','differential','targets'].includes(item.dataset.tab)) continue;
+                if (filters.study.value) target.searchParams.set('study',filters.study.value);
+                else target.searchParams.delete('study');
+                item.href = target;
+            }
+        }
         status.classList.add('visually-hidden');
         status.textContent = `${matches.length} ${unit}. Page ${page} of ${pages}.`;
     }
@@ -292,17 +309,20 @@ function renderAssayCatalog({host, records, title, description, columns, facets,
         host.hidden = true;
         return;
     }
+    const records = Object.values(window.MultiSAIDMirnaMetadata?.samples || {});
     renderAssayCatalog({
         host,
-        records: Object.values(window.MultiSAIDMirnaMetadata?.samples || {}),
+        records,
         title: 'Browse microRNA Datasets',
-        description: 'Browse microRNA expression datasets from skin and appendage tissues by species, condition and tissue.',
-        columns: {id: 'Dataset ID', study: 'GSE', sample: 'GSM', species: 'Species',
+        description: records.length.toLocaleString('en-US') + ' samples from ' + new Set(records.map(r => r.study)).size + ' studies of skin and appendage tissues',
+        columns: {id: 'Sample', study: 'Study', species: 'Species',
             platform: 'Platform', condition: 'Condition', tissue: 'Tissue'},
         facets: {species: 'Species', condition: 'Conditions', tissue: 'Tissues', study: 'Studies', platform: 'Platforms'},
-        secondaryFacets: ['study', 'platform'],
+        secondaryFacets: [],
         defaultSort: 'id',
         unit: 'samples',
-        searchText: record => [record.id, record.label, record.sample, record.study].join(' '),
+        searchText: record => [record.id, record.label, record.sample, record.study, record.condition, record.tissue].join(' '),
     });
+    const nav = document.getElementById('mr-nav');
+    if (nav) host.querySelector('.page-hero').after(nav);
 })();

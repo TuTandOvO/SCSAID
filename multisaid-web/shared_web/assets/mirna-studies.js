@@ -19,10 +19,11 @@
     );
   const tabs = {
     browser: 'Sample Browser',
+    studies: 'Study Index',
     expression: 'Expression Explorer',
-    differential: 'Differential miRNA Expression',
-    targets: 'Target & Functional Analysis',
-    'cross-study': 'Cross-study & validation',
+    differential: 'Differential Expression',
+    targets: 'Targets & Enrichment',
+    'cross-study': 'Cross-study Evidence',
   };
   const path = '/assays/mirna/';
   const link = (params) => path + '?' + esc(new URLSearchParams(params));
@@ -46,7 +47,7 @@
       if (['targets', 'differential'].includes(key) && initial.has('contrast'))
         params.contrast = initial.get('contrast');
       return (
-        '<a href="' +
+        '<a data-tab="' + key + '" href="' +
         (key === 'browser' ? path : link(params)) +
         '" ' +
         (key === tab ? 'aria-current="page"' : '') +
@@ -82,6 +83,10 @@
   // owns its own query parameters, including study and layer identifiers.
   main.querySelector('[data-mirna-catalog]')?.remove();
   main.classList.add('mr-study');
+  nav.querySelector('[data-tab=browser]').textContent='←  Sample Browser';
+  nav.querySelector('[data-tab=studies]').before(Object.assign(document.createElement('p'),{textContent:'Study analysis'}));
+  nav.querySelector('[data-tab=targets]').before(Object.assign(document.createElement('p'),{textContent:'Regulation'}));
+  nav.querySelector('[data-tab=cross-study]').before(Object.assign(document.createElement('p'),{textContent:'Integration'}));
   const current=nav.querySelector('[aria-current]');
   if(current)nav.scrollLeft=Math.max(0,current.offsetLeft-nav.clientWidth/3);
   work.hidden = false;
@@ -143,11 +148,7 @@
     w +
     ' ' +
     h +
-    '" style="min-width:' +
-    w * scale +
-    'px;width:' +
-    100 * scale +
-    '%">' +
+    '" data-chart-scale="' + scale + '">' +
     body +
     '</svg></div>';
   const txt = (x, y, t, anchor = 'middle', attrs = '') =>
@@ -618,6 +619,41 @@
       ]),
       key,
     );
+  function studies(c, p) {
+    const families = [...new Set(c.studies.map(r=>r.domain))].sort();
+    const rows = c.studies.map(r=>({
+      study:r.study, species:r.species || 'Unreported', topic:pretty(r.domain), records:Number(r.GSM),
+      samples:records.filter(x=>x.study===r.study).length,
+      matrices:c.layers.filter(x=>x.study===r.study).length,
+      comparisons:c.contrasts.filter(x=>x.study===r.study).length,
+      title:r.study_title,
+    })).filter(r=>
+      (!p.topic || r.topic===p.topic) && (!p.species || r.species===p.species) &&
+      (!p.available || r[p.available]>0) && contains(Object.values(r).join(' '),p.search||''));
+    const html=panel('Study coverage',tools(
+      field('search','Study, title or topic',p.search||''),
+      menu('species','Species',[['','All species'],...unique(c.studies.map(r=>r.species||'Unreported'))],p.species),
+      menu('topic','Topic',[['','All topics'],...families.map(pretty)],p.topic),
+      menu('available','Available results',[['','All studies'],['samples','Sample profiles'],['matrices','Expression matrices'],['comparisons','Differential analysis']],p.available),
+    )+'<div class="mr-counts">'+[
+      rows.length+' studies',rows.reduce((n,r)=>n+r.records,0).toLocaleString()+' catalog records',
+      rows.reduce((n,r)=>n+r.matrices,0)+' expression matrices',
+      rows.reduce((n,r)=>n+r.comparisons,0)+' comparisons',
+    ].map(label=>'<span>'+label+'</span>').join('')+'</div>'+
+    note('Open a study to inspect its QC, exclusions and available expression layers. Sample profiles are a subset of the screened records. Zero indicates no indexed result of that type.')+
+    '<div id="mr-studies"></div>');
+    const to=(r,k,t)=>r[k]?'<a href="'+link({tab:t,study:r.study})+'">'+r[k]+'</a>':'0';
+    return {html,after:[()=>table('mr-studies',rows,{
+      render:{
+        study:r=>'<a href="'+link({tab:'expression',study:r.study})+'">'+esc(r.study)+'</a>',
+        samples:r=>r.samples?'<a href="'+link({study:r.study})+'">'+r.samples+'</a>':'0',
+        matrices:r=>to(r,'matrices','expression'),
+        comparisons:r=>to(r,'comparisons','differential'),
+      },
+      labels:{samples:'Profiles',matrices:'Matrices',comparisons:'Contrasts',title:'Study title'},
+    })]};
+  }
+
   async function expression(c, p) {
     const id = p.study || c.studies[0].study,
       study = c.studies.find((s) => s.study === id);
@@ -928,7 +964,7 @@
           ) +
           note(
             colors
-              .map((g, i) => '<span style="color:' + palette[i % palette.length] + '">●</span> ' + esc(g))
+              .map((g, i) => '<span class="mr-series mr-c' + (i % palette.length) + '">●</span> ' + esc(g))
               .join(' &nbsp; '),
           ) +
           '</div><div><h3>Hierarchical clustering</h3>' +
@@ -1007,7 +1043,7 @@
           ' down. ' +
           esc(item.original_design_note),
       ) +
-      '<details><summary>Original review note</summary><p lang="zh">' +
+      '<details><summary>Original review note</summary><p lang="en">' +
       esc(item.note) +
       '</p></details>';
     return { item, html: panel('Study design', html) };
@@ -1097,7 +1133,7 @@
     const html =
       base.html +
       panel(
-        'Differential expression',
+        'Volcano plot',
         tools(
           menu(
             'reverse',
@@ -1134,14 +1170,12 @@
           note(
             'Reversing the contrast negates the saved effect. P values and the original multiple-testing family stay fixed. Only reviewed designs are selectable. Targets use the archived direction and eligibility rules.',
           ) +
-          flag(hit.length + ' passing in view') +
-          note(
-            'Red · ' +
-              hit.filter((r) => r.effect > 0).length +
-              ' positive &nbsp; Blue · ' +
-              hit.filter((r) => r.effect < 0).length +
-              ' negative &nbsp; Gray · outside thresholds. Missing coordinates are omitted. Zero adjusted P is plotted at 300.',
-          ) +
+          '<div class="mr-counts">' +
+          '<span>' + filtered.length.toLocaleString() + ' in view</span>' +
+          '<span class="mr-positive">' + hit.filter((r) => r.effect > 0).length + ' positive</span>' +
+          '<span class="mr-negative">' + hit.filter((r) => r.effect < 0).length + ' negative</span>' +
+          '<span>' + hit.length + ' passing thresholds</span></div>' +
+          note('Gray marks values outside the thresholds. Missing coordinates are omitted. Zero adjusted P is plotted at 300.') +
           scatter(points, 'Effect · ' + pretty(item.effect_unit), '−log₁₀ adjusted P', {
             x: [-threshold, threshold],
             y: [0, Y(q)],
@@ -1659,7 +1693,7 @@
         axis ? menu('axis', 'Comparison axis', axes, axis) : '',
       ) +
         flag(analysis.level) +
-        '<details><summary>Original review note</summary><p lang="zh">' +
+        '<details><summary>Original review note</summary><p lang="en">' +
         esc(analysis.note) +
         '</p></details>' +
         note(
@@ -1758,6 +1792,203 @@
     );
     return { html: html + joint, after };
   }
+  // The navigation and views reuse the same controls, rows and downloads.
+  function node(tag, cls, label) {
+    const el = document.createElement(tag);
+    el.className = cls;
+    if (label) el.textContent = label;
+    return el;
+  }
+  function disclosure(container, label, elements) {
+    const children = elements.filter(Boolean);
+    if (!children.length) return;
+    const box = node('details', 'mr-methods');
+    box.append(node('summary', '', label), ...children);
+    container.append(box);
+  }
+  function split(chart, end, label) {
+    if (!chart || !end) return;
+    const columns = node('div', 'mr-columns');
+    const inspection = node('aside', 'mr-inspection');
+    const first = chart.nextElementSibling;
+    chart.before(columns);
+    columns.append(chart);
+    if (!first || first === end) return;
+    inspection.append(node('div','mr-kicker',label));
+    let cursor = first;
+    while (cursor && cursor !== end) {
+      const next = cursor.nextElementSibling;
+      inspection.append(cursor);
+      cursor = next;
+    }
+    columns.append(inspection);
+  }
+  function organize(c, p) {
+    work.dataset.module = tab;
+    const panels = [...work.querySelectorAll(':scope > .mr-panel')];
+    const find = (label) => panels.find(panel => panel.firstElementChild.textContent === label);
+    const source = find('Study design') || find('Species reference') || find('Study and sample coverage');
+    const header = work.querySelector('.mr-heading-actions');
+    const study = work.querySelector('[data-key=study]')?.value;
+    const counts = c.contrasts.filter(r=>r.study===study).length;
+    if (study && records.some(r=>r.study===study)) {
+      const sampleLink = node('a','mr-inline-link',study+' samples');
+      sampleLink.href = path+'?'+new URLSearchParams({study});
+      header.append(sampleLink);
+      if (tab==='expression' && counts) {
+        const toDE = node('a','mr-action','Compare groups');
+        toDE.href = path+'?'+new URLSearchParams({tab:'differential',study});
+        header.append(toDE);
+      }
+    }
+    if (source) {
+      source.classList.add('mr-scope');
+      const direct = work.querySelector(':scope > .mr-tools');
+      if (direct) {
+        const controls = source.querySelector('.mr-tools');
+        if (controls) {
+          controls.prepend(...direct.children);
+          direct.remove();
+        } else source.firstElementChild.after(direct);
+      }
+      if (find('Study design')) {
+        const detail = source.querySelector('details');
+        if (detail) {
+          detail.firstElementChild.textContent = 'Study design and review';
+          detail.firstElementChild.after(...source.querySelectorAll(':scope > .mr-note'));
+        }
+      }
+    }
+    const shortcuts = [];
+    function section(el,id,title) {
+      if (!el) return;
+      el.id = id;
+      shortcuts.push([id,title]);
+    }
+    if (tab==='expression') {
+      const matrix = find('Expression matrix');
+      const profile = find('Expression profile');
+      const group = node('div','mr-overview');
+      if (matrix) {
+        const controls = matrix.querySelector('.mr-tools');
+        controls.classList.add('mr-measures');
+        source.append(controls);
+        const note = matrix.querySelector('.mr-note');
+        if (note) source.append(note);
+        if (profile) {
+          matrix.before(group);
+          group.append(profile,matrix);
+          matrix.classList.add('mr-rank-panel');
+          profile.classList.add('mr-profile');
+          profile.firstElementChild.textContent = 'Expression profile';
+          const grid = profile.querySelector('.mr-grid');
+          const across = grid.lastElementChild;
+          const conditions = node('section','mr-panel mr-conditions');
+          conditions.append(node('h2','','Expression by condition'),across);
+          across.querySelector('h3').textContent = profile.querySelector('h3').textContent;
+          group.after(conditions);
+          section(group,'profile','Profile & matrix');
+          section(conditions,'conditions','By condition');
+        } else section(matrix,'profile','Expression matrix');
+      }
+      section(find('Expression heatmap'),'heatmap','Heatmap');
+      section(find('Expression distribution'),'distributions','Distribution');
+      section(find('PCA and sample clustering'),'clustering','PCA & clustering');
+    }
+    if (tab==='differential') {
+      const panel = find('Volcano plot');
+      if (panel) {
+        section(panel,'volcano','Volcano plot');
+        section(find('Comparison samples'),'samples','Study groups');
+        const chart = panel.querySelector(':scope > .mr-scroll');
+        const table = $('mr-differential');
+        const notes = [...panel.querySelectorAll(':scope > .mr-note')].slice(0,2);
+        split(chart,table,'Selected miRNA');
+        disclosure(panel.querySelector('.mr-inspection') || panel,'Plot and effect definitions',notes);
+        table.before(node('h3','mr-table-label','Differential results'));
+        shortcuts.splice(1,0,['mr-differential','Results table']);
+      }
+    }
+    if (tab==='targets') {
+      const filters = find('Target gene identification');
+      if (filters) {
+        filters.classList.add('mr-scope');
+        const flag = filters.querySelector('.mr-flag');
+        if (flag) filters.querySelector('.mr-tools').append(flag);
+        disclosure(filters,'Sources and evidence levels',[...filters.querySelectorAll(':scope > .mr-note')]);
+      }
+      const network = find('Regulatory network');
+      const enrichment = find('Functional enrichment');
+      section(network,'target-network','Network');
+      section(enrichment,'functional','GO & KEGG');
+      if (network) {
+        const chart = network.querySelector(':scope > .mr-scroll');
+        const pagination = network.querySelector(':scope > #mr-edges')?.previousElementSibling;
+        split(chart,pagination,'Selected gene');
+        if ($('mr-edges')) shortcuts.splice(1,0,['mr-edges','Target table']);
+      }
+      if (enrichment) {
+        const notes = [...enrichment.querySelectorAll(':scope > .mr-note')];
+        disclosure(enrichment,'Background and methods',notes.slice(1,3));
+        const chart = enrichment.querySelector(':scope > .mr-scroll');
+        if (chart) {
+          const zoom = chart.nextElementSibling;
+          chart.before(zoom);
+          split(chart,$('mr-terms'),'Selected term');
+        }
+      }
+    }
+    if (tab==='cross-study') {
+      section(panels[0],'comparison','Across studies');
+      section(panels[1],'joint','Paired miRNA–mRNA');
+      if (!panels[1]) {
+        const joint = node('a','mr-action','Paired miRNA–mRNA');
+        joint.href=path+'?tab=cross-study&analysis=wounds#joint';
+        header.append(joint);
+      }
+      const chart=panels[0].querySelector(':scope > .mr-scroll');
+      split(chart,$('mr-cross'),'Linked feature');
+      if (chart && !p.focus) {
+        const side=panels[0].querySelector('.mr-inspection');
+        if (side) {
+          side.prepend(node('h3','','Compare effect directions'));
+          side.append(node('p','mr-note','Choose a plotted point or a feature in the table to inspect both studies.'));
+        }
+      }
+    }
+    for (const a of nav.querySelectorAll('[data-jump]')) a.remove();
+    let after = nav.querySelector('[aria-current]');
+    for (const [id,label] of shortcuts) {
+      const a = node('a','mr-jump',label);
+      a.dataset.jump=id;
+      a.href='#'+id;
+      after.after(a);
+      after=a;
+    }
+    for (const chart of work.querySelectorAll('svg[data-chart-scale]')) {
+      const v = chart.viewBox.baseVal;
+      const scale = Number(chart.dataset.chartScale) || 1;
+      chart.style.width = (100*scale)+'%';
+      if (v.width > 820 || scale!==1) chart.style.minWidth = v.width*scale+'px';
+      if (chart.querySelector('[data-set]')) {
+        chart.setAttribute('role','group');
+        for (const point of chart.querySelectorAll('[data-set]')) {
+          point.setAttribute('role','button');
+          point.setAttribute('tabindex','0');
+          const label=point.querySelector('title')?.textContent || point.textContent || point.dataset.value;
+          point.setAttribute('aria-label',label);
+        }
+      }
+    }
+    if (revision===1 && location.hash) requestAnimationFrame(()=>$(location.hash.slice(1))?.scrollIntoView({block:'start'}));
+  }
+  work.addEventListener('keydown', e=>{
+    const point=e.target.closest('svg [data-set]');
+    if (!point || ![' ','Enter'].includes(e.key)) return;
+    e.preventDefault();
+    change(point.dataset.set,point.dataset.value);
+  });
+
   async function render() {
     const token = ++revision,
       p = params();
@@ -1766,7 +1997,7 @@
     if (!work.innerHTML) work.innerHTML = note('Loading reviewed microRNA results…');
     try {
       const c = await read('catalog');
-      const result = await { expression, differential, targets, 'cross-study': cross }[tab](c, p);
+      const result = await { studies, expression, differential, targets, 'cross-study': cross }[tab](c, p);
       if (token !== revision) return;
       const active = document.activeElement,
         key = active?.dataset.key,
@@ -1776,11 +2007,12 @@
         (d) => d.querySelector('summary')?.textContent.split(' · ')[0],
       );
       work.innerHTML =
-        '<div class="mr-heading"><h1>' +
+        '<div class="mr-heading"><div><span class="mr-kicker">microRNA</span><h1>' +
         esc(tabs[tab]) +
-        '</h1><small>Scientific review · 2 Dec 2026</small></div>' +
+        '</h1></div><div class="mr-heading-actions"></div></div>' +
         result.html;
       for (const fn of result.after || []) fn();
+      organize(c, p);
       if (lookup && $('mr-choice-search')) {
         $('mr-choice-search').value = lookup;
         $('mr-choice-search').oninput();
@@ -1799,14 +2031,14 @@
         if (position != null && next.type === 'search') next.setSelectionRange(position, position);
       }
       const current = params();
-      for (const a of nav.querySelectorAll('a')) {
+      for (const a of nav.querySelectorAll('a[data-tab]')) {
         const url = new URL(a.href),
           dest = url.searchParams.get('tab');
         if (['expression', 'differential', 'targets'].includes(dest)) {
           const id =
-            current.study ||
+            current.study || work.querySelector('[data-key=study]')?.value ||
             c.contrasts.find((r) => r.version === current.contrast)?.study ||
-            (tab === 'expression' ? c.studies[0].study : tab === 'cross-study' ? '' : 'GSE245676');
+            (tab === 'expression' ? c.studies[0].study : '');
           if (id) url.searchParams.set('study', id);
           url.searchParams.delete('contrast');
           if (dest !== 'expression' && current.contrast) url.searchParams.set('contrast', current.contrast);

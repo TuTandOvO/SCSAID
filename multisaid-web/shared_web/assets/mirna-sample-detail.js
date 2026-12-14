@@ -83,6 +83,12 @@
             row.append(node('span', label, 'mi-study-label'), content);
             box.append(row);
         }
+        const [title,summary,design,pmids,source] = box.children;
+        const methods = node('details');
+        methods.append(node('summary','Study summary and experimental design'),summary,design);
+        const refs = node('div',null,'mi-links');
+        refs.append(pmids,source);
+        box.replaceChildren(title,refs,methods);
         return box;
     }
     function qualityTable(payload) {
@@ -116,6 +122,7 @@
             for (const [i, section] of sections.entries()) {
                 if (section.getBoundingClientRect().top <= line) current = i;
             }
+            if (scrollY > 0 && scrollY + innerHeight >= document.documentElement.scrollHeight - 2) current = sections.length - 1;
             links.forEach((a, i) => {
                 if (i === current) a.setAttribute('aria-current', 'location');
                 else a.removeAttribute('aria-current');
