@@ -52,7 +52,20 @@ async function verifyAtacCatalog(page, origin, width) {
         await page.locator('a.back-link').click();
         await page.locator('.mi-qc').waitFor();assert.equal(page.url(),selection.href);
     }
-    await page.locator('.mi-index a[href="#clustering"]').click();
+    const menu=page.locator('.mi-index .analysis-menu-toggle');
+    const link=page.locator('.mi-index a[href="#clustering"]');
+    if (width<1200) {
+        await menu.waitFor();
+        assert.equal(await menu.getAttribute('aria-expanded'),'false');
+        await menu.click();
+        assert.equal(await menu.getAttribute('aria-expanded'),'true');
+    }
+    await link.click();
+    await page.waitForURL(url=>url.hash==='#clustering');
+    if (width<1200) {
+        assert.equal(await menu.getAttribute('aria-expanded'),'false');
+        await link.waitFor({state:'hidden'});
+    }
     const overflow=await page.evaluate(()=>document.documentElement.scrollWidth-innerWidth);
     assert.ok(overflow<=1,'ATAC detail overflow '+overflow+' at '+width);
     if (width===390 && process.env.ATAC_QA_DIR) await page.screenshot({path:path.join(process.env.ATAC_QA_DIR,'atac-mobile.png')});

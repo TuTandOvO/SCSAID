@@ -58,8 +58,12 @@ async function verify() {
             ['RNVU1-28','ENSG00000277918','snRNA','-','25.2858','1']);
         await page.getByLabel('Find ranked gene').fill('');
         assert.equal((await readRow(page.getByRole('table',{name:'Annotated native peaks'}).locator('tbody tr').first()))[2],'LINC00115');
-        assert.match(await page.locator('#differential').innerText(),/No replicate-aware differential-binding contrast/);
-        assert.match(await page.locator('#enrichment').innerText(),/No experiment-specific GO/);
+        for (const selector of ['#differential', '#enrichment [data-histone-review]']) {
+            const panel = page.locator(selector);
+            await panel.getByText('No applicable reviewed comparison was indexed for this study and mark. No differential or enrichment result can be inferred.', {exact:true}).waitFor();
+            assert.match(await panel.innerText(), /Scientific review · HOLD .*GSE111009 · H3K27ac · hg38/);
+            assert.equal(await panel.getByRole('table').count(),0);
+        }
         assert.equal((await readRow(page.getByRole('table',{name:'Archived sequence motif rankings'}).locator('tbody tr').first()))[1],'MA2328.1');
 
         await page.getByRole('button',{name:'Load TSS signals'}).click();

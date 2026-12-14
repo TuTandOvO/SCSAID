@@ -55,7 +55,10 @@ async function verify() {
         // A real detected cluster shared by the archive and the focused GSE36236 library.
         await page.goto(new URL('/assays/mirna/?dataset=GSM893577&mirna=h_mirbase_01919#expression', origin).href);
         await expression.scrollIntoViewIfNeeded();
-        await expression.locator('.mp-facts').getByText('hsa-miR-21-5p', {exact: true}).waitFor();
+        await expression.getByRole('heading', {level: 4, name: 'hsa-miR-21-5p', exact: true}).waitFor();
+        const facts = expression.locator('.mp-facts');
+        await facts.getByText('h_mirbase_01919', {exact: true}).waitFor();
+        await facts.getByText('GSM893577', {exact: true}).waitFor();
         const withTargets = await expression.evaluate(el => el.hasAttribute('data-mirna-targets'));
         const withEnrichment = await expression.evaluate(el => el.hasAttribute('data-mirna-enrichment'));
         if (process.argv.includes('--require-evidence')) {
