@@ -13,6 +13,33 @@
         ['differential', 'Differential Regions'], ['genes', 'Gene-associated Methylation'],
         ['enrichment', 'Functional Enrichment'], ['saved', 'Saved Regions']
     ];
+    const icons = {
+        overview:'specimen-card', genome:'methylation-track', landscape:'accessibility-track',
+        matrix:'cell-signals', regions:'peak-track', differential:'differential-bars',
+        genes:'regulatory-element', enrichment:'pathway-enrichment', saved:'specimen-card',
+    };
+    function analysisNavigation(nav, links) {
+        links.setAttribute('aria-label','Sample analyses');
+        nav.append(link('← Sample Browser',backHref(),'mi-back'),links);
+        for (const [name,items] of [['Data exploration', sections.slice(0,4)],
+                ['Downstream analysis', sections.slice(4,8)], ['Workspace', sections.slice(8)]]) {
+            const group=node('div',null,'wg-nav-group'),heading=node('h3',name);
+            group.setAttribute('role','group');
+            group.setAttribute('aria-label',name);
+            group.append(heading);
+            for (const [key,title] of items) {
+                const a=link(title,'#'+key);
+                const icon=document.createElementNS('http://www.w3.org/2000/svg','svg');
+                const use=document.createElementNS(icon.namespaceURI,'use');
+                use.setAttribute('href','/assets/vellum-icons.svg#'+icons[key]);
+                icon.setAttribute('class','concept-icon');
+                icon.setAttribute('width',16); icon.setAttribute('height',16);
+                icon.setAttribute('aria-hidden','true'); icon.append(use);
+                a.prepend(icon); group.append(a);
+            }
+            links.append(group);
+        }
+    }
     window.addEventListener('pagehide', e => { if (!e.persisted) controller.abort(); });
     function node(tag, text, cls) {
         const el = document.createElement(tag);
@@ -79,11 +106,16 @@
             });
             host.replaceChildren();
             renderAssayCatalog({host,records,title:'Browse WGBS Datasets',
-                description:'QC review of '+all.length+' WGBS libraries from '+new Set(all.map(r=>r.study)).size+' skin studies. All libraries are on hold for scientific use.'+
-                    (qc?' '+records.filter(v=>v.bias==='Unresolved R2 M-bias').length+' have unresolved read-2 methylation bias.':''),
+                description:'Explore methylation, coverage and gene profiles across '+all.length+' WGBS libraries from '+new Set(all.map(r=>r.study)).size+' skin studies.',
                 columns:{sample:'Sample',study:'Study',species:'Species',assembly:'Assembly',tissue:'Tissue',condition:'Condition',bias:'Read-2 QC',mask:'Mask comparison'},
                 facets:{species:'Species',study:'Studies',assembly:'Assemblies',tissue:'Tissues',condition:'Conditions',bias:'Read-2 QC',mask:'Mask results'},
-                secondaryFacets:['assembly','tissue','condition'],defaultSort:'sample',unit:'samples',searchText:r=>[r.id,r.study,r.species,r.reference,r.title,r.tissue,r.condition].join(' ')});
+                secondaryFacets:['assembly'],defaultSort:'sample',unit:'samples',searchText:r=>[r.id,r.study,r.species,r.reference,r.title,r.tissue,r.condition].join(' ')});
+            const original=node('details',null,'wg-catalog-note');
+            original.append(node('summary','QC and corrected counts'),node('p',
+                'The original scientific assessment is HOLD.'+
+                (qc?' '+records.filter(v=>v.bias==='Unresolved R2 M-bias').length+' libraries have a read-2 bias flag in the original archive.':'')+
+                ' Open a library for corrected single-CpG calls, TSS profiles and applicable comparisons. The original QC and mask diagnostics remain available.'));
+            host.querySelector('.table-card__header')?.after(original);
             if (location.hash==='#catalog-search') document.querySelector('#inventory-find-dataset')?.click();
         } finally {
             finishLoading?.();
@@ -98,14 +130,13 @@
             const [r, meta, catalog, masks] = await Promise.all([read(api+'detail?'+new URLSearchParams({dataset:id})), studies, evidence, focused]);
             if (r.id !== id || !r.metrics || !Array.isArray(r.tools)) throw Error('Sample unavailable');
             const s=meta?.samples?.[id], study=meta?.studies?.[r.study], m=r.metrics;
-            const nav=node('aside',null,'mi-index'), links=node('nav'); links.setAttribute('aria-label','Sample analyses');
-            nav.append(link('← Sample Browser',backHref(),'mi-back'),node('p','Analyses'),links);
-            for (const [key,title] of sections) links.append(link(title,'#'+key));
+            const nav=node('aside',null,'mi-index'), links=node('nav');
+            analysisNavigation(nav,links);
             const hero=node('section',null,'mi-hero'); hero.id='overview';
             const inner=node('div',null,'mi-inner'), title=node('div'), eyebrow=node('p','Dataset ','mi-eyebrow');
             eyebrow.append(node('code',r.study));
-            title.append(eyebrow,node('h1',s?.title || r.sample),node('p',r.sample+' · QC review · Scientific use: '+(m['Public review'] || 'Not reported'),'mi-subtitle'));
-            inner.append(title,facts([['Accession',r.sample],['Species',r.species],['Assembly',r.reference],['Assay','WGBS']], 'mi-hero-facts'));
+            title.append(eyebrow,node('h1',s?.title || r.sample),node('p',[r.sample,s?.tissue,s?.condition,'Scientific review '+(m['Public review'] || 'not reported')].filter(Boolean).join(' · '),'mi-subtitle'));
+            inner.append(title,facts([['CpGs ≥5× · original QC',m['CpGs ≥5×']?.toLocaleString('en-US') || 'Not reported'],['Species',r.species],['Assembly',r.reference],['Study',r.study],['Assay','WGBS']], 'mi-hero-facts'));
             hero.append(inner);
             const content=node('div',null,'mi-content'), studyCard=node('section',null,'mi-study');
             function studyRow(label,value) {
@@ -122,6 +153,7 @@
                 studyRow('PubMed',papers);
             }
             const qc=node('section',null,'mi-qc'); qc.append(node('h2','Metadata & QC'));
+            qc.id='wg-library-qc';
             const entries=Object.entries(m).map(([key,v])=>[key,typeof v==='number' ? v.toLocaleString('en-US',{maximumFractionDigits:3}) : v]);
             qc.append(facts([['Tissue',s?.tissue],['Condition',s?.condition],...entries],'mi-facts'));
             if (s?.characteristics?.length) {
@@ -139,24 +171,32 @@
             document.title=r.sample+' · '+r.study+' | MultiSAID';
             document.querySelector('#inventory-find-dataset')?.addEventListener('click',()=>location.assign(backHref()+'#catalog-search'));
             const highlight=()=>{
-                const edge=innerWidth>=1200 ? 80 : nav.getBoundingClientRect().bottom+28;
+                const edge=Math.max(innerWidth>=1200 ? 80 : nav.getBoundingClientRect().bottom+28,
+                    parseFloat(getComputedStyle(panels.genome).scrollMarginTop)+
+                    (parseFloat(getComputedStyle(document.documentElement).scrollPaddingTop)||0)+8);
                 let selected='overview';
                 for (const [key] of sections) if(document.getElementById(key).getBoundingClientRect().top<=edge) selected=key;
-                for (const a of links.children) {
+                if (scrollY+innerHeight >= document.documentElement.scrollHeight-2) selected='saved';
+                for (const a of links.querySelectorAll('a')) {
                     if (a.hash==='#'+selected) a.setAttribute('aria-current','location'); else a.removeAttribute('aria-current');
                 }
             };
-            window.addEventListener('scroll',highlight,{passive:true,signal});
+            let frame;
+            const update=()=>{if (!frame) frame=requestAnimationFrame(()=>{frame=0;highlight();});};
+            window.addEventListener('scroll',update,{passive:true,signal});
+            window.addEventListener('resize',update,{passive:true,signal});
+            highlight();
             await window.renderWgbsAnalysis({r,panels,catalog,masks,signal,read,node,link,status,release});
             {
                 try {
-                    const internal = await import('/assets/wgbs-internal.js?v=20261210-analysis');
+                    const internal = await import('/assets/wgbs-internal.js?v=20261214-query');
                     await internal.mount({r,panels,signal,node});
                 } catch (error) {
                     if (!signal.aborted) qc.append(status('Corrected WGBS results are unavailable. Original QC panels remain usable.'));
                 }
             }
-            const initial=panels[location.hash.slice(1)]; if(initial) initial.scrollIntoView();
+            const initial=document.getElementById(location.hash.slice(1));
+            if (initial && host.contains(initial)) initial.scrollIntoView({block:'start'});
             highlight();
         } finally {
             finishLoading?.();
