@@ -129,6 +129,21 @@ test_cicero <- function() {
             isTRUE(all.equal(official$coaccess[match(paste(donor_edges$peak1, donor_edges$peak2), mapped)],
                              donor_edges$coaccess, tolerance = 1e-12)))
 
+  # Replay the exact two synthetic experiments with independently indexed windows.
+  cicero_main(c("run", receipt_path, pin, path("indexed.rds"), "--fixture", "--indexed"))
+  replay <- readRDS(path("indexed.rds"))
+  stopifnot(identical(replay$software$window_engine, "indexed"),
+            isTRUE(all.equal(result$donors, replay$donors, tolerance = 1e-12)),
+            isTRUE(all.equal(result$discovery_and_validation, replay$discovery_and_validation, tolerance = 1e-12)))
+  # Both peaks straddle the first 500 kb window. Keep the midpoint cap strict.
+  flank <- data.frame(chrom = c("chr1", "chr1"), start0 = c(0L, 499900L),
+                      end0 = c(110L, 500800L), cicero_id = c("left", "right"))
+  crossed <- data.frame(Peak1 = c("left", "right"), Peak2 = c("right", "left"), coaccess = c(.5, .5))
+  model <- list(chr1_1_500000 = list(w = matrix(1, 2, 2, dimnames = list(flank$cicero_id, flank$cicero_id))))
+  valid <- limit_native_window(crossed, flank, model, 500000L)
+  stopifnot(valid$omitted == 1L, nrow(valid$edges) == 0L)
+  expect_error(limit_native_window(crossed, flank, list(), 500000L), "not explained")
+  expect_error(limit_native_window(crossed[1, ], flank, model, 500000L), "reciprocal")
   hand_examples <- data.frame(peak1 = rep("start", 5L), peak2 = letters[1:5], coaccess = rep(0.4, 5L))
   independent <- hand_examples[1:4, ]
   independent$coaccess <- c(0.3, -0.3, 0, NA_real_)

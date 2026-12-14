@@ -12,7 +12,8 @@ read_cicero_receipt <- function(path, pin, fixture) {
   root <- dirname(path)
   frozen_file(root, list(path = basename(path), sha256 = pin))
   receipt <- jsonlite::read_json(path)
-  require_valid(identical(receipt$schema, "multisaid-cicero-input-v1") &&
+  single <- identical(receipt$schema, "multisaid-cicero-library-v1") && !fixture
+  require_valid((single || identical(receipt$schema, "multisaid-cicero-input-v1")) &&
                   identical(receipt$mode, if (fixture) "fixture" else "native"),
                 "Incorrect receipt schema or missing explicit --fixture")
   require_valid(all(vapply(receipt[c("study", "assembly", "count_unit", "count_provenance",
@@ -66,20 +67,22 @@ read_cicero_receipt <- function(path, pin, fixture) {
   peaks$cicero_id <- paste(peaks$chrom, peaks$start0 + 1L, peaks$end0, sep = "_")
 
   donors <- receipt$donors
-  require_valid(is.list(donors) && length(donors) >= 2L && all(vapply(donors, function(donor) {
+  partitions <- if (single) "independent" else c("discovery", "validation")
+  require_valid(is.list(donors) && (if (single) length(donors) == 1L else length(donors) >= 2L) &&
+                  all(vapply(donors, function(donor) {
     is_text(donor$donor_id) && is_text(donor$library_id) && is_text(donor$partition) &&
-      donor$partition %in% c("discovery", "validation")
+      donor$partition %in% partitions
   }, logical(1))), "Invalid donor partition")
   donor_ids <- vapply(donors, function(donor) donor$donor_id, character(1))
   libraries <- vapply(donors, function(donor) donor$library_id, character(1))
   groups <- vapply(donors, function(donor) donor$partition, character(1))
   require_valid(!anyDuplicated(donor_ids) && !anyDuplicated(libraries) &&
-                  setequal(groups, c("discovery", "validation")),
+                  setequal(groups, partitions),
                 "Discovery and validation must use distinct biological donors and libraries")
   if (!fixture) require_valid(all(grepl("^GSM[0-9]+$", libraries)), "Native libraries require GEO accessions")
   matrix_pins <- vapply(donors, function(donor) donor$files$h5ad$sha256, character(1))
   require_valid(!anyDuplicated(matrix_pins), "Duplicate donor count input across discovery/validation")
-  list(root = root, receipt = receipt, pin = pin, peaks = peaks, genome = genome)
+  list(root = root, receipt = receipt, pin = pin, peaks = peaks, genome = genome, single = single)
 }
 
 prepare_cicero_donor <- function(frozen, donor) {
@@ -138,10 +141,133 @@ canonical_connections <- function(connections, peaks, max_distance) {
   take <- first < second
   result <- data.frame(peak1 = peaks$peak_id[first[take]], peak2 = peaks$peak_id[second[take]],
                        coaccess = score[take])
-  result[order(result$peak1, result$peak2), , drop = FALSE]
+  result <- result[order(result$peak1, result$peak2), , drop = FALSE]
+  # Row labels from chromosome batches are incidental. Peak IDs define each pair.
+  row.names(result) <- NULL
+  result
 }
 
-fit_cicero_donor <- function(prepared, frozen, donor, seed) {
+# Cicero includes a peak when either 1-based endpoint is strictly inside a
+# window. Two straddling peaks can therefore have midpoints > window_bp apart.
+# Verify such pairs against the actual fitted window before enforcing our cap.
+limit_native_window <- function(edges, peaks, fitted, window_bp) {
+  first <- match(edges$Peak1, peaks$cicero_id)
+  second <- match(edges$Peak2, peaks$cicero_id)
+  require_valid(!anyNA(first) && !anyNA(second), "Cicero returned an unknown peak")
+  middle <- (as.numeric(peaks$start0) + 1 + peaks$end0) / 2
+  outside <- which(abs(middle[first] - middle[second]) > window_bp)
+  if (!length(outside)) return(list(edges = edges, omitted = 0L))
+  key <- function(x, y) paste(x[outside], y[outside])
+  reverse <- match(key(second, first), key(first, second))
+  scores <- edges$coaccess[outside]
+  require_valid(!anyNA(reverse) && !anyDuplicated(reverse) && !any(is.nan(scores)) &&
+                  all(is.na(scores) | (is.finite(scores) & abs(scores) <= 1 + 1e-10)) &&
+                  isTRUE(all.equal(scores, scores[reverse], tolerance = 1e-12)),
+                "Invalid reciprocal boundary scores")
+  for (i in outside[first[outside] < second[outside]]) {
+    ids <- c(first[i], second[i])
+    chrom <- unique(peaks$chrom[ids])
+    require_valid(length(chrom) == 1L, "Cross-chromosome boundary pair")
+    ends <- peaks$end0[ids]
+    starts <- peaks$start0[ids] + 1
+    lo <- 1 + floor((max(starts) - 1) / (window_bp / 2)) * (window_bp / 2)
+    windows <- lo - c(0, window_bp / 2)
+    verified <- vapply(windows[windows > 0], function(left) {
+      right <- left + window_bp - 1
+      inside <- (starts > left & starts < right) | (ends > left & ends < right)
+      model <- fitted[[paste(chrom, as.integer(left), as.integer(right), sep = "_")]]
+      all(inside) && !is.null(model) && all(peaks$cicero_id[ids] %in% rownames(model$w))
+    }, logical(1))
+    require_valid(any(verified), "Out-of-range edge is not explained by a fitted boundary window")
+  }
+  list(edges = edges[-outside, , drop = FALSE], omitted = as.integer(length(outside) / 2))
+}
+
+window_reader <- function(values) {
+  if (!inherits(values, "dgCMatrix")) {
+    return(function(ids) as.matrix(values[, ids, drop = FALSE]))
+  }
+  methods::validObject(values)
+  starts <- values@p
+  rows <- values@i
+  data <- values@x
+  labels <- dimnames(values)
+  n <- nrow(values)
+  function(ids) {
+    require_valid(all(ids >= 1L & ids < length(starts)), "Invalid indexed peak")
+    result <- matrix(0, n, length(ids), dimnames = list(labels[[1]], labels[[2]][ids]))
+    for (j in seq_along(ids)) {
+      left <- starts[ids[j]] + 1L
+      right <- starts[ids[j] + 1L]
+      if (left <= right) {
+        entries <- left:right
+        result[rows[entries] + 1L, j] <- data[entries]
+      }
+    }
+    result
+  }
+}
+
+# Independent readback of the pinned 1.3.9 window calculation. On full
+# libraries the upstream range loop repeatedly subsets the entire CDS.
+# Index the strict endpoint memberships once and only materialize one
+# window at a time. The fixture checks against unmodified run_cicero.
+indexed_models <- function(aggregated, genome, window, distance_parameter, max_elements) {
+  generate_windows <- getFromNamespace("generate_windows", "cicero")
+  gr <- generate_windows(window, genome)
+  names <- paste(as.character(GenomicRanges::seqnames(gr)), GenomicRanges::start(gr),
+                 GenomicRanges::end(gr), sep = "_")
+  meta <- as.data.frame(SummarizedExperiment::rowData(aggregated))
+  require_valid(all(meta$chr %in% genome$chrom) && all(meta$bp1 <= meta$bp2),
+                "Invalid feature metadata for indexed windows")
+  interior <- IRanges::IRanges(GenomicRanges::start(gr) + 1L, GenomicRanges::end(gr) - 1L)
+  endpoints <- c(meta$bp1, meta$bp2)
+  by_chr <- rep(meta$chr, times = 2)
+  bases <- GenomicRanges::GRanges(by_chr, IRanges::IRanges(endpoints, width = 1L))
+  windows <- GenomicRanges::GRanges(GenomicRanges::seqnames(gr), interior)
+  hits <- GenomicRanges::findOverlaps(bases, windows, ignore.strand = TRUE)
+  feature <- (S4Vectors::queryHits(hits) - 1L) %% nrow(meta) + 1L
+  groups <- split(feature, factor(S4Vectors::subjectHits(hits), levels = seq_along(gr)))
+  center <- (as.numeric(meta$bp1) + meta$bp2) / 2
+  # Columns of this CSC are peaks, so a range read skips unrelated aggregates.
+  values <- Matrix::t(SummarizedExperiment::assay(aggregated, "counts"))
+  # Matrix's two-dimensional subscript validates every entry of the parent
+  # on each call. The transposed assay is immutable inside this calculation.
+  read_window <- window_reader(values)
+  fitted <- lapply(seq_along(groups), function(index) {
+    ids <- sort(unique(groups[[index]]))
+    if (length(ids) <= 1L) return("Zero or one element in range")
+    if (length(ids) > max_elements) return("Too many elements in range")
+    local <- read_window(ids)
+    covariance <- stats::cov(local)
+    diag(covariance) <- diag(covariance) + 1e-4
+    distance <- as.matrix(stats::dist(center[ids]))
+    penalty <- pmax(1 - (1000 / distance)^0.75, 0) * distance_parameter
+    model <- glasso::glasso(covariance, penalty)
+    dimnames(model$w) <- list(colnames(local), colnames(local))
+    # assemble_connections uses the fitted covariance and ignores the inverse.
+    list(w = model$w, errflag = model$errflag)
+  })
+  stats::setNames(fitted, names)
+}
+
+assemble_chromosomes <- function(models) {
+  # No pair spans chromosomes. Keep all windows for a chromosome together
+  # so Cicero can reconcile every repeated pair before merging the tables.
+  chrom <- sub("_[0-9]+_[0-9]+$", "", names(models))
+  require_valid(length(chrom) == length(models) && all(chrom != names(models)),
+                "Missing chromosome on fitted windows")
+  batches <- split(seq_along(models), chrom)
+  result <- lapply(batches, function(ids) {
+    edges <- cicero::assemble_connections(models[ids], silent = TRUE)
+    edges$Peak1 <- as.character(edges$Peak1)
+    edges$Peak2 <- as.character(edges$Peak2)
+    edges
+  })
+  do.call(rbind, unname(result))
+}
+
+fit_cicero_donor <- function(prepared, frozen, donor, seed, indexed = FALSE) {
   params <- frozen$receipt$parameters
   peaks <- prepared$peaks
   peak_data <- data.frame(chr = peaks$chrom, bp1 = peaks$start0 + 1L, bp2 = peaks$end0,
@@ -158,6 +284,7 @@ fit_cicero_donor <- function(prepared, frozen, donor, seed) {
                 "Too few supported within-donor aggregates or aggregated peaks")
   aggregated <- aggregated[keep, ]
   genome <- frozen$genome
+  cat("Calibrating", ncol(aggregated), "aggregates over", nrow(aggregated), "peaks\n")
   penalties <- cicero::estimate_distance_parameter(
     aggregated, genomic_coords = genome, window = params$window_bp, s = 0.75,
     sample_num = params$sample_num, distance_constraint = params$distance_constraint_bp,
@@ -165,14 +292,20 @@ fit_cicero_donor <- function(prepared, frozen, donor, seed) {
   )
   require_valid(length(penalties) >= params$min_fit_windows && all(is.finite(penalties) & penalties >= 0),
                 "Insufficient successful distance calibration windows")
-  fitted <- cicero::generate_cicero_models(
+  cat("Fitting windows after", length(penalties), "calibration samples\n")
+  fitted <- if (indexed) {
+    indexed_models(aggregated, genome, params$window_bp, mean(penalties), params$max_peaks_per_window)
+  } else cicero::generate_cicero_models(
     aggregated, genomic_coords = genome, window = params$window_bp, s = 0.75,
     distance_parameter = mean(penalties), max_elements = params$max_peaks_per_window
   )
   model_ok <- vapply(fitted, function(model) is.list(model) && identical(as.integer(model$errflag), 0L), logical(1))
   require_valid(any(model_ok), "Cicero graphical LASSO did not produce a converged eligible window")
-  edges <- cicero::assemble_connections(fitted[model_ok], silent = TRUE)
-  edges <- canonical_connections(edges, frozen$peaks, params$window_bp)
+  cat("Assembling", sum(model_ok), "fitted windows\n")
+  edges <- if (indexed) assemble_chromosomes(fitted[model_ok]) else
+    cicero::assemble_connections(fitted[model_ok], silent = TRUE)
+  bounded <- limit_native_window(edges, frozen$peaks, fitted[model_ok], params$window_bp)
+  edges <- canonical_connections(bounded$edges, frozen$peaks, params$window_bp)
   require_valid(any(is.finite(edges$coaccess)), "No finite Cicero donor scores")
   reasons <- vapply(fitted[!model_ok], function(model) {
     if (is.character(model)) model else "Model did not converge"
@@ -180,6 +313,7 @@ fit_cicero_donor <- function(prepared, frozen, donor, seed) {
   list(donor_id = donor$donor_id, library_id = donor$library_id, partition = donor$partition,
        seed = seed, cells = ncol(native_cds), peaks = nrow(aggregated), aggregates = ncol(aggregated),
        windows_fit = sum(model_ok), windows_omitted = table(reasons), calibration = penalties,
+       omitted_boundary_pairs = bounded$omitted,
        distance_penalty = mean(penalties), exclusions = prepared$exclusions, edges = edges)
 }
 
@@ -223,10 +357,12 @@ compare_cicero_donors <- function(donors, params) {
 
 cicero_main <- function(args) {
   require_valid(getRversion() >= "4.4.0" && getRversion() < "4.5.0", "Require native R 4.4")
+  indexed <- "--indexed" %in% args
+  if (indexed) args <- args[args != "--indexed"]
   fixture <- length(args) > 0L && identical(tail(args, 1L), "--fixture")
   if (fixture) args <- head(args, -1L)
   require_valid(length(args) == 4L && args[1L] %in% c("check", "run"),
-                "Usage: Rscript cicero_offline.R check|run RECEIPT.json SHA256 NEW_OUTPUT.rds [--fixture]")
+                "Usage: Rscript cicero_offline.R check|run RECEIPT.json SHA256 NEW_OUTPUT.rds [--fixture] [--indexed]")
   output <- args[4L]
   require_valid(!file.exists(output), "Output already exists")
   frozen <- read_cicero_receipt(args[2L], args[3L], fixture)
@@ -239,17 +375,20 @@ cicero_main <- function(args) {
     donor <- receipt$donors[[index]]
     prepared <- prepare_cicero_donor(frozen, donor)
     cat("Donor", donor$donor_id, donor$partition, ncol(prepared$counts), "cells", nrow(prepared$counts), "peaks\n")
-    if (args[1L] == "run") return(fit_cicero_donor(prepared, frozen, donor, receipt$parameters$seed + index))
+    if (args[1L] == "run") return(fit_cicero_donor(prepared, frozen, donor, receipt$parameters$seed + index, indexed))
     list(donor_id = donor$donor_id, partition = donor$partition,
          cells = ncol(prepared$counts), peaks = nrow(prepared$counts), exclusions = prepared$exclusions)
   })
-  result <- list(schema = "multisaid-cicero-candidate-v1", scientific_status = "HOLD", release_eligible = FALSE,
+  schema <- if (frozen$single) "multisaid-cicero-library-candidate-v1" else "multisaid-cicero-candidate-v1"
+  result <- list(schema = schema, scientific_status = "HOLD", release_eligible = FALSE,
                  operation = args[1L], receipt = receipt, receipt_sha256 = frozen$pin, donors = results)
   if (args[1L] == "run") {
     packages <- c("cicero", "monocle3", "glasso", "GenomicRanges", "Matrix", "rhdf5")
-    result$software <- list(R = as.character(getRversion()), expected_upstream_commit = cicero_source, packages =
+    result$software <- list(window_engine = if (indexed) "indexed" else "cicero", R = as.character(getRversion()), expected_upstream_commit = cicero_source, packages =
       vapply(packages, function(package) as.character(utils::packageVersion(package)), character(1)))
-    result$discovery_and_validation <- compare_cicero_donors(results, receipt$parameters)
+    if (!frozen$single) {
+      result$discovery_and_validation <- compare_cicero_donors(results, receipt$parameters)
+    }
   }
   temporary <- tempfile(pattern = ".cicero-", tmpdir = dirname(output))
   on.exit(unlink(temporary), add = TRUE)

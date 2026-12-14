@@ -36,3 +36,85 @@ The fixture runs two independent synthetic donors with 159 retained cells and 18
 Each donor is fit separately with official `make_cicero_cds`, `estimate_distance_parameter`, `generate_cicero_models` and `assemble_connections`. The archive keeps unscored model reconciliations as missing and preserves measured zero scores. It stores one entry for each unordered endpoint pair using the common peak IDs. The discovery set requires the predeclared minimum absolute score with consistent signs in every discovery donor. Held-out evidence reports numbers of concordant, opposite, measured below threshold and unscored donors for each discovery edge. Validation scores do not participate in discovery selection.
 
 Keep candidates, logs, checksums and software receipts in an internal attempt directory outside the repository. The output retains scientific HOLD and is ineligible for release. Co-accessibility alone does not establish a physical contact, target gene or causal regulatory interaction.
+
+## Independent native peak axes in GSE312129
+
+HC2 and HC3 use different peak calls. Only 13 peak intervals match exactly in
+the released matrices. A shared-axis discovery and validation run would therefore
+lose nearly all observations. The separate `multisaid-cicero-library-v1` receipt
+permits exactly one independent fit. It does not create a shared-axis result.
+The original two-partition contract still requires matching peaks.
+
+The [frozen protocol](cicero_hc_protocol.json) uses whole-skin controls as an
+exploratory test of the software. The samples may differ in depth and composition.
+A score from either library cannot establish a physical interaction. Neither the
+candidate nor the sensitivity analysis is eligible for publication.
+
+### Reproduce the inputs
+
+Use Python 3.11 or later with NumPy, h5py, SciPy and scikit-learn. In an internal
+working directory outside the checkout and the web root, preserve these files.
+
+- Save the [ATAC manifest](https://skin-multisaid.com/data/20261204-atac-downstream-v1/release-manifest.json)
+  as `atac.json`. Use its paths under that release for
+  `native/human/GSE312129/{GSM}.h5ad`, `libraries/{GSM}/final_cells.tsv.gz` and
+  `libraries/{GSM}/peaks.tsv.gz` for both accessions. Keep these relative paths.
+- Under `geo/`, save the original filtered matrices
+  [GSM9338165_HC2_filtered_feature_bc_matrix.h5](https://ftp.ncbi.nlm.nih.gov/geo/samples/GSM9338nnn/GSM9338165/suppl/GSM9338165_HC2_filtered_feature_bc_matrix.h5)
+  and [GSM9338167_HC3_filtered_feature_bc_matrix.h5](https://ftp.ncbi.nlm.nih.gov/geo/samples/GSM9338nnn/GSM9338167/suppl/GSM9338167_HC3_filtered_feature_bc_matrix.h5).
+- Save the [chromosome catalog](https://skin-multisaid.com/api/review/atac/catalog)
+  as `catalog.json`. The R reader checks all 24 primary nuclear chromosome lengths.
+
+The preparer verifies the frozen hashes, peak order, retained barcodes, complete
+sparse count block, per-cell totals and QC. [Cell Ranger ARC](https://www.10xgenomics.com/support/cn/software/cell-ranger-arc/2.0/algorithms-overview/algorithms-overview)
+peak counts represent insertions. Each library gets its own binary TF-IDF
+transform, truncated SVD and standardized components 2 through 30. No label,
+other library or shared study embedding enters that fit. The prepared H5AD is
+a restricted CSR input to the R reader. The original archive remains intact.
+
+From `multisaid-web`, set `WORK` to that internal directory. Keep the pinned
+Cicero installation in `R_LIBS` and use native R 4.4. Save checksums immediately
+after each verified stage. Every output path must be new.
+
+```sh
+set -eu
+export VECLIB_MAXIMUM_THREADS=1 OPENBLAS_NUM_THREADS=1 OMP_NUM_THREADS=1
+python3 -m unittest downstream.test_cicero_hc_inputs
+/usr/local/bin/Rscript --vanilla downstream/cicero_fixture.R
+/usr/local/bin/Rscript --vanilla downstream/cicero_hc_fixture.R
+for sample in HC2 HC3; do
+    dest="$WORK/$sample"
+    python3 downstream/cicero_hc_inputs.py "$WORK" "$WORK/catalog.json" "$sample" "$dest"
+    shasum -a 256 "$dest/receipt.json" > "$dest/receipt.sha256"
+    pin=$(cut -d' ' -f1 "$dest/receipt.sha256")
+    /usr/local/bin/Rscript --vanilla downstream/cicero_offline.R check "$dest/receipt.json" "$pin" "$dest/preflight.rds"
+    /usr/local/bin/Rscript --vanilla downstream/cicero_offline.R run "$dest/receipt.json" "$pin" "$dest/candidate.rds" --indexed
+    shasum -a 256 "$dest/candidate.rds" > "$dest/candidate.sha256"
+    result=$(cut -d' ' -f1 "$dest/candidate.sha256")
+    /usr/local/bin/Rscript --vanilla downstream/cicero_hc_verify.R "$dest/candidate.rds" "$result"
+done
+/usr/local/bin/Rscript --vanilla downstream/cicero_hc_readback.R \
+    "$WORK/HC2/candidate.rds" "$(cut -d' ' -f1 "$WORK/HC2/candidate.sha256")" \
+    "$WORK/HC3/candidate.rds" "$(cut -d' ' -f1 "$WORK/HC3/candidate.sha256")" "$WORK/sensitivity"
+```
+
+### Verification and interpretation
+
+`--indexed` retains Cicero's aggregation, distance calibration and connection
+assembly. The optional window calculation pre-indexes eligible endpoints and fits
+the same distance-penalized graphical LASSO using the recorded window, cap and
+polymer exponent. The standard mode uses the upstream generator. A peak endpoint
+can lie inside a window while the midpoint lies outside it. A pair beyond the
+midpoint limit is excluded and counted only after verifying both endpoints against
+an actual fitted window. An unexplained pair fails the run.
+
+The synthetic test compares both implementations. The native verifier rebuilds
+aggregates and checks the first 10 Mb on chr1, chr3 and chr8 against upstream
+`generate_cicero_models` and `assemble_connections` at the fitted penalty.
+The sensitivity reader rechecks the input and output identities, calibration,
+model support and every scored pair. Its mapping uses unique pairs with at least
+80% reciprocal overlap. The HC2 selection threshold is absolute score 0.1.
+The HC3 lookup separates same sign, opposite sign, below threshold, unavailable
+score and unmapped endpoint. Exact coordinate matches are counted separately.
+Missing data never count as measured zero. The two libraries cannot provide
+independent evidence of a replicated biological effect.

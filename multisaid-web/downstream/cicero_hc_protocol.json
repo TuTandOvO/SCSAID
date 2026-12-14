@@ -1,0 +1,10 @@
+{
+  "purpose": "Internal sensitivity analysis of independent whole skin libraries on native, nonidentical peak axes. No pooling, label selection, reference-directed discovery or inference of physical contact.",
+  "study": "GSE312129",
+  "discovery": "GSM9338165",
+  "replication": "GSM9338167",
+  "min_reciprocal_overlap": 0.8,
+  "interpretation": "Compare only unambiguous 1:1 peaks at both edge endpoints. Exact matches distinguished. Missing or unresolved scores are unscored. No formal replication claim, scientific HOLD.",
+  "features": "Retained V8 singlets on GRCh38 chr1-22,X,Y with >=100 distinct nonzero nuclear peaks. Within each sample use only peaks detected in >=50 of those cells. Compute TF-IDF on binary cell by supported peak matrix, then 30-component randomized truncated SVD, standardize components 2-30 within sample.",
+  "parameters": {"k":50,"min_cells":500,"min_cell_peaks":100,"min_peak_cells":50,"min_aggregates":20,"window_bp":500000,"distance_constraint_bp":250000,"sample_num":100,"min_fit_windows":100,"max_sample_windows":500,"max_peaks_per_window":200,"seed":312129,"discovery_abs_min":0.1,"validation_abs_min":0.1}
+}
