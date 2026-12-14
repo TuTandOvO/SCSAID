@@ -621,6 +621,120 @@
         return panel;
     }
 
+    function studyIntroduction(record, publication, slide, metadata) {
+        const study = byId('study-information');
+        const item = (label, value, heading = false) => {
+            if (!value) return;
+            const group = element('div', undefined, 'study-brief__item');
+            const entry = element(heading ? 'h2' : 'div', undefined, 'study-brief__value' +
+                (heading ? ' study-brief__value--title' : ''));
+            entry.append(value instanceof Node ? value : display(value));
+            group.append(element('span', label, 'study-brief__label'), entry);
+            study.append(group);
+        };
+        const external = (label, url) => {
+            const link = element('a', label);
+            link.href = url;
+            link.target = '_blank';
+            link.rel = 'noopener noreferrer';
+            return link;
+        };
+        item('Study Introduction', publication.title || record.study_title || record.study, true);
+        item('Summary', publication.summary || record.study_summary);
+        item('Overall Design', publication.design || record.study_design);
+
+        const papers = element('div', undefined, 'st-citations');
+        for (const reference of publication.references || []) {
+            const line = element('div');
+            if (reference.citation) line.append(reference.citation);
+            if (reference.pmid) line.append(line.childNodes.length ? ' · ' : '',
+                external('PMID ' + reference.pmid, 'https://pubmed.ncbi.nlm.nih.gov/' + reference.pmid + '/'));
+            if (reference.doi) line.append(line.childNodes.length ? ' · ' : '',
+                external('DOI ' + reference.doi, 'https://doi.org/' + reference.doi));
+            if (line.childNodes.length) papers.append(line);
+        }
+        if (papers.childElementCount) item(papers.childElementCount > 1 ? 'Publications' : 'Publication', papers);
+
+        const source = element('div');
+        const repository = record.study.startsWith('GSE') ? 'GEO' :
+            record.study.startsWith('E-MTAB-') ? 'ArrayExpress' : 'BioImage Archive';
+        source.append(accessionLink(record.study, repository + ' · ' + record.study));
+        const access = metadata.get(record.id)?.publicSource?.accession;
+        const gsm = [slide?.geo_sample, access, record.sample].find(id => /^GSM\d+$/.test(id || ''));
+        if (gsm) source.append(' · This dataset: ', accessionLink(gsm));
+        if (record.study === 'S-BIAD2376') {
+            source.append(' · ', external('DOI 10.6019/S-BIAD2376', 'https://doi.org/10.6019/S-BIAD2376'),
+                ' · ', external('Author sample table', 'https://zenodo.org/records/16795569'));
+        }
+        if (publication.geoRecords) {
+            const total = publication.geoRecords;
+            source.append(' · ' + total + ' sample record' + (total === 1 ? '' : 's') + ' in the full GEO series');
+        }
+        item('Data source', source);
+
+        // The public review index enumerates current objects. Do not count all
+        // GSM annotations as independent objects, specimens or participants.
+        const matches = [...metadata].filter(([id, row]) => row.reviewed && id.split(':')[1] === record.study)
+            .map(([id, row]) => ({id, row, name: id.split(':').slice(2).join(':')}))
+            .sort((a, b) => collator.compare(a.name, b.name));
+        if (!matches.some(entry => entry.id === record.id)) return;
+        const scope = element('div', undefined, 'st-study-scope');
+        const count = matches.length;
+        const collection = element('a', count + ' spatial dataset' + (count === 1 ? '' : 's'));
+        const query = address(folder, {study: record.study});
+        collection.href = query + '#dataset-preview';
+        scope.append(collection);
+        if (matches.every(({row}) => ['points', 'areas'].includes(row.map?.kind))) {
+            const points = matches.filter(({row}) => row.map.kind === 'points').length;
+            if (points) scope.append(' · ' + points + ' with spatial coordinates');
+            if (count > points) scope.append(' · ' + (count - points) + ' with area identifiers');
+        }
+        const conditions = new Map();
+        const gsms = new Set();
+        for (const {row} of matches) {
+            const key = row.publicSource?.condition;
+            if (key) conditions.set(key, (conditions.get(key) || 0) + 1);
+            if (/^GSM\d+$/.test(row.publicSource?.accession)) gsms.add(row.publicSource.accession);
+        }
+        if (gsms.size && gsms.size < count && matches.every(({row}) => /^GSM\d+$/.test(row.publicSource?.accession))) {
+            scope.append(' · ' + gsms.size + ' distinct GEO sample accessions');
+        }
+        if (conditions.size > 1 && conditions.size <= 6 &&
+            [...conditions.values()].reduce((a, b) => a + b, 0) === count &&
+            [...conditions.keys()].every(s => s.length < 56 && !/[\u3400-\u9fff]/.test(s))) {
+            scope.append(element('div', [...conditions].map(([key, n]) => key + ' (' + n + ')').join(' · ')));
+        }
+        scope.append(element('p', 'Counts refer to spatial datasets in MultiSAID. One dataset may combine several specimens, and one specimen may contribute several datasets.', 'st-study-note'));
+        if (count > 1) {
+            const nav = element('div', undefined, 'st-study-nav');
+            const select = element('select');
+            select.id = 'st-related-dataset';
+            const label = element('label', 'Dataset in this study');
+            label.htmlFor = select.id;
+            for (const {id, name, row} of matches) {
+                const part = row.publicSource?.condition;
+                const suffix = part && part.length < 56 && !/[\u3400-\u9fff]/.test(part) ? ' · ' + part : '';
+                select.add(new Option(name + suffix, id, false, id === record.id));
+            }
+            const open = button('Open dataset', () => {
+                const next = new URL('details.html', location.href);
+                const context = new URLSearchParams(location.search);
+                next.searchParams.set('dataset', select.value);
+                for (const key of ['gene', 'layer']) {
+                    if (context.get(key)) next.searchParams.set(key, context.get(key));
+                }
+                next.searchParams.set('return', query);
+                next.hash = 'sample-overview';
+                location.assign(next);
+            });
+            open.disabled = true;
+            select.onchange = () => { open.disabled = select.value === record.id; };
+            nav.append(label, select, open);
+            scope.append(nav);
+        }
+        item('In MultiSAID', scope);
+    }
+
     function renderDetail(record, catalog, metadata) {
         const state = returnState();
         const slide = reviewSlide(catalog, record);
@@ -647,42 +761,7 @@
             masthead.append(item);
         }
         masthead.hidden = false;
-        const study = byId('study-information');
-        const references = publication.references || [];
-        const studyItems = [['Study', publication.title || record.study_title || accessionLink(record.study)]];
-        function links(entries) {
-            const list = document.createDocumentFragment();
-            for (const entry of entries) {
-                if (list.childNodes.length) list.append(' · ');
-                list.append(entry);
-            }
-            return list;
-        }
-        function external(label, href) {
-            const a = element('a', label);
-            a.href = href;
-            a.target = '_blank';
-            a.rel = 'noopener';
-            return a;
-        }
-        if (references.length) studyItems.push(['Authors / Journal / Year', references.map(r => r.citation).filter(Boolean).join(' · ')]);
-        if (publication.summary || record.study_summary) studyItems.push(['Summary', publication.summary || record.study_summary]);
-        if (publication.design || record.study_design) studyItems.push(['Overall Design', publication.design || record.study_design]);
-        if (references.length) studyItems.push(['PubMed', links(references.map(r =>
-            external('PMID ' + r.pmid, 'https://pubmed.ncbi.nlm.nih.gov/' + r.pmid + '/')))]);
-        const dois = references.map(r => r.doi).filter(Boolean);
-        if (record.study === 'S-BIAD2376') dois.push('10.6019/S-BIAD2376');
-        if (dois.length) studyItems.push(['DOI', links(dois.map(id => external(id, 'https://doi.org/' + id)))]);
-        const gsm = slide?.geo_sample || (/^GSM\d+$/.test(record.sample) ? record.sample : '');
-        const accessions = [record.study, gsm].filter(Boolean).map(id => accessionLink(id));
-        studyItems.push([record.study.startsWith('GSE') ? 'GEO Accession' : 'Study accession', links(accessions)]);
-        for (const [label, value] of studyItems) {
-            const item = element('div', undefined, 'study-brief__item');
-            const entry = element('div', undefined, 'study-brief__value' + (label === 'Study' ? ' study-brief__value--title' : ''));
-            entry.append(value instanceof Node ? value : display(value));
-            item.append(element('span', label, 'study-brief__label'), entry);
-            study.append(item);
-        }
+        studyIntroduction(record, publication, slide, metadata);
         const {'Source bytes': bytes, 'Source SHA-256': digest, 'Public visualization': archivedQC, ...metrics} = record.metrics ?? {};
         const compact = [['Sample ID', record.sample || record.id], ['Study ID', accessionLink(record.study)],
             ['Technology', record.platform], [unit, sample.observations],

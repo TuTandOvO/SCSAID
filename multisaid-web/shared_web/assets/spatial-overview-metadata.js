@@ -400,30 +400,52 @@ window.SpatialPublicMetadata = Object.freeze({
 });
 
 // Study descriptions summarize the linked GEO or BioStudies records.
-// Citation metadata follows PubMed records explicitly listed by each GEO series.
+// geoRecords counts distinct !Series_sample_id values in the linked GEO Series
+// SOFT record retrieved 2026-12-14. A GSM may represent another assay or one
+// region. Counts must not be interpreted as donor totals or coverage fractions.
+// GEO citations follow !Series_pubmed_id. The three EBI studies are linked by
+// accession in the data availability statements of the cited articles.
 window.SpatialStudyMetadata = {
     "E-MTAB-13084": {
         "title": "Multiscale spatial mapping of cell populations across anatomical sites in healthy human skin and basal cell carcinoma - Spatial Transcriptomics - 10X Visium",
-        "summary": "The study maps cell populations in healthy skin and basal cell carcinoma across anatomical sites.",
-        "design": "Visium sections complement single-cell RNA profiles, in situ sequencing and tissue imaging in the wider study.",
-        "references": []
+        "summary": "The authors mapped healthy skin from multiple body sites alongside basal cell carcinomas. They combined gene expression with tissue imaging to ask where cell populations reside and how their neighborhoods differ between healthy and tumor tissue.",
+        "design": "The ArrayExpress release contains Visium measurements. The wider study also used single-cell RNA sequencing, in situ sequencing and optical imaging. A Visium spot can contain multiple cells.",
+        "references": [
+            {
+                "pmid": "38165934",
+                "citation": "Ganier C et al. · Proc Natl Acad Sci U S A · 2024",
+                "doi": "10.1073/pnas.2313326120"
+            }
+        ]
     },
     "E-MTAB-15458": {
         "title": "Spatial localisation of human skin fibroblasts",
-        "summary": "The study locates skin fibroblast subtypes defined by single-cell RNA sequencing.",
+        "summary": "The authors used single-cell RNA profiles to distinguish fibroblast populations in human skin. Spatial measurements place these populations in the tissue and show how their distribution relates to local inflammation.",
         "design": "The source study uses Visium for healthy and inflamed skin and Xenium for non-lesional and inflamed atopic dermatitis skin.",
-        "references": []
+        "references": [
+            {
+                "pmid": "40993240",
+                "citation": "Steele L et al. · Nat Immunol · 2025",
+                "doi": "10.1038/s41590-025-02267-8"
+            }
+        ]
     },
     "S-BIAD2376": {
         "title": "A single-cell spatial census of human skin anatomy",
-        "summary": "The study maps the cellular anatomy of adult human skin across body sites.",
+        "summary": "The authors mapped about 1.2 million cells in adult skin and described 45 cell types in ten recurring neighborhoods. They used this atlas to compare body sites and investigate how skin disease alters the organization of cells around blood vessels.",
         "design": "MERFISH profiles cover 114 samples from 22 donors across 15 anatomical sites.",
-        "references": []
+        "references": [
+            {
+                "pmid": "41872488",
+                "citation": "Restrepo P et al. · Nat Genet · 2026",
+                "doi": "10.1038/s41588-026-02552-8"
+            }
+        ]
     },
     "GSE144239": {
         "title": "Single Cell and Spatial Analysis of Human Squamous Cell Carcinoma [ST]",
         "summary": "The study examines the cellular organization of human cutaneous squamous cell carcinoma.",
-        "design": "The authors profiled RNA in frozen tumor sections and related its spatial distribution to single-cell measurements.",
+        "design": "The authors measured RNA across 10 μm frozen tumor sections, then related the local expression patterns to cell populations identified by single-cell sequencing.",
         "references": [
             {
                 "pmid": "32579974",
@@ -440,11 +462,12 @@ window.SpatialStudyMetadata = {
                 "citation": "Restrepo P et al. · Nat Genet · 2026",
                 "doi": "10.1038/s41588-026-02552-8"
             }
-        ]
+        ],
+        "geoRecords": 16
     },
     "GSE166120": {
         "title": "Spatial transcriptomics of healing and non-healing diabetic foot ulcers",
-        "summary": "The study compares spatial expression in diabetic foot ulcers with different healing outcomes.",
+        "summary": "The study compares diabetic foot ulcers that healed with ulcers that did not heal. Spatial profiling preserves the location of each sampled region so expression can be interpreted in its local tissue context.",
         "design": "The authors used GeoMx to profile selected regions of frozen tissue from healing and non-healing ulcers.",
         "references": [
             {
@@ -452,19 +475,21 @@ window.SpatialStudyMetadata = {
                 "citation": "Theocharidis G et al. · Nat Commun · 2022",
                 "doi": "10.1038/s41467-021-27801-8"
             }
-        ]
+        ],
+        "geoRecords": 23
     },
     "GSE166948": {
         "title": "Interleukin-17 governs hypoxic adaptation of injured epithelium [spatial transcriptomics]",
         "summary": "The study examines how injured epithelium adapts to low oxygen in the context of IL-17 signaling.",
-        "design": "Spatial profiles include intact and wounded wild-type skin and wounds from GFP knock-in mice.",
+        "design": "Spatial RNA measurements cover intact and wounded wild-type skin and injured skin from GFP knock-in mice. The authors used 10 μm frozen sections.",
         "references": [
             {
                 "pmid": "35709248",
                 "citation": "Konieczny P et al. · Science · 2022",
                 "doi": "10.1126/science.abg9302"
             }
-        ]
+        ],
+        "geoRecords": 6
     },
     "GSE167889": {
         "title": "Comparison of spatial sequencing in leprosy lesions from lepromatous and reversal reaction patients",
@@ -476,13 +501,15 @@ window.SpatialStudyMetadata = {
                 "citation": "Ma F et al. · Nat Immunol · 2021",
                 "doi": "10.1038/s41590-021-00956-8"
             }
-        ]
+        ],
+        "geoRecords": 6
     },
     "GSE168013": {
         "title": "High-plex spatial RNA profiling reveals cell type-specific biomarker expression during melanoma development",
         "summary": "The study examines how the location and cellular context of melanoma biomarkers change during disease development.",
-        "design": "The authors selected up to 16 regions per fixed biopsy for multiplex RNA profiling.",
-        "references": []
+        "design": "A dermatopathologist used adjacent H&E sections to select up to 16 regions per biopsy. Expression was measured in fixed, paraffin-embedded tissue.",
+        "references": [],
+        "geoRecords": 325
     },
     "GSE173651": {
         "title": "Single-cell and spatial transcriptomic analysis of homeostatic adult human skin",
@@ -494,36 +521,39 @@ window.SpatialStudyMetadata = {
                 "citation": "Restrepo P et al. · Nat Genet · 2026",
                 "doi": "10.1038/s41588-026-02552-8"
             }
-        ]
+        ],
+        "geoRecords": 6
     },
     "GSE178758": {
         "title": "Integrated spatial multi-omics reveals fibroblast fate during tissue repair",
         "summary": "The study follows fibroblast states and their spatial distribution during repair.",
-        "design": "The mouse wound study combines spatial profiling with bulk and single-cell RNA measurements and single-cell chromatin accessibility.",
+        "design": "Visium sections cover intact skin and wounds on postoperative days 2, 7 and 14. The same GEO series also includes other assays, including bulk RNA, single-cell RNA and single-cell ATAC sequencing.",
         "references": [
             {
                 "pmid": "34620713",
                 "citation": "Foster DS et al. · Proc Natl Acad Sci U S A · 2021",
                 "doi": "10.1073/pnas.2110025118"
             }
-        ]
+        ],
+        "geoRecords": 34
     },
     "GSE181297": {
         "title": "Integrated analysis of single-cell and spatial transcriptomics in keloids",
         "summary": "The study examines the distribution of fibroblast populations within keloids.",
-        "design": "The authors profiled two keloid sections from separate samples. One sample also contributed single-cell data.",
+        "design": "Two keloid specimens contributed one section each. One also had single-cell data. The authors examined two additional normal skin sections as an independent comparison.",
         "references": [
             {
                 "pmid": "35123990",
                 "citation": "Shim J et al. · J Invest Dermatol · 2022",
                 "doi": "10.1016/j.jid.2022.01.017"
             }
-        ]
+        ],
+        "geoRecords": 7
     },
     "GSE182825": {
         "title": "Spatial transcriptomics of Cutaneous and Systemic Lupus Erythematosus skin",
         "summary": "The study examines the distribution of inflammatory expression programs in lupus skin.",
-        "design": "The authors used GeoMx whole-transcriptome profiling to compare selected regions across clinical groups.",
+        "design": "GeoMx whole-transcriptome profiling included biopsies from four patients with chronic or discoid lupus, three with subacute disease and three with acute disease. Three clear skin margins served as controls.",
         "references": [
             {
                 "pmid": "38260617",
@@ -540,24 +570,26 @@ window.SpatialStudyMetadata = {
                 "citation": "Shakiba S et al. · Sci Rep · 2026",
                 "doi": "10.1038/s41598-026-60937-5"
             }
-        ]
+        ],
+        "geoRecords": 41
     },
     "GSE197023": {
         "title": "Spatial transcriptomics combined with single-cell RNA-sequencing unravels the complex inflammatory cell network in atopic dermatitis [ST]",
-        "summary": "The study maps inflammatory cell populations in atopic dermatitis.",
-        "design": "Visium skin biopsies complement the single-cell RNA profiles in the source study.",
+        "summary": "The authors used spatial RNA profiles to locate inflammatory cell populations in atopic dermatitis. The study includes within-patient comparisons of lesional and non-lesional skin as well as an independent healthy reference group.",
+        "design": "The authors collected one lesional and one non-lesional biopsy from each of seven patients, plus one biopsy from each of six healthy donors. They profiled these sections using Visium.",
         "references": [
             {
                 "pmid": "37312623",
                 "citation": "Mitamura Y et al. · Allergy · 2023",
                 "doi": "10.1111/all.15781"
             }
-        ]
+        ],
+        "geoRecords": 20
     },
     "GSE202011": {
         "title": "Spatial transcriptomics stratifies psoriatic disease by emergent cellular ecosystems",
         "summary": "The study examines how spatial cell communities vary across psoriatic disease.",
-        "design": "The cross-sectional study includes skin biopsies from healthy controls and patients with psoriatic disease.",
+        "design": "Healthy controls and people with psoriatic disease who had not received biologic treatment contributed 3–4 mm punch biopsies for a cross-sectional comparison.",
         "references": [
             {
                 "pmid": "37267384",
@@ -569,12 +601,13 @@ window.SpatialStudyMetadata = {
                 "citation": "Sazeides C et al. · J Hum Immun · 2026",
                 "doi": "10.70962/jhi.20250011"
             }
-        ]
+        ],
+        "geoRecords": 30
     },
     "GSE206391": {
         "title": "Spatial transcriptomics landscape of non-communicable inflammatory skin diseases",
-        "summary": "The study maps shared and disease-specific patterns of skin inflammation.",
-        "design": "Spatial profiles cover psoriasis, atopic dermatitis and lichen planus. The design includes replicate sections and a subset of matched non-lesional samples.",
+        "summary": "The authors compared the local organization of inflammation in psoriasis, atopic dermatitis and lichen planus. Matched biopsies from a subset of patients also allow comparison of lesions with non-lesional skin from the same person.",
+        "design": "The study reports 90 spatial profiles from 31 patients. The design includes duplicate measurements of 31 lesional and 14 matched non-lesional samples. Some capture areas contain tissue from more than one patient.",
         "references": [
             {
                 "pmid": "36513651",
@@ -591,7 +624,8 @@ window.SpatialStudyMetadata = {
                 "citation": "Jargosch M et al. · Sci Adv · 2025",
                 "doi": "10.1126/sciadv.adx0637"
             }
-        ]
+        ],
+        "geoRecords": 74
     },
     "GSE220998": {
         "title": "Characterizing dermal transcriptional change in the progression from sun-protected skin to actinic keratosis. [I]",
@@ -603,7 +637,8 @@ window.SpatialStudyMetadata = {
                 "citation": "LaFleur B et al. · J Invest Dermatol · 2023",
                 "doi": "10.1016/j.jid.2022.12.021"
             }
-        ]
+        ],
+        "geoRecords": 48
     },
     "GSE221000": {
         "title": "Characterizing dermal transcriptional change in the progression from sun-protected skin to actinic keratosis. II[",
@@ -615,12 +650,13 @@ window.SpatialStudyMetadata = {
                 "citation": "LaFleur B et al. · J Invest Dermatol · 2023",
                 "doi": "10.1016/j.jid.2022.12.021"
             }
-        ]
+        ],
+        "geoRecords": 88
     },
     "GSE241124": {
         "title": "Spatiotemporal Single-Cell Roadmap of Human Skin Wound Healing (Spatial)",
         "summary": "The study follows cell populations and local expression during human skin wound repair.",
-        "design": "The authors sampled wounds from healthy volunteers at multiple stages of healing.",
+        "design": "The authors compared intact skin with wounds sampled on days 1, 7 and 30 in healthy volunteers. Raw sequencing reads are subject to controlled access at the European Genome-phenome Archive (EGAS50000000571).",
         "references": [
             {
                 "pmid": "39366968",
@@ -637,79 +673,86 @@ window.SpatialStudyMetadata = {
                 "citation": "Liu Z et al. · Cell Stem Cell · 2025",
                 "doi": "10.1016/j.stem.2024.11.013"
             }
-        ]
+        ],
+        "geoRecords": 16
     },
     "GSE278169": {
         "title": "Multi-omic analysis reveals retinoic acid molecular drivers for fibrosis and regenerative repair in skin fibrosis [Spatial transcriptomics]",
         "summary": "The study examines retinoic acid signaling during fibrotic and regenerative skin repair.",
-        "design": "Spatial wound profiles in mice complement single-cell RNA and chromatin accessibility measurements.",
+        "design": "Visium profiles were collected alongside single-cell RNA and ATAC measurements. The authors compared wounded tissue at several stages of repair with uninjured skin.",
         "references": [
             {
                 "pmid": "40816279",
                 "citation": "Griffin M et al. · Cell Stem Cell · 2025",
                 "doi": "10.1016/j.stem.2025.07.010"
             }
-        ]
+        ],
+        "geoRecords": 7
     },
     "GSE278431": {
         "title": "In situ targeted gene expression analysis of healing skin on SD0 post-wounding in Wildtype and Rnasel knock out wounds",
         "summary": "The study examines how RNase L affects the distribution of gene expression in injured skin.",
-        "design": "The authors used targeted spatial profiling of wounds in wild-type and Rnasel knockout mice.",
+        "design": "Three wild-type and three Rnasel knockout mice contributed skin at scab detachment. The Xenium panel combined 100 custom genes and 379 genes from an existing mouse panel.",
         "references": [
             {
                 "pmid": "39903537",
                 "citation": "Kirby CS et al. · J Clin Invest · 2025",
                 "doi": "10.1172/JCI172595"
             }
-        ]
+        ],
+        "geoRecords": 6
     },
     "GSE281086": {
         "title": "Hair Follicle Epithelial Stem Cells Contributing to Interfollicular Epidermis during Homeostasis",
         "summary": "The study follows contributions of hair follicle cells to the epidermis during homeostasis.",
-        "design": "The source study profiles dorsal skin from three lineage-traced mice at postnatal day 38.",
+        "design": "Three lineage-traced mice contributed dorsal skin at postnatal day 38. The authors induced labeling on day 2 and examined one section per mouse.",
         "references": [
             {
                 "pmid": "40627455",
                 "citation": "Ghotbi E et al. · JCI Insight · 2025",
                 "doi": "10.1172/jci.insight.193496"
             }
-        ]
+        ],
+        "geoRecords": 4
     },
     "GSE286129": {
         "title": "Single-Cell Chromatin Accessibility Landscape of Developing Perinatal Mouse Skin: A Multi-Omics Approach to Lineage Specification",
         "summary": "The study examines cell lineage programs during mouse skin development.",
-        "design": "The spatial arm uses Xenium on fixed skin sections alongside chromatin accessibility measurements in the wider study.",
+        "design": "The authors profiled fixed tissue sections using a Xenium panel that included skin markers and candidate driver genes. H&E staining followed RNA imaging.",
         "references": [
             {
                 "pmid": "41998142",
                 "citation": "Lee H et al. · Exp Mol Med · 2026",
                 "doi": "10.1038/s12276-026-01692-5"
             }
-        ]
+        ],
+        "geoRecords": 2
     },
     "GSE289263": {
         "title": "The mechanotransducer Piezo1 coordinates metabolism and inflammation to promote skin regeneration.",
         "summary": "The study examines links between mechanical stress, metabolism and inflammation during skin regeneration.",
-        "design": "The design includes expanded and unexpanded mouse skin.",
+        "design": "The authors compared expanded and unexpanded mouse skin at PI-14. A separate PI-7 comparison tested expanded tissue with and without Yoda1 treatment.",
         "references": [
             {
                 "pmid": "40715139",
                 "citation": "Xue Y et al. · Nat Commun · 2025",
                 "doi": "10.1038/s41467-025-62270-3"
             }
-        ]
+        ],
+        "geoRecords": 8
     },
     "GSE294009": {
         "title": "Spatial Transcriptomic Analysis of Early and Late Stages of Hidradenitis Suppurativa",
         "summary": "The study maps local expression changes across stages of hidradenitis suppurativa.",
-        "design": "Spatial profiles of fixed tissue sections cover early and late disease.",
+        "design": "The authors profiled fixed sections from early and late disease. GeoMx regions were subdivided into areas of illumination to resolve local expression within tissue compartments.",
         "references": [
             {
                 "pmid": "41722764",
                 "citation": "Lee J et al. · J Invest Dermatol · 2026",
                 "doi": "10.1016/j.jid.2026.01.041"
             }
-        ]
+        ],
+        "geoRecords": 204
     },
     "GSE295061": {
         "title": "Utx (Kdm6a) promotes differentiation non-catalytically in somatic self-renewing epithelia [Xenium]",
@@ -721,7 +764,8 @@ window.SpatialStudyMetadata = {
                 "citation": "Pacella GN et al. · Proc Natl Acad Sci U S A · 2025",
                 "doi": "10.1073/pnas.2422971122"
             }
-        ]
+        ],
+        "geoRecords": 2
     },
     "GSE298774": {
         "title": "Spatial gene expression and microenvironmental changes in the transition of nevus to melanoma",
@@ -733,13 +777,15 @@ window.SpatialStudyMetadata = {
                 "citation": "Kreuger IZM et al. · Cancer Res · 2026",
                 "doi": "10.1158/0008-5472.CAN-25-2934"
             }
-        ]
+        ],
+        "geoRecords": 11
     },
     "GSE301280": {
         "title": "Spatial transcriptomics reveals dysfunctional lipid metabolism and abnormal pilosebaceous differentiation in acne vulgaris",
-        "summary": "The study examines lipid metabolism and differentiation in pilosebaceous units affected by acne.",
-        "design": "The source study enrolled people with acne and healthy controls for skin profiling.",
-        "references": []
+        "summary": "The study investigates how changes in lipid metabolism and differentiation relate to the pilosebaceous unit in acne. Spatial profiling distinguishes non-inflamed comedones from pustules and places both in the context of normal skin.",
+        "design": "The authors collected 4 mm punch biopsies of normal skin, comedones and pustules. The study excluded participants using acne treatment or hormone-regulating therapies.",
+        "references": [],
+        "geoRecords": 24
     },
     "GSE301486": {
         "title": "Spatial transcriptomics data of EMP2-progressive symmetric erythrokeratoderma",
@@ -751,31 +797,35 @@ window.SpatialStudyMetadata = {
                 "citation": "Jiang X et al. · Proc Natl Acad Sci U S A · 2025",
                 "doi": "10.1073/pnas.2509896122"
             }
-        ]
+        ],
+        "geoRecords": 1
     },
     "GSE306130": {
         "title": "Spatial biology reveals macrophage dysfunction in immunosuppressed non-melanoma skin cancer [Xenium Spatial Transcriptomics]",
-        "summary": "The study examines macrophage states in skin cancer under immunosuppression.",
-        "design": "The Xenium cohort includes tissue sections and tumor microarrays from basal and squamous cell carcinomas.",
+        "summary": "The authors compared basal cell carcinoma and cutaneous squamous cell carcinoma in people with and without systemic immunosuppression. They combined spatial RNA measurements with single-cell profiles, imaging and spatial epigenomics to study how macrophages and T cells interact in tumors. Across the study, immune cell composition was broadly similar between groups, but immunosuppressed tumors had fewer macrophages within the tumor and different spatial relationships between antigen-presenting cells and T cells.",
+        "design": "For Xenium profiling, the authors analyzed 12 tissue specimens and two tissue microarrays. The two arrays contained 91 tumor cores in total.",
         "references": [
             {
                 "pmid": "42556334",
                 "citation": "Naara S et al. · Cell · 2026",
                 "doi": "10.1016/j.cell.2026.07.031"
             }
-        ]
+        ],
+        "geoRecords": 14
     },
     "GSE306162": {
         "title": "SPP1+ Macrophages Contribute to Hair Growth in Contact Hypersensitivity [spatial transcriptomics]",
         "summary": "The study investigates how macrophages relate to hair growth during contact hypersensitivity.",
-        "design": "Visium HD profiles include mouse skin collected on days 1, 2 and 3 after challenge.",
-        "references": []
+        "design": "The authors placed day 0 controls and skin collected on days 1, 2 and 3 after DPCP challenge in one paraffin block for Visium HD profiling.",
+        "references": [],
+        "geoRecords": 1
     },
     "GSE308929": {
         "title": "An Integrated Transcriptomics Atlas of Healthy Human Skin Focusing on the Pilosebaceous Unit",
         "summary": "The study maps the cellular organization of pilosebaceous units in healthy facial skin.",
         "design": "The source material includes full-thickness temporal skin from an adult donor.",
-        "references": []
+        "references": [],
+        "geoRecords": 2
     },
     "GSE308952": {
         "title": "Peripheral glia constitute a pro-reparative niche triggering skin wound healing [Spatial Transcriptomics]",
@@ -787,31 +837,34 @@ window.SpatialStudyMetadata = {
                 "citation": "Stierli S et al. · Cell Stem Cell · 2026",
                 "doi": "10.1016/j.stem.2025.12.015"
             }
-        ]
+        ],
+        "geoRecords": 1
     },
     "GSE310658": {
         "title": "Xenium In Situ analysis of mouse skin mock-treated or treated with SspA and HDM",
         "summary": "The study examines skin responses to combined SspA and house dust mite exposure.",
-        "design": "Xenium profiles cover mock-treated and exposed mouse skin seven days after treatment.",
+        "design": "The authors profiled mouse skin seven days after mock treatment or combined SspA and house dust mite exposure, using the Xenium Mouse Tissue Atlassing Panel.",
         "references": [
             {
                 "pmid": "42949958",
                 "citation": "Jiménez-Andrade Y et al. · Proc Natl Acad Sci U S A · 2026",
                 "doi": "10.1073/pnas.2611563123"
             }
-        ]
+        ],
+        "geoRecords": 2
     },
     "GSE312129": {
         "title": "Single-nuclei multiome and spatial analyses of early, untreated SSc skin identify a proinflammatory vascular niche of macrophage-fibroblast signaling",
-        "summary": "The study maps local interactions between immune cells, fibroblasts and blood vessels in early untreated systemic sclerosis.",
-        "design": "The source study combines spatial RNA profiling with single-nucleus RNA and chromatin accessibility measurements. It includes ten systemic sclerosis skin samples and four controls.",
+        "summary": "The authors studied early, untreated systemic sclerosis to identify where immune cells, fibroblasts and blood vessels interact in skin. Spatial profiles provide tissue context for the RNA and chromatin accessibility profiles obtained from individual nuclei.",
+        "design": "The source study included ten systemic sclerosis skin samples and four controls. The GEO series combines spatial profiling with single-nucleus RNA and ATAC sequencing.",
         "references": [
             {
                 "pmid": "41411065",
                 "citation": "Jarnagin HC et al. · JCI Insight · 2026",
                 "doi": "10.1172/jci.insight.198954"
             }
-        ]
+        ],
+        "geoRecords": 38
     },
     "GSE312932": {
         "title": "Spatial analyses of early, untreated SSc skin identify a proinflammatory vascular niche of macrophage-fibroblast signaling",
@@ -823,60 +876,66 @@ window.SpatialStudyMetadata = {
                 "citation": "Jarnagin HC et al. · JCI Insight · 2026",
                 "doi": "10.1172/jci.insight.198954"
             }
-        ]
+        ],
+        "geoRecords": 10
     },
     "GSE314158": {
         "title": "6K-plex RNA CosMx data fra human FFPE samples from patients with psoriasis.",
-        "summary": "The study examines fibroblast NFKBIZ expression in psoriatic skin.",
-        "design": "CosMx measurements cover paired lesional and non-lesional tissue microarray cores.",
+        "summary": "The authors asked whether cytokine-associated expression of NFKBIZ in fibroblasts could also be observed in psoriatic skin. Paired tissue cores allow the location of these fibroblasts to be compared between lesions and non-lesional skin.",
+        "design": "CosMx profiling used a 6,000-gene panel with 20 additional targets. The authors selected paired psoriatic tissue cores from a larger skin microarray.",
         "references": [
             {
                 "pmid": "41683722",
                 "citation": "Svraka L et al. · Int J Mol Sci · 2026",
                 "doi": "10.3390/ijms27031297"
             }
-        ]
+        ],
+        "geoRecords": 134
     },
     "GSE319968": {
         "title": "Spatial and Bulk Transcriptomic Profiling Defines the Molecular Evolution of Cutaneous Squamous Cell Carcinoma and Reveals Stage-Specific Biomarkers of Clinical Relevance [GeoMx]",
         "summary": "The study examines spatial expression changes during the progression of cutaneous squamous cell carcinoma.",
-        "design": "The GeoMx arm includes tissue from three patients and complements bulk RNA measurements.",
-        "references": []
+        "design": "Three patients contributed tissue from the invasive front, tumor, precursor lesion, peritumoral area and healthy skin. The authors used GeoMx staining to distinguish macrophage, epithelial and invasive-front compartments.",
+        "references": [],
+        "geoRecords": 105
     },
     "GSE320484": {
         "title": "Genetic and pharmacologic disruption of N-Myc suppresses basal cell carcinoma",
         "summary": "The study examines the role of N-Myc in basal cell carcinoma.",
-        "design": "The authors used Xenium to profile fixed skin sections from male and female GPP mice.",
+        "design": "The authors analyzed fixed skin from male and female GPP mice, including untreated and imiquimod-treated groups. The Xenium panel included 5,000 genes and 100 additional targets.",
         "references": [
             {
                 "pmid": "43003962",
                 "citation": "Tsai SY et al. · EMBO Mol Med · 2026",
                 "doi": "10.1038/s44321-026-00531-4"
             }
-        ]
+        ],
+        "geoRecords": 4
     },
     "GSE326639": {
         "title": "Ubiquitin-like proteins NEDD8 and SUMO2 control epithelial homeostasis, regeneration, and inflammation [Xenium]",
         "summary": "The study examines how protein modification affects epithelial maintenance, inflammation and repair.",
-        "design": "The mouse experiment includes conditional genetic perturbations, littermate controls and Xenium profiling.",
+        "design": "The authors profiled fixed sections from mice carrying conditional genetic changes and from littermate controls. Samples were collected after recombination or 14 days after wounding.",
         "references": [
             {
                 "pmid": "42348677",
                 "citation": "Winge MCG et al. · Science · 2026",
                 "doi": "10.1126/science.aeb3900"
             }
-        ]
+        ],
+        "geoRecords": 10
     },
     "GSE333479": {
         "title": "A unified spatial transcriptome profiling of ten mouse organs",
-        "summary": "The study compares spatial gene expression across mouse organs. This catalog contains the skin component.",
-        "design": "The authors used Stereo-seq to profile frozen tissue sections from healthy mice.",
+        "summary": "The authors compared spatial gene expression across ten mouse organs. The MultiSAID skin collection represents one tissue in this broader atlas.",
+        "design": "The atlas spans 23 frozen sections from 13 mice on 21 Stereo-seq chips. Each section has a corresponding ssDNA or H&E image in the source study.",
         "references": [
             {
                 "pmid": "42374103",
                 "citation": "Ren X et al. · Sci Data · 2026",
                 "doi": "10.1038/s41597-026-07752-9"
             }
-        ]
+        ],
+        "geoRecords": 21
     }
 };
