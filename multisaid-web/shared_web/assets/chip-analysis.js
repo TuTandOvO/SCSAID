@@ -133,7 +133,7 @@
     }
 
     async function readTrack(experiment, sample, locus, bins, signal) {
-        const finishLoading = window.MultiSAIDLoading?.start("Loading the signal track…");
+        const finishLoading = window.MultiSAIDLoading?.start("Loading the signal track…",{signal});
         try {
             if (typeof window.readChipSignal !== 'function') throw new Error('The signal-track reader is unavailable.');
             const result = await window.readChipSignal({experiment, sample, ...locus, bins: Math.min(bins, locus.end-locus.start), signal});
@@ -233,6 +233,24 @@
         const submit = el('button', 'View interval', 'chip-button chip-primary');
         submit.type = 'submit';
         form.append(field('Gene or locus · '+exp.assembly, locusControl), field('Signal library', library), submit);
+        const aligned = window.chipAligned;
+        const peer = select([]);
+        const peerField = field('Compare signal with',peer);
+        const peerNotice = state('');
+        const pairKey = 'compareSignal';
+        let candidates, selectedPrimary;
+        function refreshPeers(wanted) {
+            selectedPrimary = library.value;
+            candidates = aligned?.compatible(ctx, selectedPrimary) || new Map();
+            peer.replaceChildren(new Option('Single track',''));
+            for (const [id,item] of candidates) {
+                if (id===selectedPrimary) continue;
+                const desc=item.library.condition || item.library.title;
+                peer.add(new Option(id+(desc ? ' · '+desc : ''),id));
+            }
+            peerField.hidden=peer.options.length===1;
+            peer.value=wanted && wanted!==selectedPrimary && candidates.has(wanted) ? wanted : '';
+        }
         const navigation = el('div', null, 'chip-actions');
         const msg = state('');
         const track = el('div');
@@ -325,13 +343,28 @@
             }
         }
         async function loadTrack() {
-            const finishLoading = window.MultiSAIDLoading?.start("Loading chromatin signal…");
+            trackRequest?.abort();
+            const req = trackRequest = subrequest(signal);
+            const finishLoading = window.MultiSAIDLoading?.start("Loading chromatin signal…",{signal:req.signal});
             try {
-                trackRequest?.abort();
-                const req = trackRequest = subrequest(signal);
                 const sample = library.value;
                 track.replaceChildren(state('Reading the sample’s CPM bigWig…'));
                 try {
+                    const other=peer.value;
+                    if (other) {
+                        const region=locus;
+                        const sources=[candidates.get(sample),candidates.get(other)];
+                        if (sample===other || sources.some(t=>!t)) throw Error('Select two compatible signal libraries.');
+                        track.replaceChildren(state('Reading both CPM tracks…'));
+                        const pair=await Promise.all(sources.map(async t=>{
+                            const bins=await readTrack(t.experiment,t.library.gsm,region,96,req.signal);
+                            aligned.validate(bins,region);
+                            return {...t,bins};
+                        }));
+                        if (!req.signal.aborted) aligned.render(track,pair,region,
+                            {el,svg,metric,note,field,link,details,table,locusName});
+                        return;
+                    }
                     const bins = await readTrack(exp, sample, locus, 96, req.signal);
                     if (req.signal.aborted) return;
                     const covered = bins.some(item=>Number.isFinite(item.value));
@@ -341,7 +374,10 @@
                         details('Inspect signal bins',table('CPM signal bins',['Start','End','Covered bases','Mean CPM'],
                             bins.map(bin=>[metric(bin.start),metric(bin.end),metric(bin.covered),metric(bin.value)]))));
                 } catch (error) {
-                    if (!req.signal.aborted) track.replaceChildren(state(error.message), button('Retry signal',loadTrack));
+                    if (!req.signal.aborted) {
+                        req.abort();
+                        track.replaceChildren(state(error.message), button('Retry signal',loadTrack));
+                    }
                 }
             } finally {
                 finishLoading?.();
@@ -351,6 +387,8 @@
         function syncLocus(updateAddress) {
             const url=new URL(location.href);
             for (const [key,value] of Object.entries({...locus,sample:library.value})) url.searchParams.set(key,value);
+            if (peer.value) url.searchParams.set(pairKey,peer.value);
+            else url.searchParams.delete(pairKey);
             if (updateAddress) history.replaceState(history.state,'',url);
             url.hash='genome';
             bookmark.href=url.href;
@@ -364,6 +402,8 @@
                 return;
             }
             locus = region;
+            if (selectedPrimary!==library.value) refreshPeers(peer.value);
+            if (share) peerNotice.textContent='';
             hasLoaded = true;
             locusControl.value = locus.chrom+':'+locus.start+'-'+locus.end;
             msg.textContent = '';
@@ -433,13 +473,19 @@
             else if (/^[^:\s]{1,100}$/.test(locusControl.value.trim())) showGene(locusControl.value.trim(),serial);
             else msg.textContent = 'Enter a gene symbol, Ensembl ID or chromosome:start-end in 0-based half-open coordinates.';
         });
-        library.addEventListener('change',()=>{
-            if (!hasLoaded) return;
+        function changeTrack() {
+            peerNotice.textContent='';
+            if (selectedPrimary!==library.value) refreshPeers(peer.value);
+            if (!validShare) return;
+            if (!hasLoaded) return draw(locus);
             syncLocus(true);
             loadTrack();
-        });
+        }
+        library.addEventListener('change',changeTrack);
+        peer.addEventListener('change',changeTrack);
+        form.insertBefore(peerField,submit);
         navigation.append(bookmark);
-        regionCard.append(form,navigation,msg,note('Coordinates use 0-based, half-open intervals.'),track);
+        regionCard.append(form,navigation,msg,peerNotice,note('Coordinates use 0-based, half-open intervals.'),track);
         updateStates = window.mountChromatinStates?.(regionCard, {assembly:exp.assembly, signal, interval:() => locus, table});
         const params=new URLSearchParams(location.search);
         const keys=['sample','chrom','start','end'];
@@ -460,6 +506,11 @@
                 if (libraryId!==null) library.value=exp.replicates.includes(libraryId)?libraryId:'';
                 locusControl.value=interval ? (params.get('chrom') || '')+':'+(params.get('start') || '')+'-'+(params.get('end') || '') : '';
             }
+        }
+        const requestedPeers=params.getAll(pairKey);
+        refreshPeers(validShare && requestedPeers.length===1 ? requestedPeers[0] : '');
+        if (validShare && requestedPeers.length && !peer.value) {
+            peerNotice.textContent='The linked comparison is unavailable or incompatible. Only the primary track is shown.';
         }
         if (validShare) {
             locusControl.value = locus.chrom+':'+locus.start+'-'+locus.end;

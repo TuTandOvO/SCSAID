@@ -52,3 +52,35 @@
 
 .chip-card .chip-chart [role="button"] { cursor: pointer; }
 .chip-card .chip-chart [role="button"]:focus-visible { outline: 2px solid #245f8f; }
+
+/* Both tracks use the same viewport and the same CPM scale, including on phones. */
+.chip-card .chip-field[hidden] { display:none; }
+.chip-card .chip-field:has(select[aria-label="Compare signal with"]) { width:min(100%,280px); flex-grow:1; }
+.chip-card .chip-field select { min-width:0; }
+.chip-aligned { font-size:.875rem; color:#333; }
+.chip-pair-line { display:flex; align-items:baseline; justify-content:space-between; gap:4px 12px; flex-wrap:wrap; font-variant-numeric:tabular-nums; }
+.chip-pair-row { margin:14px 0; }
+.chip-pair-row svg { display:block; width:100%; height:86px; background:#f4f6f7; margin-top:5px; cursor:crosshair; }
+.chip-card .chip-aligned .chip-field input[type=range] { padding:0; margin:0; border:none; width:100%; min-height:28px; accent-color:#337ab7; cursor:pointer; }
+.chip-aligned .chip-field { grid-template-columns:1fr auto; align-items:center; }
+.chip-aligned .chip-field input { grid-area:2/1/3/-1; }
+.chip-aligned .chip-field span { overflow-wrap:anywhere; }
+@media (max-width:600px) {
+    .chip-aligned .chip-field { display:flex; flex-direction:column; align-items:stretch; }
+    .chip-pair-row .chip-pair-line { flex-direction:column; }
+    .chip-pair-row svg { height:68px; }
+    .chip-card .chip-field:has(select[aria-label="Compare signal with"]) { width:100%; }
+}
+@font-face {
+    font-family:"Inter Variable";
+    src:url("inter-variable.woff2?v=20261203-inter-r2") format("woff2");
+    font-weight:100 900;
+    font-display:swap;
+}
+#genome .chip-card {
+    --multisaid-font:"Inter Variable", Helvetica, Arial, system-ui, sans-serif;
+    --multisaid-text-weight:300;
+    --multisaid-control-weight:200;
+}
+#genome .chip-card, #genome .chip-card * { --multisaid-role-weight:300; }
+#genome .chip-card :is(button, [role="button"], .subtitle) { --multisaid-role-weight:200; }

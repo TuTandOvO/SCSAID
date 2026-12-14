@@ -693,6 +693,33 @@ The study-specific files under `assets/chip-evidence/` include archived counts, 
 
 A pinned GMOD bigWig reader loads byte ranges from the published artifact manifest. Rebuild the checked-in bundle from `chromatin/track-reader/` with `pnpm install --frozen-lockfile` and `pnpm run build`. The distribution includes `assets/chip-bigwig-licenses.txt`. The private nginx preview needs the two published track locations in `deploy/skin-multisaid-preview.conf` and the current archive receiver for the static evidence files.
 
+**Aligned CPM signals.** In Genome Browser, select **Compare signal with** or open
+[the paired H3K27ac example](https://skin-multisaid.com/assays/chromatin/?dataset=EXP__human__CHIP__H3K27ac__GSE111009__GSE111009_H3K27ac_Skin_Fibroblas__f29fec1a8d&sample=GSM3020119&compareSignal=GSM3020123&chrom=chr1&start=825683&end=828573#genome).
+Hover, tap or use the inspection slider. Both tracks share one CPM scale and up to
+96 bins over the same half-open interval. Each mean uses that track's own covered
+bases. The TSV reports both coverage counts, retains measured zero and uses NA for
+uncovered bins. **Link to this interval** includes both accessions. Choosing
+**Single track** removes the second accession.
+
+The picker matches the archived study, species, assembly, assay, target, analysis
+group, read layout and count unit. It requires exact catalog and evidence library
+identities. The unresolved GSE226425 H3K4me3 antibody records are excluded.
+Peak calls and annotations remain those of the primary experiment. This is a
+descriptive view of published signals under their original HOLD status. No
+replicate, matched-specimen or differential binding claim follows from it.
+
+Run from `multisaid-web` with Node and Playwright. Set `CHIP_STAGE` to a built
+public root with Histone overlap enabled to substitute the five staged browser files.
+Omit it for live checks. The readback compares 576 bins with independent pyBigWig
+values for human ChIP-seq, mouse CUT&Tag and human CUT&RUN.
+
+```sh
+node tools/check_chip_aligned_offline.cjs
+node tools/check_chip_aligned.cjs
+node tools/check_chip_aligned.cjs --mobile
+node tools/check_chip_aligned.cjs --cut
+```
+
 For full matrix and peak-annotation browsing, run the two read-only services alongside the site. Set `CHIP_ANALYSIS` to a local copy of `cjh/CHIP_CUT/analysis_results_20261008` containing its output manifest, experiment and group-sample tables, and both Parquet matrix directories. Set `CHIP_RELEASE` to a local copy of `ChIP_CUT/web_release/chip-cut-v1.0.0-20260919` containing its file catalog and native annotated peaks. Set `CHIP_INDEX` to a new local directory for the SQLite indexes. The matrix service uses Python with `duckdb==1.4.3`. The annotation service uses the Python standard library.
 
 ```sh

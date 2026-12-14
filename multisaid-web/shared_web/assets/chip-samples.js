@@ -386,7 +386,7 @@
                 location.assign(backUrl() + '#catalog-search');
             });
             try {
-                window.renderChipAnalysis({record, experiment, sections, concordance, studyEvidence, studyError, signal,
+                window.renderChipAnalysis({record, experiment, catalog, sections, concordance, studyEvidence, studyError, signal,
                     chromosomes: catalog.chromosomes?.[experiment.assembly]});
             } catch (error) {
                 console.error('Unable to load the experiment analyses.', error);
