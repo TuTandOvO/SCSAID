@@ -1,0 +1,237 @@
+// Read-only group summaries. The existing piloted analyses retain their own test families.
+(() => {
+    'use strict';
+    const version = '20261214-v1';
+    const root = document.querySelector('[data-wgbs-browser], [data-atac-browser]');
+    if (!root) return;
+    const wgbs = root.hasAttribute('data-wgbs-browser');
+    const accession = wgbs ? 'GSE231658' : 'GSE312129';
+    const dataset = new URL(location.href).searchParams.get('dataset');
+    if (!dataset || (!wgbs && !dataset.split(':').includes(accession))) return;
+    const path = '/data/assay-supplement/' + version + '/' + (wgbs ? 'wgbs' : 'atac') + '.json';
+    const el = (tag, text, cls) => {
+        const element = document.createElement(tag);
+        if (text != null) element.textContent = text;
+        if (cls) element.className = cls;
+        return element;
+    };
+    function choice(title, options) {
+        const label = el('label', title);
+        const select = el('select');
+        select.setAttribute('aria-label', title);
+        for (const [value, caption] of options) select.add(new Option(caption, value));
+        label.append(select);
+        return { label, select };
+    }
+    function fmt(value) {
+        if (value == null) return '—';
+        if (typeof value === 'boolean') return value ? 'Yes' : 'No';
+        if (typeof value !== 'number') return value;
+        return value !== 0 && Math.abs(value) < 0.001
+            ? value.toExponential(3)
+            : value.toLocaleString('en-US', { maximumFractionDigits: 5 });
+    }
+    function table(title, columns, records) {
+        const frame = el('div', null, wgbs ? 'wg-scroll' : 'ds-scroll');
+        frame.tabIndex = 0;
+        const grid = el('table');
+        grid.setAttribute('aria-label', title);
+        const header = grid.createTHead().insertRow();
+        for (const [name] of columns) {
+            const col = el('th', name);
+            col.scope = 'col';
+            header.append(col);
+        }
+        const body = grid.createTBody();
+        for (const record of records) {
+            const row = body.insertRow();
+            for (const [,key] of columns) {
+                const value = typeof key === 'function' ? key(record) : record[key];
+                row.append(el('td', fmt(value), !wgbs && typeof value === 'number' ? 'ds-number' : ''));
+            }
+        }
+        frame.append(grid);
+        return frame;
+    }
+    const note = text => el('p', text, wgbs ? 'wg-note' : 'ds-note');
+    const link = (caption, url) => {
+        const a = el('a', caption);
+        a.href = url;
+        return a;
+    };
+    function methylation(host, data, source) {
+        const area = el('div', null, 'wg-controls');
+        const body = el('div');
+        const topics = {
+            turnover: 'Call retention',
+            shift: 'Matched CpGs',
+            mml: 'Author MML',
+            blocks: 'Author EV9 blocks',
+            dox: 'Priority windows',
+            mapq: 'Mapping quality',
+            test1: 'Spatial test · 1 kb',
+            test50: 'Spatial test · 50 kb',
+        };
+        const group = choice('Validation contrast', Array.from(source.options, opt => [opt.value, opt.text]));
+        const test = choice('Evidence', []);
+        const tissue = {
+            tail_Old_Young: ['blocks', 'test1', 'test50'],
+            dorsal_Dox_Old: ['dox', 'mapq'],
+            dorsal_Old_Young: [],
+        };
+        const feature = ['Feature', r => r.feature === 'dmc' ? 'CpG' : '1 kb'];
+        const tests = {
+            turnover: ['Revised masking can change coverage, effect sizes and the BH adjustment. Screened calls require q ≤ 0.05 and |Δβ| ≥ 0.10.',
+                [feature, ['Previous','old'],['Retained','retained'],['Added','new'],['Current','final'],['Untestable','untested'],
+                    ['Lost q only','lost_q_only'],['Lost effect only','lost_effect_only'],['Lost both','lost_both']]],
+            shift: ['Effects use CpGs supported both before and after masking. Changes are in percentage points (pp). A dash indicates no matched estimate.',
+                [feature,['Set',r => r.scope.replaceAll('_',' ')],['Matched','paired'],['Shift (pp)','signed_shift_pp'],
+                    ['Median |shift| (pp)','median_abs_shift_pp'],['RMS shift (pp)','rms_shift_pp'],['Same sign','same_nonzero_sign'],
+                    ['Both zero','both_zero'],['Previous |Δ| (pp)','median_abs_old_pp'],['Current |Δ| (pp)','median_abs_new_pp']]],
+            mml: ['At least three common CpGs per selected window. Effects are median absolute differences in percentage points (pp). The author’s smoothed methylation estimates (MML) use the same mice.',
+                [['Selected','selected'],['Comparable','comparable'],['Same direction','new_author_agree'],['Same direction and both ≥10 pp','agree_10pp'],
+                    ['Previous (pp)','median_abs_old_pp'],['Current (pp)','median_abs_new_pp'],['Author (pp)','median_abs_author_pp']]],
+            blocks: ['Published EV9 blocks with fully contained 1 kb test windows. The call rate ratio compares windows inside and outside the blocks. This is a within-study check.',
+                [['Blocks','blocks_with_interior'],['Same direction','same_direction'],['Spearman ρ','rho'],['Rate ratio','rate_ratio'],
+                    ['Inside calls','in_call'],['Inside tested','in_count'],['Outside calls','out_call'],['Outside tested','out_count']]],
+            dox: ['Three previously prioritized 1 kb windows. Start is zero-based. Strict calls also require support from the alternate β model, consistent leave-one-out direction and no blacklist overlap.',
+                [['Chromosome','chrom'],['Start','start'],['Previous Δβ','old_delta'],['Revised Δβ','delta'],['Previous q','old_q'],['Revised q','q'],
+                    ['Alternate q','q_beta'],['Leave-one-out min','loo_min'],['Max','loo_max'],['Strict','stable']]],
+            mapq: ['Recheck with MAPQ ≥20 on both read ends, using matched CpGs. A dash means insufficient support. This sensitivity check does not refit the significance model.',
+                [['Chromosome','chrom'],['Start (0-based)','start0'],['Strict',r=>r.stable?'Yes':'No'],['Matched CpGs','matched_nc'],
+                    ['Before filter','delta_before_mapq'],['After filter','delta_q20'],['Same direction',r=>r.same_direction==null?null:!!r.same_direction],
+                    ['Status',r=>r.status.replaceAll('_',' ')]]],
+        };
+        for (const key of ['test1','test50']) {
+            tests[key] = ['Circular shifts test whether GO overlap persists after accounting for spatial clustering. Bonferroni adjustment covers the indicated test family.',
+                [['GO ID','term_id'],['Set',r=>r.panel==='stable'?'Strict':r.panel==='masked'?'Screened':'Shared'],
+                    ['Mapping',r=>r.rule==='any'?'Promoter or body':'Promoter'],['Eligible','eligible_members'],['Observed','observed'],['Expected','expected'],
+                    ['P','p'],['Tests',key==='test1'?'m_panel':'m_primary'],['Bonferroni P',key==='test1'?'bonferroni_panel':'bonferroni_primary'],
+                    ['Across both sets','bonferroni_both']]];
+        }
+        function display() {
+            const key = test.select.value;
+            const rows = data[key].filter(r => !r.contrast || r.contrast === group.select.value);
+            const [description, columns] = tests[key];
+            body.replaceChildren(note(description), table(topics[key], columns, rows));
+        }
+        function update() {
+            const keys = ['turnover','shift','mml',...tissue[group.select.value]];
+            const previous = test.select.value;
+            test.select.replaceChildren(...keys.map(key=>new Option(topics[key],key)));
+            if (keys.includes(previous)) test.select.value = previous;
+            display();
+        }
+        group.select.value = source.value;
+        source.addEventListener('change', () => { group.select.value = source.value; update(); });
+        group.select.onchange = update;
+        test.select.onchange = display;
+        area.append(group.label, test.label, link('Study summaries (JSON)', path));
+        host.append(note('GSE231658 · mm10 · Exploratory · 2 Dec 2026. Comparisons use independent mice. The two dorsal contrasts share controls.'), area, body,
+            link('Original study', 'https://doi.org/10.1038/s44320-026-00195-9'));
+        update();
+    }
+    function accessibility(host, data) {
+        const gene = choice('Panel gene', [['','All genes'], ...data.genes.map(g=>[g,g])]);
+        const threshold = choice('Show pairs', [['strict','BH FDR < 0.05'],['all','All tested pairs']]);
+        const sort = choice('Order by', [['fdr','Lowest FDR'],['rho','Largest |ρ|'],['distance_tss','Nearest to TSS']]);
+        const search = el('input');
+        search.type = 'search';
+        search.placeholder = 'e.g. EH38E3229938';
+        const label = el('label','cCRE ID');
+        label.append(search);
+        const controls = el('div',null,'ds-controls');
+        controls.append(gene.label,threshold.label,sort.label,label);
+        const pager = el('div', null, 'ds-controls');
+        const back = el('button','Previous'), next = el('button','Next');
+        back.type = next.type = 'button';
+        const count = el('span');
+        count.setAttribute('role','status');
+        pager.append(back,count,next,link('Group statistics (JSON)',path),link('Original three-gene analysis','#downstream-paired'));
+        const body = el('div');
+        const facts = el('dl',null,'ds-facts');
+        for (const [name,value] of [['Donors',data.donors],['Paired cells',data.cells],['Tested pairs',data.region_count],
+            ['BH FDR < 0.05',data.significant],['Cis window','±50 kb'],['Permutations',data.permutations]]) {
+            const fact = el('div');
+            fact.append(el('dt',name),el('dd',fmt(value)));
+            facts.append(fact);
+        }
+        host.append(note('GSE312129 · GRCh38 · Exploratory · Scientific review HOLD · 14 Dec 2026. The expanded panel uses the same donors as the original three-gene analysis. BH correction covers all 637 pairs separately from the original 357.'),
+            facts, controls, pager, body, note('RNA and accessibility were aggregated by donor across whole skin. Two-sided permutations compare centered ranks within condition. Cell composition can affect associations. The leave-one-out range shows sensitivity to individual donors. These associations do not establish direct regulation.'));
+        let start = 0;
+        const limit = 12;
+        function render() {
+            const key = sort.select.value;
+            const query = search.value.trim().toUpperCase();
+            const rows = data.rows.filter(r=>(!gene.select.value || r.gene === gene.select.value)
+                && (threshold.select.value==='all' || r.fdr<0.05) && r.region.includes(query))
+                .sort((a,b)=>(Math.abs(a[key])-Math.abs(b[key]))*(key==='rho'?-1:1) || a.p-b.p);
+            const end = Math.min(rows.length, start+limit);
+            count.textContent = rows.length ? (start+1)+'–'+end+' of '+rows.length : 'No matching pairs';
+            back.disabled = !start;
+            next.disabled = end >= rows.length;
+            body.replaceChildren(rows.length ? table('Expanded RNA and ATAC associations', [
+                ['Gene','gene'],['cCRE','region'],['ρ','rho'],['P','p'],['BH FDR','fdr'],
+                ['Leave-one-out min','loo_min'],['Max','loo_max'],['Distance to TSS (bp)','distance_tss'],
+                ['Chromosome','chr'],['Start (0-based)','start'],['End','end'],
+            ], rows.slice(start,end)) : note('No pair meets these filters. Choose all tested pairs or clear the cCRE search.'));
+        }
+        for (const item of [gene.select,threshold.select,sort.select,search]) {
+            item.addEventListener(item===search?'input':'change',()=>{start=0;render();});
+        }
+        back.onclick = () => { start-=limit; render(); };
+        next.onclick = () => { start+=limit; render(); };
+        render();
+    }
+    async function mount(target) {
+        const panel = el('article',null,wgbs?'wg-card':'ds-inline ds-workspace');
+        panel.id = wgbs?'wg-validation':'atac-expanded-pairs';
+        const headline = wgbs?'Validation and sensitivity':'Paired RNA and ATAC · Eight-gene panel';
+        const title = el('h3',headline,wgbs?'':'ds-inline-title');
+        title.id = panel.id+'-heading';
+        panel.setAttribute('aria-labelledby',title.id);
+        const host = el('div');
+        panel.append(title,host);
+        if (wgbs) {
+            root.querySelector('#wg-private-diff').after(panel);
+            root.querySelector('.wg-quick-links')?.append(link('Validation','#'+panel.id));
+        } else {
+            target.before(panel);
+        }
+        async function load() {
+            host.replaceChildren(note('Loading study summaries…'));
+            try {
+                const response = await fetch(path);
+                if (!response.ok) throw Error('Unavailable');
+                const data = await response.json();
+                if (data.study!==accession || data.version!==version) throw Error('Study mismatch');
+                host.replaceChildren();
+                if (wgbs) methylation(host,data,target);
+                else accessibility(host,data);
+            } catch {
+                const retry = el('button','Retry');
+                retry.type='button';
+                retry.onclick=load;
+                host.replaceChildren(note('Study summaries are temporarily unavailable.'),retry);
+            }
+        }
+        await load();
+    }
+    // Both existing workspaces populate sections asynchronously. Attach only
+    // after the relevant study panel is mounted, leaving other datasets alone.
+    const observer = new MutationObserver(attach);
+    function attach() {
+        const target = root.querySelector(wgbs
+            ? '#wg-private-diff select[aria-label="Within-tissue comparison"]'
+            : '#downstream-paired');
+        if (!target) {
+            if (wgbs && root.querySelector('#wg-private-diff')) observer.disconnect();
+            return;
+        }
+        observer.disconnect();
+        if (wgbs && !['dorsal_Old_Young','dorsal_Dox_Old','tail_Old_Young'].includes(target.value)) return;
+        mount(target);
+    }
+    observer.observe(root, {childList:true,subtree:true});
+    attach();
+})();
