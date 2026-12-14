@@ -1,0 +1,64 @@
+.co-home { --accent:#236aa3; --line:#d6e0e9; --sub:#506578; color:#23384b; }
+.co-home [hidden] {display:none!important}
+.co-tabs {display:flex; flex-wrap:wrap; align-items:center; gap:0 24px;border-bottom:1px solid var(--line);padding-top:14px}
+.co-tabs a {display:block;text-decoration:none;padding:12px 0; border-bottom:3px solid transparent; color:#405468;font-size:15px;font-weight:600}
+.co-tabs a:last-child {margin-left:auto;color:var(--accent)}
+.co-tabs a:is(:hover,[aria-current]) {border-color:#2e7cb7;text-decoration:none;color:var(--accent)}
+.co-home .cross-hero {padding:26px 0 20px;background:white}
+.co-home .cross-hero h1,.co-view h1 {font-size:26px;font-weight:600;letter-spacing:-.45px;color:#23384b;line-height:1.25;margin:0 0 6px}
+.co-home .cross-search {margin-top:14px}
+.co-home .cross-workspace {padding-top:20px}
+.co-view {padding-block:26px 55px; font-size:15px;line-height:1.45}
+.co-view h2 {font-size:18px;margin:0;font-weight:600;color:#223f58}
+.co-view h3 {font-size:16px;margin:8px 0}
+.co-view p,.co-view output,.co-view summary,.co-line {color:var(--sub);font-size:14px;line-height:1.5;margin:8px 0;overflow-wrap:anywhere}
+.co-view summary {cursor:pointer;color:var(--accent);font-weight:600}
+.co-view output {display:block;padding:9px 12px;background:#f2f7fb;border-left:3px solid #4a91c6}
+.co-heading,.co-tools,.co-line {display:flex;flex-wrap:wrap;gap:10px 14px;align-items:center}
+.co-heading {justify-content:space-between}
+.co-tools {align-items:flex-end;padding:14px 0; border-bottom:1px solid var(--line);margin:0 0 12px}
+.co-wide {flex:1 1 290px}
+.co-view label {display:grid;gap:5px;max-width:100%;min-width:0;font-size:13px;color:#3a536c;font-weight:600}
+.co-view :is(select,input,button) {font:inherit; font-size:14px;padding:7px 11px;background:white;color:#294e6e;min-width:0;max-width:100%;min-height:36px;border:1px solid #bdcdda;border-radius:4px}
+.co-view button {cursor:pointer;font-weight:600}
+.co-view button:disabled {cursor:default;opacity:.56}
+.co-view button:not(:disabled):hover {background:#edf5fa;border-color:var(--accent);color:#174e79}
+.co-view .co-primary {background:#2876b2;color:white;border-color:#2876b2}
+.co-view input[type=checkbox]{min-height:0;accent-color:var(--accent);margin:0}
+.co-line label {display:flex;align-items:center;gap:6px}
+.co-box {margin-top:18px;padding:18px 20px 14px;border:1px solid var(--line);border-radius:5px;background:white;min-width:0}
+.co-scroll {max-width:100%;overflow:auto;margin:10px 0}
+.co-view table {font:inherit;width:100%;border-collapse:collapse;font-size:14px;white-space:nowrap;color:#294257}
+.co-view th,.co-view td {padding:9px 12px;text-align:left;border-bottom:1px solid #e3eaf0}
+.co-view th {font-weight:600;background:#f2f6fa;color:#40576b}
+.co-view tbody tr:hover,.co-view tr.co-active {background:#f1f7fc}
+.co-view tr.co-active td:first-child {box-shadow:inset 3px 0 #347db7}
+.co-view .co-cell {background-image:linear-gradient(to right,#deedf8 var(--v),transparent var(--v))}
+.co-view .co-pick {border:0;padding:1px 0;min-height:0;color:var(--accent);background:transparent;text-align:left}
+.co-view .co-grid {display:grid;grid-template-columns:1.65fr 1fr;gap:16px}
+.co-view svg {width:100%;height:auto;display:block;min-width:550px;font:13px Nunito,Arial,sans-serif;fill:#30475b}
+#co-tracks svg {min-width:790px;touch-action:pan-y;cursor:crosshair;user-select:none}
+.co-view svg [role=button] {cursor:pointer}
+.co-view svg [role=button]:is(:hover,:focus) {stroke:#162e46;stroke-width:1.5px}
+#co-detail {overflow-wrap:anywhere}
+#co-detail dl {display:grid;grid-template-columns:1fr 1.6fr;gap:9px;margin:14px 0;font-size:14px}
+#co-detail dd {margin:0}
+#co-detail dt {color:var(--sub)}
+#co-model {background:#f3f7fb;padding:1px 12px}
+#co-model:empty {display:none}
+.co-home :focus-visible{outline:2px solid #296ea9;outline-offset:3px}
+@media(max-width:760px){
+ .co-view .co-grid {grid-template-columns:minmax(0,1fr)}
+ .co-tabs {gap:0 14px;padding-top:6px}
+ .co-tabs a {font-size:13px;padding-block:7px}
+ .co-tabs a:last-child{margin-left:0}
+ .co-box {padding:12px}
+ .co-view .co-tools label:not(.co-wide){flex:1 1 142px}
+ .co-view h1,.co-home .cross-hero h1 {font-size:23px}
+ .co-view {padding-top:18px}
+}
+
+.co-support {display:block;min-width:84px;padding:2px 6px;color:#214865;background:linear-gradient(to right,#d3ecfa var(--share),transparent var(--share))}
+@media(max-width:680px){
+ #co-network svg {min-width:0;font-size:12px}
+}

@@ -4,7 +4,7 @@
     <meta charset="utf-8">
     <meta name="viewport" content="width=device-width, initial-scale=1">
     
-    <title>Cross-omics gene search | MultiSAID</title>
+    <title>Cross-omics Integration | MultiSAID</title>
     <link rel="icon" type="image/svg+xml" sizes="any" href="/assets/multisaid-logo.svg">
     <link rel="stylesheet" href="/assets/site.css?v=20261208">
     <link rel="stylesheet" href="/assets/concept-icons.css">
@@ -13,7 +13,9 @@
     <script defer src="/assets/multisaid-loading.js?v=20261203-ux"></script>
     <script defer src="/assets/multisaid-loading-navigation.js?v=20261203-ux"></script>
     <script defer src="/assets/site-header.js?v=20261208"></script>
-    <script defer src="/assets/cross-omics.js?v=20261207-context"></script>
+    <script defer src="/assets/cross-omics.js?v=20261214"></script>
+    <link rel="stylesheet" href="/assets/cross-workspace.css?v=20261214">
+    <script defer src="/assets/cross-workspace.js?v=20261214"></script>
 </head>
 <body data-release="public-data">
     <a class="skip" href="#main">Skip to main content</a>
@@ -67,7 +69,15 @@
             <ul class="header-search-results"></ul>
         </dialog>
     </header>
-    <main id="main">
+    <main id="main" class="co-home">
+<nav class="co-tabs cross-width" aria-label="Cross-omics tools">
+  <a href="#evidence" data-tool="evidence" aria-current="page">Gene evidence</a>
+  <a href="#integration" data-tool="integration">Cross-omics Integration</a>
+  <a href="#regulatory" data-tool="regulatory">Regulatory Explorer</a>
+  <a href="#priority" data-tool="priority">Target Prioritization</a>
+  <a href="/cross-omics/research/" id="cross-research-link">Research workspace ↗</a>
+</nav>
+<div id="co-evidence">
 <section class="cross-hero" aria-labelledby="cross-title">
     <div class="cross-width">
         <h1 id="cross-title">Cross-omics gene search</h1>
@@ -81,7 +91,7 @@
             </div>
         </form>
         <p class="cross-example">Example <a href="/cross-omics/?gene=KRT14" data-cross-example>KRT14</a></p>
-        <p class="cross-example"><a href="/cross-omics/research/" id="cross-research-link">Open the research workspace <span aria-hidden="true">→</span></a></p>
+
     </div>
 </section>
 <section class="cross-width cross-workspace" aria-label="Gene evidence">
@@ -167,6 +177,55 @@
             </div>
         </article>
     </div>
+</section></div>
+<section class="cross-width co-view" id="co-integration" hidden>
+  <div class="co-heading"><h1>Cross-omics Integration</h1><button id="co-export">Export matrix</button></div>
+  <form id="co-query" class="co-tools">
+    <label class="co-wide">Human genes or Ensembl IDs<input id="co-genes" required maxlength="480" value="KRT14, KRT5, KRT17, STAT3, COL1A1"></label>
+    <label>Flank around TSS<select id="co-flank"><option value="1000">± 1 kb</option><option value="2000" selected>± 2 kb</option><option value="10000">± 10 kb</option><option value="25000">± 25 kb</option></select></label>
+    <button class="co-primary">Compare genes</button>
+  </form>
+  <details id="co-sources"><summary>Choose GRCh38 assays and histone marks</summary>
+    <div class="co-tools"><label>ATAC library<select id="co-atac"></select></label><label>WGBS sample<select id="co-wgbs"></select></label><label class="co-wide">Histone experiment<select id="co-chip"></select></label></div>
+    <p>Only human GRCh38 records are eligible. The reference peak track uses the archived peak version. Corrected releases are available in Histone.</p>
+  </details>
+  <p id="co-design"></p>
+  <article class="co-box"><h2>Multi-omics Evidence Matrix</h2><p id="co-load" role="status"></p>
+    <div class="co-scroll" id="co-matrix"></div><p>Color intensity follows the scale of each column. Select a gene to inspect its locus. A dash indicates unavailable data.</p>
+  </article>
+  <article class="co-box"><div class="co-heading"><h2>Integrated Genome Browser</h2><button id="co-download">Export tracks</button></div>
+    <form class="co-tools" id="co-locus"><label class="co-wide">GRCh38 interval · 0-based, end-exclusive<input id="co-range" required placeholder="chr17:41576894-41596895"></label><button class="co-primary">Go</button>
+      <button type="button" data-shift="-1">← Pan</button><button type="button" data-shift="1">Pan →</button><button type="button" data-scale="0.5">Zoom in</button><button type="button" data-scale="2">Zoom out</button><button type="button" id="co-reset">Reset</button>
+    </form>
+    <div id="co-track-tools" class="co-line"></div><p role="status" id="co-status"></p><div class="co-scroll" id="co-tracks"></div>
+    <output id="co-reading"></output><div id="co-links" class="co-line"></div>
+  </article>
+  <article class="co-box"><h2>Regulatory Evidence Summary</h2><div class="co-scroll" id="co-summary"></div>
+  <p>These are observed signals from separate assays. A peak or insertion near a TSS does not establish a regulatory effect. No case–control effect or adjusted P value is inferred from unpaired tracks.</p></article>
+</section>
+<section class="cross-width co-view" id="co-regulation" hidden>
+ <div class="co-heading"><h1 id="co-title">Regulatory Explorer</h1><button id="co-save">Export evidence</button></div>
+ <form id="co-filter" class="co-tools">
+  <label class="co-wide">Human microRNA comparison<select id="co-study"></select></label>
+  <label>miRNA direction<select id="co-direction"><option value="up">Upregulated</option><option value="down">Downregulated</option></select></label>
+  <label>Evidence<select id="co-kind"><option value="reporter">Reporter assay</option><option value="both">Both sources</option><option value="prediction">Prediction only</option></select></label>
+  <label id="co-cut-label" hidden>Min. miRDB score<input id="co-cut" min="0" max="100" type="number" value="90"></label>
+  <button class="co-primary">Load evidence</button>
+ </form>
+ <div id="co-model"></div><p id="co-feedback" role="status"></p>
+ <div id="co-network-work" hidden>
+  <div class="co-tools"><label class="co-wide">Mature miRNA<select id="co-mature"></select></label><label class="co-wide">Target symbol or Entrez ID<input type="search" id="co-target" placeholder="Filter targets"></label><button id="co-clear">Clear filters</button><button id="co-switch"></button></div>
+  <div id="co-edges"><div class="co-grid"><article class="co-box"><h2>miRNA–target network</h2><p id="co-network-count"></p><div id="co-network" class="co-scroll"></div></article>
+  <article class="co-box"><h2>Interaction evidence</h2><div id="co-detail"></div></article></div></div>
+  <article class="co-box">
+    <div class="co-heading"><h2 id="co-list-title">Regulatory interactions</h2><button id="co-send">Compare selected genes</button></div>
+    <div id="co-rules" hidden><p>Rank by distinct reporter-supported mature IDs, then predicted IDs, then maximum miRDB score. Publication counts are shown separately. This descriptive ordering does not measure therapeutic efficacy.</p>
+    <div class="co-tools"><label>Order by<select id="co-sort"><option value="reporter">Reporter support</option><option value="pubs">Linked publications</option><option value="score">Prediction score</option><option value="name">Gene symbol</option></select></label>
+    <label>Minimum distinct miRNAs<input id="co-min" type="number" value="1" min="1" max="1000"></label></div></div>
+    <div id="co-table" class="co-scroll"></div><div id="co-pages" class="co-line"></div>
+  </article>
+  <p id="co-credit"></p>
+ </div>
 </section></main>
     <footer class="wrap footer"><span>MultiSAID · Skin and appendages multi-omics</span></footer>
 </body>

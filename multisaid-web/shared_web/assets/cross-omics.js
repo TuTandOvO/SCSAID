@@ -306,6 +306,8 @@
     }
 
     async function search(term, push = false) {
+        el("evidence").hidden = true;
+        evidence?.abort();
         const finishLoading = window.MultiSAIDLoading?.start("Loading gene evidence…");
         try {
             active?.abort();
@@ -343,6 +345,7 @@
         }
     }
 
+    window.crossSource = {lookup, locusFor, experiment, library, methylome, slide, chromosomes};
     function fromUrl() {
         return new URLSearchParams(location.search).get("gene") ?? "KRT14";
     }
@@ -360,6 +363,10 @@
         search("KRT14", true);
     });
     el("histology").addEventListener("change", () => drawMap?.());
-    window.addEventListener("popstate", () => search(fromUrl()));
-    search(fromUrl());
+    window.addEventListener("popstate", () => {
+        if (!['#integration','#regulatory','#priority'].includes(location.hash) &&
+            (el('evidence').hidden || fromUrl() !== input.value)) search(fromUrl());
+    });
+    if (!['#integration','#regulatory','#priority'].includes(location.hash)) search(fromUrl());
+
 })();

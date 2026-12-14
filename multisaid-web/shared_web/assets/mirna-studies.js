@@ -1529,12 +1529,28 @@
           .join('') +
         '</div></details>')
       : '';
+    let linkedViews = '';
+    if (!ref && item.species === 'human') {
+      const params = new URLSearchParams({
+        contrast: query.contrast,
+        direction: query.direction,
+        kind: query.evidence === 'computational_prediction' ? 'prediction' : 'reporter',
+        cut: String(query.score),
+      });
+      if (query.gene) params.set('target',query.gene);
+      if (/^MIMAT[0-9]+$/.test(query.mirnas)) params.set('mature',query.mirnas);
+      const url = '/cross-omics/?' + esc(params.toString());
+      linkedViews = tools(
+        '<a href="' + url + '#regulatory">Regulatory Explorer ↗</a>',
+        '<a href="' + url + '#priority">Target Prioritization ↗</a>',
+      );
+    }
     const html =
       source +
       base.html +
       panel(
         'Target gene identification',
-        filters + flag(page.total.toLocaleString() + ' of ' + page.unfiltered.toLocaleString() + ' edges'),
+        filters + flag(page.total.toLocaleString() + ' of ' + page.unfiltered.toLocaleString() + ' edges') + linkedViews,
       ) +
       panel(
         'Regulatory network',
