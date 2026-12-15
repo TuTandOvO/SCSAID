@@ -95,3 +95,23 @@ published table. The report contains counts of qualifying cells and hashes.
 Donor measurements stay internal. The fragment discrepancy in
 [HC3](cicero_offline.md#check-deposited-control-fragments-before-recounting-on-shared-peaks)
 remains a separate provenance question. The analysis retains scientific HOLD.
+
+## Replay from the archived donor tables
+
+The three-gene pilot can also be checked locally using the published tables.
+Use the original compressed files from
+`20261204-atac-downstream-v1/paired/GSE312129/` in one directory.
+Keep their names `associations.tsv.gz`, `donor-design.tsv.gz` and
+`donor-values.tsv.gz`. The second input is the published eight-gene
+`20261214-v1/atac.json`. All four checksums are pinned.
+
+```sh
+python3 paired_pilot_replay.py "$TABLE_DIRECTORY" "$PUBLIC_ATAC_JSON"
+```
+
+The replay uses the 14 donors in release order. It verifies both normalized
+measurements, reranks after each omission, repeats 9,999 within-condition
+permutations and adjusts the 357 pilot tests together. Shared raw statistics
+must match the larger panel. The two panels use distinct adjustment families.
+The output reports aggregate discrepancies. This check starts from archived
+donor summaries and leaves the source count and scientific reviews open.
