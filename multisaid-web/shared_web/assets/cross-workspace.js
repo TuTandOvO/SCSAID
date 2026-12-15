@@ -141,47 +141,101 @@
       $(id).onchange=loadMatrix;
     }
   }
-  async function intervals(kind,r,choice,signal,sites=false) {
-    let url, params;
-    if (kind==='wgbs') {
-      url=sites ? path+'wgbs/analysis':'/api/inventory/wgbs/query';
-      params=sites ? {view:'sites',sample:choice.dataset,assembly:'hg38',locus:rangeText(r),depth:5} : {...r,dataset:choice.dataset,tool:'cpg_methylation'};
-    } else {
-      url=path+(kind==='chip'?'chromatin':'atac')+'/interval';
-      params=kind==='chip'?{...r,experiment:choice.experiment,peak_set:'archive'}:{...r,library:choice.library};
+  // The site service accepts at most 200 kb. Group adjacent half-open ranges
+  // without creating a tiny trailing window at the edge of a chromosome.
+  function siteWindows(r) {
+    const span=r.end-r.start, n=Math.ceil(span/200000);
+    const edge=i=>r.start+Math.floor(i*span/n);
+    return Array.from({length:n},(_,i)=>({chrom:r.chrom,start:edge(i),end:edge(i+1)}));
+  }
+  function verifySites(page,r,part,offset,choice) {
+    const {total,limit,rows}=page;
+    if(!Number.isSafeInteger(total)||total<0||total>r.end-r.start||
+       !Number.isSafeInteger(limit)||limit<=0||limit>100||page.offset!==offset||
+       (page.state!=='available'&&!(page.state==='no_covered_sites'&&total===0))||
+       !page.scope||(document.body.dataset.release==='public-data'&&!document.querySelector('meta[name=multisaid-internal]')&&page.scope!=='public')||
+       rows.length!==Math.min(limit,total-offset)||
+       (page.sample!=null&&page.sample!==choice.dataset)||
+       (page.assembly!=null&&!['hg38','GRCh38'].includes(page.assembly))||
+       (part.total!=null&&(total!==part.total||page.scope!==part.scope||limit!==part.limit)))
+      throw Error('CpG page mismatch');
+    let last=part.rows.at(-1)?.start0??-1;
+    for(const x of rows){
+      if(x.chrom!==r.chrom||!Number.isSafeInteger(x.start0)||x.start0<r.start||x.start0>=r.end||
+         x.start0<=last||x.end0!==x.start0+1||!Number.isSafeInteger(x.m)||!Number.isSafeInteger(x.u)||
+         x.m<0||x.u<0||!Number.isSafeInteger(x.depth)||x.depth!==x.m+x.u||x.depth<5||
+         !Number.isFinite(x.beta)||Math.abs(x.beta-x.m/x.depth)>1e-6)
+        throw Error('Invalid CpG call');
+      last=x.start0;
     }
-    const rows=[];
-    let offset=0;
-    for (let i=0;i<12;i++) {
-      const part=await api(url,{...params,offset},signal);
-      if ((part.assembly && !['GRCh38','hg38'].includes(part.assembly)) || !Array.isArray(part.rows) ||
-        (part.chrom && part.chrom!==r.chrom) || (part.offset!=null && part.offset!==offset) ||
-        (kind==='atac' && (part.libraries?.length!==1 || part.libraries[0].accession!==choice.library)) ||
-        (sites && (part.total<rows.length+part.rows.length || !Number.isInteger(part.total)))) throw Error('Incompatible assay record.');
-      if(sites){
-        let last=rows.at(-1)?.start0??-1;
-        for(const v of part.rows) {
-          if(v.chrom!==r.chrom||v.start0<r.start||v.start0>=r.end||v.start0<=last||
-            !Number.isInteger(v.m)||!Number.isInteger(v.u)||v.m<0||v.u<0||v.depth!==v.m+v.u||v.depth<5||
-            !Number.isFinite(v.beta)||Math.abs(v.m/v.depth-v.beta)>1e-6)throw Error('Invalid CpG call.');
-          last=v.start0;
-        }
+    return {total,limit,scope:page.scope,more:offset+rows.length<total};
+  }
+  function verifyPeaks(page,r,part,offset,choice,kind){
+    const {rows,page_size:limit,next_offset:next}=page;
+    const atac=kind==='atac';
+    if(page.assembly!=='GRCh38'||page.chrom!==r.chrom||page.start0!==r.start||page.end0!==r.end||
+       page.offset!==offset||limit!==80||rows.length>limit||(!rows.length&&offset>0)||
+       (next!==null&&(next!==offset+limit||rows.length!==limit))||
+       (atac&&offset===20000&&rows.length===limit))
+      throw Error('Mismatched genomic page');
+    const lib=page.libraries?.[0], catalog=atacLibraries.find(v=>v.accession===choice.library);
+    if(atac?(page.libraries?.length!==1||lib?.accession!==choice.library||
+         !Number.isSafeInteger(lib.ccre_insertions)||lib.ccre_insertions<=0||
+         !catalog||['nuclei','study','ccre_insertions'].some(k=>lib[k]!==catalog[k]||(offset&&lib[k]!==part.lib[k]))):
+       (page.experiment!==choice.experiment||(page.peak_set&&page.peak_set!=='archive')||
+         (offset&&page.peak_type!==part.peakType)))throw Error('Track source changed');
+    const keys=new Set();
+    let last=part.rows.at(-1)?.start0??-1;
+    for(const x of rows) {
+      const key=atac?x.element:[x.start0,x.end0,x.name].join('|');
+      if(!Number.isSafeInteger(x.start0)||!Number.isSafeInteger(x.end0)||x.start0<0||x.start0<last||
+         x.end0<=x.start0||x.end0>size(r.chrom)||x.start0>=r.end||x.end0<=r.start||
+         !key||keys.has(key)||part.seen.has(key))throw Error('Invalid or repeated interval');
+      if(atac?(!/^EH38E[0-9]+$/.test(x.element)||typeof x.classes!=='string'||
+          !Array.isArray(x.insertions)||x.insertions.length!==1||x.insertions[0]>lib.ccre_insertions||!Number.isSafeInteger(x.insertions[0])||x.insertions[0]<0||
+          !Array.isArray(x.per_million_ccre_insertions)||x.per_million_ccre_insertions.length!==1||
+          !Number.isFinite(x.per_million_ccre_insertions[0])||
+          Math.abs(x.per_million_ccre_insertions[0]-1e6*x.insertions[0]/lib.ccre_insertions)>1e-6):
+          (x.signal_value!==null&&!Number.isFinite(x.signal_value)))throw Error('Invalid track measurement');
+      last=x.start0;
+      keys.add(key);
+    }
+    for(const key of keys)part.seen.add(key);
+    return {lib,peakType:page.peak_type,more:next!==null};
+  }
+  async function intervals(kind,r,choice,signal,checkpoint={},progress=()=>{}) {
+    const sites=kind==='wgbs';
+    const windows=sites?siteWindows(r):[r];
+    const parts=checkpoint.parts??=windows.map(()=>({rows:[],seen:new Set()}));
+    const url=path+({wgbs:'wgbs/analysis',atac:'atac/interval',chip:'chromatin/interval'})[kind];
+    for(const [i,window] of windows.entries()){
+      const part=parts[i];
+      const params=sites?{view:'sites',sample:choice.dataset,assembly:'hg38',locus:rangeText(window),depth:5}:
+        kind==='chip'?{...r,experiment:choice.experiment,peak_set:'archive'}:{...r,library:choice.library};
+      while(part.more!==false){
+        signal.throwIfAborted();
+        const offset=part.rows.length;
+        const page=await api(url,{...params,offset},signal);
+        signal.throwIfAborted();
+        if(!Array.isArray(page.rows))throw Error('Missing records');
+        const metadata=sites?verifySites(page,window,part,offset,choice):verifyPeaks(page,r,part,offset,choice,kind);
+        if(sites&&i&&parts[0].scope!==page.scope)throw Error('CpG archive changed');
+        // Commit a page only after every row passes. Never export a prefix.
+        part.rows.push(...page.rows);
+        Object.assign(part,metadata);
+        if(sites)progress(i+1,parts.length,part.rows.length,part.total);
+        if(part.more)await new Promise(resolve=>setTimeout(resolve,150));
       }
-      rows.push(...part.rows);
-      const next=sites ? (rows.length<part.total?rows.length:null) : part.next_offset;
-      if (next==null) return {rows};
-      if (next<=offset || next!==rows.length) throw Error('Incomplete interval.');
-      offset=next;
     }
-    return {rows,partial:true};
+    return {rows:parts.flatMap(part=>part.rows),lib:parts[0].lib};
   }
   const settle = promise=>promise.catch(e=>{if(e.name==='AbortError')throw e;return null;});
-  const countAtac = d=>d&&!d.partial ? d.rows.filter(x=>x.insertions[0]>0).length:null;
-  const countChip = d=>d&&!d.partial ? d.rows.length:null;
+  const countAtac = d=>d ? d.rows.filter(x=>x.insertions[0]>0).length:null;
+  const countChip = d=>d ? d.rows.length:null;
   const keys = ['Gene','RNA · nuclei %','ST · spots %','ATAC · cCREs with signal','WGBS · corrected %','Histone · peaks'];
-  const statusOf = d=>!d?'Read failed':d.partial?'Partial interval':d.rows.length?'Complete':'No records';
+  const statusOf = d=>!d?'Read failed':d.rows.length?'Complete':'No records';
   function cpgStats(d) {
-    if(!d||d.partial||!d.rows.length)return {status:d&&!d.partial?'No CpGs at ≥5×':statusOf(d)};
+    if(!d||!d.rows.length)return {status:d?'No CpGs at ≥5×':statusOf(d)};
     const m=d.rows.reduce((n,v)=>n+v.m,0),u=d.rows.reduce((n,v)=>n+v.u,0);
     return {m,u,count:d.rows.length,pct:100*m/(m+u),status:'Complete'};
   }
@@ -220,7 +274,7 @@
     const [st,a,w,c]=await Promise.all([
       row.spatial ?? api(path+'spatial/expression',{gene:gene.id,slide:source.slide},signal),
       row.a ?? intervals('atac',r,choice,signal),
-      row.w ?? intervals('wgbs',cp,choice,signal,true),
+      row.w ?? intervals('wgbs',cp,choice,signal),
       row.c ?? intervals('chip',r,choice,signal)
     ].map(value=>settle(Promise.resolve(value))));
     signal.throwIfAborted();
@@ -238,9 +292,11 @@
     return chrom==='chrX'?156040895:chrom==='chrY'?57227415:source.chromosomes[Number(chrom.slice(3))-1];
   }
   function clearTracks() {
-    activeTracks?.abort();latestTracks=null;
+    activeTracks?.abort();activeTracks=null;latestTracks=null;trackJob=null;
+    control.hidden=true;
+    $('download').onclick=null;
     for(const id of ['tracks','summary','links','reading','status'])$(id).replaceChildren();
-    $('download').disabled=true;
+    $('download').disabled=true;$('download').textContent='Export tracks';
   }
   function openRow(row,custom) {
     selected=row;paintMatrix();openInterval(custom||row.r);
@@ -394,27 +450,65 @@
   document.querySelectorAll('#co-locus [data-shift]').forEach(b=>b.onclick=()=>move(1,+b.dataset.shift*.4));
   document.querySelectorAll('#co-locus [data-scale]').forEach(b=>b.onclick=()=>move(+b.dataset.scale));
   $('reset').onclick=()=>selected&&openInterval(selected.r);
-  async function openInterval(r,sites) {
+  const control=$('track-action');
+  let trackJob;
+  function setAction(text,disabled=false){
+    control.textContent=text;
+    control.setAttribute('aria-disabled',String(disabled));
+    control.hidden=disabled&&document.activeElement!==control;
+  }
+  control.onblur=()=>{if(control.getAttribute('aria-disabled')==='true')control.hidden=true;};
+  control.onclick=()=>{
+    if(!trackJob||control.getAttribute('aria-disabled')==='true')return;
+    if(activeTracks){
+      activeTracks.abort();
+      activeTracks=null;
+      setAction('Resume tracks');
+      $('status').textContent=rangeText(trackJob.r)+' · Paused. Verified pages are saved for this interval.';
+    }else loadTracks(trackJob);
+  };
+  function openInterval(r,sites) {
     if(!validate(r)||!get('atac')||!get('wgbs')||!get('chip')||!matrixConfig)return;
     clearTracks();
-    const ctrl=activeTracks=new AbortController(), choice=assay();
-    const done=window.MultiSAIDLoading?.start('Reading genome tracks…',{signal:ctrl.signal});
+    region=r;remember();$('range').value=rangeText(r);
+    const same=selected&&rangeText(r)===rangeText(selected.r);
+    trackJob={r,choice:assay(),sources:{atac:{result:same?selected.a:null},
+      wgbs:{result:sites},chip:{result:same?selected.c:null}}};
+    return loadTracks(trackJob);
+  }
+  async function loadTracks(job){
+    const {r,choice,sources}=job;
+    const ctrl=activeTracks=new AbortController(), {signal}=ctrl;
+    const done=window.MultiSAIDLoading?.start('Reading genome tracks…',{signal});
+    const prefix=rangeText(r)+' · ';
+    $('status').textContent=prefix+'Reading tracks…';
+    setAction('Pause tracks');
+    const progress=(i,n,count,total)=>{
+      if(signal.aborted)return;
+      $('status').textContent=prefix+(n===1?'':'Window '+i+' of '+n+' · ')+
+        number(count)+' of '+number(total)+' CpGs checked';
+    };
     try {
-      await readTracks(r,choice,ctrl,sites);
+      await Promise.all(Object.entries(sources).map(async ([kind,state])=>{
+        if(state.result)return;
+        try {
+          const result=await intervals(kind,r,choice,signal,state,progress);
+          if(!signal.aborted)state.result=result;
+        }catch(err){
+          if(!signal.aborted)state.result=null;
+        }
+      }));
+      if(signal.aborted||trackJob!==job)return;
+      const missing=Object.keys(sources).filter(k=>!sources[k].result);
+      const complete=!missing.length;
+      setAction(complete?'Tracks loaded':'Retry missing tracks',complete);
+      renderTracks(r,choice,sources.atac.result,sources.wgbs.result,sources.chip.result,missing);
     } finally {
       done?.();
       if(activeTracks===ctrl)activeTracks=null;
     }
   }
-  async function readTracks(r,choice,ctrl,sites) {
-    region=r;remember();$('range').value=rangeText(r);$('status').textContent='Reading tracks for '+rangeText(r)+'…';
-    const same=selected&&rangeText(r)===rangeText(selected.r);
-    const [a,w,c]=await Promise.all([
-      same?selected.a:intervals('atac',r,choice,ctrl.signal),
-      r.end-r.start>200000?null:sites??intervals('wgbs',r,choice,ctrl.signal,true),
-      same?selected.c:intervals('chip',r,choice,ctrl.signal)
-    ].map(x=>Promise.resolve(x).catch(()=>null)));
-    if(ctrl.signal.aborted)return;
+  function renderTracks(r,choice,a,w,c,missing) {
     const rows = {
       atac:a?.rows.map(x=>[x.start0,x.end0,x.insertions[0],x.element+' · '+x.classes]),
       chip:c?.rows.map(x=>[x.start0,x.end0,x.signal_value,x.name]),
@@ -425,28 +519,37 @@
     const inGene=selected&&r.chrom===selected.r.chrom&&selected.locus.left<r.end&&selected.locus.right>r.start;
     const q={assembly:'GRCh38',...r,library:choice.library,methylome:choice.dataset,
       experiment:choice.experiment,slide:source.slide,...(inGene?{gene:selected.symbol}:{})};
-    const partial=[a,w,c].some(x=>x?.partial);
-    const tooWide=r.end-r.start>200000;
-    $('status').textContent=rangeText(r)+' · '+(inGene?'TSS range for '+selected.symbol:'Custom interval')+' · '+(tooWide?'Zoom to ≤200 kb for CpGs. ':'')+(partial?'First 12 pages shown. Narrow the interval for full coverage.':'CpGs require ≥5× depth.')+((!a||!c||(!tooWide&&!w))?' Some assays could not be read. Try a shorter interval.':'');
+    const windows=siteWindows(r);
+    const labels={atac:'ATAC',chip:'Histone',wgbs:'WGBS'};
+    const unavailable=missing.map(k=>labels[k]).join(', ');
+    $('status').textContent=rangeText(r)+' · '+(inGene?'TSS range for '+selected.symbol:'Custom interval')+
+      ' · CpGs require ≥5× depth.'+(missing.length?' Missing tracks — '+unavailable+'. Retry to resume or use Go to restart.':'');
     $('links').replaceChildren(
       link('ATAC reviewer ↗','/review/atac/',{...q,dataset:choice.library}),
-      ...(!tooWide?[link('WGBS browser ↗','/assays/methylation/',{...q,dataset:choice.dataset,locus:rangeText(r)},'#genome')]:[]),
+      ...windows.map((part,i)=>link(windows.length===1?'WGBS browser ↗':'WGBS '+(i+1)+' of '+windows.length+' ↗',
+        '/assays/methylation/',{...q,...part,dataset:choice.dataset,locus:rangeText(part),'wg.sites':rangeText(part),depth:5},'#wg-private-sites')),
       link('Histone reviewer ↗','/review/chromatin/',{...q,dataset:choice.experiment,peak_set:'archive'}),
       ...(inGene?[link('Reference gene evidence ↗','/cross-omics/',{gene:selected.id,assembly:'GRCh38',...r})]:[])
     );
-    const summary=(d,label)=>!d?'Unavailable':number(d.rows.length)+(d.partial?' or more':'')+' '+label;
+    const summary=(d,label)=>!d?'Unavailable':number(d.rows.length)+' '+label;
     table('summary',['Assay','Source','Results in view','Measurement'],[
       ['ATAC',shortLabel('atac'),summary(a,'cCREs'),'Fragment endpoints'],
-      ['WGBS',shortLabel('wgbs'),summary(w,'CpGs'),'Single-site β and depth'],
+      ['WGBS',shortLabel('wgbs'),summary(w,'CpGs'),w?.rows.length?
+        'Depth-weighted methylation '+number(cpgStats(w).pct)+'% · ≥5×':'Single-site β and depth · ≥5×'],
       ['Histone',shortLabel('chip'),summary(c,'peaks'),'Native peak signal']
     ]);
     if(inGene&&['COL1A1','COL1A2','KRT14','KRT5','KRT10','IVL','ACTA2','DCN'].includes(selected.symbol))
       $('links').append(link('Paired donor panel ↗','/cross-omics/research/',{mode:'rna-atac',gene:selected.symbol}));
     $('download').disabled=!Object.values(rows).some(x=>x?.length);
-    const states={atac:a,chip:c,wgbs:w,depth:w};
-    $('download').onclick=()=>save('GRCh38-tracks',[['track','source','window','chrom','start0','end0','value','annotation','partial','assembly','unit','visible','reproduce'],
-      ...Object.entries(rows).flatMap(([k,v])=>(v||[]).map(x=>[k,choice[{atac:'library',chip:'experiment'}[k]||'dataset'],rangeText(r),r.chrom,...x,!!states[k]?.partial,
-        'GRCh38',trackNames[k],enabled.has(k),location.href]))]);
+    $('download').textContent=missing.length?'Export available tracks':'Export tracks';
+    $('download').onclick=()=>save('GRCh38-tracks',[['track','source','window','chrom','start0','end0','value','annotation','partial','assembly','unit','visible','reproduce',
+      'missing_tracks','methylated','unmethylated','depth','min_depth','ccre_insertions_denominator','per_million_ccre_insertions'],
+      ...Object.entries(rows).flatMap(([k,v])=>(v||[]).map((x,i)=>{
+        const site=k==='wgbs'||k==='depth'?w.rows[i]:null;
+        return [k,choice[{atac:'library',chip:'experiment'}[k]||'dataset'],rangeText(r),r.chrom,...x,missing.length>0,
+          'GRCh38',trackNames[k],enabled.has(k),location.href,unavailable,site?.m,site?.u,site?.depth,site?5:null,
+          k==='atac'?a.lib.ccre_insertions:null,k==='atac'?a.rows[i].per_million_ccre_insertions[0]:null];
+      }))]);
     drawTracks();
   }
   function drawTracks() {
@@ -469,20 +572,37 @@
       caption(6,51,selected.symbol+' TSS');caption(Math.min(x,930),51,'TSS range',{fill:'#915703'});
     }
     const colors={atac:'#39846f',chip:'#93649f',wgbs:'#327cba',depth:'#6899bf'};
-    $('reading').textContent='Select a measurement to pin its value. Drag to pan or double-click to zoom.';
+    $('reading').textContent='Select a measurement or use ← and → to inspect adjacent values. Home and End jump to the first and last. Drag to pan or double-click to zoom.';
     [...enabled].forEach((k,i)=>{
       const data=rows[k], y=64+i*87;
       caption(6,y+28,trackNames[k]);
       svg(plot,'line',{x1:left,x2:left+width,y1:y+70,y2:y+70,stroke:'#adbfce'});
       if(!data?.length){caption(left+12,y+34,data?'No records in view':'Track unavailable');return;}
-      const max=k==='wgbs'?1:Math.max(1,...data.map(x=>+x[2]||0));
+      const max=k==='wgbs'?1:data.reduce((m,x)=>Math.max(m,+x[2]||0),1);
       caption(6,y+50,'0 – '+number(max),{fill:'#536a7f'});
-      for(const [start,end,value,label] of data) {
+      // One tab stop per series, including dense CpG tracks.
+      const points=[];
+      let current=0;
+      for(const [index,[start,end,value,label]] of data.entries()) {
         const x=map(start),h=value==null?0:Math.max(0,60*value/max);
         const n=k==='wgbs'?svg(plot,'circle',{cx:x,cy:y+70-h,r:3,fill:colors[k]}):
           svg(plot,'rect',{x,y:y+70-Math.max(2,h),width:Math.max(1.8,map(end)-x),height:Math.max(2,h),fill:!h?'#bac6ce':colors[k]});
         const desc=[trackNames[k],rangeText({chrom:r.chrom,start,end}),number(value),label].join(' · ');
-        pick(n,desc,()=>{$('reading').textContent=desc;});
+        points.push(n);
+        const inspect=()=>{
+          points[current].setAttribute('tabindex','-1');
+          current=index;n.setAttribute('tabindex','0');
+          $('reading').textContent=desc+' · '+number(index+1)+' of '+number(data.length);
+        };
+        pick(n,desc,inspect);
+        if(index)n.setAttribute('tabindex','-1');
+        n.onfocus=inspect;
+        n.addEventListener('keydown',e=>{
+          const target={ArrowLeft:index-1,ArrowRight:index+1,Home:0,End:data.length-1};
+          if(e.altKey||e.ctrlKey||e.metaKey||!Object.hasOwn(target,e.key))return;
+          e.preventDefault();
+          points[target[e.key]]?.focus();
+        });
       }
     });
     let startX;

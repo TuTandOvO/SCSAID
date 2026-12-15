@@ -16,7 +16,7 @@
     <script defer src="/assets/cross-omics.js?v=20261215-recovery"></script>
     <link rel="stylesheet" href="/assets/cross-workspace.css?v=20261215-grid">
     <script defer src="/assets/atac-sources.js?v=20261215-source"></script>
-    <script defer src="/assets/cross-workspace.js?v=20261215-recovery"></script>
+    <script defer src="/assets/cross-workspace.js?v=20261215-tracks"></script>
 </head>
 <body data-release="public-data">
     <a class="skip" href="#main">Skip to main content</a>
@@ -195,7 +195,7 @@
   <article class="co-box"><div class="co-heading"><h2>Multi-omics Evidence Matrix</h2><button id="co-retry" type="button" hidden>Retry failed requests</button></div><p id="co-load" role="status"></p>
     <div class="co-scroll" id="co-matrix"></div><p>Color intensity follows the scale of each column. Select a gene to inspect its locus. Zero is a measured value. Missing calls and unavailable tracks are labeled separately.</p>
   </article>
-  <article class="co-box"><div class="co-heading"><h2>Integrated Genome Browser</h2><button id="co-download" disabled>Export tracks</button></div>
+  <article class="co-box"><div class="co-heading"><h2>Integrated Genome Browser</h2><button type="button" id="co-track-action" hidden>Pause tracks</button><button id="co-download" disabled>Export tracks</button></div>
     <form class="co-tools" id="co-locus"><label class="co-wide">GRCh38 interval · 0-based, end-exclusive<input id="co-range" required placeholder="chr17:41576894-41596895"></label><button class="co-primary">Go</button>
       <button type="button" data-shift="-1">← Pan</button><button type="button" data-shift="1">Pan →</button><button type="button" data-scale="0.5">Zoom in</button><button type="button" data-scale="2">Zoom out</button><button type="button" id="co-reset">Reset</button>
     </form>
