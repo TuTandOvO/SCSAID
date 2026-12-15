@@ -81,7 +81,7 @@
         el("results").hidden = true;
         el("export").hidden = true;
         el("tsv").hidden = true;
-        el("run").disabled = false;
+        el("run").removeAttribute("aria-disabled");
         status("");
     }
 
@@ -383,6 +383,46 @@
         }
     }
 
+    function donorSensitivity(result, output) {
+        const rows = [];
+        const shared = result.mode === "shared-program";
+        const seen = new Set();
+        for (const item of result.results) {
+            for (const cohort of item.cohorts) {
+                if (!shared || !seen.has(item.gene)) rows.push([item.gene, shared ? null : item.peak, cohort, "rna"]);
+                if (item.peak && result.atacUnit) rows.push([item.gene, item.peak, cohort, "atac"]);
+            }
+            seen.add(item.gene);
+        }
+        const headings = ["Gene", "Study", "Assay", "Full effect", "Omissions used", "Effect range", "Largest shift", "Direction changes"];
+        if (result.atacUnit) headings.splice(1, 0, "Peak");
+        let supported = 0, changed = 0, partial = 0;
+        for (const [, , cohort, assay] of rows) {
+            const check = cohort[assay + "Omission"];
+            if (!check.valid) continue;
+            supported++;
+            if (check.valid < check.total) partial++;
+            if (check.changed) changed++;
+        }
+        const summary = supported
+            ? `Removing one donor changed the direction category for ${changed} of ${supported} tested effects.`
+            : "No donor can be omitted while meeting the minimum donor count.";
+        const coverage = partial || supported < rows.length
+            ? ` Partial coverage for ${partial} of ${rows.length} effects. Untested effects total ${rows.length - supported}.` : "";
+        const section = table("Leave-one-donor-out sensitivity", headings, rows, ([gene, peak, cohort, assay]) => {
+            const check = cohort[assay + "Omission"];
+            const cells = [gene, cohort.study, assay.toUpperCase(), format(cohort[assay]),
+                check.total ? `${check.valid} / ${check.total}` : "—",
+                check.valid ? `${format(check.min)} to ${format(check.max)}` : "—",
+                format(check.maxShift), check.valid ? `${check.changed} / ${check.valid}` : "—"];
+            if (result.atacUnit) cells.splice(1, 0, peak ?? "—");
+            return cells;
+        });
+        section.querySelector("h3").after(text("p", summary + coverage, "research-result-note"));
+        output.append(section);
+        output.append(text("p", "Each omission removes one donor, including both observations for a pair. Only estimates meeting your minimum count toward the range. A dash indicates missing evidence. Direction changes include shifts across the cutoff as well as reversals. Scroll sideways in the table to see all columns.", "research-result-note"));
+    }
+
     function pairedResults(result) {
         const output = el("output");
         const rows = result.results.flatMap(item => item.cohorts.map(cohort => {
@@ -417,10 +457,11 @@
         }
         if (result.mode === "shared-program" && !result.atacUnit) {
             output.append(table("RNA contrasts", ["Gene", "Study", "Pattern across selected studies", "RNA effect", "Donors (target / reference)"], rows));
-            return;
+        } else {
+            output.append(table("Gene and peak contrasts", ["Gene", "Peak", "Study", "Pattern across selected studies", "RNA effect", "RNA donors (target / reference)",
+                "ATAC effect", "ATAC donors (target / reference)"], rows));
         }
-        output.append(table("Gene and peak contrasts", ["Gene", "Peak", "Study", "Pattern across selected studies", "RNA effect", "RNA donors (target / reference)",
-            "ATAC effect", "ATAC donors (target / reference)"], rows));
+        donorSensitivity(result, output);
     }
 
     function renderEffectsPlot(result, output) {
@@ -441,7 +482,7 @@
                 .filter(row => row.rna !== null && row.atac !== null);
             canvas.hidden = rows.length === 0;
             caption.textContent = rows.length
-                ? `${numeric.format(rows.length)} gene–peak effects. Orange highlights ATAC at or above cutoff with RNA below cutoff. Dashed lines show the chosen cutoffs.`
+                ? `${numeric.format(rows.length)} gene–peak effect${rows.length === 1 ? "" : "s"}. Orange highlights ATAC at or above cutoff with RNA below cutoff. Dashed lines show the chosen cutoffs.`
                 : "This cohort has no gene–peak effects supported in both assays at the chosen minimum donor count.";
             if (!rows.length || !context) return;
             canvas.setAttribute("aria-label", `RNA versus ATAC effects for ${chooser.selectedOptions[0].text}. ${caption.textContent}`);
@@ -550,40 +591,39 @@
     }
 
     async function run(event) {
-        const finishLoading = window.MultiSAIDLoading?.start("Preparing comparison…");
+        event.preventDefault();
+        if (el("run").getAttribute("aria-disabled") === "true") return;
+        clearResult();
+        active = new AbortController();
+        const {signal} = active;
+        const finishLoading = window.MultiSAIDLoading?.start("Preparing comparison…", {signal});
         try {
-            event.preventDefault();
-            clearResult();
-            const controller = new AbortController();
-            active = controller;
-            const {signal} = controller;
             const spatial = isSpatial();
-            el("run").disabled = true;
+            el("run").setAttribute("aria-disabled", "true");
             status("Preparing comparison…");
-            try {
-                const data = spatial ? await runSpatial(signal) : runCohorts();
-                if (signal.aborted || !data) return;
-                const {result, source, parameters} = data;
-                el("output").replaceChildren();
-                if (spatial) spatialResults(result, source);
-                else pairedResults(result);
-                exportData = {schema_version: 1, analysis_version: "20261215-research1", exported_at: new Date().toISOString(), source, parameters, result};
-                el("tsv").hidden = false;
-                el("results").hidden = false;
-                el("export").hidden = false;
-                el("result-title").focus();
-                status("Comparison ready.");
-            } catch (error) {
-                if (!signal.aborted) {
-                    if (error.control) {
-                        status("");
-                        showFieldError(error.control, error.message);
-                    } else status(error.message, true);
-                }
-            } finally {
-                if (!signal.aborted) el("run").disabled = false;
+            // Allow the non-blocking loader to paint before local calculations.
+            await new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve)));
+            if (signal.aborted) return;
+            const data = spatial ? await runSpatial(signal) : runCohorts();
+            if (signal.aborted || !data) return;
+            const {result, source, parameters} = data;
+            el("output").replaceChildren();
+            if (spatial) spatialResults(result, source);
+            else pairedResults(result);
+            exportData = {schema_version: 1, analysis_version: spatial ? "20261215-research1" : "20261215-omissions", exported_at: new Date().toISOString(), source, parameters, result};
+            el("tsv").hidden = false;
+            el("results").hidden = false;
+            el("export").hidden = false;
+            status("Comparison ready.");
+        } catch (error) {
+            if (!signal.aborted) {
+                if (error.control) {
+                    status("");
+                    showFieldError(error.control, error.message);
+                } else status(error.message, true);
             }
         } finally {
+            if (!signal.aborted) el("run").removeAttribute("aria-disabled");
             finishLoading?.();
         }
     }
@@ -611,6 +651,27 @@
         download(filename, lines.join("\r\n") + "\r\n", "text/tab-separated-values;charset=utf-8");
     }
 
+    function exampleCohorts() {
+        const rows = [];
+        for (const study of ["Synthetic independent", "Synthetic paired"]) {
+            for (const condition of ["Target", "Reference"]) {
+                for (let i = 0; i < 4; i++) {
+                    const donor = (study === "Synthetic paired" ? "P" : condition) + (i + 1);
+                    const target = condition === "Target";
+                    rows.push({study, donor, condition, cell_state: "Example cells", species: "human",
+                        assembly: "GRCh38", gene: "EXAMPLE", rna: target ? [1, 2, 5, 6][i] : 3,
+                        rna_unit: "logCPM", tissue: "Skin", specimen: donor + "-" + condition,
+                        peak: "Example peak", atac: target ? 5 : 4, atac_unit: "logCPM"});
+                }
+            }
+        }
+        saveTable("synthetic-donor-example.tsv", rows);
+    }
+
+    function omissionColumns(prefix, check) {
+        return Object.fromEntries(Object.entries(check).map(([name, value]) => [prefix + "_omission_" + name, value]));
+    }
+
     function exportRows({result, source, parameters}) {
         const info = {source: source.label, source_sha256: source.sha256, mode: result.mode};
         if (result.slides) {
@@ -625,11 +686,12 @@
                     included: item.included, comparison_minus_reference: item.difference};
             }));
         }
-        return result.results.flatMap(item => item.cohorts.map(row => ({
+        return result.results.flatMap(item => item.cohorts.map(({rnaOmission, atacOmission, ...row}) => ({
             ...info, gene: item.gene, peak: item.peak, species: result.species, assembly: result.assembly,
             tissue: result.tissue, cell_state: result.cellState, min_donors: result.minDonors,
             rna_unit: result.rnaUnit, atac_unit: result.atacUnit, rna_cutoff: result.rnaThreshold,
             atac_cutoff: result.atacThreshold, overall_pattern: item.classification, ...row,
+            ...omissionColumns("rna", rnaOmission), ...omissionColumns("atac", atacOmission),
         })));
     }
 
@@ -972,7 +1034,18 @@
     window.addEventListener("pageshow", event => {
         if (event.persisted && !el("pairs").hidden && !cachedPanel && !panelRequest) showPanel();
     });
-    el("pair-source").addEventListener("change", () => setMode(mode));
+    function restoreMode() {
+        const query = new URLSearchParams(location.search);
+        el("pair-source").value = query.get("source") === "local" ? "local" : "archive";
+        setMode(query.get("mode"));
+    }
+    el("pair-source").addEventListener("change", () => {
+        const next = new URL(location.href);
+        if (el("pair-source").value === "local") next.searchParams.set("source", "local");
+        else next.searchParams.delete("source");
+        history.pushState(null, "", next);
+        setMode(mode);
+    });
     el("tsv").addEventListener("click", () => {
         if (exportData) saveTable("cross-omics-" + mode + "-results.tsv", exportRows(exportData));
     });
@@ -984,7 +1057,7 @@
         history.pushState(null, "", next);
         setMode(nextMode);
     }));
-    window.addEventListener("popstate", () => setMode(new URLSearchParams(location.search).get("mode")));
+    window.addEventListener("popstate", restoreMode);
     form.addEventListener("submit", run);
     form.addEventListener("input", event => {
         if (!el("live-spatial").contains(event.target) && event.target.matches('textarea, input:not([type="file"])')) clearResult();
@@ -998,6 +1071,7 @@
         if (event.target === el("cell-state") || event.target === el("tissue")) setCohorts();
     });
     form.querySelectorAll("[data-research-template]").forEach(button => button.addEventListener("click", () => {
+        if (button.dataset.researchTemplate === "example") return exampleCohorts();
         if (button.dataset.researchTemplate === "spatial") {
             download("cross-omics-spatial-template.json", JSON.stringify({units: "", spots: [], anchors: []}, null, 2), "application/json");
         } else {
@@ -1021,5 +1095,5 @@
             returnLink.href = "/cross-omics/?" + context;
         }
     }
-    setMode(query.get("mode"));
+    restoreMode();
 })();

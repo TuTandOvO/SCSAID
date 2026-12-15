@@ -128,11 +128,22 @@
             tissue: one(tissues, "tissue site or a uniformly omitted tissue column"), candidatePeaks};
     }
 
-    function median(values) {
-        const sorted = values.sort((a, b) => a - b);
-        const i = Math.floor(sorted.length / 2);
-        if (sorted.length % 2 || sorted[i - 1] === sorted[i]) return sorted[i];
-        return sorted[i - 1] / 2 + sorted[i] / 2;
+    // Sorted once per arm or paired difference vector. Skip one rank in O(1),
+    // including ties, without copying or exposing individual donor records.
+    function median(sorted, skip = -1) {
+        const size = sorted.length - Number(skip >= 0);
+        if (!size) return null;
+        const at = index => sorted[index + Number(skip >= 0 && index >= skip)];
+        const mid = Math.floor(size / 2);
+        if (size % 2) return at(mid);
+        const a = at(mid - 1), b = at(mid);
+        return a === b ? a : a / 2 + b / 2;
+    }
+
+    function difference(a, b) {
+        const delta = a - b;
+        if (!Number.isFinite(delta)) throw new Error("Contrast is outside the numeric range. Check measurement units and scaling.");
+        return delta;
     }
 
     function direction(effect, threshold) {
@@ -160,19 +171,34 @@
             target = new Map(matched.map(donor => [donor, target.get(donor)]));
             reference = new Map(matched.map(donor => [donor, reference.get(donor)]));
         }
-        const targetMedian = target.size ? median(Array.from(target.values())) : null;
-        const referenceMedian = reference.size ? median(Array.from(reference.values())) : null;
+        const sorted = values => Array.from(values).sort((a, b) => a - b);
+        const targets = sorted(target.values()), references = sorted(reference.values());
+        const targetMedian = median(targets), referenceMedian = median(references);
         let effect = null;
+        const loo = {total: matched ? matched.length : nTarget + nReference, valid: 0,
+            min: null, max: null, maxShift: null, changed: null};
         if (target.size >= minDonors && reference.size >= minDonors) {
-            const checked = (a, b) => {
-                const delta = a - b;
-                if (!Number.isFinite(delta)) throw new Error("Contrast is outside the numeric range. Check measurement units and scaling.");
-                return delta;
-            };
-            effect = matched ? median(matched.map(donor => checked(target.get(donor), reference.get(donor))))
-                : checked(targetMedian, referenceMedian);
+            const deltas = matched && sorted(matched.map(id => difference(target.get(id), reference.get(id))));
+            effect = deltas ? median(deltas) : difference(targetMedian, referenceMedian);
+            const fullDirection = direction(effect, threshold);
+            function omit(values, estimate) {
+                if (values.length <= minDonors) return;
+                for (let i = 0; i < values.length; i++) {
+                    const value = estimate(median(values, i));
+                    loo.min = Math.min(loo.min ?? value, value);
+                    loo.max = Math.max(loo.max ?? value, value);
+                    loo.maxShift = Math.max(loo.maxShift ?? 0, Math.abs(difference(value, effect)));
+                    loo.changed = (loo.changed ?? 0) + Number(direction(value, threshold) !== fullDirection);
+                    loo.valid++;
+                }
+            }
+            if (deltas) omit(deltas, value => value);
+            else {
+                omit(targets, value => difference(value, referenceMedian));
+                omit(references, value => difference(targetMedian, value));
+            }
         }
-        return {effect, direction: direction(effect, threshold), nTarget, nReference,
+        return {effect, direction: direction(effect, threshold), nTarget, nReference, loo,
             nPairs: matched?.length ?? null, targetMedian, referenceMedian};
     }
 
@@ -194,6 +220,7 @@
             atacNTarget: atac.nTarget, atacNReference: atac.nReference, atacNPairs: atac.nPairs,
             rnaTargetMedian: rna.targetMedian, rnaReferenceMedian: rna.referenceMedian,
             atacTargetMedian: atac.targetMedian, atacReferenceMedian: atac.referenceMedian,
+            rnaOmission: rna.loo, atacOmission: atac.loo,
             classification: pairedClassification(rna.direction, atac.direction)};
     }
 

@@ -16,9 +16,9 @@
     <script defer src="/assets/multisaid-loading-navigation.js?v=20261203-ux"></script>
     <script defer src="/assets/site-header.js?v=20261215-integrated"></script>
     <script defer src="/assets/cross-omics-spatial-analysis.js?v=20261215-research1"></script>
-    <script defer src="/assets/cross-omics-paired-analysis.js?v=20261215-research1"></script>
+    <script defer src="/assets/cross-omics-paired-analysis.js?v=20261215-omissions"></script>
     <script defer src="/assets/cross-omics-live-spatial.js?v=20261215-research1"></script>
-    <script defer src="/assets/cross-omics-research.js?v=20261215-ranges"></script>
+    <script defer src="/assets/cross-omics-research.js?v=20261215-omissions"></script>
 </head>
 <body data-release="public-data">
     <a class="skip" href="#main">Skip to main content</a>
@@ -147,6 +147,8 @@
                 <div class="research-note" id="research-tsv-format">
                     <p>Use comparable normalized values in their declared units. Each cohort defines its own target and reference. For paired donors, use the same donor ID in both conditions. Independent groups must have distinct donors. Verify that different studies do not reuse the same participants. Enter missing measurements as blank or NA. Effects are descriptive differences in the supplied units. Cutoffs do not test significance.</p>
                     <button class="secondary research-template" type="button" data-research-template="cohort">Get TSV header template</button>
+                    <button class="secondary research-template" type="button" data-research-template="example">Download synthetic example</button>
+                    <p>To try the donor sensitivity check, open the example TSV above. Select both studies, match the donor design to each study name and choose Target and Reference as labeled.</p>
                 </div>
                 <label id="research-match-field" class="research-check">
                     <input id="research-confirm-matching" type="checkbox">
