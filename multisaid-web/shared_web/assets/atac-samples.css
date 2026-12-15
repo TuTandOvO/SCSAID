@@ -124,3 +124,17 @@
 .atac-footprints .fp-axis { display:flex; justify-content:space-between; margin:0 0 12px; font-size:13px; }
 .atac-footprints input[type=range] { width:100%; margin:8px 0 0; display:block; accent-color:#316a97; }
 .atac-footprints .cicero-counts { grid-template-columns:repeat(auto-fit,minmax(min(100%,152px),1fr)); overflow-wrap:anywhere; }
+
+.fp-groups .fp-donors { display:grid; grid-template-columns:repeat(auto-fit,minmax(min(100%,196px),1fr)); gap:6px 16px; margin-top:10px; font-variant-numeric:tabular-nums; font-size:14px; overflow-wrap:anywhere; }
+.fp-groups .cicero-counts { font-variant-numeric:tabular-nums; }
+.fp-groups .cicero-counts span { font-size:19px; }
+.fp-groups .atac-controls select { max-width:min(100%,320px); }
+.fp-groups :is(figure,.cicero-counts) { margin:12px 0; }
+.fp-groups canvas { height:152px; }
+.fp-groups .fp-axis { font-variant-numeric:tabular-nums; }
+@media(max-width:520px) {
+    .fp-groups :is(figure,.cicero-counts) { padding:12px; }
+    .fp-groups .cicero-counts { grid-template-columns:repeat(2,minmax(0,1fr)); }
+    .fp-groups .cicero-counts span { font-size:16px; }
+    .fp-groups .atac-controls select { max-width:100%; }
+}

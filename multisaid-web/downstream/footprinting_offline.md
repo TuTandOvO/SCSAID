@@ -93,3 +93,61 @@ method could not serialize the TOBIAS logger. No changes to the scoring or
 correction code were required. The separate numerical test compared 23,379
 scores across nine signals with the compiled native routine. Synthetic results
 do not establish biological validity for any sample.
+
+## Differential Footprints
+
+[Open the ATAC group comparison](https://skin-multisaid.com/assays/accessibility/?dataset=human%3AGSE312129%3AGSM9338143#differential-footprints)
+and select **Try synthetic cohort** to run the ten-donor example.
+Use **Cohort format and test** to download the input template. This is
+an on-device calculation on user-supplied data. It uses no signals from
+the sample hosting the page.
+
+Start from comparable, normalized, bias-corrected signals for two groups
+of independent donors. Choose one interval before testing. Provide a TSV
+with the columns below in this order.
+
+| Field | Meaning |
+| --- | --- |
+| donor | One unique pseudonym per independent donor |
+| group | One of two labels, constant for a donor |
+| assembly | GRCh38, GRCm38, GRCm39 or Synthetic |
+| chrom | Same chromosome for all rows |
+| position0 | Consecutive zero-based coordinates in ascending order for each donor |
+| corrected | Finite, signed corrected signal, including measured zeros |
+
+Use 2 or more donors per group, up to 64 donors total, and the same
+111–2,060 bases per donor, including 30 bp of context on either end.
+Each donor's interior scores are computed with the same engine as
+**Footprint Scores**. The downloadable donor table retains those
+interior coordinates, corrected signals and scores. The results table
+reports the second group mean minus the first at each position.
+Reversing the contrast reverses that difference and retains the P values.
+
+The test assumes exchangeable donor labels under the global null.
+It moves whole donor profiles between groups at fixed group sizes.
+There is no correction for batch or covariates, normalization between
+libraries, or blocking for repeated samples. Do not use paired data,
+technical replicates as donors, or designs confounded by batch.
+Treat score differences as exploratory. The test does not assign factors
+or establish occupancy.
+
+For up to 20,000 possible assignments the calculation enumerates all of
+them, including the observed assignment. For larger cohorts it samples
+9,999 assignments with replacement using Mulberry32, seed 20261216,
+and adds one to both the exceedance count and the denominator. Donor
+and group labels are sorted before assignment. The two-sided statistic
+is the absolute group mean difference. Raw P counts exceedances at the
+same position. The interval-adjusted P counts exceedances by the maximum
+statistic over all tested positions in that permutation. This correction
+applies to one interval under the global null. It does not correct for
+selection across multiple intervals.
+
+Run the checks from multisaid-web with FOOTPRINT_PYTHON pointing to the
+TOBIAS 0.17.5 environment. The browser test also needs playwright-core
+and CHROME_PATH. It disconnects the network before running calculations.
+
+```sh
+node tools/test_differential_footprints.cjs
+node tools/check_differential_footprints.cjs "$STAGED_ROOT"
+node tools/check_differential_footprints.cjs
+```

@@ -27,7 +27,8 @@
         ['Downstream analysis', nativeSections.filter(([id])=>downstreamSectionIds.has(id))],
         ['Local analysis', [['coaccessibility','Cicero Comparison','regulatory-element'],
             ['motif-deviations','chromVAR Deviations','differential-bars'],
-            ['footprints','Footprint Scores','accessibility-track']]]
+            ['footprints','Footprint Scores','accessibility-track'],
+            ['differential-footprints','Differential Footprints','differential-bars']]]
     ] : [['Analyses', nativeSections]];
     const sections = sectionGroups.flatMap(([,items])=>items);
     const api = '/api/inventory/atac/';
@@ -1208,6 +1209,323 @@ write_motif_input <- function(counts, matches, background, path) {
     }
 
 
+    // Compare the same interval across donors. A donor's complete profile moves
+    // together on every permutation, retaining the spatial dependence of scores.
+    function cohortExample() {
+        const lines=['donor\tgroup\tassembly\tchrom\tposition0\tcorrected'];
+        for (let d=0;d<10;d++) {
+            for (let i=0;i<460;i++) {
+                const x=Math.abs(i-122), y=Math.abs(i-325);
+                const shape=r=>r<14?-1.1:r<38?2.2:0;
+                const value=shape(x)*(d<5?0.4:1.1)+shape(y)*(d<5?1:0.55)
+                    +0.22*Math.sin(1.43*i+d)+0.19*Math.cos(i*0.27+d/3);
+                lines.push(['D'+(d+1),d<5?'A':'B','Synthetic','chrExample',1000+i,value.toFixed(4)].join('\t'));
+            }
+        }
+        return lines.join('\n')+'\n';
+    }
+
+    function parseCohort(text) {
+        const lines=text.replace(/^\uFEFF/,'').replace(/\r\n/g,'\n').replace(/\n$/,'').split('\n');
+        if (lines.shift()!=='donor\tgroup\tassembly\tchrom\tposition0\tcorrected') throw Error('Check the header against the cohort template.');
+        if (lines.length>64*2060) throw Error('The cohort exceeds 64 donors or 2,060 rows per donor.');
+        const records=new Map(), names=new Set();
+        for (const [i,line] of lines.entries()) {
+            const [id,group,...base]=line.split('\t');
+            if (base.length!==4 || ![id,group].every(s=>/^[A-Za-z0-9][A-Za-z0-9_.-]{0,63}$/.test(s))) {
+                throw Error('Check donor, group and tab-separated fields on row '+(i+2)+'.');
+            }
+            names.add(group);
+            if (!records.has(id)) records.set(id,{id,group,lines:[]});
+            const item=records.get(id);
+            if (item.group!==group) throw Error('Each donor must belong to only one group.');
+            item.lines.push(base.join('\t'));
+            if (records.size>64 || item.lines.length>2060) throw Error('Use up to 64 donors and 2,060 bases per donor.');
+        }
+        const groups=[...names].sort(), donors=[];
+        for (const id of [...records.keys()].sort()) {
+            const {group,lines}=records.get(id);
+            let region;
+            try {region=parseFootprint('assembly\tchrom\tposition0\tcorrected\n'+lines.join('\n'));}
+            catch {throw Error('Check the assembly, positions and corrected signal for '+id+'. Use 111–2,060 consecutive bases in order.');}
+            const first=donors[0];
+            if (first && (first.assembly!==region.assembly || first.chrom!==region.chrom ||
+                    first.start!==region.start || first.values.length!==region.values.length)) {
+                throw Error('All donors need the same assembly, chromosome, start and end.');
+            }
+            donors.push({id,group,...region});
+        }
+        if (groups.length!==2 || groups.some(g=>donors.filter(d=>d.group===g).length<2)) {
+            throw Error('Supply two groups with at least two independent donors each.');
+        }
+        return {groups,donors};
+    }
+
+    function* donorAssignments(n,k,exact) {
+        if (exact) {
+            const ids=Array.from({length:k},(_,i)=>i);
+            while (true) {
+                yield ids;
+                let i=k-1;
+                while (i>=0 && ids[i]===n-k+i) i--;
+                if (i<0) return;
+                ids[i]++;
+                for (let j=i+1;j<k;j++) ids[j]=ids[j-1]+1;
+            }
+        }
+        // Reproducible independent draws of a fixed-size subset by partial Fisher–Yates.
+        let seed=20261216;
+        const draw=()=>{
+            let t=seed=(seed+0x6D2B79F5)>>>0;
+            t=Math.imul(t^(t>>>15),t|1);
+            t^=t+Math.imul(t^(t>>>7),t|61);
+            return ((t^(t>>>14))>>>0)/4294967296;
+        };
+        const ids=Array.from({length:n},(_,i)=>i);
+        for (let b=0;b<9999;b++) {
+            for (let i=0;i<n;i++) ids[i]=i;
+            for (let i=0;i<k;i++) {
+                const j=i+Math.floor(draw()*(n-i));
+                [ids[j],ids[i]]=[ids[i],ids[j]];
+            }
+            yield ids.slice(0,k);
+        }
+    }
+
+    async function compareProfiles(cohort,active,pause,progress) {
+        const {groups,donors}=cohort;
+        const n=donors.length, width=donors[0].scores.length;
+        const sizes=groups.map(g=>donors.filter(d=>d.group===g).length);
+        const k=Math.min(...sizes), other=n-k;
+        let combinations=1;
+        for (let i=1;i<=k;i++) combinations=combinations*(n-i+1)/i;
+        const exact=combinations<=20000, draws=exact?Math.round(combinations):9999;
+        const init=()=>new Float64Array(width);
+        const means=[init(),init()], difference=init(), total=init(), observed=init(), subset=init();
+        const p=init(), adjusted=init(), maxima=new Float64Array(draws);
+        for (const d of donors) {
+            const sum=means[groups.indexOf(d.group)];
+            for (let j=0;j<width;j++) sum[j]+=d.scores[j];
+        }
+        let peak=0;
+        for (let j=0;j<width;j++) {
+            total[j]=means[0][j]+means[1][j];
+            // All permutations have the same denominators. Compare unscaled
+            // absolute contrasts and include numerical ties conservatively.
+            observed[j]=Math.max(0,Math.abs(means[1][j]*sizes[0]-means[0][j]*sizes[1])
+                -64*Number.EPSILON*n*total[j]);
+            means[0][j]/=sizes[0];means[1][j]/=sizes[1];
+            difference[j]=means[1][j]-means[0][j];
+            if (Math.abs(difference[j])>Math.abs(difference[peak])) peak=j;
+        }
+        let b=0;
+        const chunk=Math.max(8,Math.min(256,Math.floor(1200000/(width*k))));
+        for (const ids of donorAssignments(n,k,exact)) {
+            if (b%chunk===0) {
+                progress(b,draws);
+                await pause();
+                active.throwIfAborted();
+            }
+            subset.fill(0);
+            for (const i of ids) {
+                const scores=donors[i].scores;
+                for (let j=0;j<width;j++) subset[j]+=scores[j];
+            }
+            let maximum=0;
+            for (let j=0;j<width;j++) {
+                const statistic=Math.abs(other*subset[j]-k*(total[j]-subset[j]));
+                if (statistic>=observed[j]) p[j]++;
+                maximum=Math.max(maximum,statistic);
+            }
+            maxima[b++]=maximum;
+        }
+        maxima.sort();
+        const add=exact?0:1;
+        for (let j=0;j<width;j++) {
+            let lo=0,hi=b;
+            while (lo<hi) {
+                const mid=(lo+hi)>>>1;
+                if (maxima[mid]<observed[j]) lo=mid+1;
+                else hi=mid;
+            }
+            adjusted[j]=(b-lo+add)/(b+add);
+            p[j]=(p[j]+add)/(b+add);
+        }
+        return {...cohort,sizes,means,difference,p,adjusted,peak,exact,draws};
+    }
+
+    async function differentialScores(text,active,pause,progress) {
+        const cohort=parseCohort(text);
+        for (const [i,d] of cohort.donors.entries()) {
+            active.throwIfAborted();
+            progress('Scoring donors',i,cohort.donors.length);
+            d.scores=await scoreFootprint(d.values,active,pause);
+        }
+        return compareProfiles(cohort,active,pause,(i,n)=>progress('Testing assignments',i,n));
+    }
+
+
+    function differentialFootprints(host) {
+        const card=node('article',null,'atac-card atac-cicero atac-motif-local atac-footprints fp-groups');
+        const note=s=>node('p',s,'atac-note');
+        const controls=()=>node('div',null,'atac-controls');
+        const button=label=>{const b=node('button',label);b.type='button';return b;};
+        const source=controls(),help=node('details'),template=controls(),message=status('');
+        const file=node('input');file.type='file';file.accept='.tsv,.txt';
+        const label=node('label','Donor signals TSV');label.append(file);
+        const run=button('Compare groups'),demo=button('Try synthetic cohort'),clear=button('Clear cohort');
+        const example=button('Download cohort template');
+        source.append(label,run,demo,clear);
+        template.append(example);
+        help.append(node('summary','Cohort format and test'),
+            note('Start with the corrected signal used in Footprint Scores. Add donor and group as the first two columns. Use letters or digits for the first character of each ID. Dots, underscores and hyphens are also allowed after that. Use up to 64 characters.'),
+            note('Use 2 or more independent donors per group, up to 64 total. Each donor needs the same 111–2,060 consecutive positions in ascending order, including 30 context bases at both ends. Use a TSV up to 16 MiB. Include measured zeros and omit intervals with missing coverage.'),
+            note('Use one assembly across all rows. Supported values are GRCh38, GRCm38, GRCm39 and Synthetic. Positions start at zero. Use comparable depth, normalization and bias correction. Repeated samples, related donors and confounded batches require a different design.'),
+            note('Each donor contributes one TOBIAS-style score at each interior base. We test the absolute difference of the two group means, permuting complete donor profiles at fixed group sizes. This assumes exchangeable group labels under the null.'),
+            note('Up to 20,000 assignments, all are tested. Larger sets use 9,999 draws with seed 20261216 and a plus-one correction. The interval-adjusted P uses the largest absolute difference anywhere in each permutation. This controls the chance of any false positive under the global null for this interval.'),
+            note('Choose the interval before testing. Small groups give coarse P values. A difference in scores cannot establish binding or identify a transcription factor.'),template);
+        const progress=node('progress');progress.hidden=true;
+        progress.setAttribute('aria-label','Cohort analysis progress');
+        const output=node('div'),direction=controls(),contrast=node('select'),field=node('label','Difference');
+        const largest=button('Largest absolute difference'),save=button('Export comparison TSV'),individual=button('Export donor scores TSV');
+        field.append(contrast);direction.append(field,largest);
+        const chart=node('canvas'),plot=node('figure'),title=node('figcaption'),axis=node('div',null,'fp-axis');
+        chart.width=1600;chart.height=310;chart.setAttribute('role','img');
+        const inspect=node('label','Inspect base (0-based)'),slider=node('input');
+        slider.type='range';slider.step='1';slider.min='0';inspect.append(slider);
+        plot.append(title,chart,axis,inspect);
+        const readout=node('div',null,'cicero-counts'),donorView=node('details');
+        const donorRows=node('div',null,'fp-donors'),actions=controls();
+        donorView.append(node('summary','Individual donor scores at this base'),donorRows);
+        actions.append(save,individual);
+        output.append(direction,plot,readout,donorView,actions);output.hidden=true;
+        card.append(node('h3','Compare two donor groups'),
+            note('Test differences in footprint scores at the same positions in two groups. Use independent donors with comparable ATAC processing. Files stay on this device. The displayed sample is separate from this analysis.'),
+            source,help,progress,message,output);
+        host.append(card);
+        let task,result;
+        const pause=()=>new Promise(resolve=>setTimeout(resolve,0));
+        function reset() {
+            task?.abort();task=result=null;
+            progress.hidden=output.hidden=true;
+            message.textContent=title.textContent='';
+            donorView.open=false;
+            for (const el of [donorRows,contrast,readout,axis]) el.replaceChildren();
+            chart.getContext('2d').clearRect(0,0,chart.width,chart.height);
+            slider.max=slider.value='0';slider.removeAttribute('aria-valuetext');chart.removeAttribute('aria-label');
+        }
+        const fmt=x=>Number(x.toPrecision(5)).toString();
+        function draw() {
+            if (!result) return;
+            const {donors,groups,means,difference,p,adjusted,peak}=result;
+            const idx=Number(slider.value),pos=donors[0].start+idx;
+            const ref=Number(contrast.value),test=1-ref,sign=ref?-1:1;
+            const delta=sign*difference[idx];
+            const label=groups[test]+' − '+groups[ref];
+            const values=[['Position',pos],[groups[ref]+' mean',fmt(means[ref][idx])],
+                [groups[test]+' mean',fmt(means[test][idx])],[label,fmt(delta)],['Raw P',fmt(p[idx])],['Interval-adjusted P',fmt(adjusted[idx])]];
+            slider.setAttribute('aria-valuetext',values.map(v=>v.join(' ')).join(', '));
+            readout.replaceChildren(...values.map(([key,value])=>{
+                const cell=node('div',key);cell.append(node('span',value));return cell;
+            }));
+            donorRows.replaceChildren(...donors.map(d=>node('div',d.group+' · '+d.id+' · '+fmt(d.scores[idx]))));
+            const ctx=chart.getContext('2d'),w=chart.width,h=chart.height,n=difference.length;
+            const max=Math.abs(difference[peak])||1;
+            ctx.clearRect(0,0,w,h);
+            ctx.fillStyle='#a3b6c2';ctx.fillRect(0,h/2-1,w,2);
+            for(let j=0;j<n;j++){
+                const change=sign*difference[j];
+                ctx.fillStyle=change>=0?'#3577a4':'#a35d29';
+                ctx.fillRect(j*w/n,h/2,Math.max(1,w/n),-change*(h/2-14)/max);
+                if(adjusted[j]<=0.05) {ctx.fillStyle='#283c4c';ctx.fillRect(j*w/n,0,Math.max(1,w/n),5);}
+            }
+            ctx.fillStyle='#243c4c';ctx.fillRect(Math.min(w-3,(idx+0.5)*w/n),0,3,h);
+            title.textContent=label+' · Blue above zero, orange below. Top marks indicate interval-adjusted P ≤ 0.05.';
+            chart.setAttribute('aria-label',label+' by position. Largest absolute difference '+fmt(Math.abs(difference[peak]))+
+                ' at '+(donors[0].start+peak)+'. Use the slider for individual values.');
+        }
+        function jump(i) {slider.value=String(i);draw();}
+        slider.oninput=contrast.onchange=draw;
+        largest.onclick=()=>jump(result.peak);
+        chart.onclick=event=>{
+            const rect=chart.getBoundingClientRect();
+            jump(Math.floor((event.clientX-rect.left)*result.difference.length/rect.width));
+        };
+        async function calculate(synthetic) {
+            reset();
+            const input=file.files[0];
+            if (!synthetic && !input) {message.textContent='Choose a donor signals TSV first.';return;}
+            task=new AbortController();
+            const active=task.signal;
+            const finish=window.MultiSAIDLoading?.start('Comparing footprint scores…',{signal:active});
+            try {
+                if (!synthetic && input.size>16*1024**2) throw Error('Use a file up to 16 MiB.');
+                message.textContent='Reading donor profiles…';
+                await pause();active.throwIfAborted();
+                const text=synthetic?cohortExample():await input.text();
+                active.throwIfAborted();
+                const data=await differentialScores(text,active,pause,(stage,i,n)=>{
+                    progress.hidden=false;progress.max=n;progress.value=i;
+                    if (!i) message.textContent=stage+'…';
+                });
+                active.throwIfAborted();
+                const {donors,groups,sizes,draws,exact,adjusted,difference,peak}=data;
+                const {assembly,chrom,start}=donors[0];
+                const origin=synthetic?'Synthetic example':'Local file';
+                result={...data,origin};
+                message.textContent=origin+' · '+assembly+' · '+chrom+' · '+groups.map((g,i)=>g+' (n = '+sizes[i]+')').join(' vs ')+
+                    ' · '+number.format(draws)+(exact?' exact assignments':' random assignments')+' · '+
+                    adjusted.filter(v=>v<=0.05).length+' of '+difference.length+' bases with interval-adjusted P ≤ 0.05.';
+                contrast.replaceChildren(new Option(groups[1]+' − '+groups[0],'0'),new Option(groups[0]+' − '+groups[1],'1'));
+                axis.append(node('span',start),node('span',start+difference.length-1));
+                slider.max=String(difference.length-1);
+                output.hidden=false;
+                jump(peak);
+            } catch(error) {
+                if (!active.aborted) {output.hidden=true;message.textContent=error.message;}
+            } finally {
+                if (!active.aborted) progress.hidden=true;
+                finish?.();
+            }
+        }
+        function download(name,text) {
+            const href=URL.createObjectURL(new Blob([text],{type:'text/tab-separated-values;charset=utf-8'}));
+            const anchor=link('Download',href);anchor.download=name;anchor.click();
+            setTimeout(()=>URL.revokeObjectURL(href),30000);
+        }
+        async function exportTable(perDonor) {
+            const active=task.signal,ref=Number(contrast.value),test=1-ref;
+            const finish=window.MultiSAIDLoading?.start('Preparing footprint export…',{signal:active});
+            try {
+                await pause();active.throwIfAborted();
+                const {origin,donors,groups,sizes,draws,exact,means,difference,p,adjusted}=result;
+                const {assembly,chrom,start}=donors[0];
+                const lines=[perDonor?'source\tdonor\tgroup\tassembly\tchrom\tposition0\tcorrected\tfootprint_score':
+                    'source\tassembly\tchrom\tposition0\treference\tcomparison\tn_reference\tn_comparison\tmean_reference\tmean_comparison\tdifference\tp\tmaxT_p\tmethod\tassignments\tseed'];
+                if (perDonor) {
+                    for (const [index,d] of donors.entries()) {
+                        if (!(index%4)) {await pause();active.throwIfAborted();}
+                        d.scores.forEach((v,i)=>lines.push([origin,d.id,d.group,assembly,chrom,start+i,d.values[i+30],v].join('\t')));
+                    }
+                } else {
+                    difference.forEach((v,i)=>lines.push([origin,assembly,chrom,start+i,groups[ref],groups[test],sizes[ref],sizes[test],
+                        means[ref][i],means[test][i],ref?-v:v,p[i],adjusted[i],exact?'exact':'Monte Carlo',draws,exact?'NA':20261216].join('\t')));
+                }
+                download(perDonor?'footprint-donors.tsv':'differential-footprints.tsv',lines.join('\n')+'\n');
+            } catch (error) {if (!active.aborted) message.textContent='Export failed. Try a smaller cohort.';}
+            finally {finish?.();}
+        }
+        example.onclick=()=>download('synthetic-donors.tsv',cohortExample());
+        save.onclick=()=>exportTable(false);
+        individual.onclick=()=>exportTable(true);
+        demo.onclick=()=>calculate(true);
+        run.onclick=()=>calculate(false);
+        file.onchange=reset;
+        clear.onclick=()=>{reset();file.value='';message.textContent='Cohort and results cleared.';};
+        signal.addEventListener('abort',reset,{once:true});
+    }
+
+
     function analysisPanels(content,visibleSections) {
         const panels={};
         for (const [key,title] of visibleSections.slice(1)) {
@@ -1217,6 +1535,7 @@ write_motif_input <- function(counts, matches, background, path) {
             panels[key]=node('div');
             if (key==='motif-deviations') motifCalculator(panels[key]);
             if (key==='footprints') footprintCalculator(panels[key]);
+            if (key==='differential-footprints') differentialFootprints(panels[key]);
             if (key==='coaccessibility') ciceroComparison(panels[key]);
             section.append(heading,panels[key]);content.append(section);
         }
