@@ -1,0 +1,18 @@
+{
+  "study": "GSE312129",
+  "assembly": "GRCh38",
+  "feature_axis": "ee408483e42f98ead3f6b8dfd53cf35f84b3d5896cf1f396b1d0157616bb6e19",
+  "libraries": {"SSc1": "GSM9338143", "SSc2": "GSM9338145"},
+  "partition": "SSc1 discovery, SSc2 validation. Independent fits on the same SCREEN v3 axis. Compare exact unordered element pairs only. No pooled cells or case-control inference.",
+  "count_provenance": "One insertion per first and last included BED0 base of a deposited fragment in the shared disjoint elements. Ignore PCR support. Match V8 singlets by original barcode. Reconcile all sparse counts independently before fitting.",
+  "population": "Keratinocyte",
+  "evidence": "paired_RNA_candidate",
+  "qc": "Use the provisional paired RNA keratinocyte label as recorded in the frozen cell table. Both specimens must have at least 500 eligible cells. Keep cells with at least 1000 shared-element insertions and 100 distinct detected elements. Use exactly these cells in all three fits per donor.",
+  "coordinate_provenance": "Binary accessibility, support in at least 50 retained cells per donor and arm, L2-normalized TF-IDF and 30-component randomized SVD within each donor and arm. Standardize components 2 through 30. Reject loss of a selected cell after thinning.",
+  "arms": {"full": null, "thin1": 312130, "thin2": 312131},
+  "depth": 1000,
+  "sensitivity": "Thin individual insertions without replacement. Compare both thinnings to the full fit and compare matching arms across donors. Record absent, unscored, below threshold, same sign and opposite sign separately. Distinguish measured zeros. No inference of binding, physical interaction or validated cell identity.",
+  "parameters": {"k":50,"min_cells":500,"min_cell_peaks":100,"min_peak_cells":50,"min_aggregates":20,"window_bp":500000,"distance_constraint_bp":250000,"sample_num":100,"min_fit_windows":100,"max_sample_windows":10000,"max_peaks_per_window":200,"seed":312129,"discovery_abs_min":0.1,"validation_abs_min":0.1},
+  "scientific_status": "HOLD",
+  "release_eligible": false
+}

@@ -117,7 +117,7 @@ def endpoint_keys(starts, ends, cells, left, right):
         yield cells[hit].astype(np.int64)*len(starts)+idx[hit]
 
 
-def recount(path, labels, keep, by_chr):
+def recount(path, labels, keep, by_chr, capture=None):
     observed = {}
     total = np.zeros(len(labels), dtype=np.int64)
     depth = np.zeros_like(total)
@@ -135,7 +135,12 @@ def recount(path, labels, keep, by_chr):
             return
         starts, _, targets = by_chr[current]
         keys = np.concatenate(buckets)
-        nonzero += len(np.unique(keys))
+        if capture is None:
+            nonzero += len(np.unique(keys))
+        else:
+            unique, counts = np.unique(keys, return_counts=True)
+            capture(current, starts, by_chr[current][1], labels, unique, counts)
+            nonzero += len(unique)
         cells, positions = np.divmod(keys, len(starts))
         total[:] += np.bincount(cells, minlength=len(labels))
         whole = np.bincount(positions, minlength=len(starts))
@@ -201,7 +206,7 @@ def compare_public(directory, pairs, accession, report, observed):
     return len(found)
 
 
-def replay(root, source, proof_file, native, pilot, aggregate, name, public=None):
+def replay(root, source, proof_file, native, pilot, aggregate, name, public=None, *, capture=None):
     report = root/'atac-GRCh38-ccre-expansion.json'
     require(digest(report) == REPORT and digest(proof_file) == DIGEST[PAIRED+'/summary.json'],
             'Unexpected release or pairing proof')
@@ -222,7 +227,7 @@ def replay(root, source, proof_file, native, pilot, aggregate, name, public=None
     wanted = {r['region']:(r['chr'], r['start'], r['end']) for r in pairs}
     require(len(wanted) == len(pairs) == 637, 'Unexpected published panel')
     by_chr = axes(root, wanted, item)
-    observed, denominator, info = recount(source, labels, keep, by_chr)
+    observed, denominator, info = recount(source, labels, keep, by_chr, capture)
     for k,v in info.items():
         require(abs(v-item[k]) < 1e-12 if isinstance(v,float) else v == item[k], 'Count mismatch in '+k)
     require(denominator == int(sample['atac_library']), 'Incorrect paired ATAC denominator')

@@ -318,3 +318,34 @@ The first check passed for all 14 libraries. The second covered 286 library-spec
 peaks and differed for HC3 alone. In the TSV, higher and lower entries compare
 fragment counts with matrix counts for each nucleus and peak. The checks do
 not establish agreement for other intervals, common peaks or downstream models.
+
+## Rebuild and verify the shared regulatory-element matrix
+
+From `multisaid-web/downstream`, use the [paired fragment replay inputs](paired_links.md#shared-element-replay-from-deposited-fragments)
+and an empty private output path. The last argument selects SSc1 or SSc2.
+The publicly available counts are summaries. The sparse matrices generated here
+are private reconstructions from deposited fragment archives.
+
+```sh
+python3 cicero_shared_counts.py "$REFERENCE" "$FRAGMENTS" "$PROOF" "$INPUTS" \
+  "$TABLE_DIRECTORY" "$PUBLIC_ATAC_JSON" "$PAGES" "$OUTPUT" SSc1
+c++ -std=c++17 -O3 cicero_shared_verify.cpp -lz -o "$RUN/verify-ccre"
+python3 cicero_shared_verify.py "$OUTPUT" "$MATRIX_RECEIPT_SHA256" "$FRAGMENTS" \
+  "$REFERENCE/atac-GRCh38-ccre-expansion.json" "$RUN/verify-ccre" "$OUTPUT/verified.json"
+```
+
+Record the matrix receipt checksum printed by the builder before verification.
+The builder checks all pilot RNA and ATAC observations, the paired denominator,
+six library summaries and the 637 public region counts. It retains one sparse
+cell-by-element count block per chromosome. The independent C++ reader parses the
+original gzip stream, checks record order, support and retained duplicates, then
+subtracts each endpoint from the relevant cell and element. It finds intervals by
+their exclusive ends. Every recorded count must be consumed exactly, and every
+endpoint in the common intervals must have an available count.
+
+For SSc1, both readers agreed on 30,002,288 insertions in 19,072,128 nonzero
+entries across 5,299 nuclei and 1,059,763 elements. The checker also rejected a
+synthetic reassignment that preserved all cell and element totals. Reconstructing
+these counts does not establish equality to every entry in the original internal
+matrix. The library, provisional RNA labels and all subsequent fits remain on
+scientific HOLD.
