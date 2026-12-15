@@ -88,3 +88,11 @@
 .wg-detail .wg-scroll table[aria-label="TSS heatmap"] :is(td,th):first-child { position:sticky; left:0; }
 .wg-detail .wg-scroll table[aria-label="TSS heatmap"] th:first-child { z-index:2; }
 @media(max-width:650px) { .wg-detail .wg-segments { grid-template-columns:1fr; } }
+
+#main .wg-pagination, #main .wg-pagination * {
+    --multisaid-font:"Inter Variable", Helvetica, Arial, system-ui, sans-serif;
+    --multisaid-role-weight:300;
+}
+#main .wg-pagination button { --multisaid-role-weight:200; }
+.wg-pagination .wg-export-status { flex-basis:100%; margin:0; overflow-wrap:anywhere; }
+.wg-pagination .wg-export-status:empty { display:none; }

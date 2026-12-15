@@ -1,3 +1,48 @@
+// Read the frozen applied query in archive order, retaining original page offsets.
+// Reuse the visible page and serialize requests to avoid bursts on large results.
+export async function collectWgbsRows(query, visible, shownOffset, scope, read, signal, progress) {
+  const { total, limit } = visible;
+  const invalid = () => Error('The archive returned incomplete or mismatched results. Refresh the query and try again.');
+  if (!Number.isSafeInteger(total) || total < 1 || !Number.isSafeInteger(limit) || limit <= 0 ||
+      !Number.isSafeInteger(shownOffset) || shownOffset < 0 || shownOffset >= total ||
+      shownOffset % limit || !scope || !['diff','terms','genes','sites'].includes(query.view)) throw invalid();
+  const seen = new Set(), all = [];
+  const groupFields = ['contrast','feature','rule','direction','resource'];
+  const site = query.view === 'sites' && /^([\w.-]+):(\d+)-(\d+)$/.exec(query.locus);
+  for (let offset = 0; offset < total; offset += limit) {
+    signal.throwIfAborted();
+    const page = offset === shownOffset ? visible : await read({...query, offset}, signal);
+    signal.throwIfAborted();
+    if (page.total !== total || page.offset !== offset || page.limit !== limit || page.scope !== scope ||
+        page.state !== 'available' || !Array.isArray(page.rows) || page.rows.length !== Math.min(limit,total-offset) ||
+        (query.view === 'terms' && (!page.group || groupFields.some(k => page.group[k] !== query[k]) ||
+         ['background','query','tested','status'].some(k => page.group[k] !== visible.group?.[k])))) throw invalid();
+    for (const x of page.rows) {
+      if (!x || typeof x !== 'object' || Array.isArray(x) ||
+          ['sample','assembly','source_page_offset','version','view','source_study','source_scope'].some(k => k in x))
+        throw invalid();
+      let id;
+      if (query.view === 'terms') {
+        if (groupFields.some(k => x[k] !== query[k])) throw invalid();
+        id = x.term_id;
+      } else if (query.view === 'genes') {
+        id = x.gene_id;
+      } else {
+        if (!x.chrom || !Number.isSafeInteger(x.start0) || !Number.isSafeInteger(x.end0) ||
+            x.start0 < 0 || x.start0 >= x.end0) throw invalid();
+        if (query.view === 'sites' && (!site || site[1] !== x.chrom || x.start0 < +site[2] ||
+            x.start0 >= +site[3] || !Number.isSafeInteger(x.depth) || x.depth < +query.depth)) throw invalid();
+        id = [x.chrom,x.start0,x.end0].join(':');
+      }
+      if (typeof id !== 'string' || !id || seen.has(id)) throw invalid();
+      seen.add(id);
+      all.push({...query,...x,source_page_offset:offset});
+    }
+    progress(all.length);
+  }
+  return all;
+}
+
 // Use the same archived measurements on both sites.
 export async function mount({ r, panels, signal, node, state }) {
   const assembly = { GRCm38: 'mm10', GRCh38: 'hg38', mm10: 'mm10', hg38: 'hg38' }[r.reference];
@@ -15,10 +60,10 @@ export async function mount({ r, panels, signal, node, state }) {
         ? Number(n).toExponential(3)
         : fmt(n);
   const query = state.params;
-  async function load(fields = {}) {
+  async function load(fields = {}, requestSignal = signal) {
     const response = await fetch(
       '/api/review/wgbs/analysis?' + new URLSearchParams({ sample: r.sample, assembly, ...fields }),
-      { signal, cache: 'no-store' },
+      { signal: requestSignal, cache: 'no-store' },
     );
     if (!response.ok)
       throw Error(
@@ -150,7 +195,8 @@ export async function mount({ r, panels, signal, node, state }) {
       ...(['diff','terms'].includes(item.view) ? {library_in_comparison:participates(item.contrast)} : {}),
       source_study: page.libraries?.[item.sample]?.study ?? r.study,
       source_scope: page.scope ?? data.scope,
-      source_page_offset: page.offset,
+      source_page_offset: page.offset ?? item.source_page_offset,
+      ...(page.filters ? {applied_filters: page.filters, scientific_review: 'HOLD'} : {}),
     }));
     const keys = Array.from(new Set(rows.flatMap(Object.keys)));
     const safe = (x) => {
@@ -236,8 +282,56 @@ export async function mount({ r, panels, signal, node, state }) {
     const out = node('div');
     out.setAttribute('aria-live', 'polite');
     box.append(out);
-    let revision = 0;
+    let revision = 0, pendingPage, pendingExport;
+    // A new query or leaving the sample invalidates any in-progress download.
+    function cancelExport() {
+      pendingExport?.abort();
+      pendingExport = undefined;
+    }
+    signal.addEventListener('abort', () => {
+      cancelExport();
+      pendingPage?.abort();
+    }, {once:true});
+    function completeExport(bar, p, v, offset) {
+      const message = note('');
+      message.classList.add('wg-export-status');
+      message.setAttribute('role','status');
+      const label = 'Export all ' + fmt(v.total) + ' rows (TSV)';
+      const action = button(label, async () => {
+        if (pendingExport) {
+          cancelExport();
+          message.textContent = 'Export canceled.';
+          action.textContent = label;
+          return;
+        }
+        if (signal.aborted) return;
+        const task = pendingExport = new AbortController();
+        const finish = window.MultiSAIDLoading?.start('Preparing the complete methylation export…', {signal:task.signal});
+        action.textContent = 'Cancel export';
+        const progress = n => {message.textContent = 'Preparing ' + fmt(n) + ' of ' + fmt(v.total) + ' rows…';};
+        progress(0);
+        try {
+          const rows = await collectWgbsRows(p, v, offset, data.scope, load, task.signal, progress);
+          task.signal.throwIfAborted();
+          save([name,p.contrast,p.feature,'all'].filter(Boolean).join('-'),rows,{scope:v.scope,filters:p});
+          message.textContent = 'Prepared all ' + fmt(rows.length) + ' rows using the applied filters.';
+        } catch (error) {
+          if (!task.signal.aborted) message.textContent = error.message + ' No file was saved. Retry the export.';
+        } finally {
+          finish?.();
+          if (pendingExport === task) {
+            pendingExport = undefined;
+            action.textContent = label;
+          }
+        }
+      });
+      bar.append(action,message);
+    }
     async function show(offset = 0, linked = false) {
+      if (signal.aborted) return;
+      cancelExport();
+      pendingPage?.abort();
+      const request = pendingPage = new AbortController();
       const token = ++revision;
       const p = params();
       const initial = token === 1, entryHash = location.hash;
@@ -245,7 +339,7 @@ export async function mount({ r, panels, signal, node, state }) {
         const saved = query.get('wg.' + p.view + '.offset');
         if (/^\d{1,9}$/.test(saved)) offset = Number(saved);
       }
-      const finish = window.MultiSAIDLoading?.start('Loading methylation results…', { signal });
+      const finish = window.MultiSAIDLoading?.start('Loading methylation results…', { signal:request.signal });
       out.replaceChildren(note('Loading…'));
       try {
         if (p.view === 'sites') {
@@ -263,7 +357,7 @@ export async function mount({ r, panels, signal, node, state }) {
             return;
           }
         }
-        const v = await load({ ...p, offset });
+        const v = await load({ ...p, offset }, request.signal);
         if (token !== revision || signal.aborted) return;
         if (offset && !v.rows?.length) return show(0, linked);
         if (!initial) record(p, offset, linked || location.hash !== entryHash ? null : box.id);
@@ -300,6 +394,7 @@ export async function mount({ r, panels, signal, node, state }) {
           next = button('Next', () => page(v.limit));
         prev.disabled = !offset;
         next.disabled = offset + v.limit >= v.total;
+        bar.classList.add('wg-pagination');
         bar.append(
           prev,
           node('span', fmt(offset + 1) + '–' + fmt(offset + v.rows.length) + ' of ' + fmt(v.total)),
@@ -308,10 +403,11 @@ export async function mount({ r, panels, signal, node, state }) {
             save(
               name,
               v.rows.map((x) => ({ ...p, ...x })),
-              { scope: v.scope, offset },
+              { scope: v.scope, offset, filters:p },
             ),
           ),
         );
+        if (v.total > v.rows.length) completeExport(bar,p,v,offset);
         let details = node('details');
         details.append(node('summary', 'Inspect all fields for this row'));
         const detail = node('div');
@@ -964,7 +1060,7 @@ export async function mount({ r, panels, signal, node, state }) {
       if (!full && subset.value === 'all') subset.value = 'calls';
       summary.textContent =
         rules[feature.value] +
-        ' Annotations are available for calls. Plot and export use the displayed page.';
+        ' Annotations are available for calls. The plot shows the current page. Exports use the applied filters.';
       return {
         view: 'diff',
         contrast: contrast.value,
