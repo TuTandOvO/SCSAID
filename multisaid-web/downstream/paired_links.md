@@ -137,3 +137,42 @@ From `multisaid-web`, run `node tools/check_atac_donor_fit.cjs` with
 `playwright-core` and `CHROME_PATH` to verify the production example against
 the published log values. Pass a staging web root as the first argument to
 include delayed requests, cancellation, an invalid denominator and retry.
+
+## Shared-element replay from deposited fragments
+
+Use the original GEO fragment archive, the paired RNA input tree above,
+the pilot tables and the eight-gene JSON. Run from `multisaid-web/downstream`
+with h5py, NumPy, SciPy and PyArrow installed. Under `$REFERENCE` put
+`atac-GRCh38-ccre-expansion.json` from the 24 November project receipts,
+the uncompressed [SCREEN v3 registry](https://downloads.wenglab.org/V3/GRCh38-cCREs.bed)
+as `GRCh38-cCREs.bed`, and the [GRCh38 exclusions](https://github.com/Boyle-Lab/Blacklist/blob/master/lists/hg38-blacklist.v2.bed.gz)
+as `hg38-blacklist.v2.bed`. Sort the original four fields with
+`LC_ALL=C sort -k1,1 -k2,2n` to reproduce the recorded chromosome order.
+All three inputs are checked by SHA-256.
+
+```sh
+python3 paired_fragment_replay.py "$REFERENCE" "$FRAGMENTS" "$PROOF" "$INPUTS" \
+  "$TABLE_DIRECTORY" "$PUBLIC_ATAC_JSON" GSM9338143 --public "$PAGES"
+```
+
+The optional page directory contains one JSON array of public interval responses
+per gene, in page order, named `<gene>.json`. Request `/api/review/atac/interval`
+with the matrix accession as `library`, the published gene's chromosome as
+`chrom` and its minimum start and maximum end as `start` and `end`. Follow
+`next_offset` until it is null. This compares the 637 whole-library counts
+and rates, before RNA filtering. Omit the option to run the archived checks
+without public responses.
+
+The shared-element calculation counts the first and last included bases of
+each fragment, so a half-open fragment [a,b) contributes a and b−1. The native
+peak check uses a and b. In both checks PCR support has no multiplier. Results
+report aggregate agreement only. A match cannot establish every matrix entry,
+the paired totals for the five additional genes or scientific validity.
+
+
+The first full replay (SSc1, GSM9338143) covered 5,299 retained nuclei,
+including 3,839 in the paired analysis. It reproduced the complete ordered
+axis of 1,059,763 elements, the six library summaries, the paired ATAC
+denominator and all 357 archived pilot observations. Across all retained
+nuclei, 637 public element counts and normalized rates agreed. The five
+additional genes have no paired donor totals in the aggregate public table.
