@@ -265,3 +265,35 @@ of at least 0.1.
 Both groups have substantial missing support. Independent donor validation on
 a common feature axis with reviewed labels and comparable depth remains open.
 All four candidates remain on scientific HOLD.
+
+## Check deposited control fragments before recounting on shared peaks
+
+The HC2 and HC3 native matrices exactly reproduce the corresponding GEO peak
+counts across all retained cells. A separate check of the first megabase of
+chr1 found a discrepancy in the HC3 fragments. This affects the proposed
+shared-coordinate recount. The native Cicero fits used the deposited matrices.
+
+Use the frozen inputs above and save bytes 0–1048575 inclusive from the
+[HC2](https://ftp.ncbi.nlm.nih.gov/geo/samples/GSM9338nnn/GSM9338166/suppl/GSM9338166_HC2_atac_fragments.tsv.gz)
+and [HC3](https://ftp.ncbi.nlm.nih.gov/geo/samples/GSM9338nnn/GSM9338168/suppl/GSM9338168_HC3_atac_fragments.tsv.gz)
+files in `fragment_sources/GSM9338166.first` and `fragment_sources/GSM9338168.first`
+under the input root. The command verifies both prefix hashes, the reference
+FASTA identity and the complete native peak matrices against GEO. It counts
+both reported cut coordinates once per retained fragment in each fully
+contained half-open peak. It requires a record past the interval boundary.
+
+```sh
+python3 cicero_fragment_audit.py "$INPUTS"
+```
+
+| Control | Cells | Peaks | GEO matrix insertions | Recounted insertions | Differing cell–peak entries |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| HC2 | 3,944 | 18 | 3,820 | 3,820 | 0 |
+| HC3 | 5,397 | 18 | 3,180 | 5,243 | 1,034 |
+
+The command prints a report and exits nonzero for the archived HC3 inputs.
+All 1,034 differences were increases across 881 cells. There were no duplicate
+retained fragments in this interval. The cause remains unresolved. Check the
+original filtering, recovery and counting receipts before using these fragments
+on shared coordinates. This partial check cannot establish genome-wide agreement
+even for HC2. Both controls remain on scientific HOLD.

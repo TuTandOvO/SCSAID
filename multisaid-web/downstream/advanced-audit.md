@@ -27,3 +27,10 @@ LSF audit 472639 completed on node11. Its code, evidence and SHA256 receipt are 
 The deposited GSE212824 family SOFT (`d29853b6e0b3c37b7ddaa9941267e2d23c360f68bd8af6cc7047e04782001943`) confirms the eight proposed libraries share GRCm38 and the P4.5 hair-matrix cell context. GEO records a different BioSample accession for each mark. The experiment descriptions and article do not identify common source specimens or pools across those accessions. The article lists CUT&Tag among the assays without the general two-independent-replicate guarantee. Keep both genotype panels out of a native matched fit until sample-level provenance is available. [GEO family SOFT](https://ftp.ncbi.nlm.nih.gov/geo/series/GSE212nnn/GSE212824/soft/GSE212824_family.soft.gz) · [Chen et al. methods](https://pmc.ncbi.nlm.nih.gov/articles/PMC9833667/)
 
 Three other public series were checked for matched marks. The GSE68257 NHEK-D and GSE206556 neonatal suprabasal records identify shared cell contexts and separate BioSample accessions. The available series records give no common specimen or pool identifier across marks. GSE226425 needs particular review. The five libraries titled H3K4me3 have a GEO antibody field of anti-H3K27me3, and some repeated HS sample numbers have inconsistent characteristics across marks. The paper describes H3K4me3 in the intended antibody panel. The accession-level mark and specimen mapping need resolution before a matched fit. [GSE68257](https://www.ncbi.nlm.nih.gov/geo/query/acc.cgi?acc=GSE68257) · [GSE206556](https://www.ncbi.nlm.nih.gov/geo/query/acc.cgi?acc=GSE206556) · [GSE226425 family SOFT](https://ftp.ncbi.nlm.nih.gov/geo/series/GSE226nnn/GSE226425/soft/GSE226425_family.soft.gz) · [GSE226425 study](https://pmc.ncbi.nlm.nih.gov/articles/PMC10710069/)
+
+### Control fragment reconciliation
+
+The [HC2 and HC3 check](cicero_offline.md#check-deposited-control-fragments-before-recounting-on-shared-peaks)
+confirmed both complete native peak matrices against GEO. In the first megabase
+of chr1, HC3 fragments yielded 5,243 insertions against 3,180 in the deposited
+matrix. Reconcile the counting and recovery records before a common-axis fit.
