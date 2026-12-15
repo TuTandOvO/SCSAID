@@ -83,8 +83,10 @@
                 const run=++generation;
                 out.replaceChildren(status('Reading archived measurements…'));
                 try {
-                    const children=await callback();
-                    if(run===generation && !signal.aborted) out.replaceChildren(...children);
+                    const paint=children=>{
+                        if(run===generation && !signal.aborted) out.replaceChildren(...children);
+                    };
+                    paint(await callback(paint));
                 } catch(e) {
                     if(signal.aborted || run!==generation) return;
                     out.replaceChildren(status('The archived measurements could not be verified or loaded.'),button('Retry',load));
@@ -337,67 +339,76 @@
         });
         let offset=0;
         const limit=30;
-        const updateMarkers=render(output,async()=>{
+        const updateMarkers=render(output,async paint=>{
             const c=d.clusters.find(x=>x.cluster===cluster.value),kind=mode.value,from=offset;
             const term=locus.value.trim().replaceAll(',',''),bounds=/^(chr[\w.]+):(\d+)-(\d+)$/.exec(term);
             if(term && (!bounds || +bounds[2]>=+bounds[3])) return [status('Enter a valid zero-based interval such as chr1:10000-25000.')];
             const within=(chrom,a,b)=>!term || (bounds[1]===chrom && +bounds[2]<b && +bounds[3]>a);
-            let rows=[],total;
-            if(kind==='top') {
+            function pageView(rows,total,loading) {
+                if(!total) return [status('No matching '+(kind==='tested'?'tested':'selected')+' peaks in this view. Cluster '+c.cluster+' has '+fmt(c.tested)+' tested and '+fmt(c.selected)+' selected peaks in total.')];
+                const nav=node('div',null,'atac-controls');
+                const prev=button('Previous',()=>{offset=from-limit;updateMarkers();}),next=button('Next',()=>{offset=from+limit;updateMarkers();});
+                prev.disabled=from===0;next.disabled=from+limit>=total;
+                const headers=['Peak row','Region (0-based, end exclusive)','In cluster','Other nuclei','Z','P','BH q','Selected'];
+                nav.append(prev,node('span',fmt(from+1)+'–'+fmt(from+rows.length)+' of '+fmt(total)),next,loading ? status('Top marker summary · loading full precision for export…') : save('Download page','markers',[headers,...rows]));
+                return [nav,grid('Cluster marker peaks',headers,rows.map(v=>[v[0],v[1],...v.slice(2,5).map(fmt),stat(v[5]),stat(v[6]),v[7]]))];
+            }
+            // The archived top table has the same rank order for the first 100
+            // selected peaks. Never use a rounded preview as a full-precision export.
+            const preview=kind==='selected' && !term && Math.min(from+limit,+c.selected)<=100;
+            if(kind==='selected' && !+c.selected) return pageView([],0,false);
+            if(kind==='top'||preview) {
                 const source=await memo('top',()=>lines('top'));
                 const all=source.map(s=>s.split('\t')).filter(v=>v[4]===c.cluster && within(v[1],+v[2],+v[3]));
-                total=all.length;
-                rows=all.slice(from,from+limit).map(v=>[v[0],v[1]+':'+v[2]+'-'+v[3],...v.slice(5,10).map(Number),'Yes']);
+                const first=all.slice(from,from+limit).map(v=>[v[0],v[1]+':'+v[2]+'-'+v[3],...v.slice(5,10).map(Number),'Yes']);
+                if(kind==='top') return pageView(first,all.length,false);
+                if(all.length===Math.min(100,+c.selected)) paint(pageView(first,+c.selected,true));
+            }
+            const rows=[];
+            let total;
+            const [positions,result]=await Promise.all([
+                peaks(),kind==='selected' ? memo('selected',()=>json('markers')) : null
+            ]);
+            const coords=i=>positions[i].split('\t');
+            const match=i=>{
+                if(!term) return true;
+                const [,chrom,start,end]=coords(i);
+                return within(chrom,+start,+end);
+            };
+            const fields=['in_detected','out_detected','z','p','q'];
+            function add(i,columns,j,selected) {
+                const [id,chrom,start,end]=coords(i);
+                verify(+id===i);
+                rows.push([id,chrom+':'+start+'-'+end,Number(columns[0][j])/c.n,Number(columns[1][j])/c.rest,
+                    columns[2][j],columns[3][j],columns[4][j],selected?'Yes':'No']);
+            }
+            if(kind==='selected') {
+                const values=result.markers[c.cluster];
+                const columns=await Promise.all(['row',...fields].map(async(k,i)=>{
+                    const raw=await unpack(values[k]);
+                    const v=i<3?new Uint32Array(raw):new Float64Array(raw);verify(v.length===+c.selected);return v;
+                }));
+                const ids=columns.shift(),order=Array.from(ids.keys()).filter(i=>match(ids[i])).sort((a,b)=>columns[2][b]-columns[2][a]);
+                total=order.length;
+                for(const j of order.slice(from,from+limit)) add(ids[j],columns,j,true);
             } else {
-                const positions=await peaks();
-                const coords=i=>positions[i].split('\t');
-                const match=i=>{
-                    if(!term) return true;
-                    const [,chrom,start,end]=coords(i);
-                    return within(chrom,+start,+end);
-                };
-                const fields=['in_detected','out_detected','z','p','q'];
-                function add(i,columns,j,selected) {
-                    const [id,chrom,start,end]=coords(i);
-                    verify(+id===i);
-                    rows.push([id,chrom+':'+start+'-'+end,Number(columns[0][j])/c.n,Number(columns[1][j])/c.rest,
-                        columns[2][j],columns[3][j],columns[4][j],selected?'Yes':'No']);
-                }
-                if(kind==='selected') {
-                    const result=await memo('selected',()=>json('markers'));
-                    const values=result.markers[c.cluster];
-                    const columns=await Promise.all(['row',...fields].map(async(k,i)=>{
-                        const raw=await unpack(values[k]);
-                        const v=i<3?new Uint32Array(raw):new Float64Array(raw);verify(v.length===+c.selected);return v;
-                    }));
-                    const ids=columns.shift(),order=Array.from(ids.keys()).filter(i=>match(ids[i])).sort((a,b)=>columns[2][b]-columns[2][a]);
-                    total=order.length;
-                    for(const j of order.slice(from,from+limit)) add(ids[j],columns,j,true);
-                } else {
-                    const tested=await memo('tested',async()=>{
-                        const mask=new Uint8Array(await unpack(d.tested)),ids=[];
-                        for(let i=0;i<positions.length;i++) if(mask[i>>3]&(1<<(i%8))) ids.push(i);
-                        return ids;
-                    });
-                    verify(tested.length===+c.tested);
-                    const order=term?Array.from(tested.keys()).filter(j=>match(tested[j])):null;
-                    total=order?order.length:tested.length;
-                    const page=order?order.slice(from,from+limit):Array.from({length:Math.min(limit,total-from)},(_,j)=>from+j);
-                    for(let i=0;i<page.length;) {
-                        const first=page[i];let next=i+1;
-                        while(next<page.length && page[next]-first<2000) next++;
-                        const columns=await Promise.all([...fields,'selected'].map(k=>range('markers',c.ranges[k],first,page[next-1]+1)));
-                        for(;i<next;i++) add(tested[page[i]],columns,page[i]-first,columns[5][page[i]-first]);
-                    }
+                const tested=await memo('tested',async()=>{
+                    const mask=new Uint8Array(await unpack(d.tested)),ids=[];
+                    for(let i=0;i<positions.length;i++) if(mask[i>>3]&(1<<(i%8))) ids.push(i);
+                    return ids;
+                });
+                verify(tested.length===+c.tested);
+                const order=term?Array.from(tested.keys()).filter(j=>match(tested[j])):null;
+                total=order?order.length:tested.length;
+                const page=order?order.slice(from,from+limit):Array.from({length:Math.min(limit,total-from)},(_,j)=>from+j);
+                for(let i=0;i<page.length;) {
+                    const first=page[i];let next=i+1;
+                    while(next<page.length && page[next]-first<2000) next++;
+                    const columns=await Promise.all([...fields,'selected'].map(k=>range('markers',c.ranges[k],first,page[next-1]+1)));
+                    for(;i<next;i++) add(tested[page[i]],columns,page[i]-first,columns[5][page[i]-first]);
                 }
             }
-            if(!total) return [status('No matching '+(kind==='tested'?'tested':'selected')+' peaks in this view. Cluster '+c.cluster+' has '+fmt(c.tested)+' tested and '+fmt(c.selected)+' selected peaks in total.')];
-            const nav=node('div',null,'atac-controls');
-            const prev=button('Previous',()=>{offset=from-limit;updateMarkers();}),next=button('Next',()=>{offset=from+limit;updateMarkers();});
-            prev.disabled=from===0;next.disabled=from+limit>=total;
-            const headers=['Peak row','Region (0-based, end exclusive)','In cluster','Other nuclei','Z','P','BH q','Selected'];
-            nav.append(prev,node('span',fmt(from+1)+'–'+fmt(from+rows.length)+' of '+fmt(total)),next,save('Download page','markers',[headers,...rows]));
-            return [nav,grid('Cluster marker peaks',headers,rows.map(v=>[v[0],v[1],...v.slice(2,5).map(fmt),stat(v[5]),stat(v[6]),v[7]]))];
+            return pageView(rows,total,false);
         });
         form.onsubmit=e=>{e.preventDefault();offset=0;updateMarkers();};
         cluster.onchange=mode.onchange=()=>{offset=0;updateMarkers();};
