@@ -122,7 +122,7 @@
   const line = (x, y, u, v) => `<path d="M${x} ${y} L${u} ${v}" fill="none" stroke="#9db2c4"/>`;
   const describe = (r) =>
     Object.entries(r)
-      .map(([k, v]) => field(k) + '  ' + english(v || '—'))
+      .map(([k, v]) => field(k) + '  ' + english(v ?? '—'))
       .join(' · ');
   const uniq = (a) => Array.from(new Set(a));
   function graph(box, rows, columns, onPick, mode = '', threshold = 0.05, minEffect = 0) {
@@ -130,24 +130,26 @@
     if (!rows.length) return;
     const x = pick(columns, 'x x_um v20_x x_centroid spatial_pxl_col_in_fullres'),
       y = pick(columns, 'y y_um v20_y y_centroid spatial_pxl_row_in_fullres');
-    const effect = pick(columns, 'logFC log2FC mean_difference_log2 log2_fold_change');
+    const effect = pick(columns, 'logFC log2FC mean_difference_log2 difference_log2CPM log2_fold_change');
     const fdr = pick(columns, 'FDR fdr_bh padj q_value BH');
     const axis = pick(columns, 'center bin_index bin');
     const metric = pick(columns, 'mean mean_log1p_cp10k value');
-    const label = pick(columns, 'term pathway gene symbol feature go_id ligand region cell_type');
+    const label = pick(columns, 'term pathway gene gene_name gene_id symbol feature go_id ligand region cell_type');
     const pair = [
       ['type_a', 'type_b', 'edge_end_pearson_r z observed_expected'],
       ['lineage_a', 'lineage_b', 'edge_end_pearson_r z'],
       ['niche', 'cell_type', 'fraction proportion summed_predicted_abundance'],
       ['ligand', 'receptor', 'score candidate_directed_edges'],
       ['domain', 'gene', 'difference mean_in'],
+      ['domain', 'gene_name', 'mean_log_normalized_difference target_mean'],
+      ['internal_domain', 'gene', 'log2_ratio_mean_CP10k_plus1 mean_CP10k_in'],
       ['region', 'pathway', 'relative_z_across_regions_ddof0 mean_activity'],
       ['region', 'gene', 'mean_expression'],
       ['bin_index', 'cell_type', 'value'],
     ].find(([a, b, m]) => columns.includes(a) && columns.includes(b) && pick(columns, m));
     const rank = pick(
       columns,
-      'moran_i morans_I hit_n logFC mean_difference_log2 difference_log2_1p_cp10k difference score mean_expression summary_score fraction_detected mean_activity',
+      'moran_i morans_I hit_n logFC mean_difference_log2 difference_log2CPM mean_log_normalized_difference log2_ratio_mean_CP10k_plus1 difference_log2_1p_cp10k difference score mean_expression summary_score fraction_detected mean_activity',
     );
     const values = columns.filter(
       (k) => ![x, y, 'obs_id', 'source_obs_row', 'row_index', 'feature'].includes(k),
@@ -217,8 +219,8 @@
             cy = 14 + ys.indexOf(u) * h;
           const dot = bubbles
             ? (num(r.candidate_pairs) ?? 0) / candidateMax
-            : a === 'domain'
-              ? num(r.fraction_detected_in)
+            : a === 'domain' || a === 'internal_domain'
+              ? num(window.STMeasure.marker(r).detected)
               : null;
           const fill = symmetric ? pearson(+r[k]) : color(r[k], lo, hi);
           let mark =
@@ -639,25 +641,28 @@
           add(bar,'strong').textContent = field(key)+' '+name+' · '+rows.length+' of '+d.count+' markers';
           action(bar,'All markers and export',()=>selectOption(entry,{['f_'+key]:name}));
           const group = add(panel,'div','sr-work'), map = add(panel,'div');
-          const choose = r => { const gene=r.gene||r.symbol||r.feature; if(gene) linked(gene,map); };
-          linkedTable(group,title,rows,['rank','gene','symbol','feature','mean_in','mean_out','difference','difference_log2_1p_cp10k','selected_cp10k'],choose);
+          const choose = r => { const gene=window.STMeasure.marker(r).gene; if(gene) linked(gene,map); };
+          linkedTable(group,title,rows,['rank','gene','gene_name','symbol','feature','mean_in','mean_out','difference','target_mean','other_mean',
+            'mean_log_normalized_difference','mean_CP10k_in','mean_CP10k_other','log2_ratio_mean_CP10k_plus1','difference_log2_1p_cp10k','selected_cp10k'],choose);
           if(kind==='niche') nicheEffects(group,rows,choose);
           else {
             const plot=add(pane(group,'Domain × Marker Gene Dot Plot'),'div');
             const all=await result(entry);
             if(signal.aborted||ticket!==turn)return;
             const pool=records(all.projection,all.chart);
-            const domains=uniq([name,...pool.map(r=>r.domain)]).slice(0,14);
+            const marker=window.STMeasure.marker;
+            const domains=uniq([name,...pool.map(r=>marker(r).domain)]).slice(0,14);
             const names=new Set();
             for (let rank=0;rank<14 && names.size<14;rank++) {
               for(const domain of domains) {
-                const gene=pool.filter(r=>r.domain===domain)[rank]?.gene;
+                const row=pool.filter(r=>marker(r).domain===domain)[rank];
+                const gene=row && marker(row).gene;
                 if(gene) names.add(gene);
                 if(names.size===14)break;
               }
             }
-            const selected=domains.flatMap(domain=>pool.filter(r=>r.domain===domain && names.has(r.gene)));
-            if(!selected.length || !all.projection.includes('domain')) {
+            const selected=domains.flatMap(domain=>pool.filter(r=>marker(r).domain===domain && names.has(marker(r).gene)));
+            if(!selected.length) {
               plot.textContent='No matched domain-by-gene values in the displayed archive subset.';
               return;
             }
@@ -821,7 +826,7 @@
             const list = add(markers, 'div', 'sr-marker-list'),
               map = add(markers, 'div');
             for (const row of rows) {
-              const gene = row.gene || row.symbol;
+              const gene = window.STMeasure.marker(row).gene;
               if (!gene) continue;
               const b = add(list, 'button');
               b.type = 'button';
@@ -1122,10 +1127,11 @@
     };
   }
 
-  function switchSample(id) {
+  function switchSample(id, section) {
     const next = new URL(location.href);
     next.searchParams.set('dataset', id);
     next.searchParams.delete('id');
+    if (section) next.hash = section;
     location.assign(next);
   }
   function chooser(candidates, selected, title) {
@@ -1142,7 +1148,7 @@
     root.innerHTML = `<div class="sr-line sr-select">${chooser(samples, meta.dataset, 'Sample / Technology')}${all.length ? `<label class="sr-grow">${id === 'deg' ? 'Comparison' : 'Analysis view'}<select data-result>${all.map((o) => opt(o.id, o.title)).join('')}</select></label>` : ''}${reviewBadge}</div><div data-content></div>`;
     $(root, '[data-choose]').onchange = (e) => {
       if (!e.target.value) return;
-      if (id !== 'roi-selection') return switchSample(e.target.value);
+      if (id !== 'roi-selection') return switchSample(e.target.value, id);
       // Change the review sample without discarding drawn or saved regions.
       const select = e.target;
       const request = new AbortController();
@@ -1339,7 +1345,7 @@
               b.onclick = handler;
               links.append(b);
             };
-            const gene = r.gene || r.gene_symbol || r.symbol || (o.feature === 'DEG' ? r.feature : '');
+            const gene = r.gene || r.gene_name || r.gene_symbol || r.symbol || r.gene_id || (o.feature === 'DEG' ? r.feature : '');
             if (gene) button('Map ' + gene, () => linked(gene, maps));
             if (r.ligand && r.receptor)
               button('Compare ligand and receptor maps', () => {
@@ -1358,13 +1364,13 @@
             if (r.hit_genes) network(extra, r, page, linked);
             if (
               id === 'domains' &&
-              r.domain &&
+              (r.domain || r.internal_domain) &&
               o.feature === 'Spatial Domains' &&
               all.some((v) => v.feature === 'Cluster Markers')
             )
-              button('Markers for ' + r.domain, () => {
+              button('Markers for ' + (r.domain || r.internal_domain), () => {
                 result.value = all.find((v) => v.feature === 'Cluster Markers').id;
-                select('', { f_domain: r.domain });
+                select('', r.domain ? {f_domain:r.domain} : {f_internal_domain:r.internal_domain});
               });
           }
           graph(
@@ -1473,7 +1479,17 @@
     const exact = samples.find((s) => s.id === id),
       matches = samples.filter((s) => s.id.endsWith(':' + id));
     const sample = exact?.id || (matches.length === 1 ? matches[0].id : null);
-    if (!sample || sample === active) return;
+    if (!sample) {
+      if (!active) for (const [, box] of mounts) {
+        box.replaceChildren();
+        add(box, 'p', 'sr-hint').textContent = 'No unique spatial dataset matches this link. Select a dataset in the Sample Browser.';
+        const browser = add(box, 'a');
+        browser.href = '/assays/spatial/#dataset-preview';
+        browser.textContent = 'Open Sample Browser';
+      }
+      return;
+    }
+    if (sample === active) return;
     active = sample;
     currentMeta = null;
     const token = ++revision;

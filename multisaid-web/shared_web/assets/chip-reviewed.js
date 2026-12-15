@@ -160,8 +160,10 @@ window.renderHistoneArchive = async function (ctx, jump, refs, ui) {
     catalog = await read({ view: 'catalog' });
     if (signal.aborted) return;
     if (
-      catalog.study !== experiment.study ||
-      !catalog.libraries.some((l) => experiment.replicates.includes(l.library.split('_')[0]))
+      catalog.study !== experiment.study || catalog.target !== experiment.target ||
+      (catalog.build !== experiment.assembly && ({hg38:'GRCh38',mm10:'GRCm38'})[catalog.build] !== experiment.assembly) ||
+      !catalog.libraries.length ||
+      !catalog.libraries.every((l) => experiment.replicates.includes(l.library.split('_')[0]))
     )
       throw Error('No matching reviewed experiment.');
   } catch (e) {
@@ -195,7 +197,7 @@ window.renderHistoneArchive = async function (ctx, jump, refs, ui) {
   const requestedGene = launch.get('gene')?.trim() || '';
   const gene = input('Symbols or Ensembl IDs', requestedGene);
   const tssOut = el('div');
-  const loadTss = pages(
+  const fetchTss = pages(
     tssOut,
     () => ({
       view: 'tss',
@@ -254,7 +256,8 @@ window.renderHistoneArchive = async function (ctx, jump, refs, ui) {
       const cols = ['Offset (bp)', 'Measured genes', 'Mean CPM', 'Median CPM'];
       out.append(
         note(
-          'Blue shows the mean. Orange shows the median. Curves summarize the selected reference set in strand-oriented 100 bp windows. Gene search filters matrix rows only.',
+          'Blue shows the mean. Orange shows the median. Curves summarize the selected reference set at ' +
+            num(xs[1] - xs[0]) + ' bp steps relative to the strand-oriented TSS. Gene search filters matrix rows only.',
         ),
         c.frame,
         controls(c.exportPlot, tsv('Curve', cols, curve)),
@@ -303,6 +306,21 @@ window.renderHistoneArchive = async function (ctx, jump, refs, ui) {
       );
     },
   );
+  function loadTss() {
+    if (!library.value) {
+      tssOut.replaceChildren(state('The linked library is unavailable for this experiment. Select a reviewed library to load its TSS profile.'));
+      return;
+    }
+    fetchTss();
+  }
+  // Both selectors track the same biological library. Keep a manually chosen
+  // archive version until the source GSM changes, then prefer corrected signal.
+  ctx.followSignalLibrary = (gsm) => {
+    if (gsm && library.value.split('_')[0] === gsm) return;
+    const option = Array.from(library.options).find(o => o.value.split('_')[0] === gsm);
+    library.value = option?.value || '';
+    loadTss();
+  };
   landscape.replaceChildren(
     el('h3', 'Reference TSS profiles and heatmaps'),
     notice(),
@@ -316,11 +334,20 @@ window.renderHistoneArchive = async function (ctx, jump, refs, ui) {
     ),
     tssOut,
   );
-  [library, group, grid].forEach((s) => (s.onchange = loadTss));
+  [group, grid].forEach((s) => (s.onchange = loadTss));
+  library.onchange = () => {
+    const gsm = library.value.split('_')[0];
+    if (ctx.signalLibrary.value !== gsm) {
+      ctx.signalLibrary.value = gsm;
+      ctx.signalLibrary.dispatchEvent(new Event('change'));
+    }
+    loadTss();
+  };
   gene.onkeydown = (e) => {
     if (e.key === 'Enter') loadTss();
   };
-  loadTss();
+  library.value = '';
+  ctx.followSignalLibrary(ctx.signalLibrary.value);
 
   if (!catalog.contrasts.length) {
     for (const root of [differential, enrichment])
@@ -369,7 +396,13 @@ window.renderHistoneArchive = async function (ctx, jump, refs, ui) {
       if (token !== round || signal.aborted) return;
       diff.lastChild.remove();
       terms.replaceChildren();
+      const included = r.samples.filter(s => experiment.replicates.includes(s.gsm));
+      const membership = included.length
+        ? 'Experiment libraries in this comparison · ' + included.map(s => s.gsm + ' (' + s.arm + ')').join(', ')
+        : 'This study-level comparison does not include the source libraries of this experiment.';
+      terms.append(note(membership));
       diff.append(
+        note(membership),
         note(
           model.version +
             ' · ' +

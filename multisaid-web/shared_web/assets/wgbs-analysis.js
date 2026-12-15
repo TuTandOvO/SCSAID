@@ -1,5 +1,5 @@
 'use strict';
-window.renderWgbsAnalysis = async function ({r,panels,catalog,masks,signal,read,node,link,status,release}) {
+window.renderWgbsAnalysis = async function ({r,panels,catalog,masks,signal,read,node,link,status,release,state}) {
     const format = n => Number.isFinite(n) ? n.toLocaleString('en-US',{maximumFractionDigits:3}) : '—';
     const beta = (m,u) => m+u>0 ? m/(m+u) : null;
     const api = '/api/inventory/wgbs/query?';
@@ -50,11 +50,16 @@ window.renderWgbsAnalysis = async function ({r,panels,catalog,masks,signal,read,
     function legend() {
         const el=node('div',null,'wg-legend');el.append('β  0',node('i'),'1',' · — no qualifying calls');return el;
     }
-    const genome=card(panels.genome,'Genome tracks · '+r.reference);
+    const genome=card(panels.genome,'Original genome tracks · '+r.reference);
     const regions=card(panels.regions,'Methylation regions in the current window');
     const saved=card(panels.saved,'Saved genomic intervals');
     const mask=masks?.study===r.study && masks.assembly===r.reference && masks.libraries.some(x=>x.sample===r.sample);
-    const share=new URL(location.href);
+    const requested=state.params;
+    function remember(select,key,change,section) {
+        const name='wg.'+key;
+        if([...select.options].some(o=>o.value===requested.get(name))) select.value=requested.get(name);
+        select.onchange=()=>{state.update({[name]:select.value},section);change();};
+    }
     let current=null;
     const storeKey='multisaid.wgbs.'+[release,r.reference,r.id].join('.');
     const bookmarks=node('div');saved.append(bookmarks);
@@ -92,8 +97,9 @@ window.renderWgbsAnalysis = async function ({r,panels,catalog,masks,signal,read,
     const bookmark=button('Save interval',()=>{if(current) save([...new Set([...readSaved(),locText(current)])]);});
     const copyLink=link('Link to this interval','#genome');
     const handoff=link('Compare trimming profiles','/review/wgbs/');
+    const unavailable=note('The mask comparison requires a supported chromosome and at most '+masks?.max_bins+' intersecting bins.');
     const extras=node('div',null,'wg-controls');
-    extras.append(bookmark,copyLink);if(mask) extras.append(handoff);
+    extras.append(bookmark,copyLink);if(mask) extras.append(handoff,unavailable);
     function shift(delta,scale) {
         if(!current)return;
         const width=current.end-current.start, next=Math.min(tool.max_span,Math.max(1,Math.round(width*scale)));
@@ -105,19 +111,21 @@ window.renderWgbsAnalysis = async function ({r,panels,catalog,masks,signal,read,
     regions.append(rowsHost);
     let sequence=0;
     function updateLinks(loc) {
-        share.searchParams.set('locus',locText(loc));share.hash='genome';
+        const share=state.share('track',locText(loc),'genome');
         copyLink.href=share.pathname+share.search+share.hash;
         if (mask) {
             const returnTo=new URL(share);returnTo.hash='';
             const params=new URLSearchParams({dataset:r.sample,return:returnTo.pathname+returnTo.search});
-            if(masks.chromosomes[loc.chrom]>=loc.end && Math.ceil(loc.end/masks.bin_width)-Math.floor(loc.start/masks.bin_width)<=masks.max_bins) {
-                for (const key of ['chrom','start','end']) params.set(key,loc[key]);
-                params.set('support','common');
-            }
+            const valid=masks.chromosomes[loc.chrom]>=loc.end && Math.ceil(loc.end/masks.bin_width)-Math.floor(loc.start/masks.bin_width)<=masks.max_bins;
+            unavailable.hidden=!!valid;
+            handoff.hidden=!valid;
+            if(!valid) {handoff.removeAttribute('href');return;}
+            for (const key of ['chrom','start','end']) params.set(key,loc[key]);
+            params.set('support','common');
             handoff.href='/review/wgbs/?'+params;
         }
     }
-    function track(loc,rows,picker,inspect) {
+    function track(loc,rows,picker) {
         const el=chart('CpG methylation and depth by genomic bin',720,188);
         const left=76,right=704, span=loc.end-loc.start;
         const x=value=>left+Math.min(1,Math.max(0,(value-loc.start)/span))*(right-left);
@@ -130,7 +138,7 @@ window.renderWgbsAnalysis = async function ({r,panels,catalog,masks,signal,read,
                 const height=Math.max(1,val/max*scale);
                 const bar=svg('rect',{x:x(row[1]),y:base-height,width:Math.max(.5,x(row[2])-x(row[1])-.4),height,fill:ink});
                 bar.append(svg('title',{},loc.chrom+':'+row[1]+'-'+row[2]+' · '+name+' '+format(val)));
-                bar.style.cursor='pointer';bar.onclick=()=>{picker.value=String(i);inspect();};el.append(bar);
+                bar.style.cursor='pointer';bar.onclick=()=>{picker.value=String(i);picker.onchange();};el.append(bar);
             });
         }
         el.append(svg('text',{x:left,y:173},loc.chrom+':'+format(loc.start)),svg('text',{x:right,y:173,'text-anchor':'end'},format(loc.end)));
@@ -154,7 +162,8 @@ window.renderWgbsAnalysis = async function ({r,panels,catalog,masks,signal,read,
         });
         return el;
     }
-    async function draw(loc) {
+    async function draw(loc,initial=false,section='genome') {
+        const entryHash=location.hash;
         const finishLoading = window.MultiSAIDLoading?.start("Loading methylation profiles…");
         try {
             const seq=++sequence;
@@ -171,14 +180,15 @@ window.renderWgbsAnalysis = async function ({r,panels,catalog,masks,signal,read,
                     rows.push(...response.rows);offset=response.next_offset;
                     if(offset!==null && (!response.rows.length||offset!==rows.length))throw Error('Invalid page');
                 } while(offset!==null);
+                if (!initial) state.save('track',locText(loc),{'wg.bin':null},location.hash===entryHash?section:null);
                 updateLinks(loc);extras.hidden=false;
                 if(!rows.length) {summary.textContent='No indexed bins with qualifying CpGs in this interval.';rowsHost.append(note(summary.textContent));return;}
                 const totals=rows.reduce((sum,row)=>[sum[0]+row[3],sum[1]+row[4],sum[2]+row[5]],[0,0,0]);
                 summary.textContent=rows.length+' covered bins · '+format(totals[0])+' qualifying positions · weighted β '+format(beta(totals[1],totals[2]))+' across the returned bins.';
                 const picker=select(rows.map((row,i)=>[String(i),row[0]+':'+format(row[1])+'–'+format(row[2])]));const selected=status('');
                 const inspect=()=>{const row=rows[Number(picker.value)]; selected.textContent='β '+format(beta(row[4],row[5]))+' · '+format(row[3])+' positions · '+format(row[7])+'× mean depth';};
-                picker.onchange=inspect;inspect();
-                charts.append(track(loc,rows,picker,inspect),field('Inspect a bin',picker),selected);
+                remember(picker,'bin',inspect,'genome');inspect();
+                charts.append(track(loc,rows,picker),field('Inspect a bin',picker),selected);
                 rowsHost.append(note('Values summarize whole archived bins intersecting the requested interval.'),
                     table('Methylation bins',['Chromosome','Start','End','CpGs ≥5×','Methylated','Unmethylated','Weighted β','Mean depth ×'],
                         rows.map(v=>[v[0],...v.slice(1,6).map(format),format(beta(v[4],v[5])),format(v[7])])));
@@ -188,11 +198,12 @@ window.renderWgbsAnalysis = async function ({r,panels,catalog,masks,signal,read,
         }
     }
     function jump(loc){location.hash='genome';return draw(loc);}
-    form.onsubmit=e=>{e.preventDefault();draw(parseLocus(inp.value));};
+    // A gene or DMR visit submits both panels. Only the initiating panel owns the anchor.
+    form.onsubmit=e=>{e.preventDefault();draw(parseLocus(inp.value),false,e.submitter?'genome':null);};
     renderSaved();
-    const requested=new URLSearchParams(location.search);
-    const first=tool ? (requested.has('locus') ? parseLocus(requested.get('locus')) : tool.example) : null;
-    const firstDraw=draw(first);
+    const first=tool ? parseLocus(state.init('track',locText(tool.example))) : null;
+    state.listen(()=>{if(current) updateLinks(current);});
+    const firstDraw=draw(first,true);
     const geneCard=card(panels.genes,'Find a reference gene');
     const geneForm=node('form',null,'wg-controls'), geneInput=node('input'),geneResult=status('');
     geneInput.required=true;geneInput.placeholder='Gene symbol or Ensembl ID';
@@ -213,13 +224,14 @@ window.renderWgbsAnalysis = async function ({r,panels,catalog,masks,signal,read,
             finish?.();
         }
     }
-    geneForm.onsubmit=async e=>{
-        e.preventDefault();const seq=++searchId,q=geneInput.value.trim().toUpperCase();
+    async function searchGene(initial=false) {
+        const seq=++searchId,q=geneInput.value.trim().toUpperCase();
         if(!q)return;geneResult.textContent='Searching reference…';
         try{
             const ref=await (reference??=geneReference().catch(error=>{reference=null;throw error;}));
             if(seq!==searchId)return;
             const found=ref.filter(v=>v[0].toUpperCase()===q||v[1].toUpperCase()===q);
+            if (!initial) state.update({'wg.reference':q},'genes');
             geneResult.replaceChildren();
             for(const [id,symbol,chrom,,,strand,tss] of found) {
                 const center=Number(tss);
@@ -228,8 +240,11 @@ window.renderWgbsAnalysis = async function ({r,panels,catalog,masks,signal,read,
             if(!found.length)geneResult.textContent='No matching gene in this assembly.';
         }catch{if(seq===searchId && !signal.aborted)geneResult.textContent='The reference could not be read.';}
     };
-    card(panels.differential,'Differentially methylated regions').append(note('This library has no released replicate-aware condition contrast or cell-type-specific DMR set.'));
-    card(panels.enrichment,'GO & pathway enrichment').append(note('No validated DMR-derived gene set and enrichment results are released for this library.'));
+    geneForm.onsubmit=e=>{e.preventDefault();searchGene();};
+    if (requested.has('wg.reference')) {
+        geneInput.value=requested.get('wg.reference');
+        searchGene(true);
+    }
     const evidenceCache=new Map();
     function getEvidence(id) {
         if(evidenceCache.has(id))return evidenceCache.get(id);
@@ -306,7 +321,7 @@ window.renderWgbsAnalysis = async function ({r,panels,catalog,masks,signal,read,
             el.append(svg('text',{x:50,y:151},'−3 kb'),svg('text',{x:372,y:151,'text-anchor':'middle'},'TSS'),svg('text',{x:694,y:151,'text-anchor':'end'},'+3 kb'));
             plot.replaceChildren(el);
         }
-        selected.onchange=line;line();profile.append(field('Profile genes',selected),plot,heat,legend());
+        remember(selected,'profile',line,'landscape');line();profile.append(field('Profile genes',selected),plot,heat,legend());
         const chrom=card(panels.regions,'Chromosome methylation');
         chrom.append(table('Methylation by chromosome',['Chromosome','Covered positions','Positions ≥5×','Weighted β · covered','Weighted β · ≥5×'],
             data.chromosomes.map(c=>[c.chrom,format(c.covered),format(c.supported),format(beta(c.methylated,c.unmethylated)),format(beta(c.supportedMethylated,c.supportedUnmethylated))])));
@@ -360,7 +375,9 @@ window.renderWgbsAnalysis = async function ({r,panels,catalog,masks,signal,read,
                     finishLoading?.();
                 }
             }
-            scope.onchange=drawMatrix;gene.onchange=drawMatrix;await drawMatrix();
+            remember(scope,'columns',drawMatrix,'matrix');
+            remember(gene,'matrix',drawMatrix,'matrix');
+            await drawMatrix();
         } finally {
             finishLoading?.();
         }

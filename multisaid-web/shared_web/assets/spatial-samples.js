@@ -9,7 +9,8 @@
     const byId = id => document.getElementById(id);
     const number = new Intl.NumberFormat('en-US', {maximumFractionDigits: 8});
     const collator = new Intl.Collator('en', {numeric: true, sensitivity: 'base'});
-    const browserKeys = ['q', 'species', 'condition', 'tissue', 'study', 'platform', 'viewer', 'sort', 'order', 'page', 'offset'];
+    const contextKeys = ['gene','assembly','chrom','start','end','library','experiment','methylome','compare','slide','layer'];
+    const browserKeys = [...contextKeys, 'q', 'species', 'condition', 'tissue', 'study', 'platform', 'viewer', 'sort', 'order', 'page', 'offset'];
     const unknown = '__unavailable__';
 
     function element(tag, text, className) {
@@ -49,8 +50,14 @@
 
     function detailsLink(dataset, state) {
         const parameters = new URLSearchParams({dataset});
+        for (const key of contextKeys) {
+            const value = current.searchParams.get(key) || state.get(key);
+            if (value) parameters.set(key, value);
+        }
         if (state.size) parameters.set('return', address(folder, state));
-        return `${address(`${folder}details.html`, parameters)}#sample-overview`;
+        const hash = (current.searchParams.has('dataset') || current.searchParams.has('id')) && ['#spatial-map','#metadata-qc','#region-markers','#study-information'].includes(location.hash)
+            ? location.hash : '#sample-overview';
+        return address(folder + 'details.html', parameters) + hash;
     }
 
     function display(value) {
@@ -218,9 +225,22 @@
             return;
         }
         const initial = browserState(current.searchParams);
-        const requested = current.searchParams.getAll('dataset');
+        const requested = current.searchParams.getAll(current.searchParams.has('dataset') ? 'dataset' : 'id');
         if (requested.length === 1 && requested[0]) {
-            location.replace(detailsLink(requested[0], initial));
+            const target = new URL(detailsLink(requested[0], initial), current);
+            const section = location.hash.slice(1);
+            const chapter = [
+                ['molecular', ['deg', 'svg-go', 'pathways']],
+                ['architecture', ['domains', 'niches', 'cell-distribution']],
+                ['interactions', ['neighborhood', 'cci', 'gradients']],
+                ['regions', ['roi-selection', 'region-comparison']],
+                ['cross-study', ['cross-study-comparison']],
+            ].find(([, ids]) => ids.includes(section));
+            if (chapter) {
+                target.pathname = folder + chapter[0] + '.html';
+                target.hash = section;
+            }
+            location.replace(target.href);
             return;
         }
 
@@ -283,6 +303,7 @@
 
         function currentFilters() {
             const state = browserState(new URLSearchParams(new FormData(form)));
+            for (const key of contextKeys) if (initial.has(key)) state.set(key, initial.get(key));
             if (sort !== 'id') state.set('sort', sort);
             if (direction < 0) state.set('order', 'desc');
             if (page > 1) state.set('page', page);
@@ -686,7 +707,9 @@
         const scope = element('div', undefined, 'st-study-scope');
         const count = matches.length;
         const collection = element('a', count + ' spatial dataset' + (count === 1 ? '' : 's'));
-        const query = address(folder, {study: record.study});
+        const studyState = new URLSearchParams({study: record.study});
+        for (const key of contextKeys) if (current.searchParams.has(key)) studyState.set(key,current.searchParams.get(key));
+        const query = address(folder, studyState);
         collection.href = query + '#dataset-preview';
         scope.append(collection);
         if (matches.every(({row}) => ['points', 'areas'].includes(row.map?.kind))) {
@@ -725,7 +748,7 @@
                 const next = new URL('details.html', location.href);
                 const context = new URLSearchParams(location.search);
                 next.searchParams.set('dataset', select.value);
-                for (const key of ['gene', 'layer']) {
+                for (const key of contextKeys) {
                     if (context.get(key)) next.searchParams.set(key, context.get(key));
                 }
                 next.searchParams.set('return', query);
@@ -841,7 +864,7 @@
         byId('st-original-inventory').href = address(folder, origin);
         const params = new URLSearchParams({dataset: record.id});
         if (state.size) params.set('return', address(folder, state));
-        if (current.searchParams.get('gene')) params.set('gene', current.searchParams.get('gene'));
+        for (const key of contextKeys) if (current.searchParams.get(key)) params.set(key, current.searchParams.get(key));
         const available = slide || reviewed?.map?.kind === 'points';
         if (available) {
             const native = byId('st-native-viewer');

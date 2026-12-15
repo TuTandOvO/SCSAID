@@ -41,7 +41,12 @@
             const box = $('ov-areas');
             box.hidden = false;
             const link = node('a', 'Open Region Explorer');
-            link.href = address('/assays/spatial/regions.html', {dataset}) + '#roi-selection';
+            const region = new URL('regions.html', location.href);
+            region.search = location.search;
+            region.searchParams.set('dataset',dataset);
+            region.searchParams.delete('id');
+            region.hash = 'roi-selection';
+            link.href = region.href;
             box.append(link, node('p', count(data.ids.length) + ' recorded area IDs'), node('pre', data.ids.join('\n')));
             return;
         }
@@ -350,8 +355,9 @@
                 let layer;
                 if (matched) {
                     const hits=await queryPublic(target);
-                    const match=hits.find(m=>[m.id,m.symbol].some(s=>s?.toLowerCase()===target.toLowerCase())) || (hits.length===1 && hits[0]);
-                    if (!match) throw Error();
+                    const exact=hits.filter(m=>[m.id,m.symbol].some(s=>s?.toLowerCase()===target.toLowerCase()));
+                    if (exact.length!==1) throw Error();
+                    const match=exact[0];
                     const result=await read(tissue+'expression',{slide:slide.sample,gene:match.id});
                     if (ticket!==geneTicket) return;
                     if (result.total_spots!==registered.spots.length || result.targeted!==true) throw Error();

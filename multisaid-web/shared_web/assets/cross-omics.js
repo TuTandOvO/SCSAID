@@ -69,7 +69,7 @@
         // Keep display context separate from strict per-assay API parameters.
         const source = new URLSearchParams(location.search);
         const context = {};
-        for (const key of ["gene", "assembly", "chrom", "start", "end"]) {
+        for (const key of ["gene", "assembly", "chrom", "start", "end", "slide", "library", "experiment", "methylome"]) {
             if (source.has(key)) context[key] = source.get(key);
         }
         anchor.href = address(path, {...context, ...params});
@@ -150,6 +150,7 @@
         const expression = await json(address("/api/review/spatial/expression", {slide, gene: gene.id}), signal);
         if (signal.aborted) return;
         link("spatial", "/assays/spatial/molecular.html", {dataset: "human:GSE312129:" + slide});
+        el("spatial-link").hash = "svg-go";
         if (!expression?.targeted) {
             el("spatial-status").textContent = "No expression measurement for this gene on the SSC1 probe panel.";
             return;

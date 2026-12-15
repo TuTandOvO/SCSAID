@@ -38,10 +38,26 @@
         select.replaceChildren(...studies.values());
     }
 
+    // Keep the other member of the comparison when following either sample.
+    function overviewLink(record, feature) {
+        const target = new URL(comparisonPath, location.href);
+        target.search = location.search;
+        const q = target.searchParams;
+        if (record.id === q.get('compare') && q.get('dataset')) q.set('compare', q.get('dataset'));
+        q.set('dataset', record.id);
+        q.delete('id');
+        if (feature) {
+            q.set('gene', feature);
+            q.set('layer', 'gene');
+        }
+        target.hash = feature ? 'spatial-map' : 'sample-overview';
+        return target.href;
+    }
+
     function sampleCard(record) {
         const card = element('div', undefined, 'spatial-comparison-sample');
         const title = element('a', record.sample);
-        title.href = `${comparisonPath}?${new URLSearchParams({dataset: record.id})}#sample-overview`;
+        title.href = overviewLink(record);
         const heading = element('h3');
         heading.append(title);
         card.append(heading, element('p', [record.study, record.platform, record.species].filter(Boolean).join(' · '), 'analysis-note'));
@@ -155,10 +171,21 @@
         const samples = [...records.values()];
         const sections = samples.filter(registeredRecord).sort((a, b) => collator.compare(a.sample, b.sample));
         const initial = new URLSearchParams(location.search);
-        const initialRecord = id => records.get(id) || sections.find(record => record.sample === id);
-        const primary = initialRecord(initial.get('dataset')) || sections[0] || samples[0];
+        const initialRecord = id => {
+            if (records.has(id)) return records.get(id);
+            const matches = samples.filter(record => record.sample === id);
+            if (matches.length === 1) return matches[0];
+        };
+        const primaryId = initial.get('dataset') || initial.get('id');
+        const primary = primaryId ? initialRecord(primaryId) : sections[0] || samples[0];
+        if (!primary || (initial.has('compare') && !initialRecord(initial.get('compare')))) {
+            status.textContent = 'A sample in this link was not found or is ambiguous. Choose the samples in the Sample Browser.';
+            return;
+        }
+        const other = record => record.id !== primary.id && record.species === primary.species;
         const secondary = initialRecord(initial.get('compare')) ||
-            sections.find(record => record.id !== primary.id) || samples.find(record => record.id !== primary.id);
+            sections.find(other) || samples.find(record => other(record) && record.study !== primary.study) ||
+            samples.find(other) || samples.find(record => record.id !== primary.id);
         sampleOptions(first, samples, record => !!registeredRecord(record));
         sampleOptions(second, samples, record => !!registeredRecord(record));
         first.value = primary.id;
@@ -213,7 +240,7 @@
             if (map.kind!=='points'||!expr||expr.axis_key!==map.axis_key||expr.values.length!==map.ids.length)
                 throw Error('This sample has no matching spatial measurements for this feature.');
             const title=element('a',record.sample);
-            title.href=comparisonPath+'?'+new URLSearchParams({dataset:record.id,gene:feature})+'#spatial-map';
+            title.href=overviewLink(record,feature);
             title.title=[record.study,record.platform,record.species].join(' · ');
             host.append(title);
             const fields=[...new Set(map.fov)];
@@ -350,6 +377,7 @@
                 }
                 setGene(value);last=value;
                 const url=new URL(location.href);
+                url.searchParams.delete('id');
                 for(const [k,v] of Object.entries({dataset:first.value,compare:second.value,gene:value}))url.searchParams.set(k,v);
                 history.replaceState(history.state,'',url);
                 document.dispatchEvent(new CustomEvent('multisaid:spatial-slide',{detail:{sample:first.value}}));

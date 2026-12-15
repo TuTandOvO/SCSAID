@@ -28,6 +28,7 @@
     ] : [['Analyses', nativeSections]];
     const sections = sectionGroups.flatMap(([,items])=>items);
     const api = '/api/inventory/atac/';
+    const sources = window.atacSources;
     const number = new Intl.NumberFormat('en-US', {maximumSignificantDigits: 5});
     function node(tag, text, cls) {
         const result = document.createElement(tag);
@@ -118,26 +119,30 @@
             root.append(status('The archive-only library catalog could not be loaded. Reload this page to retry.'));
         }
     }
+    async function catalogRecords() {
+        const records = [];
+        const ids = new Set();
+        let offset = 0;
+        let total;
+        do {
+            const data = await read(api+'datasets?offset='+offset);
+            total ??= data.total;
+            if (!Number.isInteger(total) || data.total !== total || data.offset !== offset || !Array.isArray(data.rows)) throw Error('Incomplete catalog');
+            for (const row of data.rows) {
+                if (ids.has(row.id)) throw Error('Repeated sample.');
+                ids.add(row.id);
+                records.push(row);
+            }
+            if (data.next_offset != null && (!data.rows.length || data.next_offset !== records.length)) throw Error('Invalid page');
+            offset = data.next_offset;
+        } while (offset != null);
+        if (records.length !== total) throw Error('Incomplete catalog');
+        return records;
+    }
     async function browse() {
         const finishLoading=window.MultiSAIDLoading?.start("Loading accessibility datasets…");
         try {
-            const records = [];
-            const ids = new Set();
-            let offset = 0;
-            let total;
-            do {
-                const data = await read(api+'datasets?offset='+offset);
-                total ??= data.total;
-                if (!Number.isInteger(total) || data.total !== total || data.offset !== offset || !Array.isArray(data.rows)) throw Error('Incomplete catalog');
-                for (const row of data.rows) {
-                    if (ids.has(row.id)) throw Error('Repeated sample.');
-                    ids.add(row.id);
-                    records.push(row);
-                }
-                if (data.next_offset != null && (!data.rows.length || data.next_offset !== records.length)) throw Error('Invalid page');
-                offset = data.next_offset;
-            } while (offset != null);
-            if (records.length !== total) throw Error('Incomplete catalog');
+            const records = await catalogRecords();
             const requestedStudy = downstream && url.searchParams.get('study');
             if (requestedStudy && !records.some(r=>r.study===requestedStudy)) {
                 const title=node('h1','ATAC-seq libraries · '+requestedStudy);
@@ -152,7 +157,10 @@
                 const m = meta?.samples?.[r.id];
                 const entry = coordinates?.samples?.[[r.species,r.study,r.sample].join(':')];
                 const umap = entry?.study === r.study && entry.sample === r.sample ? (entry.matched>0?'Coordinates available':'No matched coordinates') : 'Not verified';
-                return {...r, umap, assembly:r.reference, label:m?.title || r.label, tissue:m?.tissue || '', condition:m?.condition || ''};
+                const source = sources.info(r);
+                return {...r, umap, assembly:r.reference, sample:sources.label(r),
+                    label:[source.title, m?.title, r.label].filter(Boolean).join(' '),
+                    tissue:m?.tissue || '', condition:source.condition || m?.condition || ''};
             });
             const facets = {species:'Species', study:'Studies', assembly:'Assemblies'};
             if (coordinates) facets.umap='UMAP records';
@@ -163,8 +171,8 @@
             root.append(listing);
             renderAssayCatalog({host:listing, records:rows, title:'Browse ATAC-seq Datasets',
                 description:legacy ? 'Choose a sample to open the downstream analysis in its detail page.' :
-                    'Browse '+total+' single-cell chromatin accessibility datasets from '+new Set(rows.map(r=>r.study)).size+' skin studies.',
-                columns:{sample:'Sample',study:'Study',species:'Species',assembly:'Assembly',platform:'Assay',umap:'UMAP',condition:'Condition',tissue:'Tissue'},
+                    'Browse '+records.length+' chromatin accessibility datasets from '+new Set(rows.map(r=>r.study)).size+' skin studies. Search by ATAC accession or paired matrix accession.',
+                columns:{sample:'ATAC dataset',study:'Study',species:'Species',assembly:'Assembly',platform:'Assay',umap:'UMAP',condition:'Condition',tissue:'Tissue'},
                 facets, secondaryFacets:[], defaultSort:'sample', unit:'samples',
                 searchText:r=>[r.id,r.label,r.sample,r.study,r.assembly,r.condition,r.tissue].join(' ')});
             if (!meta) root.append(status('Submitted specimen metadata could not be loaded.'));
@@ -268,11 +276,32 @@
         const nav=sectionNav();
         const m=record.metrics;
         const content=node('div',null,'mi-content');
-        window.appendEpigenomicsStudy(content, {study, accession:record.study});
+        const source=sources.info(record);
+        const accession=source.atac;
+        const condition=source.condition || specimen?.condition;
+        window.appendEpigenomicsStudy(content,{study,accession:record.study,sample:accession});
+        const supplement=content.querySelector('.study-supplement');
         const qc=node('section',null,'mi-qc');
-        const accession = specimen?.gsm || record.sample.match(/GSM\d+/)?.[0];
-        const meta=[['Sample',record.sample],['Submitted title',specimen?.title || record.label],['Source library',accession ? geo(accession) : null],
-            ['Source',specimen?.source],['Condition',specimen?.condition],['Tissue',specimen?.tissue]];
+        const meta=[];
+        if (source.matrix) {
+            const matrixSource=node('p');
+            matrixSource.append('ATAC fragments ',geo(source.atac),' · Paired GEX record ',geo(source.matrix),
+                ' hosts the filtered multiome matrix. Analysis tables and exports use the matrix accession for this same library.');
+            supplement.append(matrixSource);
+            meta.push(['ATAC fragments',geo(source.atac)],['ATAC title',source.title],
+                ['Matrix accession',geo(source.matrix)],['GEX title',specimen?.title],['Library label',source.name]);
+            if (source.name==='SSc6') supplement.append(node('p','The GEX title reads “SS62”. Both the filtered matrix and the ATAC fragment file carry the SSC6 label.'));
+        } else if (source.pooled) {
+            supplement.append(node('p','This series-level multiome archive combines samples. Individual nuclei cannot be assigned to independent donors or irradiation groups from the available mapping.'));
+            meta.push(['Series archive',source.title],['Source',geo(record.study)],['Scope','Pooled multiome object']);
+        } else {
+            meta.push(['ATAC accession',accession ? geo(accession) : null],['Submitted title',specimen?.title]);
+        }
+        meta.push(['Matrix key',record.sample],['Source material',specimen?.source],['Condition',condition],['Tissue',specimen?.tissue]);
+        if (record.study==='GSE308361' && ['GSM9244046','GSM9244049','GSM9244050','GSM9244051'].includes(accession) &&
+            m['Frozen release']==='ATAC v8' && m['Native peaks']<150) {
+            supplement.append(node('p','Low peak count in the archived native matrix. Peak discovery used only a subset of fragments. Recalled peaks are a separate exploratory result. Sparse native counts cannot establish absence of accessibility.'));
+        }
         for (const [name,value] of Object.entries(m)) {
             if (name === 'Source SHA-256') continue;
             meta.push([name,typeof value==='number' ? (Number.isInteger(value) ? value.toLocaleString('en-US') : number.format(value)) : value]);
@@ -290,15 +319,15 @@
         const panels=analysisPanels(content,sections);
         root.classList.add('atac-detail');
         const hero=window.makeEpigenomicsOverview({
-            nav, id:specimen?.gsm || record.sample, species:record.species, accession:record.study, study,
-            condition:specimen?.condition, tissue:specimen?.tissue, technology:record.platform,
+            nav, id:sources.label(record), species:record.species, accession:record.study, study,
+            condition, tissue:specimen?.tissue, technology:record.platform,
             sampleTitle:specimen?.title || record.label,
             facts:[['Retained nuclei',m['Retained nuclei']?.toLocaleString('en-US')],
                 ['Native peaks',m['Native peaks']?.toLocaleString('en-US')],['Assembly',record.reference]],
         });
         if (!location.hash) nav.querySelector('a[href="#overview"]').setAttribute('aria-current','location');
         root.replaceChildren(hero,nav,content);
-        document.title=record.label+' · '+record.study+' | MultiSAID';
+        document.title=sources.label(record)+' · '+record.study+' | MultiSAID';
         document.querySelector('#inventory-find-dataset')?.addEventListener('click',()=>location.assign(backUrl()+'#catalog-search'));
         return {panels,nav};
     }
@@ -396,7 +425,15 @@
     async function start() {
         if (!sampleRequest) return browse();
         if (sampleRequest===1) {
-            if (ids[0] && ids[0].length<=360) return detail(ids[0]);
+            if (ids[0] && ids[0].length<=360) {
+                const requested=ids[0];
+                if (!requested.includes(':') || /^human:GSE312129:GSM\d+$/.test(requested)) {
+                    const record=sources.resolve(await catalogRecords(),requested);
+                    if (!record) throw Error('Unknown or ambiguous accession.');
+                    return detail(record.id);
+                }
+                return detail(requested);
+            }
             if (downstream && archived[0] && archived[0].length<=360) return archiveDetail(archived[0]);
         }
         throw Error('Invalid sample.');

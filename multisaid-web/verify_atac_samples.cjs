@@ -26,6 +26,10 @@ async function verifyAtacCatalog(page, origin, width) {
     assert.equal(new URL(page.url()).searchParams.get('dataset'),id);
     assert.equal(await page.locator('.mi-index nav a').count(),11);
     assert.match(await page.locator('.mi-qc').innerText(),/HOLD/);
+    assert.match(await page.locator('.mi-hero code').innerText(), /GSM9338166.*HC2/);
+    for (const source of ['GSM9338165','GSM9338166']) {
+        assert.ok(await page.locator(`.mi-qc a[href$="acc=${source}"]`).count());
+    }
     const native=page.getByRole('table',{name:'Native peak records'});
     await native.waitFor();
     assert.deepEqual(await native.locator('tbody tr').first().locator('td').allTextContents(),firstPeak);

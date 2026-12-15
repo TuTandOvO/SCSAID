@@ -229,6 +229,7 @@
         locusControl.required = true;
         locusControl.spellcheck = false;
         const library = select(exp.replicates.map(id => [id,id]));
+        ctx.signalLibrary = library;
         const form = el('form', null, 'chip-controls');
         const submit = el('button', 'View interval', 'chip-button chip-primary');
         submit.type = 'submit';
@@ -241,6 +242,7 @@
         let candidates, selectedPrimary;
         function refreshPeers(wanted) {
             selectedPrimary = library.value;
+            ctx.followSignalLibrary?.(selectedPrimary);
             candidates = aligned?.compatible(ctx, selectedPrimary) || new Map();
             peer.replaceChildren(new Option('Single track',''));
             for (const [id,item] of candidates) {
@@ -282,8 +284,11 @@
             start = Math.max(0, Math.min(Math.floor(start), (chromosomes?.[chrom] ?? Number.MAX_SAFE_INTEGER) - width));
             return {chrom, start, end:start+width};
         }
+        let locusGene = '';
         function reviewer() {
-            return '/review/chromatin/?'+new URLSearchParams({dataset:exp.id, chrom:locus.chrom, start:locus.start, end:locus.end});
+            const query = new URLSearchParams({dataset:exp.id, assembly:exp.assembly, ...locus});
+            query.set('return', location.pathname + location.search);
+            return '/review/chromatin/?' + query;
         }
         function displayPeaks(rows, offset, page) {
             const items = rows.map(row => [row.name, metric(row.start0), metric(row.end0), metric(row.summit0), metric(row.signal_value),
@@ -387,22 +392,26 @@
         const marks = window.chipMarks?.mount(ctx,
             {el,svg,metric,note,select,field,block,button,table,details,link,state,subrequest,locusName}, () => {
                 if (!validShare) return marks.update(null);
-                if (!hasLoaded) return draw(locus);
+                if (!hasLoaded) return draw(locus,true,locusGene);
                 syncLocus(true);
                 marks.update(locus);
             });
         if (marks?.available) navigation.append(link('Compare peaks across marks','#cross-mark-peaks'));
         function syncLocus(updateAddress) {
             const url=new URL(location.href);
-            for (const [key,value] of Object.entries({...locus,sample:library.value})) url.searchParams.set(key,value);
+            for (const [key,value] of Object.entries({...locus,sample:library.value,assembly:exp.assembly})) url.searchParams.set(key,value);
             if (peer.value) url.searchParams.set(pairKey,peer.value);
             else url.searchParams.delete(pairKey);
+            if (locusGene) url.searchParams.set('gene',locusGene);
+            else url.searchParams.delete('gene');
             marks?.sync(url);
             if (updateAddress) history.replaceState(history.state,'',url);
             url.hash='genome';
             bookmark.href=url.href;
+            const original = document.querySelector('[data-chip-browser] [data-focused-analysis]');
+            if (original) original.href = reviewer();
         }
-        function draw(region, share=true) {
+        function draw(region, share=true, gene='') {
             if (!exp.replicates.includes(library.value)) {
                 msg.textContent='Select a source library from this experiment.';return;
             }
@@ -410,7 +419,9 @@
                 msg.textContent = 'Enter a chromosome in this assembly and a valid interval of up to 500,000 bp.';
                 return;
             }
+            ++lookupSerial;
             locus = region;
+            locusGene = gene;
             if (selectedPrimary!==library.value) refreshPeers(peer.value);
             if (share) peerNotice.textContent='';
             hasLoaded = true;
@@ -426,6 +437,7 @@
             loadTrack();
         }
         function moved(shift,factor) {
+            if (!validShare) return;
             const width = locus.end-locus.start;
             const nextWidth = Math.min(windowLimit, Math.max(1, Math.round(width*factor)));
             draw(bounded(locus.chrom, locus.start+width/2+width*shift-nextWidth/2, nextWidth));
@@ -461,8 +473,9 @@
                         }
                         const start=Number(left), end=Number(right), tss=Number(base);
                         const width=end-start+1000;
-                        draw(width>windowLimit ? bounded(chrom,tss-25000,50000) : bounded(chrom,start-500,Math.max(2000,width)));
-                        msg.textContent=symbol+' · '+id+' · '+strand+' strand'+(width>windowLimit?' · 50 kb around TSS':'');
+                        draw(width>windowLimit ? bounded(chrom,tss-25000,50000) :
+                            bounded(chrom,start-500,Math.max(2000,width)), true, symbol || id);
+                        if (validShare) msg.textContent=symbol+' · '+id+' · '+strand+' strand'+(width>windowLimit?' · 50 kb around TSS':'');
                     };
                     if (found.length===1) pick(found[0]);
                     else {
@@ -486,8 +499,21 @@
         function changeTrack() {
             peerNotice.textContent='';
             if (selectedPrimary!==library.value) refreshPeers(peer.value);
-            if (!validShare) return;
-            if (!hasLoaded) return draw(locus);
+            if (!validShare) {
+                const updated = new URL(location.href);
+                updated.searchParams.set('sample',library.value);
+                history.replaceState(history.state,'',updated);
+                if (recoverLibrary && library.value) {
+                    recoverLibrary=false;
+                    if (linkedGene && !interval) {
+                        locusControl.value=linkedGene;
+                        return showGene(linkedGene,++lookupSerial);
+                    }
+                    return draw(locus,true,locusGene);
+                }
+                return;
+            }
+            if (!hasLoaded) return draw(locus,true,locusGene);
             syncLocus(true);
             loadTrack();
         }
@@ -496,25 +522,36 @@
         form.insertBefore(peerField,submit);
         navigation.append(bookmark);
         regionCard.append(form,navigation,msg,peerNotice,note('Coordinates use 0-based, half-open intervals.'),track);
-        updateStates = window.mountChromatinStates?.(regionCard, {assembly:exp.assembly, signal, interval:() => locus, table});
+        updateStates = window.mountChromatinStates?.(regionCard, {assembly:exp.assembly, signal, interval:() => validShare ? locus : null, table});
         const params=new URLSearchParams(location.search);
-        const keys=['sample','chrom','start','end'];
-        const shared=keys.some(key=>params.has(key));
-        let validShare=true;
-        if (shared) {
+        const keys=['sample','assembly','chrom','start','end','gene'];
+        const interval=['chrom','start','end'].some(key=>params.has(key));
+        const linkedGene=params.get('gene')?.trim() || '';
+        const requestedBuild=params.get('assembly');
+        const matchesBuild=!requestedBuild || requestedBuild===exp.assembly ||
+            ({hg38:'GRCh38',mm10:'GRCm38'})[requestedBuild]===exp.assembly;
+        let validShare=true, recoverLibrary=false;
+        if (keys.some(key=>params.has(key))) {
             const libraryId=params.get('sample');
-            const interval=keys.slice(1).some(key=>params.has(key));
             const candidate=interval ? {chrom:params.get('chrom'),start:Number(params.get('start')),end:Number(params.get('end'))} : locus;
-            validShare=keys.every(key=>params.getAll(key).length<=1) && (libraryId===null || exp.replicates.includes(libraryId)) &&
+            const validLibrary=libraryId===null ||
+                (params.getAll('sample').length===1 && exp.replicates.includes(libraryId));
+            const validLocus=matchesBuild && keys.every(key=>key==='sample' || params.getAll(key).length<=1) &&
+                (!linkedGene || /^[^:\s]{1,100}$/.test(linkedGene)) &&
                 (!interval || ['start','end'].every(key=>/^\d+$/.test(params.get(key) ?? ''))) && fits(candidate);
-            if (validShare) {
+            if (validLocus) {
                 locus=candidate;
-                if (libraryId!==null) library.value=libraryId;
-            } else {
-                msg.textContent='The linked library or interval is unavailable for this experiment. Choose a library and enter a valid interval.';
+                locusGene=linkedGene;
+            }
+            if (libraryId!==null) library.value=validLibrary ? libraryId : '';
+            recoverLibrary=validLocus && !validLibrary;
+            validShare=validLocus && validLibrary;
+            if (!validShare) {
+                msg.textContent=matchesBuild ?
+                    'The linked library or interval is unavailable for this experiment. Choose a library and enter a valid interval.' :
+                    'The linked assembly does not match '+exp.assembly+'. No coordinates were transferred. Enter a gene or interval for this assembly.';
                 bookmark.hidden=true;
-                if (libraryId!==null) library.value=exp.replicates.includes(libraryId)?libraryId:'';
-                locusControl.value=interval ? (params.get('chrom') || '')+':'+(params.get('start') || '')+'-'+(params.get('end') || '') : '';
+                locusControl.value=matchesBuild && interval ? (params.get('chrom') || '')+':'+(params.get('start') || '')+'-'+(params.get('end') || '') : '';
             }
         }
         const requestedPeers=params.getAll(pairKey);
@@ -522,7 +559,13 @@
         if (validShare && requestedPeers.length && !peer.value) {
             peerNotice.textContent='The linked comparison is unavailable or incompatible. Only the primary track is shown.';
         }
-        if (validShare) {
+        // Never display the example interval while a linked gene is resolving.
+        if (validShare && linkedGene && !interval) {
+            validShare=false;
+            bookmark.hidden=true;
+            locusControl.value=linkedGene;
+            showGene(linkedGene,++lookupSerial);
+        } else if (validShare) {
             locusControl.value = locus.chrom+':'+locus.start+'-'+locus.end;
             syncLocus(false);
             updateAnnotations?.(locus);
@@ -530,7 +573,7 @@
         const view = new IntersectionObserver(entries=>{
             if (entries.some(entry=>entry.isIntersecting)) {
                 view.disconnect();
-                if (validShare && !hasLoaded && !signal?.aborted) draw(locus,false);
+                if (validShare && !hasLoaded && !signal?.aborted) draw(locus,false,locusGene);
             }
         },{rootMargin:'80px'});
         view.observe(regionCard);

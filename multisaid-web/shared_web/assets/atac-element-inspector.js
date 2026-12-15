@@ -44,7 +44,7 @@ window.createAtacElementInspector = function ({onSelect}) {
         const measures = node('dl');
         measures.append(metric('Fragment endpoints', count(row.insertions?.[index])),
             metric('Endpoints per million', rateText), metric('Assigned cCRE insertions', count(denominator)));
-        card.append(node('h4', library.accession), node('p', library.study), measures);
+        card.append(node('h4', window.atacSources.label(library)), node('p', library.study), measures);
         return card;
     }
 

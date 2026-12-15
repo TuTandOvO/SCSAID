@@ -76,8 +76,82 @@
     }
     function backHref() {
         const dest = new URL(url);
-        dest.searchParams.delete('dataset'); dest.searchParams.delete('locus'); dest.hash='';
+        for (const key of [...dest.searchParams.keys()]) {
+            if (key.startsWith('wg.') || ['dataset','locus','depth','chrom','start','end','gene'].includes(key))
+                dest.searchParams.delete(key);
+        }
+        dest.hash='';
         return dest.pathname+dest.search;
+    }
+    // The corrected single-CpG query and the original 10 kb track can be
+    // inspected independently. Keep both windows when sharing either one.
+    function queryState(r, panel) {
+        const current = new URL(location.href);
+        const params = current.searchParams;
+        const assembly = params.get('assembly');
+        const alias = {GRCh38:'hg38', GRCm38:'mm10'}[r.reference];
+        const bounds = ['chrom','start','end'];
+        if (assembly && assembly !== r.reference && assembly !== alias) {
+            panel.append(status('The link specifies '+assembly+' but this library uses '+r.reference+
+                '. The linked queries were not applied. Showing this library’s defaults.'));
+            for (const key of [...params.keys()]) {
+                if (key.startsWith('wg.') || [...bounds,'gene','locus','depth'].includes(key)) params.delete(key);
+            }
+            params.set('assembly',r.reference);
+        }
+        const region = bounds.some(key=>params.has(key))
+            ? params.get('chrom')+':'+params.get('start')+'-'+params.get('end') : '';
+        const requested = params.get('locus') || region;
+        const windows = {};
+        const listeners = new Set();
+        let search = location.search;
+        function update(changes, section) {
+            for (const [key,value] of Object.entries(changes)) {
+                if (value === '' || value == null) params.delete(key);
+                else params.set(key,value);
+            }
+            current.hash = section || location.hash;
+            if (current.href !== location.href) history.replaceState(history.state,'',current);
+            search = location.search;
+            for (const listener of listeners) listener();
+        }
+        // History entries for earlier in-page anchors may carry previous filters.
+        window.addEventListener('popstate',()=>{
+            if (location.search !== search) location.reload();
+        },{signal});
+        function locate(target, key, locus) {
+            const other = key === 'track' ? 'sites' : 'track';
+            target.set('locus',locus);
+            target.delete('wg.'+key);
+            if (windows[other] && windows[other] !== locus) target.set('wg.'+other,windows[other]);
+            else target.delete('wg.'+other);
+            const match = /^([\w.-]+):(\d+)-(\d+)$/.exec(locus);
+            if (match) bounds.forEach((name,i)=>target.set(name,match[i+1]));
+        }
+        return {
+            params, update,
+            init(key, fallback) {
+                windows[key] = params.get('wg.'+key) || requested || fallback;
+                for (const listener of listeners) listener();
+                return windows[key];
+            },
+            save(key, locus, changes, section) {
+                windows[key] = locus;
+                locate(params,key,locus);
+                update(changes,section);
+            },
+            share(key, locus, hash) {
+                const target = new URL(current);
+                locate(target.searchParams,key,locus);
+                target.hash = hash;
+                return target;
+            },
+            listen(fn) {
+                listeners.add(fn);
+                fn();
+                return () => listeners.delete(fn);
+            }
+        };
     }
     function facts(rows, cls) {
         const dl = node('dl',null,cls);
@@ -183,13 +257,19 @@
             window.addEventListener('scroll',update,{passive:true,signal});
             window.addEventListener('resize',update,{passive:true,signal});
             highlight();
-            await window.renderWgbsAnalysis({r,panels,catalog,masks,signal,read,node,link,status,release});
+            const state=queryState(r,panels.genome);
+            await window.renderWgbsAnalysis({r,panels,catalog,masks,signal,read,node,link,status,release,state});
             {
                 try {
-                    const internal = await import('/assets/wgbs-internal.js?v=20261215-study');
-                    await internal.mount({r,panels,signal,node});
+                    const internal = await import('/assets/wgbs-internal.js?v=20261215-query1');
+                    await internal.mount({r,panels,signal,node,state});
                 } catch (error) {
-                    if (!signal.aborted) qc.append(status('Corrected WGBS results are unavailable. Original QC panels remain usable.'));
+                    if (!signal.aborted) {
+                        qc.append(status('Corrected WGBS results are unavailable. Original QC panels remain usable.'));
+                        for (const key of ['genome','landscape','genes','differential','enrichment']) {
+                            panels[key].append(status('Corrected results could not be loaded. Reload to retry.'));
+                        }
+                    }
                 }
             }
             const initial=document.getElementById(location.hash.slice(1));

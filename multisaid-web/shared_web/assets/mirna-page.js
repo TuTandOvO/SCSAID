@@ -10,6 +10,17 @@
     targets: 'Targets & Enrichment', 'cross-study': 'Cross-study Evidence', studies: 'Study Index',
   };
   const studyTabs = ['expression','differential','targets'];
+  // Sample links also carry browser filters. Only accept unambiguous controls
+  // for the named analysis. Shared names (e.g. q, condition) use mr.<tab>.*.
+  const sampleTabParams = {
+    expression: ['mirna','layer','scale','search','group','color','top'],
+    differential: ['mirna','reverse','fold','show','sign','search'],
+    targets: ['reference','direction','evidence','gene','mirnas','score','picked','collection',
+      'term','termSearch','qcut','zoom','termZoom'],
+    'cross-study': ['analysis','axis','search','focus','picked','term','mirnas','gene',
+      'termSearch','qcut','wound','metric','family','cutoff','needle','start','edge','zoom','termZoom'],
+    studies: ['profiles','search','topic','available'],
+  };
   const anchor = tab => tab === 'expression' ? 'study-expression' : tab;
   const entry = url => url.searchParams.get('tab');
   const sampleID = url => url.searchParams.get('dataset');
@@ -205,6 +216,7 @@
       if (!Object.keys(state.get(key)).length) dest.searchParams.set(prefix + 'reset','1');
     }
     function paint(key) {
+      work.setAttribute('aria-busy','true');
       const view = views.get(key);
       view.snapshot = JSON.stringify(state.get(key));
       const pending = view.render();
@@ -229,10 +241,18 @@
         studyOverview(next.study);
         if (reason === 'study') next = defaults(key,next.study);
       }
-      if (reason === 'contrast' && (key === 'targets' || key === 'differential')) {
+      if (key === 'targets' || key === 'differential') {
         const other = key === 'targets' ? 'differential' : 'targets';
-        state.set(other,{study:next.study,contrast:next.contrast});
-        affected.add(other);
+        const linked = state.get(other);
+        // Reference targets are independent of DE. Remember the reviewed contrast
+        // when following a feature link, then restore it on returning to the set.
+        if (linked.study === next.study && !next.contrast && linked.contrast && reason !== 'reset-section')
+          next.contrast = linked.contrast;
+        if (reason === 'contrast' || reason === 'reset-section' ||
+            (reason === 'link' && next.contrast !== linked.contrast)) {
+          state.set(other,{study:next.study,contrast:next.contrast});
+          affected.add(other);
+        }
       }
       state.set(key,next);
       for (const name of affected) save(name,dest);
@@ -248,7 +268,8 @@
       const old = state.get(key);
       if (!old) return;
       const study = query.study || old.study;
-      const next = key === 'studies' ? {...old,...query} : {...defaults(key,study),...query};
+      const next = key === 'studies' || (key === 'differential' && study === old.study && !query.contrast)
+        ? {...old,...query} : {...defaults(key,study),...query};
       if (key === 'expression' && study === old.study && !query.sample && old.sample)
         Object.assign(next,{sample:old.sample,layer:old.layer});
       update(key,next,false,'link',target.hash.slice(1) || anchor(key));
@@ -272,12 +293,14 @@
       }
       for (const key of sections) {
         const values = defaults(key,series);
-        if (!isSample && key === tab) {
+        if (key === tab) {
           for (const [name,value] of input) {
+            if (isSample && !sampleTabParams[key].includes(name)) continue;
             if (!name.startsWith('mr.') && !['tab','dataset','v'].includes(name)) values[name] = value;
           }
         }
-        if (['targets','differential'].includes(key) && !isSample && input.has('contrast')) values.contrast = input.get('contrast');
+        if (['targets','differential'].includes(key) && input.has('contrast') &&
+            (!isSample || Object.hasOwn(titles,tab))) values.contrast = input.get('contrast');
         initial.set(key,values);
       }
       restore(url);
@@ -350,7 +373,8 @@
     }
     event.preventDefault();
     if (active.page && Object.hasOwn(titles,entry(target)) && !sampleID(target)) active.page.open(target);
-    else if (active.page && sampleID(target) && !target.searchParams.has('profilePeer')) openSample(sampleID(target));
+    else if (active.page && sampleID(target) && !entry(target) && !target.searchParams.has('profilePeer'))
+      openSample(sampleID(target));
     else visit(target);
   });
   const search = find('inventory-find-dataset');

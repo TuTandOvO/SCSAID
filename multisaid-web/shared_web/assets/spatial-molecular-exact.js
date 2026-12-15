@@ -28,7 +28,8 @@
           : Number((+x).toPrecision(4)).toString()
       : '—';
   const first = (r, ...keys) => keys.map((k) => r?.[k]).find((x) => x != null && x !== '');
-  const gene = (r) => first(r, 'gene', 'symbol', 'feature', 'feature_id');
+  const gene = (r) => first(r, 'gene', 'gene_name', 'symbol', 'feature', 'gene_id', 'feature_id');
+  const marker = window.STMeasure.marker;
   const fdr = (r) => first(r, 'fdr_bh', 'FDR', 'padj', 'q_value', 'BH');
   const moran = (r) => first(r, 'moran_i', 'morans_I', 'Moran_I');
   const pretty = (s) =>
@@ -100,10 +101,8 @@
       for (const key of ['method', 'analysis_denominator', 'limitations', 'status'])
         if (f[key]) note(d, window.STReview.english(f[key]));
     d.insertAdjacentHTML('beforeend', window.STReview.referenceNote(name));
-    note(
-      d,
-      'Original scientific review: HOLD. Interpret the recorded design, evidence and coverage for this result.',
-    );
+    if (ctx.meta.review_status)
+      note(d, 'Original scientific review: ' + ctx.meta.review_status + '. Interpret the recorded design, evidence and coverage for this result.');
     return d;
   }
   const describe = (s) => {
@@ -117,7 +116,7 @@
       window.STReview.samples.map((s) => [s.id, describe(s)]),
       ctx.id,
     );
-    e.onchange = () => window.STReview.switchSample(e.value);
+    e.onchange = () => window.STReview.switchSample(e.value, p.closest('.st-analysis-section')?.id);
     return e;
   }
   const raw = (p, sig) => window.STReview.api(p, sig);
@@ -801,8 +800,7 @@
   }
   async function deg(root, ctx) {
     const candidates = window.STReview.samples.filter((s) => s.available.includes('DEG'));
-    const own = candidates.some((s) => s.id === ctx.id),
-      fallback = candidates.find((s) => s.id === 'human:GSE314158:CosMx_TMA2') || candidates[0];
+    const own = candidates.some((s) => s.id === ctx.id);
     if (!candidates.length) return warn(root, 'No eligible comparisons.');
     el(root, 'h2', '', 'Differential Expression by Study');
     descriptiveEffects(root, ctx);
@@ -813,8 +811,9 @@
       cohort = select(
         tools,
         'Study / Cohort',
-        candidates.map((s) => [s.id, s.id.split(':').slice(1).join(' · ') + ' · ' + s.platform]),
-        own ? ctx.id : fallback.id,
+        [...(own ? [] : [['', 'Choose a separate cohort…']]),
+          ...candidates.map((s) => [s.id, s.id.split(':').slice(1).join(' · ') + ' · ' + s.platform])],
+        own ? ctx.id : '',
       );
     const comparison = select(tools, 'Comparison', []),
       search = input(tools, 'Gene Search', 'KRT14, COL1A1…', () => paint());
@@ -844,6 +843,7 @@
         'log2FC',
         'log2_fold_change',
         'mean_difference_log2',
+        'difference_log2CPM',
         'difference_log2_1p_cp10k',
         'difference',
       );
@@ -923,6 +923,11 @@
             (direction.value === 'All' || names[group(r)] === direction.value),
         );
       const tested = rows.some((r) => valid(fdr(r)));
+      plot.hidden = result.hidden = false;
+      direction.disabled = !tested;
+      direction.parentElement.hidden = !tested;
+      cutoff.parentElement.hidden = effect.parentElement.hidden = !tested;
+      result.firstChild.textContent = tested ? 'DEG Table' : 'Descriptive effects by gene';
       cutoff.disabled = !tested;
       effect.disabled = !tested;
       summary.replaceChildren();
@@ -995,10 +1000,13 @@
         matched,
         [
           ['Gene', gene],
-          ['Effect', fc, fmt],
-          ['P', (r) => first(r, 'P', 'PValue', 'p'), fmt],
-          ['Adjusted P', fdr, fmt],
-          ['Regulation', (r) => names[group(r)]],
+          [rows[0].difference_log2CPM != null ? 'Difference in log2 CPM' :
+            rows[0].mean_difference_log2 != null ? 'Mean log2 difference' : 'Effect', fc, fmt],
+          ...(tested ? [
+            ['P', (r) => first(r, 'P', 'PValue', 'p'), probability],
+            ['Adjusted P', fdr, probability],
+            ['Regulation', (r) => names[group(r)]],
+          ] : []),
         ],
         choose,
         null,
@@ -1014,6 +1022,8 @@
     }
     function clearComparison() {
       rows = [];
+      plot.hidden = result.hidden = true;
+      direction.value = 'All';
       for (const element of [summary, chartBox, hover, list, key, save, detail, extra]) element.replaceChildren();
       plot.firstChild.textContent = 'Volcano Plot';
     }
@@ -1054,6 +1064,16 @@
       method.replaceChildren();
       comparison.replaceChildren();
       comparison.disabled = true;
+      for (const control of [comparison, search, cutoff, effect]) control.parentElement.hidden = !id;
+      if (!id) {
+        const record = ctx.meta.features.find(f => f.feature === 'DEG');
+        const reason = record?.status === 'provisional_only'
+          ? 'Pairing is provisional. An independent donor comparison is not confirmed.'
+          : 'The study design does not support an indexed differential comparison for this sample.';
+        note(method, ctx.id + ' · ' + reason + ' Select another cohort explicitly to inspect its results.');
+        methods(method, ctx, 'DEG');
+        return;
+      }
       summary.textContent = 'Loading study…';
       const finish = id === ctx.id ? undefined :
         window.MultiSAIDLoading?.start('Loading the comparison study…', { signal: ctx.signal });
@@ -1104,7 +1124,7 @@
     if (!archive) return warn(panel, 'No archived enrichment for this sample.');
     const tools = div(panel, 'sg-controls'),
       ont = select(tools, 'Ontology', ['ALL', 'BP', 'CC', 'MF'], 'ALL', update),
-      cutoff = select(tools, 'GO FDR cutoff', [0.001, 0.01, 0.05, 0.1, 1], 0.05, update),
+      cutoff = select(tools, 'GO FDR cutoff', [0.001, 0.01, 0.05, 0.1, 1, ['all', 'All archived terms']], 0.05, update),
       top = select(tools, 'Top N Terms', [10, 15, 20, 30], 15, update);
     let timer,
       epoch = 0;
@@ -1137,7 +1157,7 @@
     async function update(e, offset = 0) {
       const n = ++epoch;
       const filters = {
-        fdr: cutoff.value,
+        ...(cutoff.value === 'all' ? {} : {fdr: cutoff.value}),
         q: search.value.trim(),
         f_ontology: ont.value === 'ALL' ? '' : ont.value,
         offset,
@@ -1149,7 +1169,8 @@
         if (n !== epoch || ctx.signal.aborted) return;
         visible = d.rows;
         detail.replaceChildren();
-        note(detail, 'Select a GO term in the plot or results table to inspect its linked genes.');
+        net.hidden = !d.count;
+        if (d.count) note(detail, 'Select a GO term in the plot or results table to inspect its linked genes.');
         if (!offset) {
           plot.replaceChildren();
           legend.replaceChildren();
@@ -1198,11 +1219,25 @@
               svg(icon, 'circle', { cx: 16, cy: 16, r: radius(n), fill: '#987aae' });
               label(icon, 35, 21, n);
             }
-          } else note(plot, 'No terms meet these filters.');
+          } else {
+            plotted = [];
+            const filtered = filters.q || filters.f_ontology;
+            const msg = !filtered && filters.fdr
+              ? 'No GO terms pass the selected FDR cutoff (' + filters.fdr + ').'
+              : filtered ? 'No archived GO terms match these filters.' : 'The archived GO table contains no terms.';
+            note(plot, msg);
+            if (filters.fdr || filtered) btn(plot, 'View all archived terms', () => {
+              search.value = '';
+              ont.value = 'ALL';
+              cutoff.value = 'all';
+              update();
+            });
+          }
         }
         status.textContent =
           d.count +
-          ' matching terms. GO uses the archived gene set and background. SVG table filters do not change this analysis.';
+          (filters.fdr ? ' matching terms. ' : ' terms without FDR filtering. Check adjusted P values before interpretation. ') +
+          'GO uses the archived gene set and background. SVG table filters do not change this analysis.';
         gridTable(
           list,
           d.rows,
@@ -1212,11 +1247,13 @@
             ['Ontology', 'ontology'],
             ['Hits', 'hit_n'],
             ['Background', 'background_n'],
-            ['Adjusted P', fdr, fmt],
+            ['Adjusted P', fdr, probability],
           ],
           choose,
         );
         nav.replaceChildren();
+        list.hidden = !d.count;
+        if (!d.count) return;
         btn(nav, 'Previous', () => update(null, offset - 100)).disabled = !offset;
         el(nav, 'span', '', d.count ? offset + 1 + '–' + (offset + d.rows.length) : '0');
         btn(nav, 'Next', () => update(null, offset + 100)).disabled = offset + 100 >= d.count;
@@ -1305,7 +1342,7 @@
     rows = records;
     ready = true;
     rows.sort((r, s) => cmp(moran(s), moran(r)));
-    let selected = null,
+    let selected = null, filteredRows = [],
       ticket = 0,
       region = null,
       regions = [],
@@ -1403,6 +1440,7 @@
         rows.length +
         ' candidates.' +
         (path ? '' : ' Search affects the table only.');
+      filteredRows = shown;
       if (!shown.includes(selected)) choose(shown[0] || rows[0]);
       if (!shown.length) count.textContent += ' The map shows the leading unfiltered candidate.';
       gridTable(
@@ -1411,7 +1449,7 @@
         [
           [path ? 'Pathway Name' : 'Gene', (r) => pretty(key(r))],
           ['Moran’s I', moran, fmt],
-          path ? ['Gene Count', (r) => r.detected_members] : ['Adjusted P', fdr, fmt],
+          path ? ['Gene Count', (r) => r.detected_members] : ['Adjusted P', fdr, probability],
         ],
         choose,
         selected,
@@ -1457,7 +1495,7 @@
       const h = div(panel);
       regions = await ctx.all('Region means');
       redrawHeat = () => {
-        const names = rows
+        const names = filteredRows
           .filter((r) => regions.some((x) => x.pathway === r.pathway))
           .slice(0, +top.value)
           .map(key);
@@ -1501,7 +1539,11 @@
     const values = layer(a, 'domain'),
       n = counts(values),
       keys = [...n.keys()].sort(cmp),
-      group = (r) => first(r, 'domain', 'internal_domain');
+      group = (r) => marker(r).domain;
+    const cp10k = rows.some(r => r.mean_CP10k_in != null);
+    const detections = rows.some(r => valid(marker(r).detected));
+    const metric = cp10k ? 'Mean CP10k in domain' : rows.some(r => r.target_mean != null)
+      ? 'Mean log-normalized expression in domain' : 'Mean expression in domain';
     if (!keys.length) return warn(root, 'No spatial domain labels on this observation axis.');
     const pair = div(root, 'dm-top'),
       left = card(pair, 'dm', 'Spatial Domain Map'),
@@ -1524,7 +1566,9 @@
       matrix = div(plot),
       legend = note(
         plot,
-        'Dot area indicates detection where recorded. Blank cells have no archived marker value.',
+        (detections ? 'Dot size indicates the recorded detection fraction.' :
+          'Dot size is constant because detection fractions were not reported.') +
+          ' Color shows ' + metric.toLowerCase() + '. Blank cells have no archived marker value.',
       );
     const open = genePanel(ctx, div(root));
     let current;
@@ -1561,12 +1605,12 @@
         list,
         local,
         [
-          ['Rank', 'rank'],
+          ...(rows.some(r => r.rank != null) ? [['Rank', 'rank']] : []),
           ['Gene', gene],
-          ['Mean in', 'mean_in', fmt],
-          ['Mean out', 'mean_out', fmt],
-          ['Difference', 'difference', fmt],
-          ['Detected', 'fraction_detected_in', fmt],
+          [cp10k ? 'CP10k in' : 'Mean in', r => marker(r).mean, fmt],
+          [cp10k ? 'CP10k out' : 'Mean out', r => marker(r).other, fmt],
+          [cp10k ? 'log2 ratio (mean CP10k + 1)' : 'Difference', r => marker(r).effect, fmt],
+          ...(detections ? [['Detected', r => marker(r).detected, fmt]] : []),
         ],
         (r) => open(gene(r)),
       );
@@ -1582,12 +1626,12 @@
         names,
         group,
         gene,
-        (r) => first(r, 'mean_in', 'difference'),
+        (r) => marker(r).mean,
         (r) => {
           choose(group(r));
           open(gene(r));
         },
-        { dot: (r) => r.fraction_detected_in ?? 0.35, title: 'Mean expression in domain where available' },
+        { dot: (r) => marker(r).detected ?? 0.35, title: metric },
       );
     }
     choose(keys[0]);
@@ -1622,7 +1666,10 @@
     const tools = div(root, 'nc-tools');
     sample(tools, ctx, 'Sample');
     methods(root, ctx, 'Niche Discovery', 'Methodology & interpretation', true);
-    if (!ctx.entry('Niche Discovery')) return warn(root, 'No applicable niche assignment for this sample.');
+    if (!ctx.entry('Niche Discovery')) {
+      const reason = ctx.meta.features.find(f => f.feature === 'Niche Discovery')?.limitations;
+      return warn(root, 'No applicable niche assignment for this sample.' + (reason ? ' ' + window.STReview.english(reason) : ''));
+    }
     const a = await geometry(ctx),
       values = layer(a, 'niche'),
       keys = unique(values).sort(cmp);
@@ -1766,7 +1813,10 @@
       scatter = div(side),
       open = genePanel(ctx, div(root));
     const entry = ctx.entry('Niche markers') || ctx.entry('Markers');
-    if (!entry) return note(list, 'No archived niche marker ranking.');
+    if (!entry) {
+      side.hidden = toolbar.hidden = true;
+      return note(list, 'Niche assignments are available without a separate marker ranking for this sample.');
+    }
     const markers = await ctx.all(entry),
       groups = unique(markers.map((r) => r.marker_group));
     const type = groups.length

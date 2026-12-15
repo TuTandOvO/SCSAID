@@ -64,11 +64,16 @@
         async function refresh() {
             if (!panel.open || !catalog || signal?.aborted) return;
             request?.abort();
+            const locus = interval();
+            if (!locus) {
+                status.textContent = "Choose a valid GRCh38 interval to inspect reference states.";
+                output.replaceChildren();
+                return;
+            }
             const controller = new AbortController();
             request = controller;
             const abort = () => controller.abort();
             signal?.addEventListener("abort", abort, {once: true});
-            const locus = interval();
             const track = selector.value;
             const reference = catalog.tracks.find(option => option.id === track);
             const args = new URLSearchParams({assembly, track, ...locus});

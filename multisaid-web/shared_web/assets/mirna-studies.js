@@ -220,6 +220,7 @@ window.createMirnaSection = function ({tab, work, read, params, update, signal})
       study: 'layer sample scale contrast mirna condition direction mirnas offset gene picked term',
       layer: 'sample scale mirna condition',
       condition: 'sample',
+      search: 'mirna',
       contrast: 'mirna direction mirnas gene picked term offset',
       direction: 'mirnas picked term offset',
       evidence: 'score picked term offset',
@@ -669,7 +670,7 @@ window.createMirnaSection = function ({tab, work, read, params, update, signal})
     const ranked = data.rows
       .filter((r) => byName(r, p.search || ''))
       .sort((a, b) => (b.values[focus.i] ?? -Infinity) - (a.values[focus.i] ?? -Infinity));
-    const chosen = ranked.find((r) => exact(r, p.mirna)) || ranked[0];
+    const chosen = p.mirna ? ranked.find((r) => exact(r, p.mirna)) : ranked[0];
     const matrix = ranked.map((r) => ({
       id: r.id,
       name: r.name,
@@ -690,13 +691,16 @@ window.createMirnaSection = function ({tab, work, read, params, update, signal})
             ? ['name', 'accession', 'value']
             : ['name', 'accession', 'id', 'value'],
           labels: { value: focus.gsm },
-          active: (r) => r.id === chosen.id,
+          active: (r) => r.id === chosen?.id,
           render: { name: (r) => action('mirna', r.id, r.name) },
         },
       );
       $('mr-matrix-export').disabled = !matrix.length;
       $('mr-matrix-export').onclick = () => csv(id + '-' + (p.scale || 'source'), matrix);
     });
+    if (p.mirna && !chosen)
+      html += empty('No exact match for ' + esc(p.mirna) +
+        ' in this selection. Choose an expression matrix row to show its profile and heatmap.');
     if (chosen) {
       const groups = unique(samples.map((s) => s.condition));
       const identifiers = (chosen.accession || '').split(/[,;] */).filter((k) => /^MIMAT\d+$/.test(k));
@@ -742,9 +746,6 @@ window.createMirnaSection = function ({tab, work, read, params, update, signal})
         X = (v) => labelX + ((plotWidth - labelX - 83) * (v - min)) / (max - min);
       html += panel(
         'Expression profile',
-        (p.mirna && !exact(chosen, p.mirna)
-          ? empty('The requested feature does not match this selection. Showing the first matching row.')
-          : '') +
           '<h3>' +
           esc(chosen.name) +
           '</h3>' +
@@ -995,7 +996,9 @@ window.createMirnaSection = function ({tab, work, read, params, update, signal})
           (!p.sign || (p.sign === 'up' ? num(r.effect) && r.effect > 0 : num(r.effect) && r.effect < 0)),
       )
       .sort((a, b) => (a.q ?? 2) - (b.q ?? 2));
-    const selected = filtered.find((r) => String(r.index) === p.mirna || exact(r, p.mirna)) || filtered[0];
+    const selected = p.mirna
+      ? filtered.find((r) => String(r.index) === p.mirna || exact(r, p.mirna))
+      : filtered[0];
     const Y = (v) => -Math.log10(Math.max(1e-300, v));
     const points = filtered
       .filter((r) => num(r.q) && num(r.effect))
@@ -1008,7 +1011,8 @@ window.createMirnaSection = function ({tab, work, read, params, update, signal})
         attr: set('mirna', r.index),
       }));
     const hit = filtered.filter(pass);
-    let detail = '';
+    let detail = p.mirna && !selected
+      ? empty('The requested feature is not in these results. Select a row to inspect it.') : '';
     if (selected) {
       const direction = selected.effect * sign > 0 ? 'up' : 'down';
       const accessions = (selected.accession || '').split(/[,;] */).filter((x) => /^MIMAT\d+$/.test(x));

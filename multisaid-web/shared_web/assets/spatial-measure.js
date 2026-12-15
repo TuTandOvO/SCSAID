@@ -100,5 +100,16 @@ window.STMeasure = (() => {
     }
     return {color,legend};
   }
-  return {number,probability,isProbability,scale,unit};
+  // Field aliases are for display. Preserve the measured scale and raw export columns.
+  function marker(r) {
+    return {
+      domain: r.domain ?? r.internal_domain,
+      gene: r.gene || r.gene_name || r.symbol || r.gene_id || r.feature,
+      mean: r.mean_in ?? r.target_mean ?? r.mean_CP10k_in,
+      other: r.mean_out ?? r.other_mean ?? r.mean_CP10k_other,
+      effect: r.difference ?? r.mean_log_normalized_difference ?? r.log2_ratio_mean_CP10k_plus1,
+      detected: r.fraction_detected_in ?? r.detection_frac_in,
+    };
+  }
+  return {number,probability,isProbability,scale,unit,marker};
 })();

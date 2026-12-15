@@ -952,6 +952,7 @@
       try {
         const url = new URL(location.href);
         url.searchParams.set('gene', gene);
+        url.searchParams.set('layer', 'gene');
         history.replaceState(history.state, '', url);
         document.dispatchEvent(new CustomEvent('multisaid:spatial-feature', { detail: { gene } }));
         // Read each sample once. Commit the vectors together so a superseded
@@ -1000,7 +1001,8 @@
           const desired = input.value.trim() || c.gene;
           const row = panel.find((a) => a.some((x) => x.toLowerCase() === desired.toLowerCase()));
           const current =
-            row?.[0] || (!selections.length && ['Krt14', 'KRT14'].includes(desired) ? panel[0][0] : desired);
+            row?.[0] || (!new URL(location.href).searchParams.has('gene') && !selections.length &&
+              ['Krt14', 'KRT14'].includes(desired) ? panel[0][0] : desired);
           const select = document.createElement('select');
           select.className = 'sx-panel';
           select.setAttribute('aria-label', 'Measured gene');
@@ -1029,7 +1031,7 @@
             const alias = input.value.trim().toLowerCase();
             select.value = panel.find((a) => a.some((x) => x.toLowerCase() === alias))?.[0] || '';
           });
-          if (!row && current !== desired) render(current);
+          if (!row && current !== desired) change(current);
         })
         .catch(() => {});
     }

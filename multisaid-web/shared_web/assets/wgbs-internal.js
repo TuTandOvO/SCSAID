@@ -1,5 +1,5 @@
 // Use the same archived measurements on both sites.
-export async function mount({ r, panels, signal, node }) {
+export async function mount({ r, panels, signal, node, state }) {
   const assembly = { GRCm38: 'mm10', GRCh38: 'hg38', mm10: 'mm10', hg38: 'hg38' }[r.reference];
   const fmt = (n) =>
     n == null || n === '' || n === 'NA'
@@ -14,7 +14,7 @@ export async function mount({ r, panels, signal, node }) {
       : Number(n) > 0 && Number(n) < 0.001
         ? Number(n).toExponential(3)
         : fmt(n);
-  const query = new URL(location.href).searchParams;
+  const query = state.params;
   async function load(fields = {}) {
     const response = await fetch(
       '/api/review/wgbs/analysis?' + new URLSearchParams({ sample: r.sample, assembly, ...fields }),
@@ -29,7 +29,7 @@ export async function mount({ r, panels, signal, node }) {
     return response.json();
   }
   const data = await load();
-  if (data.sample.study !== r.study || data.sample.sample !== r.sample)
+  if (data.sample.study !== r.study || data.sample.sample !== r.sample || data.sample.assembly !== assembly)
     throw Error('Library identity mismatch');
   const note = (t) => node('p', t, 'wg-note');
   const row = () => node('div', null, 'wg-controls');
@@ -98,13 +98,6 @@ export async function mount({ r, panels, signal, node }) {
         const shortcut = node('a',label);
         shortcut.href = '#' + box.id;
         links.append(shortcut);
-      }
-    }
-    // Replace obsolete availability notices when the corresponding results load.
-    if (key === 'differential' || key === 'enrichment') {
-      for (const child of panels[key].querySelectorAll(':scope > .wg-card')) {
-        if (/no released replicate-aware|No validated DMR-derived/.test(child.textContent))
-          child.hidden = true;
       }
     }
     panels[key].querySelector('h2').after(box);
@@ -216,19 +209,63 @@ export async function mount({ r, panels, signal, node }) {
     no_covered_sites: 'No covered sites meet the depth threshold in this interval.',
     empty_filter: 'No rows match the current filters.',
   };
+  function restore(fields) {
+    for (const [name, input] of Object.entries(fields)) {
+      const value = query.get(name);
+      if (value == null || (input.options && ![...input.options].some(o => o.value === value))) continue;
+      input.value = value;
+    }
+  }
+  // Give differential and enrichment filters separate namespaces. Preserve the
+  // catalog's q, study and page even when all four panels are active.
+  function record(p, offset, section) {
+    const changes = {['wg.' + p.view + '.offset']: offset || null};
+    if (p.view === 'sites') {
+      changes.depth = p.depth;
+      state.save('sites', p.locus, changes, section);
+      return;
+    }
+    if (p.view === 'genes') changes.gene = p.q;
+    else for (const [k,v] of Object.entries(p)) {
+      if (k !== 'view') changes['wg.' + p.view + '.' + k] = v;
+    }
+    state.update(changes, section);
+  }
   function paged(box, name, params, render) {
     const out = node('div');
     out.setAttribute('aria-live', 'polite');
     box.append(out);
     let revision = 0;
-    async function show(offset = 0) {
+    async function show(offset = 0, linked = false) {
       const token = ++revision;
       const p = params();
+      const initial = token === 1, entryHash = location.hash;
+      if (initial) {
+        const saved = query.get('wg.' + p.view + '.offset');
+        if (/^\d{1,9}$/.test(saved)) offset = Number(saved);
+      }
       const finish = window.MultiSAIDLoading?.start('Loading methylation results…', { signal });
       out.replaceChildren(note('Loading…'));
       try {
+        if (p.view === 'sites') {
+          const match = /^([\w.-]+):(\d+)-(\d+)$/.exec(p.locus);
+          if (!match || !Object.hasOwn(data.sizes,match[1]) || +match[2] >= +match[3] || +match[3] > data.sizes[match[1]]) {
+            out.replaceChildren(note('Choose a primary chromosome and a valid 0-based interval within ' + assembly + '.'));
+            return;
+          }
+          if (+match[3] - +match[2] > 200000) {
+            out.replaceChildren(note('This interval exceeds the 200 kb single-CpG limit. Narrow the interval or inspect the first 200 kb.'),
+              button('Query first 200 kb', () => {
+                locus.value = match[1] + ':' + match[2] + '-' + (+match[2] + 200000);
+                siteForm.requestSubmit();
+              }));
+            return;
+          }
+        }
         const v = await load({ ...p, offset });
         if (token !== revision || signal.aborted) return;
+        if (offset && !v.rows?.length) return show(0, linked);
+        if (!initial) record(p, offset, linked || location.hash !== entryHash ? null : box.id);
         out.replaceChildren();
         if (v.credit) out.append(sourceNote(v));
         if (v.group) {
@@ -254,8 +291,9 @@ export async function mount({ r, panels, signal, node }) {
           return;
         }
         const bar = row(),
-          prev = button('Previous', () => show(offset - v.limit)),
-          next = button('Next', () => show(offset + v.limit));
+          page = delta => show(JSON.stringify(params()) === JSON.stringify(p) ? offset + delta : 0),
+          prev = button('Previous', () => page(-v.limit)),
+          next = button('Next', () => page(v.limit));
         prev.disabled = !offset;
         next.disabled = offset + v.limit >= v.total;
         bar.append(
@@ -311,8 +349,10 @@ export async function mount({ r, panels, signal, node }) {
   const site = card('genome', 'Single CpG query · corrected counts', 'sites');
   const legacy = document.querySelector('#genome input[name=interval]');
   const defaultLocus = assembly === 'mm10' ? 'chr1:3000000-3005000' : 'chr1:10000-15000';
-  const locus = input(query.get('locus') || defaultLocus),
-    depth = input(/^\d{1,5}$/.test(query.get('depth')) ? query.get('depth') : '1');
+  const locus = input(state.init('sites', defaultLocus)),
+    depth = input(query.get('depth') || '1');
+  locus.required = true;
+  depth.required = true;
   depth.type = 'number';
   depth.min = 1;
   depth.max = 100000;
@@ -334,11 +374,13 @@ export async function mount({ r, panels, signal, node }) {
     siteForm.append(
       button('Use current genome interval', () => {
         locus.value = legacy.value;
-        showSites();
+        locus.setCustomValidity('');
+        siteForm.requestSubmit();
       }),
     );
   const trackTools = row();
   const initialLocus = locus.value;
+  let detachLink;
   function move(shift, factor) {
     const match = /^([\w.-]+):(\d+)-(\d+)$/.exec(locus.value.trim().replaceAll(',', ''));
     if (!match || +match[3] <= +match[2]) {
@@ -347,7 +389,8 @@ export async function mount({ r, panels, signal, node }) {
       return;
     }
     const size = +match[3] - +match[2], next = Math.max(1, Math.min(200000, Math.round(size * factor)));
-    const start = Math.max(0, Math.round(+match[2] + size * (0.5 + shift) - next / 2));
+    const maximum = (data.sizes[match[1]] ?? Infinity) - next;
+    const start = Math.max(0, Math.min(maximum, Math.round(+match[2] + size * (0.5 + shift) - next / 2)));
     locus.value = match[1] + ':' + start + '-' + (start + next);
     siteForm.requestSubmit();
   }
@@ -410,9 +453,13 @@ export async function mount({ r, panels, signal, node }) {
           for(const mark of s.querySelectorAll('.'+cls)) mark.setAttribute('visibility',checked?'visible':'hidden');
         });
       }
-      const link=node('a','Link to this CpG interval'), target=new URL(location.href);
-      target.searchParams.set('locus',p.locus); target.searchParams.set('depth',p.depth);
-      target.hash='wg-private-sites';link.href=target.href;
+      const link=node('a','Link to this CpG interval');
+      detachLink?.();
+      detachLink = state.listen(() => {
+        const target = state.share('sites', p.locus, 'wg-private-sites');
+        target.searchParams.set('depth',p.depth);
+        link.href=target.href;
+      });
       settings.append(link);
       holder.append(s);
       focus(rows[0],false);
@@ -442,8 +489,8 @@ export async function mount({ r, panels, signal, node }) {
       legacy.value = locus.value;
       legacy.form.requestSubmit();
     }
-    location.hash = 'genome';
-    showSites();
+    location.hash = 'wg-private-sites';
+    siteForm.requestSubmit();
     site.scrollIntoView({ block: 'center' });
   }
   const tss = card('landscape', 'Transcription start sites · all annotated genes', 'tss');
@@ -598,6 +645,10 @@ export async function mount({ r, panels, signal, node }) {
     ]);
   const region = input('', 'chr1:3000000-3100000'),
     geneFilter = input('', 'Nearest symbol or linked ID');
+  restore({
+    'wg.diff.contrast': contrast, 'wg.diff.feature': feature, 'wg.diff.subset': subset,
+    'wg.diff.direction': direction, 'wg.diff.locus': region, 'wg.diff.q': geneFilter,
+  });
   const dForm = node('form', null, 'wg-controls'),
     summary = note('');
   dForm.append(
@@ -728,6 +779,11 @@ export async function mount({ r, panels, signal, node }) {
       ['all', 'All tested terms'],
     ]),
     term = input();
+  restore({
+    'wg.terms.contrast': eContrast, 'wg.terms.feature': eFeature, 'wg.terms.panel': panel,
+    'wg.terms.rule': rule, 'wg.terms.direction': dir, 'wg.terms.resource': resource,
+    'wg.terms.cutoff': cutoff, 'wg.terms.q': term,
+  });
   const eForm = node('form', null, 'wg-controls');
   for (const [label, el] of [
     ['Comparison', eContrast],
@@ -823,12 +879,12 @@ export async function mount({ r, panels, signal, node }) {
   );
   contrast.addEventListener('change', () => {
     eContrast.value = contrast.value;
-    showTerms();
+    showTerms(0, true);
   });
   feature.addEventListener('change', () => {
     if (feature.value !== 'block') {
       eFeature.value = feature.value;
-      showTerms();
+      showTerms(0, true);
     }
   });
   submit(dForm, 'Apply', showDiff);

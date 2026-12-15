@@ -16,6 +16,8 @@
     }
     const target = new URL(`/assays/spatial/${page}.html`, source);
     target.search = source.search;
+    if (!target.searchParams.has("dataset") && !target.searchParams.has("id") && target.searchParams.get("slide"))
+        target.searchParams.set("dataset", target.searchParams.get("slide"));
     target.hash = section;
     location.replace(target.href);
 })();

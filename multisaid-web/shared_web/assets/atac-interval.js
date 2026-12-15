@@ -74,7 +74,7 @@ window.createAtacIntervalRanking = function ({api, inspect, pageSize, maxOffset}
             cell.textContent=name;
             return cell;
         }));
-        const samples = context.libraries.map((r,i)=>(i?'B':'A')+' · '+r.accession+' · '+r.study+' · '+
+        const samples = context.libraries.map((r,i)=>(i?'B':'A')+' · '+window.atacSources.label(r)+' · '+r.study+' · '+
             integer.format(r.ccre_insertions)+' assigned insertions');
         get('rank-context').textContent = samples.join('  /  ')+'. '+context.catalog.registry+
             ' · '+context.catalog.assembly+' · '+context.catalog.candidate+' · Evidence only.';
@@ -155,10 +155,15 @@ window.createAtacIntervalRanking = function ({api, inspect, pageSize, maxOffset}
             header.push(...['accession','study','nuclei','assigned_insertions','raw','per_million'].map(k=>id+'_'+k));
         }
         if (libraries.length===2) header.push('A_minus_B_per_million');
+        for (const id of ['A','B'].slice(0,libraries.length)) header.push(id+'_atac_gsm',id+'_paired_matrix_gsm');
+        const sources=libraries.flatMap(lib=>{
+            const {atac,matrix}=window.atacSources.info(lib);
+            return [atac || '',matrix || ''];
+        });
         const lines=filtered.map(row=>[catalog.candidate,catalog.mode,catalog.registry,catalog.assembly,
             fields.chrom,fields.start,fields.end,row.element,row.start0,row.end0,row.classes,
             ...libraries.flatMap((lib,i)=>[lib.accession,lib.study,lib.nuclei,lib.ccre_insertions,row.insertions[i],row.rates[i]]),
-            ...(libraries.length===2?[row.delta]:[])]);
+            ...(libraries.length===2?[row.delta]:[]),...sources]);
         const field=v=>typeof v==='number'?String(v):String(v).replace(/[\t\n\r]/g,' ').replace(/^[=+@-]/,"'$&");
         const tsv=[header,...lines].map(line=>line.map(field).join('\t')).join('\n')+'\n';
         const link=document.createElement('a');

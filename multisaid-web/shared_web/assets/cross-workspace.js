@@ -90,12 +90,15 @@
     const [a,w,c] = await Promise.all([api(path+'atac/catalog'),api('/api/inventory/wgbs/datasets'),api(path+'chromatin/catalog')]);
     if (a.assembly!=='GRCh38') throw Error('The ATAC reference is incompatible.');
     for (const [id,list,def] of [
-      ['atac',a.libraries.map(x=>[x.accession,x.study+' · '+x.accession]),source.library],
+      ['atac',a.libraries.map(x=>[x.accession,x.study+' · '+window.atacSources.label(x)]),source.library],
       ['wgbs',w.rows.filter(x=>x.reference==='GRCh38'&&x.species==='human').map(x=>[x.sample,x.study+' · '+x.sample]),source.methylome],
       ['chip',c.experiments.filter(x=>x.species==='human'&&x.assembly==='GRCh38'&&x.study!=='GSE226425').map(x=>[x.id,x.target+' · '+x.study+' · '+x.replicates.join(', ')]),source.experiment],
     ]) {
       $(id).replaceChildren(...list.map(([v,label])=>new Option(label,v)));
-      if (list.some(([v])=>v===def)) $(id).value=def;
+      const chosen = initial.get({atac:'library',wgbs:'methylome',chip:'experiment'}[id]);
+      const requested = id === 'atac' && chosen ? window.atacSources.resolve(a.libraries,chosen)?.accession : chosen;
+      if (list.some(([v])=>v===requested)) $(id).value=requested;
+      else if (list.some(([v])=>v===def)) $(id).value=def;
       $(id).onchange=loadMatrix;
     }
   }
@@ -244,14 +247,15 @@
     };
     latestTracks={r,rows};
     const inGene=selected&&r.chrom===selected.r.chrom&&selected.locus.left<r.end&&selected.locus.right>r.start;
-    const q={assembly:'GRCh38',...r,...(inGene?{gene:selected.symbol}:{})};
+    const q={assembly:'GRCh38',...r,library:choice.library,methylome:choice.dataset,
+      experiment:choice.experiment,slide:source.slide,...(inGene?{gene:selected.symbol}:{})};
     const partial=[a,w,c].some(x=>x?.partial);
     $('status').textContent=rangeText(r)+' · '+(inGene?'TSS range for '+selected.symbol:'Custom interval')+' · '+(partial?'First 12 pages shown. Narrow the interval for full coverage.':'CpGs require ≥5× depth.')+([a,w,c].some(x=>!x)?' Some assays could not be read. Try a shorter interval.':'');
     $('links').replaceChildren(
       link('ATAC reviewer ↗','/review/atac/',{...q,dataset:choice.library}),
       link('WGBS browser ↗','/assays/methylation/',{...q,dataset:choice.dataset,locus:rangeText(r)},'#genome'),
       link('Histone reviewer ↗','/review/chromatin/',{...q,dataset:choice.experiment,peak_set:'archive'}),
-      ...(inGene?[link('Gene evidence ↗','/cross-omics/',q)]:[])
+      ...(inGene?[link('Reference gene evidence ↗','/cross-omics/',{gene:selected.symbol,assembly:'GRCh38',...r})]:[])
     );
     const summary=(d,label)=>!d?'Unavailable':number(d.rows.length)+(d.partial?' or more':'')+' '+label;
     table('summary',['Assay','Source','Results in view','Measurement'],[

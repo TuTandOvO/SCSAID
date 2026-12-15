@@ -81,7 +81,7 @@ function renderPage(data) {
 function updateAddress() {
     const url = new URL(window.location.href);
     const {experiment, chrom, start, end, peak_set: peakSet} = submitted;
-    const params = {dataset: experiment, peak_set: peakSet, compare_peak_set: elements["compare-set"]?.value,
+    const params = {dataset: experiment, assembly: selection.assembly, peak_set: peakSet, compare_peak_set: elements["compare-set"]?.value,
         chrom, start, end, offset: displayedPage.offset};
     for (const [key, value] of Object.entries(params)) {
         if (value == null || value === "") url.searchParams.delete(key);
@@ -223,6 +223,9 @@ function setCompareOptions(preferred = "") {
 }
 
 function readSharedLocus(params) {
+    const assembly = params.get("assembly");
+    if (params.getAll("assembly").length > 1 || (assembly && assembly !== selection.assembly &&
+        ({hg38: "GRCh38", mm10: "GRCm38"})[assembly] !== selection.assembly)) return null;
     const keys = ["peak_set", "compare_peak_set", "chrom", "start", "end", "offset"];
     if (!keys.some(key => params.has(key))) return undefined;
     if (!params.has("dataset")) return null;

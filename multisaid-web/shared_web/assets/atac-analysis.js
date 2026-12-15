@@ -61,9 +61,18 @@ window.renderAtacAnalysis = async function ({record, panels, evidenceIndex, embe
         const compatible=range && record.reference==='GRCh38' && range.end-range.start<=500000 &&
             /^chr(?:[1-9]|1[0-9]|2[0-2]|X|Y)$/.test(range.chrom);
         const dest=new URL(focused.href), back=new URL(location.href);
-        if (range) back.searchParams.set('locus',serialize(range));
+        if (range) {
+            back.searchParams.set('locus',serialize(range));
+            if (back.searchParams.has('assembly')) back.searchParams.set('assembly',record.reference);
+            if (['chrom','start','end'].some(key=>back.searchParams.has(key))) {
+                for (const [key,value] of Object.entries(range)) back.searchParams.set(key,value);
+            }
+        }
         if (compatible) {
             for (const [name,value] of Object.entries(range)) dest.searchParams.set(name,value);
+            const gene=window.atacSources.geneAt(range,record.reference);
+            if (gene) dest.searchParams.set('gene',gene);
+            dest.searchParams.set('assembly',record.reference);
         }
         dest.searchParams.set('return',back.pathname+back.search);
         for (const {a,here} of comparisonLinks) {
@@ -105,7 +114,7 @@ window.renderAtacAnalysis = async function ({record, panels, evidenceIndex, embe
             const left=Number(m[2]),right=Number(m[3]);
             return left>=0 && right<=2147483647 && right>left && right-left<=regionTool.max_span ? {chrom:m[1],start:left,end:right} : null;
         };
-        async function draw(candidate,offset=0) {
+        async function draw(candidate,offset=0,persist=true,selectedGene) {
             const finishLoading = window.MultiSAIDLoading?.start("Loading chromatin accessibility…");
             try {
                 const seq=++serial;
@@ -124,8 +133,17 @@ window.renderAtacAnalysis = async function ({record, panels, evidenceIndex, embe
                     if (result.offset!==offset || !Array.isArray(rows) || !rows.every(r=>r.length===5 && r[0]===locus.chrom &&
                         r[1]<locus.end && r[2]>locus.start && r.slice(1).every(Number.isFinite))) throw Error('Unexpected native peaks');
                     shownInterval=locus;
+                    const shared=new URL(location.href);
+                    const gene=selectedGene || window.atacSources.geneAt(locus,record.reference);
+                    if (gene) shared.searchParams.set('gene',gene);
+                    else shared.searchParams.delete('gene');
+                    shared.searchParams.set('locus',fmt(locus));
+                    if (shared.searchParams.has('assembly')) shared.searchParams.set('assembly',record.reference);
+                    if (['chrom','start','end'].some(key=>shared.searchParams.has(key))) {
+                        for (const [key,value] of Object.entries(locus)) shared.searchParams.set(key,value);
+                    }
+                    if (persist) history.replaceState(history.state,'',shared);
                     syncComparisonLinks();
-                    const shared=new URL(location.href);shared.searchParams.set('locus',fmt(locus));
                     shared.hash='genome';bookmark.href=shared.pathname+shared.search+shared.hash;bookmark.hidden=false;
                     if (!rows.length) {msg.textContent='No indexed native peaks overlap this interval.';return;}
                     msg.textContent=int(offset+1)+'–'+int(offset+rows.length)+' native peak records · '+fmt(locus);
@@ -174,15 +192,24 @@ window.renderAtacAnalysis = async function ({record, panels, evidenceIndex, embe
         }
         browser.append(controls);
         form.addEventListener('submit',e=>{e.preventDefault();draw(parse(input.value));});
-        jumpLocus=(chrom,start,end)=>{
+        jumpLocus=(chrom,start,end,gene)=>{
             location.hash='genome';
-            draw(parse(serialize({chrom,start,end})));
+            draw(parse(serialize({chrom,start,end})),0,true,gene);
         };
         const params=new URLSearchParams(location.search);
-        if (params.has('locus')) {
-            const value=params.get('locus');input.value=value;
-            draw(params.getAll('locus').length===1 ? parse(value) : null);
-        } else draw(parse(fmt(regionTool.example)));
+        const supplied=params.get('assembly');
+        const assembly=({hg38:'GRCh38',mm10:'GRCm38',mm39:'GRCm39'})[supplied] || supplied;
+        const fields=['chrom','start','end'];
+        const split=fields.some(key=>params.has(key));
+        const hasLocus=params.has('locus');
+        const range=split && fields.every(key=>params.getAll(key).length===1) ?
+            parse(fmt(Object.fromEntries(fields.map(key=>[key,params.get(key)])))) : null;
+        const linked=hasLocus && params.getAll('locus').length===1 ? parse(params.get('locus')) : null;
+        if (params.has('assembly') && (params.getAll('assembly').length!==1 || assembly!==record.reference)) {
+            msg.textContent='This link does not match the dataset assembly. Enter an interval in '+record.reference+'.';
+        } else if ((split && !range) || (hasLocus && !linked) || (split && hasLocus && fmt(linked)!==fmt(range))) {
+            msg.textContent='The linked interval is invalid or conflicting. Enter a single interval in '+record.reference+'.';
+        } else draw(linked || range || parse(fmt(regionTool.example)),0,false);
     } else {
         card('genome').append(note('This record has no indexed native peak track.'));
         card('regions').append(note('No native peak interval table is indexed for this sample.'));
@@ -202,7 +229,7 @@ window.renderAtacAnalysis = async function ({record, panels, evidenceIndex, embe
                 (downstream ? ' Each count measures promoter accessibility in this sample.' : ' These counts measure accessibility; gene expression and validated gene activity scores are unavailable.'));
                 const title=node('h4','Promoter count ranking');
                 const g=table('Native promoter count ranking',['Gene','Ensembl ID','Promoter window','Peaks','Total counts','CPM'],
-                    hit.rows.map(r=>[r.symbol,r.id,jumpLocus ? button(serialize(r),()=>jumpLocus(r.chrom,r.start,r.end)) : serialize(r),
+                    hit.rows.map(r=>[r.symbol,r.id,jumpLocus ? button(serialize(r),()=>jumpLocus(r.chrom,r.start,r.end,r.symbol)) : serialize(r),
                         int(r.peakCount),int(r.count),int(r.cpm)]));
                 genes.prepend(title,method,note(int(hit.rows.length)+' ranked promoters · '+int(hit.genesWithPeaks)+' of '+int(hit.testedGenes)+' reference genes with overlapping native peaks · '+int(hit.nativeTotal)+' total native peak counts in this sample.'),g);
             } catch {
@@ -242,7 +269,7 @@ window.renderAtacAnalysis = async function ({record, panels, evidenceIndex, embe
                 if (!matches.length) out.textContent='No matching gene in this reference.';
                 for (const [id,symbol,chrom,,,strand,tss] of matches) {
                     const base=Number(tss);
-                    out.append(button(symbol+' · '+id+' · '+chrom+' ('+strand+') · View TSS ±2 kb',()=>jumpLocus(chrom,Math.max(0,base-2000),base+2001)));
+                    out.append(button(symbol+' · '+id+' · '+chrom+' ('+strand+') · View TSS ±2 kb',()=>jumpLocus(chrom,Math.max(0,base-2000),base+2001,symbol)));
                 }
             } catch { if (seq===serial && !signal.aborted) out.textContent='The gene reference could not be loaded.'; }
         };

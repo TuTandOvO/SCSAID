@@ -1,5 +1,6 @@
 'use strict';
 
+const atacSources = window.atacSources;
 const prefix = '/api/review/atac/';
 const byId = id => document.getElementById(id);
 const form = byId('review-form');
@@ -100,7 +101,7 @@ function accessibleTable(page) {
     const columns = byId('element-columns');
     while (columns.children.length > 4) columns.lastElementChild.remove();
     for (const library of page.libraries) {
-        const column = node('th', `${library.accession} insertions`);
+        const column = node('th', `${atacSources.label(library)} insertions`);
         column.scope = 'col';
         columns.append(column);
     }
@@ -160,7 +161,7 @@ function drawLocus() {
     const selected = rows.find(row => row.element === selectedElement);
     canvas.setAttribute('aria-label', `${assembly} ${chrom}:${format.format(start0)}–${format.format(end0)}. ` +
         `Regulatory elements ${format.format(offset + 1)}–${format.format(offset + rows.length)} on this page. ` +
-        `Fragment endpoints per million assigned cCRE insertions for ${libraries.map(library => library.accession).join(' and ')}.` +
+        `Fragment endpoints per million assigned cCRE insertions for ${libraries.map(library => atacSources.label(library)).join(' and ')}.` +
         (selected ? ` Selected cCRE ${selected.element}.` : ''));
     g.font = `300 12px ${getComputedStyle(canvas).fontFamily}`;
     g.textAlign = 'left';
@@ -173,7 +174,7 @@ function drawLocus() {
             g.fillRect(markedStart, bottom - trackHeight, markedSpan, trackHeight + 3);
         }
         g.fillStyle = '#394f44';
-        g.fillText(library.accession, left, bottom - 63);
+        g.fillText(atacSources.label(library), left, bottom - 63);
         g.textAlign = 'right';
         g.fillText(`${decimal.format(max)} per million`, right, bottom - 63);
         g.textAlign = 'left';
@@ -252,7 +253,17 @@ function render(page, preferredId) {
     byId('region-title').textContent = `${page.chrom}:${format.format(page.start0)}–${format.format(page.end0)}`;
     byId('library-summaries').replaceChildren(...page.libraries.map(library => {
         const summary = document.createElement('div');
-        summary.append(node('dt', `${library.accession} · ${library.study}`), node('dd', `${format.format(library.nuclei)} nuclei`));
+        const source = atacSources.info(library);
+        summary.append(node('dt', `${atacSources.label(library)} · ${library.study}`), node('dd', `${format.format(library.nuclei)} nuclei`));
+        if (source.matrix) summary.append(node('dd', 'ATAC fragments · ' + source.atac + ' / Paired matrix · ' + source.matrix));
+        const details = node('a', 'Open ATAC dataset');
+        const range = {chrom:page.chrom, start:page.start0, end:page.end0};
+        const gene = atacSources.geneAt(range,page.assembly);
+        const params = new URLSearchParams({dataset:library.accession, assembly:page.assembly,
+            ...range, locus:page.chrom+':'+page.start0+'-'+page.end0});
+        if (gene) params.set('gene',gene);
+        details.href = '/assays/accessibility/?' + params + '#genome';
+        summary.append(details);
         const labels = library.gross_calls === null ? 'Paired scSAID labels unavailable' :
             `${format.format(library.gross_calls)} broad · ${format.format(library.fine_calls)} fine scSAID candidate calls`;
         summary.append(node('dd', labels));
@@ -273,6 +284,9 @@ function shareLocus() {
     const url = new URL(window.location.href);
     const params = {dataset: libraries[0].accession, chrom, start: start0, end: end0, offset,
         compare: libraries[1]?.accession, element: selectedElement};
+    if (!atacSources.geneAt({chrom,start:start0,end:end0},pageData.assembly)) url.searchParams.delete('gene');
+    if (url.searchParams.has('locus')) url.searchParams.set('locus',chrom+':'+start0+'-'+end0);
+    if (url.searchParams.has('assembly')) url.searchParams.set('assembly',pageData.assembly);
     for (const [key, value] of Object.entries(params)) {
         if (value == null) url.searchParams.delete(key);
         else url.searchParams.set(key, value);
@@ -290,6 +304,8 @@ function validQuery({library, compare, chrom, start, end}, offset) {
 }
 
 function readSharedLocus(params) {
+    if (params.has('assembly') && (params.getAll('assembly').length!==1 ||
+        !['GRCh38','hg38'].includes(params.get('assembly')))) return null;
     const keys = ['compare', 'chrom', 'start', 'end', 'offset', 'element'];
     if (!keys.some(key => params.has(key))) return undefined;
     const [compare, chrom, start, end, offset, element] = keys.map(key => params.get(key));
@@ -298,7 +314,9 @@ function readSharedLocus(params) {
         (!hasCoordinates && (offset !== null || element !== null)) ||
         (hasCoordinates && [chrom, start, end].some(value => !value)) ||
         (offset !== null && !natural.test(offset)) || (element !== null && !elementId.test(element))) return null;
-    const fields = {...selectedFields(), compare: compare ?? ''};
+    const second = compare && atacSources.resolve(catalog.libraries,compare);
+    if (compare && !second) return null;
+    const fields = {...selectedFields(), compare: second?.accession ?? ''};
     if (hasCoordinates) Object.assign(fields, {chrom, start, end});
     const pageOffset = Number(offset ?? 0);
     return validQuery(fields, pageOffset) ? {fields, offset: pageOffset, element} : null;
@@ -367,7 +385,7 @@ async function boot() {
     indexStatus.textContent = 'Loading library catalog…';
     try {
         catalog = await api('catalog');
-        const libraries = catalog.libraries.map(library => option(library.accession, `${library.accession} · ${library.study}`));
+        const libraries = catalog.libraries.map(library => option(library.accession, `${atacSources.label(library)} · ${library.study}`));
         byId('library').replaceChildren(...libraries);
         byId('compare').replaceChildren(option('', 'Single library'), ...libraries.map(item => item.cloneNode(true)));
         byId('chrom').replaceChildren(...Object.keys(catalog.chromosomes).map(chrom => option(chrom, chrom)));
@@ -388,7 +406,8 @@ async function boot() {
             onMove: () => form.requestSubmit()
         });
         if (datasets.length) {
-            if (datasets.length !== 1 || !catalog.libraries.some(entry => entry.accession === datasets[0])) {
+            const selected = datasets.length === 1 && atacSources.resolve(catalog.libraries,datasets[0]);
+            if (!selected) {
                 const prompt = option('', 'Choose a library');
                 prompt.disabled = true;
                 library.prepend(prompt);
@@ -399,7 +418,7 @@ async function boot() {
                 status.textContent = 'The requested ATAC dataset is unavailable. Choose a library to view a locus.';
                 return;
             }
-            library.value = datasets[0];
+            library.value = selected.accession;
         }
         const shared = readSharedLocus(params);
         if (shared) {

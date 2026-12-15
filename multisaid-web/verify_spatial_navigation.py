@@ -23,8 +23,11 @@ with sync_playwright() as pw:
     print('Overview and ROI links passed')
     p.goto(base + 'molecular.html' + query)
     q('#svg-go a[href*="layer=gene"]').first.wait_for()
-    expect(q('.dg-summary')).to_contain_text('measured genes', timeout=70000)
     cohort = q('.dg-tools select').first
+    expect(cohort).to_have_value('')
+    expect(q('.dg-volcano svg')).to_have_count(0)
+    cohort.select_option('human:GSE314158:CosMx_TMA2')
+    expect(q('.dg-summary')).to_contain_text('measured genes', timeout=70000)
     p.route('**/*review-index*GSE166120*', lambda r: r.abort())
     cohort.select_option('human:GSE166120:GSE166120')
     q('.dg-tools').locator('..').get_by_text('Retry', exact=True).wait_for()

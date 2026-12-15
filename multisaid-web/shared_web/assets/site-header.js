@@ -118,6 +118,11 @@
         searchButton.onclick = () => { panel.showModal(); panel.querySelector('input').focus(); };
         panel.querySelector('[data-close-header-search]').onclick = () => panel.close();
         panel.onclose = () => searchButton.focus();
+        panel.querySelector('form').addEventListener('formdata', ({formData}) => {
+            const params = new URLSearchParams(location.search);
+            for (const key of ['gene','layer','compare','assembly','chrom','start','end','slide','library','experiment','methylome'])
+                if (params.has(key)) formData.set(key,params.get(key));
+        });
     }
     // The ST index is mounted after the header. Other assay detail pages build
     // the same rail once the selected library has loaded.
@@ -229,6 +234,15 @@
         }
     }, true);
 
+    // Review tools share the site header, but their accessions belong to the
+    // corresponding assay catalog. The browser Back action restores the review.
+    if (/^\/review\/(?:atac|wgbs|chromatin|mirna)\/(?:index\.html)?$/.test(path)) {
+        searchButton.removeAttribute('aria-controls');
+        searchButton.removeAttribute('aria-haspopup');
+        searchButton.title = 'Search this assay’s datasets';
+        searchButton.addEventListener('click', () => location.assign(activePath + '#catalog-search'));
+        return;
+    }
     if (!dialog) return;
 
     const opener = header.querySelector('#inventory-find-dataset');

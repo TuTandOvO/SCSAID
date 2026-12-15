@@ -827,6 +827,12 @@
   max-height: 530px;
   overflow: auto;
 }
+.mx .dg-card .mx-scroll th,
+.mx .dg-card .mx-scroll tbody td:first-child,
+.mx .dm-bottom .mx-scroll th,
+.mx .dm-bottom .mx-scroll td {
+  white-space: nowrap;
+}
 .mx .mx-scroll th {
   position: sticky;
   top: 0;

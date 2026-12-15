@@ -249,13 +249,17 @@ sub:'<path d="M5 4v8h14m-4-4 4 4-4 4"/>'
                 continue;
             }
             if (destination === 'browser') {
-                anchor.href = returnUrl ? returnUrl.pathname + returnUrl.search + '#dataset-preview' : base;
+                const browser = returnUrl || new URL(base,url);
+                for (const key of ['gene','assembly','chrom','start','end','library','experiment','methylome','compare','slide','layer']) {
+                    if (url.searchParams.has(key)) browser.searchParams.set(key,url.searchParams.get(key));
+                }
+                anchor.href = browser.pathname + browser.search + '#dataset-preview';
                 continue;
             }
             const target = new URL(`${base}${destination}.html`, url);
             if (currentDataset) target.searchParams.set('dataset', currentDataset);
             if (gene) target.searchParams.set('gene', gene);
-            for (const key of ['assembly','chrom','start','end','library','experiment','methylome','compare']) {
+            for (const key of ['assembly','chrom','start','end','library','experiment','methylome','compare','slide','layer']) {
                 if (url.searchParams.has(key)) target.searchParams.set(key,url.searchParams.get(key));
             }
             if (returnUrl) target.searchParams.set('return', returnUrl.pathname + returnUrl.search);

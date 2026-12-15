@@ -74,8 +74,8 @@
         const key = `${slideId}\n${query.toUpperCase()}`;
         return cached(featureCache, key, async () => {
             const data = await read(spatial, "search", { slide: slideId, q: query });
-            const match = data.matches.find(record => [record.symbol, record.id].some(value => value.toUpperCase() === query.toUpperCase()))
-                ?? (data.matches.length === 1 ? data.matches[0] : null);
+            const hits = data.matches.filter(record => [record.symbol, record.id].some(value => value?.toUpperCase() === query.trim().toUpperCase()));
+            const match = hits.length === 1 && hits[0];
             return match?.targeted ? read(spatial, "expression", { slide: slideId, gene: match.id }) : null;
         });
     }

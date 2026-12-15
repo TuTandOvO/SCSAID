@@ -332,7 +332,8 @@ function renderAssayCatalog({host, records, title, description, columns, facets,
         selected.clear();
         render();
     }
-    filterForm.onchange = applyFilters;
+    // Search already filters on input. Rebuilding rows on blur cancels the pending View click.
+    filterForm.onchange = event => { if (event.target !== search) applyFilters(); };
     filterForm.onsubmit = event => { event.preventDefault(); applyFilters(); };
     search.oninput = applyFilters;
     filterForm.onreset = event => {
