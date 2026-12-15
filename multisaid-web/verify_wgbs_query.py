@@ -1,5 +1,6 @@
 """Verify WGBS state, navigation and corrected counts against public mouse and human records."""
 import os
+import re
 from pathlib import Path
 import sys
 from urllib.parse import parse_qs, urlsplit
@@ -76,7 +77,7 @@ def check(browser, base, width, output):
     diff.locator("select").nth(2).select_option("stable")
     expect(calls).to_have_count(16)
     terms.locator("select").nth(5).select_option("KEGG")
-    page.wait_for_function("new URL(location.href).searchParams.get('wg.terms.resource') === 'KEGG'")
+    expect(page).to_have_url(re.compile(r"[?&]wg\.terms\.resource=KEGG(?:[&#]|$)"))
     expect(terms.locator("select").first).to_have_value("dorsal_Dox_Old")
     expect(bins).to_be_visible()
     input_state()

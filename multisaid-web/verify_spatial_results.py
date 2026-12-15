@@ -77,8 +77,14 @@ def check(page, host, width, output):
     assert urlsplit(page.url).fragment == "domains"
     q("#inventory-find-dataset").click()
     q("#spatial-header-query").fill("SSC1")
-    q("#spatial-header-query").press("Enter")
+    if width >= 768:
+        q("#spatial-header-query").press("Enter")
+    else:
+        q("#spatial-header-search button[type=submit]").click()
     q("#st-dataset-rows a").first.wait_for()
+    catalog = urlsplit(page.url)
+    assert catalog.path == "/assays/spatial/" and parse_qs(catalog.query)["q"] == ["SSC1"]
+    expect(q("#st-dataset-rows").first).to_contain_text("SSC1")
     state = parse_qs(urlsplit(q("#st-dataset-rows a").first.get_attribute("href")).query)
     assert all(state.get(k) == [v] for k, v in fields.items()), state
     page.goto(host + "/review/spatial/?slide=SSC2&gene=KRT14", wait_until="domcontentloaded")

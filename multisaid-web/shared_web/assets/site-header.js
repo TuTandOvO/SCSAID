@@ -118,10 +118,18 @@
         searchButton.onclick = () => { panel.showModal(); panel.querySelector('input').focus(); };
         panel.querySelector('[data-close-header-search]').onclick = () => panel.close();
         panel.onclose = () => searchButton.focus();
-        panel.querySelector('form').addEventListener('formdata', ({formData}) => {
+        // Production blocks native form submissions. Keep navigation on the
+        // spatial catalog and carry only the analytical context across samples.
+        panel.querySelector('form').addEventListener('submit', event => {
+            event.preventDefault();
+            const target = new URL('/assays/spatial/', location.origin);
+            const query = event.currentTarget.elements.q.value.trim();
+            if (query) target.searchParams.set('q', query);
             const params = new URLSearchParams(location.search);
-            for (const key of ['gene','layer','compare','assembly','chrom','start','end','slide','library','experiment','methylome'])
-                if (params.has(key)) formData.set(key,params.get(key));
+            for (const key of ['gene','layer','compare','assembly','chrom','start','end','slide','library','experiment','methylome']) {
+                if (params.has(key)) target.searchParams.set(key, params.get(key));
+            }
+            location.assign(target);
         });
     }
     // The ST index is mounted after the header. Other assay detail pages build
