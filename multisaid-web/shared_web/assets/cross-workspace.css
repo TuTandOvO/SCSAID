@@ -39,7 +39,8 @@
 .co-view svg {width:100%;height:auto;display:block;min-width:550px;font:13px Nunito,Arial,sans-serif;fill:#30475b}
 #co-tracks svg {min-width:790px;touch-action:pan-y;cursor:crosshair;user-select:none}
 .co-view svg [role=button] {cursor:pointer}
-.co-view svg [role=button]:is(:hover,:focus) {stroke:#162e46;stroke-width:1.5px}
+.co-view svg [role=button]:is(:hover,:focus) {outline:2px solid #246ea3;outline-offset:2px}
+#co-network path[role=button]:hover {opacity:1;stroke-width:3.5px}
 #co-detail {overflow-wrap:anywhere}
 #co-detail dl {display:grid;grid-template-columns:1fr 1.6fr;gap:9px;margin:14px 0;font-size:14px}
 #co-detail dd {margin:0}

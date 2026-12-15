@@ -567,7 +567,7 @@ window.renderHistoneArchive = async function (ctx, jump, refs, ui) {
       }
       diff.append(
         controls(
-          field('Gene or interval (0-based, end excluded)', q),
+          field('Gene, region ID or interval (0-based, end excluded)', q),
           field('Maximum BH', fdr),
           field('Minimum |log₂ FC|', effect),
           field('Direction', dir),
@@ -580,16 +580,48 @@ window.renderHistoneArchive = async function (ctx, jump, refs, ui) {
       };
       loadRegions();
       if (r.heat.length) {
-        const ids = Object.keys(r.heat[0]).filter((k) => k.startsWith('GSM'));
-        diff.append(
-          el('h4', 'Archived differential region heatmap · log CPM'),
-          ...matrix(
-            'Differential signal by library',
-            ids,
-            r.heat.map((row) => ids.map((id) => Number(row[id]))),
-            r.heat.map((row) => button(row.gene_symbol + ' · ' + row.region_id, () => find(row.region_id))),
-          ),
-        );
+        const ids = Object.keys(r.heat[0]).filter(k => /^GSM[0-9]+$/.test(k));
+        const arms = new Map(r.samples.map(s => [s.gsm, s.arm]));
+        const headings = ['contrast','study','assay_target','assembly','peak_set','model_status','region_id','gene_symbol','logFC','FDR','signal_unit',...ids];
+        const readSignal = raw => raw == null || !String(raw).trim() || !Number.isFinite(+raw) ? null : +raw;
+        const regionLabel = row => String(row.region_id).split('_region_').pop();
+        const uniqueLabels = new Set(r.heat.map(regionLabel)).size === r.heat.length;
+        const feature = row => {
+          const short = uniqueLabels ? regionLabel(row) : row.region_id;
+          const title = [row.gene_symbol, row.region_id].filter(Boolean).join(' · ');
+          const btn = button(row.gene_symbol || 'Unassigned', () => find(row.region_id));
+          btn.append(el('small', 'Region ' + short));
+          btn.title = title;
+          btn.setAttribute('aria-label', 'Inspect ' + title);
+          return btn;
+        };
+        const valid = ids.length > 0 && ids.length === arms.size && ids.every(id => arms.has(id)) &&
+          r.heat.every(row => row.region_id && Object.keys(row).filter(k => /^GSM[0-9]+$/.test(k)).length === ids.length &&
+            ids.every(id => Object.hasOwn(row, id)));
+        diff.append(el('h4', 'Archived differential region heatmap · log CPM'));
+        if (!valid) {
+          diff.append(state('The archived heatmap has inconsistent library identifiers. Its values are unavailable.'));
+        } else {
+          const [legend, grid] = matrix(
+            'Differential signal by library', ids,
+            r.heat.map(row => ids.map(id => readSignal(row[id]))),
+            r.heat.map(feature),
+          );
+          grid.classList.add('chip-diff-heat');
+          grid.querySelectorAll('th').forEach((th, i) => {
+            if (i && arms.get(ids[i-1])) th.append(el('small', arms.get(ids[i-1])));
+          });
+          const rows = r.heat.map(row => [
+            value, experiment.study, model.target || experiment.target, experiment.assembly, model.version,
+            model.status, row.region_id, row.gene_symbol, row.logFC, row.FDR, 'log CPM',
+            ...ids.map(id => readSignal(row[id]) === null ? null : row[id]),
+          ]);
+          const download = tsv('Heatmap', headings, rows);
+          diff.append(
+            note(r.heat.length + ' archived regions · ' + ids.length + ' libraries. Select a feature to see its full region ID and statistics. The heatmap and its export retain the archived selection when you filter the regional table.'),
+            controls(download), legend, grid,
+          );
+        }
       }
       if (!r.sets.length) {
         terms.append(state(model.status === 'diagnostic_only'

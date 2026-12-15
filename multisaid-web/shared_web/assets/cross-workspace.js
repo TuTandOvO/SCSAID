@@ -563,7 +563,7 @@
   function graph(rows){
     $('network').replaceChildren();$('detail').replaceChildren();
     const m=[...new Set(rows.map(r=>r.MIMAT))],g=[...new Set(rows.map(geneName))];
-    $('network-count').textContent=rows.length?'Current page · '+m.length+' miRNAs · '+g.length+' targets. Blue shows reporter support. Dashed orange shows predictions.':'No interactions on this page.';
+    $('network-count').textContent=rows.length?'Current page · '+m.length+(m.length===1?' miRNA':' miRNAs')+' · '+g.length+(g.length===1?' target':' targets')+'. Blue shows reporter support. Dashed orange shows predictions.':'No interactions on this page.';
     if(!rows.length)return;
     const h=Math.max(260,Math.max(m.length,g.length)*33+16);
     const compact=matchMedia('(max-width:680px)').matches;
