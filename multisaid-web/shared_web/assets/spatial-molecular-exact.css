@@ -1081,3 +1081,22 @@ body.st-analysis-page .st-analysis-section details.mx-extra > summary {
 .sg .sg-scale .sg-q-scale { background: linear-gradient(90deg, #397fba, #987aae, #d66b80); }
 .sg .sg-scale > span { max-width: 100%; }
 .sg .sg-counts { flex-basis: 100%; }
+
+/* Keep each statistic and its exponent together, even on narrow screens. */
+.mx :is(.sg-grid, .sv-grid) > :first-child .mx-scroll th,
+.mx :is(.sg-grid, .sv-grid) > :first-child .mx-scroll th button {
+  overflow-wrap: normal;
+  word-break: normal;
+}
+.mx :is(.sg-grid, .sv-grid) > :first-child .mx-scroll td:not(:first-child) {
+  white-space: nowrap;
+  font-variant-numeric: tabular-nums;
+}
+.mx :is(.sg-grid, .sv-grid) > :first-child .mx-scroll td:first-child {
+  min-width: 9em;
+}
+@media (max-width: 520px) {
+  .mx :is(.sg-grid, .sv-grid) > :first-child .mx-scroll :is(td, th) {
+    padding-inline: 4px;
+  }
+}

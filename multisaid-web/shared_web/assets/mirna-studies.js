@@ -393,7 +393,10 @@ window.createMirnaSection = function ({tab, work, read, params, update, signal})
   }
   function tree(ord) {
     if (!ord.tree.length) return empty('No verified linkage order is available for this matrix.');
-    const n = ord.points.length,
+    // Reserve room for identifiers and scale branch length linearly.
+    const width = 338,
+      right = width - Math.max(110, Math.min(184, 8 * Math.max(...ord.points.map(p => p.gsm.length)) + 20)),
+      n = ord.points.length,
       xy = [],
       max = Math.max(...ord.tree.map((t) => t[2]), 1);
     let y = 16,
@@ -401,14 +404,14 @@ window.createMirnaSection = function ({tab, work, read, params, update, signal})
     function visit(i) {
       if (i < n) {
         const name = ord.points[i].gsm;
-        xy[i] = [585, y];
-        body += txt(594, y + 4, name, 'start', set('sample', name));
-        y += 20;
+        xy[i] = [right, y];
+        body += txt(right + 8, y + 4, name, 'start', set('sample', name));
+        y += 24;
       } else {
         const [a, b, d] = ord.tree[i - n];
         visit(a);
         visit(b);
-        const x = 585 - (d / max) * 562;
+        const x = right - (d / max) * (right - 10);
         body +=
           line(x, xy[a][1], ...xy[a], '#54788a') +
           line(x, xy[b][1], ...xy[b], '#54788a') +
@@ -422,9 +425,9 @@ window.createMirnaSection = function ({tab, work, read, params, update, signal})
     visit(n + ord.tree.length - 1);
     return svg(
       'Archived sample clustering',
-      715,
+      width,
       y + 32,
-      body + txt(310, y + 15, 'Euclidean height · ' + fmt(max) + ' (left) to 0 (right)'),
+      body + txt(width / 2, y + 15, 'Euclidean height · ' + fmt(max) + ' (left) to 0 (right)'),
     );
   }
   function heat(rows, samples, p) {

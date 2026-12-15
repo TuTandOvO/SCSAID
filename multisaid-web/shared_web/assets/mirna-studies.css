@@ -55,3 +55,7 @@
 #mr-work table :is(td,th) button {border:0;background:transparent;padding:0;min-height:26px}
 #mr-work table th button {font-weight:600;color:inherit}
 #mr-work table td button {color:var(--color-primary,#23527c)}
+
+#mr-work .mr-scroll svg[aria-label="Archived sample clustering"] { max-width:430px; }
+#mr-work .mr-scroll svg[aria-label="Archived sample clustering"] text { font-size:13px; }
+#mr-work .mr-scroll td button[data-set="sample"] { white-space:nowrap; }
