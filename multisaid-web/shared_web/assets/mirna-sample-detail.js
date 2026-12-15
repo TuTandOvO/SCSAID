@@ -1,18 +1,13 @@
-(() => {
-    'use strict';
-    const host = document.querySelector('#mirna-detail');
+'use strict';
+
+window.mountMirnaSample = function ({host, signal, back, onReady, read}) {
+    if (signal.aborted) return;
     const url = new URL(location.href);
-    if (!host || !url.searchParams.has('dataset')) return;
     const id = url.searchParams.get('dataset');
-    const back = new URL(url);
-    for (const key of ['dataset', 'profilePeer', 'mirna', 'cluster', 'target_mirna', 'target_gene', 'enrich_mirna', 'enrich_pathway']) back.searchParams.delete(key);
-    back.hash = '';
-    host.querySelector('.mi-back').href = back.pathname + back.search;
+    const returnTo = back.pathname + back.search;
+    host.querySelector('.mi-back').href = returnTo;
     const hero = host.querySelector('#mi-hero-summary');
     const overview = host.querySelector('#mi-overview-body');
-    const controller = new AbortController();
-    const {signal} = controller;
-    window.addEventListener('pagehide', event => { if (!event.persisted) controller.abort(); });
     const format = new Intl.NumberFormat('en-US', {maximumFractionDigits: 6});
     const display = value => typeof value === 'number' ? format.format(value) : value || 'Not reported';
     const node = (tag, value, style) => {
@@ -49,35 +44,6 @@
             sampleNav.querySelector('[href="#enrichment"]'), sampleNav.querySelector('[href="#network"]'),
         ]),
     );
-    window.arrangeSampleSidebar(host.querySelector('.mi-index'));
-    async function addExactCanonicalLink(record, container) {
-        const finishLoading = window.MultiSAIDLoading?.start("Loading sample evidence…");
-        try {
-            if (record.study !== 'GSE36236' || record.species !== 'human') return;
-            if (document.body.dataset.release === 'public-data' && !host.querySelector('[data-mirna-targets]')) return;
-            try {
-                const response = await fetch('/api/review/mirna/catalog', {signal, headers: {Accept: 'application/json'}});
-                if (!response.ok) return;
-                const catalog = await response.json();
-                if (catalog.study !== record.study || catalog.species !== record.species ||
-                    !Array.isArray(catalog.libraries)) return;
-                const libraries = catalog.libraries.filter(library => library.geo_sample === record.sample);
-                if (libraries.length !== 1 || !/^SRR\d+$/.test(libraries[0].run) || signal.aborted) return;
-                const target = new URL('/review/mirna/', location.origin);
-                target.searchParams.set('dataset', libraries[0].run);
-                target.searchParams.set('return', location.pathname + location.search);
-                const action = link('Open exact-canonical expression', target.pathname + target.search);
-                action.dataset.focusedAnalysis = '';
-                const entry = node('p');
-                entry.append(action);
-                container.append(entry);
-            } catch {
-                // The focused review is optional; the sample's archived measurements remain usable.
-            }
-        } finally {
-            finishLoading?.();
-        }
-    }
     function listFacts(entries, className) {
         const list = node('dl', null, className);
         for (const [key, value] of entries) {
@@ -141,46 +107,8 @@
         wrap.append(table);
         return wrap;
     }
-    function trackSections() {
-        const links = Array.from(host.querySelectorAll('.mi-index nav a[href^="#"]'));
-        const sections = links.map(a => document.getElementById(a.hash.slice(1)));
-        const nav = host.querySelector('.mi-index');
-        let pinned = sections.find(section => '#' + section.id === location.hash);
-        let updatePending = false;
-        function update() {
-            updatePending = false;
-            const rect = nav.getBoundingClientRect();
-            const line = (innerWidth < 1200 && rect.top <= 51 ? rect.bottom : 50) + 30;
-            let current = 0;
-            for (const [i, section] of sections.entries()) {
-                if (section.getBoundingClientRect().top <= line) current = i;
-            }
-            if (scrollY > 0 && scrollY + innerHeight >= document.documentElement.scrollHeight - 2) current = sections.length - 1;
-            links.forEach((a, i) => {
-                if (i === current) a.setAttribute('aria-current', 'location');
-                else a.removeAttribute('aria-current');
-            });
-        }
-        function schedule() {
-            if (!updatePending) { updatePending = true; requestAnimationFrame(update); }
-        }
-        for (const event of ['scroll', 'resize', 'hashchange']) window.addEventListener(event, schedule, {passive: true});
-        for (const type of ['wheel', 'touchstart', 'pointerdown', 'keydown']) {
-            window.addEventListener(type, () => { pinned = null; }, {passive: true});
-        }
-        window.addEventListener('hashchange', () => { pinned = sections.find(section => '#' + section.id === location.hash); });
-        const observer = new ResizeObserver(() => {
-            // Charts and QC tables can finish loading above a bookmarked section.
-            if (pinned) pinned.scrollIntoView({block: 'start'});
-            schedule();
-        });
-        sections.forEach(section => observer.observe(section));
-        observer.observe(overview);
-        if (pinned) pinned.scrollIntoView({block:'start'});
-        update();
-    }
     async function load() {
-        const finishLoading = window.MultiSAIDLoading?.start("Loading the microRNA dataset…");
+        const finishLoading = window.MultiSAIDLoading?.start("Loading the microRNA dataset…", {signal});
         try {
             const ids = url.searchParams.getAll('dataset');
             if (ids.length !== 1 || !/^GSM\d+$/.test(id)) throw new Error('Select a valid GSM accession in the Sample Browser.');
@@ -191,6 +119,7 @@
                 return res.json();
             };
             const record = await fetchData('detail', {dataset: id});
+            if (signal.aborted) return;
             if (record.id !== id) throw new Error('The sample returned by the inventory differs from the selected accession.');
             const meta = window.MultiSAIDMirnaMetadata?.samples[id];
             const matched = meta && meta.study === record.study && meta.species === record.species ? meta : {};
@@ -224,8 +153,7 @@
             qcBody.append(qcResult, actions, studyLayer);
             // The sample archive and the preferred study matrix can differ.
             // Only join on the exact series and unique GEO accession.
-            fetch('/api/review/mirna/analysis?' + new URLSearchParams({view:'qc',study:record.study}),{signal})
-                .then(res => res.ok ? res.json() : null)
+            read('qc', {study: record.study})
                 .then(result => {
                     const rows = result?.rows?.filter(r=>r.gsm===record.sample);
                     if (signal.aborted || rows?.length!==1) return;
@@ -236,7 +164,7 @@
                     if (row.omission_or_limit) details.push(row.omission_or_limit);
                     if (!details.length) return;
                     studyLayer.append(node('p',details.join('  /  ')),
-                        link('Open study expression and QC', '/assays/mirna/?'+new URLSearchParams({
+                        link('Study expression and QC', '/assays/mirna/?'+new URLSearchParams({
                             tab:'expression',study:record.study,sample:record.sample})));
                     studyLayer.hidden=false;
                     if (!matched.condition && row.model_condition && row.model_condition!==matched.tissue) {
@@ -246,28 +174,40 @@
                     }
                 }).catch(()=>{ /* The inventory remains usable without the study index. */ });
 
-            addExactCanonicalLink(record, qcBody);
             quality.append(node('h2', 'Metadata & QC'), qcBody);
             overview.replaceChildren(studyBrief(study, record), quality);
             window.renderMirnaPanels({record, expression: host.querySelector('#expression'), enrichment: host.querySelector('#enrichment'),
                 network: host.querySelector('#network'), signal});
-            trackSections();
-            try {
-                let page = await fetchData('query', {dataset: id, tool: 'run_qc'});
-                const combined = {columns: page.columns, rows: [...page.rows]};
-                while (page.next_offset !== null) {
-                    page = await fetchData('query', {dataset: id, tool: 'run_qc', offset: page.next_offset});
-                    combined.rows.push(...page.rows);
+            onReady();
+            async function loadQc() {
+                if (signal.aborted) return;
+                qcResult.textContent = 'Loading run QC…';
+                try {
+                    let page = await fetchData('query', {dataset: id, tool: 'run_qc'});
+                    const combined = {columns: page.columns, rows: [...page.rows]};
+                    while (!signal.aborted && page.next_offset !== null) {
+                        page = await fetchData('query', {dataset: id, tool: 'run_qc', offset: page.next_offset});
+                        combined.rows.push(...page.rows);
+                    }
+                    if (signal.aborted) return;
+                    qcResult.replaceChildren(qualityTable(combined));
+                    if (combined.rows.length) actions.append(downloadQc(combined));
+                } catch {
+                    if (signal.aborted) return;
+                    const retry = node('button', 'Retry QC', 'mi-download');
+                    retry.type = 'button';
+                    retry.onclick = loadQc;
+                    qcResult.replaceChildren('Run QC could not be loaded. ', retry);
                 }
-                qcResult.replaceChildren(qualityTable(combined));
-                if (combined.rows.length) actions.append(downloadQc(combined));
-            } catch { qcResult.textContent = 'Run QC could not be loaded. Reload the page to retry.'; }
+            }
+            await loadQc();
         } finally {
             finishLoading?.();
         }
     }
     host.hidden = false;
     async function loadSelection() {
+        if (signal.aborted) return;
         host.setAttribute('aria-busy', 'true');
         hero.replaceChildren(node('h1', 'Loading sample…'));
         try {
@@ -278,10 +218,10 @@
             const retry = node('button', 'Retry');
             retry.type = 'button';
             retry.onclick = loadSelection;
-            hero.append(retry, link('Return to Sample Browser', back.pathname + back.search));
+            hero.append(retry, link('Return to Sample Browser', returnTo));
         } finally {
-            host.removeAttribute('aria-busy');
+            if (!signal.aborted) host.removeAttribute('aria-busy');
         }
     }
-    loadSelection();
-})();
+    return loadSelection();
+};

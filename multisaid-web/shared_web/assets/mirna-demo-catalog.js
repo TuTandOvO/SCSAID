@@ -1,7 +1,7 @@
 'use strict';
 
 function renderAssayCatalog({host, records, title, description, columns, facets, secondaryFacets,
-    defaultSort, unit, searchText}) {
+    defaultSort, unit, searchText, signal}) {
     const url = new URL(location.href);
     const isMirna = host.matches('[data-mirna-catalog]');
     host.classList.add('assay-demo-catalog');
@@ -44,8 +44,9 @@ function renderAssayCatalog({host, records, title, description, columns, facets,
     intro.textContent = description;
     if (isMirna) {
         intro.append(make('br', 'mr-intro-break'), ' by species, condition and tissue.');
-        const menu = document.querySelector('.mr-browser-menu');
-        if (menu) find('.table-card__footer').append(menu);
+        const index = make('a', 'mr-study-entry', 'Study index');
+        index.href = '/assays/mirna/?tab=studies';
+        find('.table-card__footer').append(index);
     }
     if (!records.length) {
         find('.filter-bar').hidden = true;
@@ -165,7 +166,7 @@ function renderAssayCatalog({host, records, title, description, columns, facets,
             extra.open = true;
             position();
             search.focus();
-        });
+        }, {signal});
         const count = make('span', 'mr-records');
         count.append(make('span', 'mr-total'), ' samples from ' + new Set(records.map(r => r.study)).size + ' studies');
         find('.pagination').after(count);
@@ -276,7 +277,7 @@ function renderAssayCatalog({host, records, title, description, columns, facets,
                     labelFor(key, record.species)));
                 else if (key === 'study' && isMirna) {
                     const studyLink = make('a', 'mr-study-link', record.study);
-                    studyLink.href = '/assays/mirna/?' + new URLSearchParams({tab:'expression',study:record.study,sample:record.sample});
+                    studyLink.href = hrefFor(record.id) + '#study-expression';
                     studyLink.title = 'Open study expression and quality control';
                     td.append(studyLink);
                 } else {
@@ -311,13 +312,9 @@ function renderAssayCatalog({host, records, title, description, columns, facets,
         find('#next').disabled = page === pages;
         if (isMirna) {
             find('.mr-total').textContent = matches.length.toLocaleString('en-US') + ' of ' + records.length.toLocaleString('en-US');
-            for (const item of document.querySelectorAll('#mr-nav a[data-tab]')) {
-                const target = new URL(item.href);
-                if (!['expression','differential','targets'].includes(item.dataset.tab)) continue;
-                if (filters.study.value) target.searchParams.set('study',filters.study.value);
-                else target.searchParams.delete('study');
-                item.href = target;
-            }
+            const studyLink = new URL('/assays/mirna/?tab=studies', location.origin);
+            if (filters.study.value) studyLink.searchParams.set('study', filters.study.value);
+            find('.mr-study-entry').href = studyLink;
         }
         status.classList.add('visually-hidden');
         status.textContent = `${matches.length} ${unit}. Page ${page} of ${pages}.`;
@@ -352,16 +349,10 @@ function renderAssayCatalog({host, records, title, description, columns, facets,
     render();
 }
 
-(() => {
-    const host = document.querySelector('[data-mirna-catalog]');
-    if (!host) return;
-    if (new URLSearchParams(location.search).has('dataset')) {
-        host.hidden = true;
-        return;
-    }
+window.mountMirnaCatalog = function (host, signal) {
     const records = Object.values(window.MultiSAIDMirnaMetadata?.samples || {});
     renderAssayCatalog({
-        host,
+        host, signal,
         records,
         title: 'Browse microRNA Datasets',
         description: 'Browse microRNA datasets from skin and appendage tissues',
@@ -373,4 +364,4 @@ function renderAssayCatalog({host, records, title, description, columns, facets,
         unit: 'samples',
         searchText: record => [record.id, record.label, record.sample, record.study, record.condition, record.tissue].join(' '),
     });
-})();
+};

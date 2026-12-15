@@ -269,13 +269,141 @@
                     }
                     viewer.render(profile);
                 } else {
-                    const query = new URLSearchParams({dataset: run, cluster: profile.id,
-                        return: location.pathname + location.search});
-                    const target = network ? '#mirna-target-network' : '#mirna-target-enrichment';
-                    message.append(' ', anchor('Open the focused reviewer', '/review/mirna/?' + query + target));
+                    message.append(' The evidence panel could not be initialized. Refresh the page to retry.');
                 }
             },
         };
+    }
+
+    // The GSE36236 profile already fetched for the evidence panels also
+    // contains exact-canonical counts. Keep this denominator separate from
+    // the sample's mature-assigned read total, including for matched runs.
+    function canonicalTable(catalog, library, profile) {
+        const values = new Map(profile.values.map(row => [row.run, row]));
+        if (values.size !== profile.values.length || values.size !== catalog.libraries.length ||
+            !catalog.libraries.every(item => values.has(item.run))) return;
+        const peers = catalog.libraries.filter(item => library.matched_group &&
+            item.matched_group === library.matched_group && item.run !== library.run);
+        const table = node('table');
+        const header = table.createTHead().insertRow();
+        for (const label of ['Sample', 'Run', 'Exact yield', 'Exact reads', 'Cluster reads', 'CPM']) {
+            const cell = node('th', label);
+            cell.scope = 'col';
+            header.append(cell);
+        }
+        const body = table.createTBody();
+        for (const item of [library, ...peers]) {
+            const value = values.get(item.run);
+            if (!value || !Number.isSafeInteger(item.canonical_reads) || item.canonical_reads <= 0 ||
+                !Number.isSafeInteger(value.count) || value.count < 0 || value.count > item.canonical_reads ||
+                !Number.isFinite(value.cpm) || value.cpm < 0) return;
+            const row = body.insertRow();
+            const yieldPct = Number.isFinite(item.canonical_yield_pct)
+                ? decimal.format(item.canonical_yield_pct) + '%' : 'Not reported';
+            for (const text of [item.geo_sample, item.run, yieldPct, integer.format(item.canonical_reads),
+                integer.format(value.count), decimal.format(value.cpm)]) row.insertCell().textContent = text;
+        }
+        const frame = node('div', undefined, 'mi-qc-scroll mp-canonical-table');
+        frame.tabIndex = 0;
+        frame.setAttribute('aria-label', 'Exact-canonical expression');
+        frame.append(table);
+        const note = node('p', 'CPM uses the total exact-canonical mature reads in each library. ' +
+            (peers.length ? 'The selected sample appears first, followed by its matched specimens.' : ''), 'mp-hint');
+        const aliases = profile.aliases.map(alias => alias.name + ' · ' + alias.accession).join(' / ');
+        const label = node('p', profile.id + ' · ' + aliases);
+        const result = document.createDocumentFragment();
+        result.append(label, note, frame);
+        return result;
+    }
+
+    // An independent query can also return clusters with zero counts. It
+    // never changes the sample feature, chart or associated target evidence.
+    function canonicalSearch(details, catalog, library, initial, signal) {
+        if (signal.aborted || catalog.normalization !== 'cpm_of_exact_canonical_reads' ||
+            !/^SRR\d+$/.test(library.run)) return;
+        const title = 'Exact-canonical expression';
+        const summary = node('summary', title);
+        const form = node('form', undefined, 'mp-pair-tools');
+        const field = node('label', 'Search all canonical clusters, including undetected ones');
+        const input = node('input');
+        input.type = 'search';
+        input.maxLength = 64;
+        input.required = true;
+        input.placeholder = 'miRNA, MIMAT or cluster ID';
+        field.append(input);
+        const submit = node('button', 'Search', 'mp-button');
+        submit.type = 'submit';
+        const pick = node('label', 'Matching cluster');
+        const matches = node('select');
+        pick.append(matches);
+        pick.hidden = true;
+        form.append(field, submit, pick);
+        const status = node('p');
+        status.setAttribute('role', 'status');
+        const result = node('div');
+        const scope = node('p', library.geo_sample + ' · ' + library.run +
+            ' · This lookup leaves the sample profile and its target evidence unchanged.', 'mp-hint');
+        details.replaceChildren(summary, scope, form, status, result);
+        details.hidden = false;
+
+        let pending;
+        signal.addEventListener('abort', () => pending?.abort(), {once: true});
+        function display(profile, id) {
+            if (profile.id !== id || !Array.isArray(profile.aliases) ||
+                !profile.aliases.length || !Array.isArray(profile.values)) throw Error();
+            const panel = canonicalTable(catalog, library, profile);
+            if (!panel) throw Error();
+            result.replaceChildren(panel);
+            summary.textContent = title + ' · ' + profile.name;
+        }
+        async function lookup(search) {
+            if (signal.aborted) return;
+            pending?.abort();
+            const request = pending = new AbortController();
+            summary.textContent = title;
+            result.replaceChildren();
+            status.textContent = 'Loading exact-canonical expression…';
+            const read = async (path, params) => {
+                const response = await fetch('/api/review/mirna/' + path + '?' + new URLSearchParams(params),
+                    {signal: request.signal});
+                if (!response.ok) throw Error();
+                return response.json();
+            };
+            try {
+                if (search) {
+                    matches.replaceChildren();
+                    pick.hidden = true;
+                    const q = input.value.trim();
+                    if (!/^[a-z0-9][a-z0-9_-]{0,63}$/i.test(q)) {
+                        status.textContent = 'Enter a mature name, accession or cluster ID.';
+                        return;
+                    }
+                    const answer = await read('search', {q});
+                    if (request.signal.aborted) return;
+                    if (!answer.matches.length) {
+                        status.textContent = 'No canonical cluster matches this search.';
+                        return;
+                    }
+                    matches.replaceChildren(...answer.matches.map(row => new Option(row.name + ' · ' + row.id, row.id)));
+                    pick.hidden = matches.length === 1;
+                    matches.title = answer.more ? 'First 20 matches' : '';
+                }
+                const id = matches.value;
+                if (!/^h_mirbase_[0-9]{5}$/.test(id)) throw Error();
+                const profile = await read('profile', {cluster:id});
+                if (request.signal.aborted) return;
+                display(profile, id);
+                status.textContent = matches.title ? 'Showing the first 20 matches. Refine your search for more.' : '';
+            } catch {
+                if (!request.signal.aborted) status.textContent = 'Could not verify this profile. Search again to retry.';
+            }
+        }
+        form.onsubmit = event => { event.preventDefault(); lookup(true); };
+        matches.onchange = () => lookup(false);
+        if (initial) {
+            try { display(initial, initial.id); }
+            catch { status.textContent = 'This cluster has no verified exact-canonical counts.'; }
+        }
     }
 
     function evidenceSelection(record, panels, signal) {
@@ -287,12 +415,12 @@
             active?.abort();
             enabled.forEach(panel => panel.clear());
         }, {once: true});
-        return async item => {
-            const finishLoading = window.MultiSAIDLoading?.start("Loading the microRNA profile…");
+        return async (item, canonical) => {
+            if (signal.aborted) return;
+            active?.abort();
+            const request = active = new AbortController();
+            const finishLoading = window.MultiSAIDLoading?.start("Loading the microRNA profile…", {signal: request.signal});
             try {
-                active?.abort();
-                const request = new AbortController();
-                active = request;
                 for (const panel of enabled) panel.error('Loading curated reference evidence…');
                 try {
                     catalogRequest ??= fetch('/api/review/mirna/catalog', {signal}).then(response => {
@@ -306,9 +434,16 @@
                         for (const panel of enabled) panel.error('This sample has no unique library in the focused GSE36236 index.');
                         return;
                     }
+                    if (!item) {
+                        canonicalSearch(canonical, catalog, matching[0], null, request.signal);
+                        for (const panel of enabled) panel.error('Select a detected sample feature to inspect its target evidence.');
+                        return;
+                    }
                     const query = new URLSearchParams({cluster: item.cluster});
                     const response = await fetch('/api/review/mirna/profile?' + query, {signal: request.signal});
+                    if (request.signal.aborted) return;
                     if (response.status === 404) {
+                        canonicalSearch(canonical, catalog, matching[0], null, request.signal);
                         for (const panel of enabled) panel.error('The selected cluster has no profile in the focused GSE36236 reference.');
                         return;
                     }
@@ -317,7 +452,9 @@
                     const accessions = item.accessions.split(',').map(value => value.trim());
                     if (profile.id !== item.cluster || !profile.aliases.some(a => accessions.includes(a.accession)) ||
                         !profile.values.some(value => value.run === matching[0].run)) throw new Error();
-                    if (!request.signal.aborted) for (const panel of enabled) panel.render(profile, matching[0].run);
+                    if (request.signal.aborted) return;
+                    canonicalSearch(canonical, catalog, matching[0], profile, request.signal);
+                    for (const panel of enabled) panel.render(profile, matching[0].run);
                 } catch {
                     if (!request.signal.aborted) for (const panel of enabled) panel.error('The focused reference profile could not be verified. Select a microRNA to retry.');
                 }
@@ -357,7 +494,8 @@
         genes.append(info.cloneNode(true));
         let request;
         signal.addEventListener('abort',()=>request?.abort(),{once:true});
-        async function refresh() {
+        function refresh() {
+            if (signal.aborted) return;
             request?.abort();
             const controller = request = new AbortController();
             const accession = picker.value;
@@ -372,7 +510,7 @@
                 container.replaceChildren(head,pending);
                 if (!accession || !supported) continue;
                 const tools = node('div',undefined,'mp-reference');
-                tools.append(node('strong',name),node('span',evidence.selectedOptions[0].text),anchor('Open full results ↗',link(fragment)));
+                tools.append(node('strong',name),node('span',evidence.selectedOptions[0].text),anchor(view === 'terms' ? 'Full GO results' : 'Full target network',link(fragment)));
                 if (view==='network') tools.append(anchor('Change evidence','#enrichment'));
                 head.after(tools);
                 const url = '/api/review/mirna/analysis?'+new URLSearchParams({view,...params,...(view==='terms'?{collection:'GO'}:{})});
@@ -433,6 +571,7 @@
         }
         picker.onchange=evidence.onchange=refresh;
         return item => {
+            if (!item) return;
             const ids=[...new Set(item.accessions.split(/[,;] */).filter(v=>/^MIMAT\d+$/.test(v)))];
             picker.replaceChildren(...ids.map(id=>new Option(id,id)));
             controls.hidden=!ids.length||!supported;
@@ -470,6 +609,8 @@
         const actions = node('div', undefined, 'mp-actions');
         const selectedLabel = node('h4',null,'mp-selected');
         selectedLabel.setAttribute('aria-live','polite');
+        const canonical = node('details', undefined, 'mp-method');
+        canonical.hidden = true;
         const detailControls = node('div');
         detail.append(selectedLabel, facts, actions, detailControls);
         const initial = new URLSearchParams(location.search).get('mirna')?.toLowerCase() || '';
@@ -497,9 +638,11 @@
         }
 
         function drawDetails() {
+            canonical.hidden = true;
             unmatched.hidden = Boolean(selected);
             if (!selected) {
                 drawPlot(plot, ranked, null, choose);
+                selectEvidence(null, canonical);
                 return;
             }
             selectedLabel.textContent = selected.names;
@@ -520,10 +663,11 @@
             rows.get(selected.cluster)?.setAttribute('aria-selected', 'true');
             rows.get(selected.cluster)?.querySelector('button')?.setAttribute('aria-pressed', 'true');
             drawPlot(plot, ranked, selected, choose);
-            selectEvidence(selected);
+            selectEvidence(selected, canonical);
         }
 
         function choose(item) {
+            if (signal.aborted) return;
             const previous = selected && rows.get(selected.cluster);
             previous?.removeAttribute('aria-selected');
             previous?.querySelector('button')?.setAttribute('aria-pressed', 'false');
@@ -589,7 +733,7 @@
         const toolbar=node('div',undefined,'mp-toolbar');
         field.before(toolbar);
         toolbar.append(field,matchedCount,save);
-        root.replaceChildren(node('h2', 'Expression Results'), both, results);
+        root.replaceChildren(node('h2', 'Expression Results'), both, canonical, results);
         if (window.createMirnaProfilePair) {
             const loadRanked = async (sample, token) => rank(await fromArchive(sample, token), sample);
             results.before(window.createMirnaProfilePair(record, ranked, loadRanked, signal));
@@ -614,7 +758,8 @@
         status.setAttribute('role', 'status');
         expression.replaceChildren(node('h2', 'Expression Results'), status);
         const load = async () => {
-            const finishLoading = window.MultiSAIDLoading?.start("Loading microRNA data…");
+            if (signal.aborted) return;
+            const finishLoading = window.MultiSAIDLoading?.start("Loading microRNA data…", {signal});
             try {
                 status.replaceChildren('Loading the archived sample profile…');
                 try {
@@ -622,7 +767,15 @@
                     if (signal.aborted) return;
                     const sorted = rank(full, record);
                     if (sorted.length) expressionView(expression, record, sorted, selectEvidence, signal);
-                    else status.textContent = 'No mature sequence cluster has a positive count in this sample.';
+                    else {
+                        status.textContent = 'No mature sequence cluster has a positive count in this sample.';
+                        if (panels.some(panel => panel.available)) {
+                            const canonical = node('details', undefined, 'mp-method');
+                            canonical.hidden = true;
+                            expression.append(canonical);
+                            selectEvidence(null, canonical);
+                        }
+                    }
                 } catch (error) {
                     if (signal.aborted) return;
                     status.replaceChildren(error.message + ' ', button('Retry profile', load));

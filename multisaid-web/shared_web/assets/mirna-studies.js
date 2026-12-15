@@ -1,135 +1,16 @@
-(() => {
-  'use strict';
-  const $ = (id) => document.getElementById(id);
-  $('mr-study-style').media = 'all';
-  const main = $('main');
-  const work = document.createElement('section');
-  work.id = 'mr-work';
-  work.hidden = true;
+'use strict';
+// Each section owns its filters, table pagination, pending render and DOM queries.
+// The page supplies the shared request cache and the sample/study context.
+window.createMirnaSection = function ({tab, work, read, params, update, register, signal}) {
+  const $ = id => work.querySelector('#' + CSS.escape(id));
   const esc = (v) =>
     String(v ?? '').replace(
       /[&<>"']/g,
       (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c],
     );
-  const tabs = {
-    browser: 'Sample Browser',
-    studies: 'Study Index',
-    expression: 'Expression Explorer',
-    differential: 'Differential Expression',
-    targets: 'Targets & Enrichment',
-    'cross-study': 'Cross-study Evidence',
-  };
-  const path = '/assays/mirna/';
-  const link = (params) => path + '?' + esc(new URLSearchParams(params));
-  const initial = new URLSearchParams(location.search);
-  const tab = initial.has('dataset') ? 'browser' : initial.get('tab') || 'browser';
-  const browser = tab === 'browser' || !Object.hasOwn(tabs,tab);
-  const nav = document.createElement(browser ? 'div' : 'nav');
-  if (browser) nav.setAttribute('role', 'navigation');
-  nav.id = 'mr-nav';
-  nav.setAttribute('aria-label', 'Reviewed study analyses');
   const records = Object.values(window.MultiSAIDMirnaMetadata?.samples || {});
-  if (initial.has('sample') && !initial.has('dataset') && (!initial.has('tab') || tab === 'browser')) {
-    const redirected = new URL(location.href);
-    redirected.searchParams.set('dataset', initial.get('sample'));
-    redirected.searchParams.delete('sample');
-    location.replace(redirected);
-    return;
-  }
-  const sample = records.find((r) => r.id === initial.get('dataset'));
-  const study = sample?.study || initial.get('study') || '';
-  nav.innerHTML = Object.entries(tabs)
-    .map(([key, label]) => {
-      const params = { tab: key };
-      if (study && ['expression', 'differential', 'targets'].includes(key)) params.study = study;
-      if (key === 'expression' && sample) params.sample = sample.sample;
-      if (['targets', 'differential'].includes(key) && initial.has('contrast'))
-        params.contrast = initial.get('contrast');
-      return (
-        '<a data-tab="' + key + '" href="' +
-        (key === 'browser' ? path : link(params)) +
-        '" ' +
-        (key === tab ? 'aria-current="page"' : '') +
-        '>' +
-        esc(label) +
-        '</a>'
-      );
-    })
-    .join('');
-  if (sample || initial.has('dataset')) {
-    const rail = document.querySelector('#mirna-detail .mi-index nav');
-    if (rail) {
-      nav.firstElementChild.remove();
-      nav.setAttribute('role','group');
-      const heading = document.createElement('h3');
-      heading.textContent = 'Study analyses';
-      rail.append(heading, nav);
-    }
-    return;
-  }
-  // Keep the shared assay catalog full width. Its footer hosts the study links.
-  if (!browser) main.classList.add('mr-layout','mr-study');
-  const icon = name => '<svg class="concept-icon" width="16" height="16" aria-hidden="true"><use href="/assets/vellum-icons.svg#'+name+'"></use></svg>';
-  const icons={browser:'specimen-card',studies:'library-stack',expression:'expression-bars',
-    differential:'differential-bars',targets:'regulatory-network','cross-study':'integrated-embedding'};
-  for (const a of nav.children) {
-    a.insertAdjacentHTML('afterbegin',icon(icons[a.dataset.tab]));
-  }
-  if (browser) {
-    nav.querySelector('[data-tab=browser]').remove();
-    const menu = document.createElement('details');
-    menu.className = 'mr-browser-menu';
-    const trigger = document.createElement('summary');
-    trigger.textContent = 'Study analyses';
-    menu.append(trigger,nav);
-    main.prepend(menu);
-    document.addEventListener('click', event => {
-      if (!menu.contains(event.target) || event.target.closest('a')) menu.open=false;
-    });
-    document.addEventListener('focusin', event => {
-      if (!menu.contains(event.target)) menu.open=false;
-    });
-    document.addEventListener('keydown',event=>{
-      if (event.key==='Escape' && menu.open) {
-        menu.open=false;
-        trigger.focus({preventScroll:true});
-      }
-    });
-    return;
-  }
-  // Share the sample rail and responsive menu, retaining the study-specific links.
-  const sidebar = document.createElement('aside');
-  sidebar.className = 'mi-index';
-  sidebar.setAttribute('aria-label', 'Study navigation');
-  const back = nav.querySelector('[data-tab=browser]');
-  back.className = 'mi-back';
-  const toggle=document.createElement('button');
-  toggle.type='button';
-  toggle.className='mr-menu analysis-menu-toggle';
-  toggle.setAttribute('aria-expanded','false');
-  toggle.setAttribute('aria-controls','mr-nav');
-  toggle.textContent='Analysis menu';
-  sidebar.append(back,toggle,nav);
-  window.arrangeSampleSidebar(sidebar);
-  function closeNav(focus=false) {
-    toggle.setAttribute('aria-expanded','false');
-    if(focus)toggle.focus({preventScroll:true});
-  }
-  toggle.onclick=()=>{
-    const open=toggle.getAttribute('aria-expanded')!=='true';
-    toggle.setAttribute('aria-expanded',String(open));
-    if(open)nav.querySelector('[aria-current="page"]')?.focus({preventScroll:true});
-  };
-  document.addEventListener('keydown',e=>{
-    if(e.key==='Escape' && toggle.getAttribute('aria-expanded')==='true')closeNav(true);
-  });
-  document.addEventListener('click',e=>{
-    if(!toggle.contains(e.target) && (!nav.contains(e.target) || e.target.closest('a')))closeNav();
-  });
-  main.prepend(sidebar,work);
-  main.querySelector('[data-mirna-catalog]')?.remove();
-  work.hidden = false;
-  document.title = tabs[tab] + ' | microRNA | MultiSAID';
+  const path = '/assays/mirna/';
+  const link = params => path + '?' + esc(new URLSearchParams(params));
   const events = work;
   const num = (v) => v !== null && v !== undefined && String(v).trim() !== '' && Number.isFinite(Number(v));
   // Identifiers such as Entrez IDs are stored as strings. Never round their digits.
@@ -209,20 +90,6 @@
     esc(title) +
     '</title></circle>';
   const palette = ['#1f719c', '#ba5946', '#19846e', '#7756a6', '#aa7031', '#397fc4', '#bb568a'];
-  const cache = new Map();
-  async function read(view, params = {}) {
-    const url = '/api/review/mirna/analysis?' + new URLSearchParams({ view, ...params });
-    if (cache.has(url)) return cache.get(url);
-    const response = await fetch(url, { headers: { Accept: 'application/json' } });
-    if (!response.ok || !response.headers.get('content-type')?.includes('json'))
-      throw Error(
-        'This review result is currently unavailable. The sample browser remains available.',
-      );
-    const data = await response.json();
-    if (cache.size >= 12) cache.delete(cache.keys().next().value);
-    cache.set(url, data);
-    return data;
-  }
   function csv(name, rows, keys = Object.keys(rows[0] || {}), credit) {
     if (credit) {
       keys = [...keys, 'source_credit'];
@@ -338,7 +205,6 @@
     }
     draw();
   }
-  const params = () => Object.fromEntries(new URLSearchParams(location.search));
   let revision = 0;
   function change(key, value, replace = false) {
     const p = params();
@@ -374,13 +240,8 @@
     if (value === '' || key === 'reset') delete p[key];
     else p[key] = value;
     if (key === 'contrast' && !p.study) p.study = work.querySelector('[data-key=study]')?.value || '';
-    history[replace ? 'replaceState' : 'pushState'](
-      null,
-      '',
-      path + '?' + new URLSearchParams(p) + location.hash,
-    );
     if (!['mirna', 'picked', 'term', 'focus', 'zoom', 'termZoom'].includes(key)) tableState.clear();
-    render();
+    update(p, replace, key);
   }
   let timer;
   events.addEventListener('click', (e) => {
@@ -412,13 +273,7 @@
     clearTimeout(timer);
     timer = setTimeout(() => change(el.dataset.key, el.value, true), 250);
   });
-  let renderedQuery;
-  window.addEventListener('popstate', () => {
-    if (location.search === renderedQuery) return;
-    clearTimeout(timer);
-    tableState.clear();
-    render();
-  });
+  signal.addEventListener('abort', () => clearTimeout(timer), {once:true});
   const quantile = (sorted, p) => {
     if (!sorted.length) return null;
     const i = (sorted.length - 1) * p,
@@ -689,15 +544,24 @@
     note('Open a study to inspect its QC, exclusions and available expression layers. Sample profiles are a subset of the screened records. Zero indicates no indexed result of that type.')+
     '<div id="mr-studies"></div>');
     const to=(r,k,t)=>r[k]?'<a href="'+link({tab:t,study:r.study})+'">'+r[k]+'</a>':'0';
-    return {html,after:[()=>table('mr-studies',rows,{
+    const after = [()=>table('mr-studies',rows,{
       render:{
         study:r=>'<a href="'+link({tab:'expression',study:r.study})+'">'+esc(r.study)+'</a>',
-        samples:r=>r.samples?'<a href="'+link({study:r.study})+'">'+r.samples+'</a>':'0',
+        samples:r=>r.samples?'<a href="'+link({tab:'studies',profiles:r.study})+'#study-profiles">'+r.samples+'</a>':'0',
         matrices:r=>to(r,'matrices','expression'),
         comparisons:r=>to(r,'comparisons','differential'),
       },
       labels:{samples:'Profiles',matrices:'Matrices',comparisons:'Contrasts',title:'Study title'},
-    })]};
+    })];
+    const profiles = p.profiles && records.filter(r => r.study === p.profiles);
+    if (!profiles?.length) return {html,after};
+    const profilePanel = panel(p.profiles + ' samples', '<div id="study-profiles"></div>');
+    after.push(() => table('study-profiles',profiles,{
+      keys:['id','species','platform','condition','tissue'],
+      labels:{id:'Sample',platform:'Technology'},
+      render:{id:r=>sampleCell({gsm:r.id})},
+    }));
+    return {html:html + profilePanel,after};
   }
 
   async function expression(c, p) {
@@ -751,7 +615,7 @@
       condition: s.model_condition || s.stratum || 'Unspecified',
     }));
     const samples = all.filter((s) => !p.condition || s.condition === p.condition);
-    const focus = samples.find((s) => s.gsm === p.sample) || samples[0];
+    const focus = p.sample ? samples.find(s => s.gsm === p.sample) : samples[0];
     html += panel(
       'Expression matrix',
       tools(
@@ -775,7 +639,8 @@
         menu(
           'sample',
           'Library',
-          samples.map((s) => [s.gsm, s.gsm + ' · ' + s.title]),
+          [...(!focus ? [['', 'Select a library']] : []),
+           ...samples.map((s) => [s.gsm, s.gsm + ' · ' + s.title])],
           focus?.gsm,
         ),
         field('search', 'miRNA, accession or source ID', p.search || ''),
@@ -790,7 +655,7 @@
         ) +
         (p.sample && focus?.gsm !== p.sample
           ? empty(
-              'The requested library is unavailable in this layer. The selector shows the displayed library.',
+              'The selected library is unavailable in this layer or condition. Choose a library to explore this study.',
             )
           : '') +
         '<div id="mr-rank"></div><button id="mr-matrix-export">Download matching matrix</button>',
@@ -799,7 +664,7 @@
       after.push(() => {
         $('mr-matrix-export').disabled = true;
       });
-      return { html: html + empty('No libraries in this condition.'), after };
+      return { html: samples.length ? html : html + empty('No libraries in this condition.'), after };
     }
     const ranked = data.rows
       .filter((r) => byName(r, p.search || ''))
@@ -2011,9 +1876,6 @@
     }
     columns.append(inspection);
   }
-  window.addEventListener('hashchange',()=>{
-    for(const a of nav.querySelectorAll('.mr-jump'))a.classList.toggle('is-section',location.hash===a.hash);
-  });
   function polishWorkspace() {
     const scopes=[...work.querySelectorAll(':scope > .mr-scope')];
     const source=scopes[0];
@@ -2141,7 +2003,7 @@
     const counts = c.contrasts.filter(r=>r.study===study).length;
     if (study) {
       const sampleLink = node('a','mr-inline-link',study+' samples');
-      sampleLink.href = path+'?'+new URLSearchParams({study});
+      sampleLink.href = path+'?'+new URLSearchParams({tab:'studies',profiles:study})+'#study-profiles';
       if(records.some(r=>r.study===study))header.append(sampleLink);
       if (tab==='expression' && counts) {
         const toDE = node('a','mr-action','Compare groups');
@@ -2280,21 +2142,8 @@
         }
       }
     }
-    for (const a of nav.querySelectorAll('[data-jump]')) a.remove();
-    let after = nav.querySelector('[aria-current=page]');
-    for (const [id,label] of shortcuts) {
-      const a = node('a','mr-jump mi-subsection',label);
-      a.dataset.jump=id;
-      a.href='#'+id;
-      a.classList.toggle('is-section',location.hash===a.hash);
-      a.onclick=()=>{
-        const dest=$(id);
-        if(dest){dest.tabIndex=-1;dest.focus({preventScroll:true});}
-      };
-      after.after(a);
-      after=a;
-    }
-    window.arrangeSampleSidebar(sidebar);
+    if (tab === 'studies' && $('study-profiles')) shortcuts.push(['study-profiles','Sample profiles']);
+    register(shortcuts);
     polishWorkspace();
     for (const chart of work.querySelectorAll('svg[data-chart-scale]')) {
       const v = chart.viewBox.baseVal;
@@ -2311,7 +2160,6 @@
         }
       }
     }
-    if (revision===1 && location.hash) requestAnimationFrame(()=>$(location.hash.slice(1))?.scrollIntoView({block:'start'}));
   }
   work.addEventListener('keydown', e=>{
     const point=e.target.closest('svg [data-set]');
@@ -2321,7 +2169,7 @@
   });
 
   async function render() {
-    renderedQuery=location.search;
+    clearTimeout(timer);
     const token = ++revision,
       p = params();
     if (!p.study && p.cohort) p.study = p.cohort;
@@ -2329,9 +2177,10 @@
     if (!work.innerHTML) work.innerHTML = note('Loading reviewed microRNA results…');
     try {
       const c = await read('catalog');
+      if (signal.aborted || token !== revision) return;
       const result = await { studies, expression, differential, targets, 'cross-study': cross }[tab](c, p);
-      if (token !== revision) return;
-      const active = document.activeElement,
+      if (signal.aborted || token !== revision) return;
+      const active = work.contains(document.activeElement) ? document.activeElement : null,
         key = active?.dataset.key,
         position = active?.selectionStart;
       const lookup = $('mr-choice-search')?.value;
@@ -2339,9 +2188,8 @@
         (d) => d.querySelector('summary')?.textContent.split(' · ')[0],
       );
       work.innerHTML =
-        '<div class="mr-heading"><div><span class="mr-kicker">microRNA</span><h1>' +
-        esc(tabs[tab]) +
-        '</h1></div><div class="mr-heading-actions"></div></div>' +
+        '<div class="mr-heading"><h2>' + esc(work.getAttribute('aria-label')) +
+        '</h2><div class="mr-heading-actions"></div></div>' +
         result.html;
       for (const fn of result.after || []) fn();
       organize(c, p);
@@ -2362,37 +2210,21 @@
         next.focus({ preventScroll: true });
         if (position != null && next.type === 'search') next.setSelectionRange(position, position);
       }
-      const current = params();
-      for (const a of nav.querySelectorAll('a[data-tab]')) {
-        const url = new URL(a.href),
-          dest = url.searchParams.get('tab');
-        if (['expression', 'differential', 'targets'].includes(dest)) {
-          const id =
-            current.study || work.querySelector('[data-key=study]')?.value ||
-            c.contrasts.find((r) => r.version === current.contrast)?.study ||
-            (tab === 'expression' ? c.studies[0].study : '');
-          if (id) url.searchParams.set('study', id);
-          url.searchParams.delete('contrast');
-          if (dest !== 'expression' && current.contrast) url.searchParams.set('contrast', current.contrast);
-          a.href = url;
-        }
-      }
     } catch (error) {
-      if (token === revision)
-        work.innerHTML =
-          '<h1>' +
-          esc(tabs[tab]) +
-          '</h1>' +
-          empty(esc(error.message)) +
-          '<a href="' +
-          link({ tab }) +
-          '">Reset view</a> · <a href="' +
-          path +
-          '">Sample Browser</a>';
+      if (signal.aborted || token !== revision) return;
+      register([]);
+      const retry = node('button', '', 'Retry');
+      retry.type = 'button';
+      retry.onclick = render;
+      const reset = node('button', '', 'Reset section');
+      reset.type = 'button';
+      reset.onclick = () => update({}, false, 'reset-section');
+      work.replaceChildren(node('h2', '', work.getAttribute('aria-label')),
+        node('p', 'mr-empty', error.message), retry, reset);
     } finally {
-      if (token === revision) work.setAttribute('aria-busy', 'false');
+      if (!signal.aborted && token === revision) work.setAttribute('aria-busy', 'false');
     }
   }
-  render();
-  matchMedia('(max-width:619px)').addEventListener('change', render);
-})();
+  matchMedia('(max-width:619px)').addEventListener('change', render, {signal});
+  return render;
+};

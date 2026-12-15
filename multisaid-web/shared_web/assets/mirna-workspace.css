@@ -24,33 +24,25 @@
 [data-mr-focused] .mirna-review .mirna-viewer-hero .eyebrow::before,[data-mr-focused] .mirna-review .mirna-viewer-hero .eyebrow::after { display:none; }
 @media(max-width:1150px) { .mr-atlas .mp-dual {grid-template-columns:1fr} }
 @media(max-width:900px) { .mr-atlas #mirna-detail .mp-chart {min-width:570px} }
-/* Mirror the ST analysis rail without changing the shared header or other assays. */
-.mr-atlas #main.mr-layout {
+/* Study sections share the sample page's content width and its single sidebar. */
+.mr-atlas #mr-work {
   --mr-ink:#333; --mr-muted:#586875; --mr-blue:#245d91; --mr-line:#dce3e8; --mr-wash:#eaf1f8;
-  --mr-gutter:clamp(24px,4vw,64px);
   --multisaid-parameter-font:var(--multisaid-font);
-  display:grid; grid-template-columns:240px minmax(0,1fr); align-items:start;
-  width:100%; margin:0; max-width:none; min-height:calc(100vh - 50px); background:#fff;
+  min-width:0; color:var(--mr-ink); font-size:14px;
 }
-/* Keep the shared .mi-index rail in the study workspace grid. */
-@media(min-width:1200px) {
-  .mr-layout > .mi-index {position:sticky;top:50px;height:calc(100vh - 50px)}
+#main #mr-nav a[data-jump] {padding:4px 8px 4px 72px; min-height:28px}
+#main #mr-nav a[data-jump] svg {display:none}
+#mirna-detail .mr-sample-picker {display:grid; gap:6px; max-width:100%; margin:0 0 24px; font-size:14px}
+#mirna-detail .mr-sample-picker select {
+  width:min(100%,540px); min-width:0; padding:7px 10px; border:1px solid #c9d3da; border-radius:4px;
+  background:#fff; color:#344857; text-overflow:ellipsis;
 }
-#main .mi-index :where(nav#mr-nav) > a[data-tab] {
-  padding:11.2px 16px; min-height:0; gap:16px; margin:0;
-  font-size:14.4px; line-height:1.428; color:#555;
-}
-.mr-layout #mr-nav .concept-icon {margin:0}
-.mr-layout #mr-nav .mr-jump.is-section {color:#23527c;background:var(--mr-wash)}
-.mr-atlas .mr-layout #mr-work {
-  width:100%; min-width:0; max-width:1460px; margin:0 auto; padding:29px var(--mr-gutter) 60px;
-  color:var(--mr-ink); box-sizing:border-box; font-size:14px;
-}
-.mr-atlas #mr-work .mr-heading {margin:0 0 20px; display:flex;align-items:center;justify-content:space-between}
+.mr-atlas #mr-work .mr-section {margin-block:32px}
+.mr-atlas #mr-work .mr-heading {margin:0 0 18px; justify-content:space-between}
+.mr-atlas #mr-work .mr-heading > h2 {margin:0; font-size:24px; line-height:1.35; --multisaid-role-weight:500}
 .mr-atlas #mr-work .mr-kicker {
   display:block; text-transform:uppercase; color:#1385af; font-size:11px; font-weight:600; letter-spacing:.16em; margin:0 0 6px;
 }
-.mr-atlas #mr-work h1 {margin:0; font-size:29px;line-height:1.25; font-weight:500;letter-spacing:0;color:#333}
 .mr-atlas #mr-work .mr-heading-actions,.mr-atlas #mr-work .mr-plot-head,.mr-atlas #mr-work .mr-feature,
 .mr-atlas #mr-work .mr-disclosures,.mr-atlas #mr-work .mr-context {display:flex;gap:10px 16px;align-items:center; flex-wrap:wrap}
 .mr-atlas #mr-work .mr-action {color:white;background:#337ab7;padding:8px 14px;border-radius:4px;text-decoration:none}
@@ -75,7 +67,6 @@
 .mr-atlas #mr-work button:not(:disabled):hover {color:#205e93;border-color:#6f9dbf;background:#edf5fb}
 .mr-atlas #mr-work button[data-csv] {margin-left:auto;color:var(--mr-blue)}
 .mr-atlas #mr-work :is(.mr-note,small,.mr-source) {color:var(--mr-muted);font-size:13px;line-height:1.5;margin:7px 0}
-.mr-atlas #mr-work [id] {scroll-margin-top:67px}
 .mr-atlas #mr-work .mr-scope :is(p,details) {margin:7px 0}
 .mr-atlas #mr-work summary {color:var(--mr-blue);font-size:13px;line-height:1.6;cursor:pointer}
 .mr-atlas #mr-work .mr-scope > :last-child {margin-bottom:0}
@@ -152,13 +143,12 @@
 .mr-atlas #mr-work .mr-scroll svg [data-set] text {stroke:none}
 .mr-atlas #mr-work .mr-series {font-size:16px}
 .mr-c0 {color:#1f719c}.mr-c1 {color:#ba5946}.mr-c2 {color:#19846e}.mr-c3 {color:#7756ca}.mr-c4 {color:#aa7031}.mr-c5 {color:#397fc4}.mr-c6 {color:#bb568a}
-.mr-atlas #mr-work[aria-busy=true] {opacity:.68}
+.mr-atlas #mr-work .mr-section[aria-busy=true] {opacity:.68}
 @media(max-width:1350px) {
  .mr-atlas #mr-work .mr-overall > span {flex-direction:column;align-items:start;gap:0}
 }
 @media(max-width:1199px) {
- .mr-atlas #main.mr-layout {display:block;--mr-gutter:24px}
- .mr-atlas #mr-work [id] {scroll-margin-top:126px}
+ .mr-atlas #mr-work [id] {scroll-margin-top:50px}
 }
 @media(max-width:920px) {
  .mr-atlas #mr-work .mr-overview,.mr-atlas #mr-work .mr-columns {grid-template-columns:minmax(0,1fr)}
@@ -167,10 +157,8 @@
  .mr-atlas #mr-work .mr-primary-filters:has([data-key=study]) {display:flex}
  .mr-atlas #mr-work .mr-primary-filters label {flex:1 1 220px}
 }
-@media(max-width:650px) {
- .mr-atlas #main.mr-layout {--mr-gutter:14px}
- .mr-atlas .mr-layout #mr-work {padding-block:18px 42px}
- .mr-atlas #mr-work h1 {font-size:24px}
+@media(max-width:700px) {
+ .mr-atlas #mr-work .mr-heading > h2 {font-size:21px}
  .mr-atlas #mr-work :is(.mr-scope,.mr-panel,.mr-overview .mr-panel) {padding:14px}
  .mr-atlas #mr-work .mr-overall {grid-template-columns:repeat(2,1fr);gap:10px 0}
  .mr-atlas #mr-work .mr-overall > span:nth-child(odd) {border:0;padding-left:0}
@@ -186,22 +174,7 @@
  .mr-atlas #mr-work .mr-disclosures .mr-tools {margin-left:0}
 }
 
-/* Browse uses the shared assay template. Only the count, study links and
-   analysis switcher are specific to microRNA. */
+/* Browse uses the shared assay template. */
 [data-mirna-catalog] .mr-total {white-space:nowrap}
-[data-mirna-catalog] .mr-study-link {color:#337ab7;text-underline-offset:3px}
+[data-mirna-catalog] :is(.mr-study-link,.mr-study-entry) {color:#337ab7;text-underline-offset:3px}
 [data-mirna-catalog] .filter-bar .catalog-search input {padding-right:8px;cursor:text}
-[data-mirna-catalog] .mr-browser-menu {position:relative;margin:0}
-[data-mirna-catalog] .mr-browser-menu summary {cursor:pointer;list-style:none;color:#286090;padding:7px 2px;font-size:14px}
-[data-mirna-catalog] .mr-browser-menu summary::-webkit-details-marker {display:none}
-[data-mirna-catalog] .mr-browser-menu summary::after {content:'';display:inline-block;margin:0 4px 3px 9px;width:6px;height:6px;border:solid currentColor;border-width:0 1.5px 1.5px 0;transform:rotate(45deg)}
-[data-mirna-catalog] .mr-browser-menu[open] summary::after {transform:rotate(225deg);margin-bottom:0}
-[data-mirna-catalog] .mr-browser-menu #mr-nav {
-  position:absolute;bottom:100%;right:0;z-index:4;width:232px;max-width:calc(100vw - 80px);
-  background:#fff;border:1px solid #ddd;border-radius:4px;padding:6px;box-shadow:0 5px 14px #2034471c;
-}
-[data-mirna-catalog] .mr-browser-menu #mr-nav a {display:flex;align-items:center;gap:10px;padding:10px;color:#36546a;border-radius:3px;font-size:14px;box-shadow:none}
-[data-mirna-catalog] .mr-browser-menu #mr-nav a:is(:hover,:focus) {color:#23527c;background:#eaf1f8}
-@media (max-width:768px) {
-  [data-mirna-catalog] .mr-browser-menu #mr-nav {right:auto;left:50%;transform:translateX(-50%)}
-}
