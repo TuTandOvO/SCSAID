@@ -112,15 +112,16 @@
   let matrix = [], selected, region, activeMatrix, activeTracks, latestTracks, sourceReady;
   const trackNames = {atac:'ATAC insertions',wgbs:'CpG methylation β',depth:'CpG depth',chip:'Histone peaks'};
   const shortLabel = id => $(id).selectedOptions[0]?.textContent;
-  async function fetchSources() {
-    const [a,w,c] = await Promise.all([api(path+'atac/catalog'),api('/api/inventory/wgbs/datasets'),api(path+'chromatin/catalog')]);
+  async function fetchSources(signal) {
+    const [a,w,c] = await Promise.all([api(path+'atac/catalog',{},signal),api('/api/inventory/wgbs/datasets',{},signal),api(path+'chromatin/catalog',{},signal)]);
     while(w.next_offset!=null) {
       if(w.next_offset!==w.rows.length||!w.rows.length)throw Error('Incomplete dataset list.');
-      const more=await api('/api/inventory/wgbs/datasets',{offset:w.next_offset});
+      const more=await api('/api/inventory/wgbs/datasets',{offset:w.next_offset},signal);
       if(!more.rows.length||more.total!==w.total)throw Error('Inconsistent dataset list.');
       w.rows.push(...more.rows);w.next_offset=more.next_offset;
     }
     if(w.total!==w.rows.length)throw Error('Incomplete dataset list.');
+    signal.throwIfAborted();
     atacLibraries=a.libraries;
     if (a.assembly!=='GRCh38') throw Error('The ATAC reference is incompatible.');
     for (const [id,list,def] of [
@@ -186,11 +187,17 @@
   }
   const values = row => [row.symbol,...(row.v||[null,null,null,null,null])];
   function paintMatrix() {
-    const body=table('matrix',keys,matrix.map(row=>row.v ? [button(row.symbol,()=>openRow(row),true),...row.v.map(number)]:[row.symbol,row.message,'','','','']));
+    // Reuse the gene buttons so later rows and track changes preserve keyboard focus.
+    const body=$('matrix').querySelector('tbody') ||
+      table('matrix',keys,matrix.map(row=>[row.symbol,row.message,'','','','']));
     const scale=[100,100,Math.max(1,...matrix.map(row=>row.v?.[2]||0)),100,Math.max(1,...matrix.map(row=>row.v?.[4]||0))];
     matrix.forEach((r,i)=>{
       const tr=body.rows[i]; tr.classList.toggle('co-active',selected===r);
-      r.v?.forEach((v,j)=>{
+      if(!r.v){tr.cells[1].textContent=r.message;return;}
+      if(!tr.cells[0].firstElementChild)tr.cells[0].replaceChildren(button(r.symbol,()=>openRow(r),true));
+      tr.cells[0].firstElementChild.setAttribute('aria-pressed',String(selected===r));
+      r.v.forEach((v,j)=>{
+        tr.cells[j+1].textContent=number(v);
         if(v==null){
           tr.cells[j+1].textContent=r.notes[j];
           tr.cells[j+1].className='co-missing';return;
@@ -202,7 +209,7 @@
     });
   }
   async function resolveRow(row,choice,signal,flank) {
-    const {genes,index}=await source.lookup(row.symbol,signal);
+    const {genes,index}=await source.lookup(row.input,signal);
     if (genes.length!==1) {row.message=genes.length?'Use Ensembl ID':'Not indexed';return;}
     const gene=genes[0], locus=source.locusFor(gene.tss);
     if (!locus) {row.message='No compatible TSS';return;}
@@ -211,17 +218,19 @@
     if(r.end-r.start>500000){row.message='TSS range too wide';return;}
     const cp=source.cpgWindow(locus);
     const [st,a,w,c]=await Promise.all([
-      api(path+'spatial/expression',{gene:gene.id,slide:source.slide},signal),
-      intervals('atac',r,choice,signal),
-      intervals('wgbs',cp,choice,signal,true),
-      intervals('chip',r,choice,signal)
-    ].map(settle));
+      row.spatial ?? api(path+'spatial/expression',{gene:gene.id,slide:source.slide},signal),
+      row.a ?? intervals('atac',r,choice,signal),
+      row.w ?? intervals('wgbs',cp,choice,signal,true),
+      row.c ?? intervals('chip',r,choice,signal)
+    ].map(value=>settle(Promise.resolve(value))));
+    signal.throwIfAborted();
     const methyl=cpgStats(w);
     const spatial=st?.slide===source.slide&&st.id===gene.id&&st.targeted&&st.total_spots>0;
-    Object.assign(row,{symbol:gene.symbol,id:gene.id,r,locus,a,w,c,cp,methyl,choice,
+    const outside=st?.slide===source.slide&&st.id===gene.id&&st.targeted===false;
+    Object.assign(row,{spatial:spatial||outside?st:null,symbol:gene.symbol,id:gene.id,r,locus,a,w,c,cp,methyl,choice,
       rna:[gene.detected,index.nuclei],st:spatial?[st.detected_spots,st.total_spots]:[],
       notes:[gene.detected+' / '+index.nuclei+' nuclei',spatial?st.detected_spots+' / '+st.total_spots+' spots':
-        st?.targeted===false?'Outside panel':'Read failed',statusOf(a),
+        outside?'Outside panel':'Read failed',statusOf(a),
         methyl.count?methyl.count+' CpGs · '+methyl.m+' methylated of '+(methyl.u+methyl.m)+' reads':methyl.status,statusOf(c)],
       v:[100*gene.detected/index.nuclei,spatial?100*st.detected_spots/st.total_spots:null,countAtac(a),methyl.pct??null,countChip(c)]});
   }
@@ -239,28 +248,46 @@
   async function loadMatrix(event,fromTargets=false) {
     event?.preventDefault();
     const ids=[...new Set(get('genes').trim().toUpperCase().split(/[\s,;]+/).filter(Boolean))];
-    activeMatrix?.abort();const ctrl=activeMatrix=new AbortController(), signal=ctrl.signal;
+    activeMatrix?.abort();activeMatrix=null;
     const restore=firstMatrix;
     const focus=fromTargets?null:restore?initial.get('focus'):selected?.id;
-    firstMatrix=false;matrixConfig=null;
+    matrixConfig=null;
     if(visibleAssay())$('copy').disabled=true;
     selected=null;region=null;matrix=[];clearTracks();$('range').value='';
+    $('retry').hidden=true;
     $('export').disabled=true;$('matrix').replaceChildren();$('design').textContent='';
     if (!ids.length||ids.length>12||ids.some(x=>!/^[A-Z0-9][A-Z0-9_.-]{0,63}$/.test(x))) {
       $('load').textContent='Enter 1–12 different gene symbols or Ensembl IDs.';return;
     }
     if(restore && initial.has('assembly') && !['GRCh38','hg38'].includes(initial.get('assembly'))) {
+      firstMatrix=false;
       $('load').textContent='This matrix requires human GRCh38. Check the genes and choose Compare genes to start a separate human query.';
       return;
     }
+    const ctrl=activeMatrix=new AbortController(), {signal}=ctrl;
+    const done=window.MultiSAIDLoading?.start('Comparing genes…',{signal});
+    try {
+      await compare(ids,signal,restore,focus,fromTargets);
+    } finally {
+      done?.();
+      if(activeMatrix===ctrl)activeMatrix=null;
+    }
+  }
+  async function compare(ids,signal,restore,focus,fromTargets) {
     $('load').textContent='Opening the assay indexes…';
     try {
-      await (sourceReady ||= fetchSources());
+      if(!sourceReady) {
+        await fetchSources(signal);
+        signal.throwIfAborted();
+        sourceReady=true;
+      }
     } catch {
+      if(signal.aborted)return;
       sourceReady=null;
       $('load').textContent='Assay indexes unavailable. Use Compare genes to retry.';return;
     }
     if(signal.aborted)return;
+    firstMatrix=false;
     const choice=assay(), flank=+get('flank');
     if(!choice.library||!choice.dataset||!choice.experiment){
       $('load').textContent='Requested assay is outside this GRCh38 index. Choose a compatible source above.';return;
@@ -278,7 +305,7 @@
       if(signal.aborted)return;
       try {await resolveRow(row,choice,signal,flank);} catch {row.message='Read failed';}
       if(signal.aborted)return;
-      $('load').textContent=(++loaded)+' of '+ids.length+' loci checked. RNA and ST report detection. WGBS pools methylated and total reads at CpGs with ≥5× depth within 1 kb of the TSS midpoint. ATAC and histone counts use the selected flanks.';
+      $('load').textContent=(++loaded)+' of '+ids.length+' loci checked.';
       if(!selected&&!region&&row.v&&(!focus||focus===row.id))openRow(row,custom);else paintMatrix();
     }
     if(!selected&&!region){
@@ -290,8 +317,45 @@
         remember();
       }
     }
-    $('export').disabled=false;
+    finishMatrix();
   }
+  const failedRow=row=>row.v ? !row.spatial||!row.a||!row.w||!row.c : row.message==='Read failed';
+  function finishMatrix(){
+    $('export').disabled=false;
+    const failures=matrix.filter(failedRow).length;
+    $('retry').hidden=!failures && document.activeElement!==$('retry');
+    $('retry').setAttribute('aria-disabled',String(!failures));
+    $('retry').textContent=failures?'Retry failed requests':'Requests recovered';
+    $('load').textContent+=' RNA and ST report detection. WGBS pools methylated and total reads at CpGs with ≥5× depth within 1 kb of the TSS midpoint. ATAC and histone counts use the selected flanks.';
+    if(failures)$('load').textContent+=' Some requests failed for '+failures+(failures===1?' gene.':' genes.');
+  }
+  $('retry').onblur=()=>{
+    if(!activeMatrix&&!matrix.some(failedRow))$('retry').hidden=true;
+  };
+  $('retry').onclick=async()=>{
+    if(activeMatrix||!matrixConfig||!matrix.some(failedRow))return;
+    const ctrl=activeMatrix=new AbortController(), {signal}=ctrl;
+    const done=window.MultiSAIDLoading?.start('Retrying failed requests…',{signal});
+    const {choice,flank}=matrixConfig;
+    $('retry').setAttribute('aria-disabled','true');
+    $('export').disabled=true;
+    $('load').textContent='Retrying failed requests…';
+    try {
+      for(const row of matrix.filter(failedRow)){
+        const refresh=!row.a||!row.c;
+        try {await resolveRow(row,choice,signal,flank);} catch {if(!signal.aborted)row.message='Read failed';}
+        if(signal.aborted)return;
+        paintMatrix();
+        if(row.v&&!selected&&!region)openRow(row);
+        else if(refresh&&selected===row&&region&&rangeText(region)===rangeText(row.r))openInterval(region,latestTracks?.sites);
+      }
+      $('load').textContent=matrix.some(failedRow)?'Retry finished.':'All failed requests recovered.';
+      finishMatrix();
+    } finally {
+      done?.();
+      if(activeMatrix===ctrl)activeMatrix=null;
+    }
+  };
   $('export').onclick=()=>{
     const {choice,flank}=matrixConfig;
     const header=[...keys,'Input','Ensembl ID','GRCh38 window [start,end)','Flank bp','TSS midpoint 0-based','RNA catalog key','Visium slide',
@@ -330,15 +394,24 @@
   document.querySelectorAll('#co-locus [data-shift]').forEach(b=>b.onclick=()=>move(1,+b.dataset.shift*.4));
   document.querySelectorAll('#co-locus [data-scale]').forEach(b=>b.onclick=()=>move(+b.dataset.scale));
   $('reset').onclick=()=>selected&&openInterval(selected.r);
-  async function openInterval(r) {
+  async function openInterval(r,sites) {
     if(!validate(r)||!get('atac')||!get('wgbs')||!get('chip')||!matrixConfig)return;
     clearTracks();
     const ctrl=activeTracks=new AbortController(), choice=assay();
+    const done=window.MultiSAIDLoading?.start('Reading genome tracks…',{signal:ctrl.signal});
+    try {
+      await readTracks(r,choice,ctrl,sites);
+    } finally {
+      done?.();
+      if(activeTracks===ctrl)activeTracks=null;
+    }
+  }
+  async function readTracks(r,choice,ctrl,sites) {
     region=r;remember();$('range').value=rangeText(r);$('status').textContent='Reading tracks for '+rangeText(r)+'…';
     const same=selected&&rangeText(r)===rangeText(selected.r);
     const [a,w,c]=await Promise.all([
       same?selected.a:intervals('atac',r,choice,ctrl.signal),
-      r.end-r.start>200000?null:intervals('wgbs',r,choice,ctrl.signal,true),
+      r.end-r.start>200000?null:sites??intervals('wgbs',r,choice,ctrl.signal,true),
       same?selected.c:intervals('chip',r,choice,ctrl.signal)
     ].map(x=>Promise.resolve(x).catch(()=>null)));
     if(ctrl.signal.aborted)return;
@@ -348,13 +421,13 @@
       wgbs:w?.rows.map(x=>[x.start0,x.end0,x.beta,'Depth '+x.depth]),
       depth:w?.rows.map(x=>[x.start0,x.end0,x.depth,'CpG β '+number(x.beta)])
     };
-    latestTracks={r,rows};
+    latestTracks={r,rows,sites:w};
     const inGene=selected&&r.chrom===selected.r.chrom&&selected.locus.left<r.end&&selected.locus.right>r.start;
     const q={assembly:'GRCh38',...r,library:choice.library,methylome:choice.dataset,
       experiment:choice.experiment,slide:source.slide,...(inGene?{gene:selected.symbol}:{})};
     const partial=[a,w,c].some(x=>x?.partial);
     const tooWide=r.end-r.start>200000;
-    $('status').textContent=rangeText(r)+' · '+(inGene?'TSS range for '+selected.symbol:'Custom interval')+' · '+(tooWide?'Zoom to ≤200 kb for CpGs. ':'')+(partial?'First 12 pages shown. Narrow the interval for full coverage.':'CpGs require ≥5× depth.')+([a,w,c].some(x=>!x)?' Some assays could not be read. Try a shorter interval.':'');
+    $('status').textContent=rangeText(r)+' · '+(inGene?'TSS range for '+selected.symbol:'Custom interval')+' · '+(tooWide?'Zoom to ≤200 kb for CpGs. ':'')+(partial?'First 12 pages shown. Narrow the interval for full coverage.':'CpGs require ≥5× depth.')+((!a||!c||(!tooWide&&!w))?' Some assays could not be read. Try a shorter interval.':'');
     $('links').replaceChildren(
       link('ATAC reviewer ↗','/review/atac/',{...q,dataset:choice.library}),
       ...(!tooWide?[link('WGBS browser ↗','/assays/methylation/',{...q,dataset:choice.dataset,locus:rangeText(r)},'#genome')]:[]),
@@ -461,6 +534,7 @@
   async function loadNetwork(e) {
     e?.preventDefault();invalidate();
     const ctrl=activeNetwork=new AbortController(), signal=ctrl.signal;
+    const done=window.MultiSAIDLoading?.start('Loading regulatory evidence…',{signal});
     $('feedback').textContent='Loading archived target evidence…';
     $('cut-label').hidden=get('kind')==='reporter';
     try {
@@ -537,6 +611,7 @@
       $('species').disabled=false;
       $('feedback').textContent='Could not verify the selected archive. Use Load evidence to retry.';
     } finally {
+      done?.();
       if(ctrl===activeNetwork) {
         activeNetwork=null;
         $('species').disabled=false;
@@ -756,6 +831,17 @@
     $('evidence').hidden=tab!=='evidence';
     $('integration').hidden=tab!=='integration';
     $('regulation').hidden=!['priority','regulatory'].includes(tab);
+    if(tab!=='integration'&&(activeMatrix||activeTracks)) {
+      activeMatrix?.abort();
+      activeTracks?.abort();
+      matrix=[];
+    }
+    if($('regulation').hidden&&activeNetwork){
+      invalidate();
+      activeNetwork=null;
+      $('species').disabled=false;
+      allContrasts=null;
+    }
     if(tab==='integration') {
       const q=new URLSearchParams(location.search).get('gene');
       if(firstMatrix&&!transferred&&initial.get('genes')) $('genes').value=initial.get('genes');

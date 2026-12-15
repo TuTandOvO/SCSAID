@@ -13,10 +13,10 @@
     <script defer src="/assets/multisaid-loading.js?v=20261203-ux"></script>
     <script defer src="/assets/multisaid-loading-navigation.js?v=20261203-ux"></script>
     <script defer src="/assets/site-header.js?v=20261215-integrated"></script>
-    <script defer src="/assets/cross-omics.js?v=20261215-integrated"></script>
+    <script defer src="/assets/cross-omics.js?v=20261215-recovery"></script>
     <link rel="stylesheet" href="/assets/cross-workspace.css?v=20261215-grid">
     <script defer src="/assets/atac-sources.js?v=20261215-source"></script>
-    <script defer src="/assets/cross-workspace.js?v=20261215-grid"></script>
+    <script defer src="/assets/cross-workspace.js?v=20261215-recovery"></script>
 </head>
 <body data-release="public-data">
     <a class="skip" href="#main">Skip to main content</a>
@@ -192,7 +192,7 @@
     <p>Only human GRCh38 records are eligible. The reference peak track uses the archived peak version. Corrected releases are available in Histone.</p>
   </details>
   <p id="co-design"></p>
-  <article class="co-box"><h2>Multi-omics Evidence Matrix</h2><p id="co-load" role="status"></p>
+  <article class="co-box"><div class="co-heading"><h2>Multi-omics Evidence Matrix</h2><button id="co-retry" type="button" hidden>Retry failed requests</button></div><p id="co-load" role="status"></p>
     <div class="co-scroll" id="co-matrix"></div><p>Color intensity follows the scale of each column. Select a gene to inspect its locus. Zero is a measured value. Missing calls and unavailable tracks are labeled separately.</p>
   </article>
   <article class="co-box"><div class="co-heading"><h2>Integrated Genome Browser</h2><button id="co-download" disabled>Export tracks</button></div>

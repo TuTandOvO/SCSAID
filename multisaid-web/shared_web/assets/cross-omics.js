@@ -600,11 +600,11 @@
         lastQuery = location.search;
         el("evidence").hidden = true;
         evidence?.abort();
-        const finishLoading = window.MultiSAIDLoading?.start("Loading gene evidence…");
+        active?.abort();
+        active = new AbortController();
+        const {signal} = active;
+        const finishLoading = window.MultiSAIDLoading?.start("Loading gene evidence…", {signal});
         try {
-            active?.abort();
-            active = new AbortController();
-            const {signal} = active;
             input.removeAttribute("aria-invalid");
             input.value = term;
             if (!/^[A-Za-z0-9][A-Za-z0-9_.-]{0,63}$/.test(term)) {
@@ -634,7 +634,6 @@
                 evidence = new AbortController();
                 renderGene(genes[0], index, evidence.signal);
                 status.textContent = "";
-                if (push) el("symbol").focus({preventScroll: true});
             } catch {
                 if (!signal.aborted) status.textContent = "The gene index is temporarily unavailable. Search again to retry.";
             }
@@ -663,7 +662,12 @@
     el("histology").addEventListener("change", () => drawMap?.());
     let lastQuery;
     function restore() {
-        if (!isEvidence()) return;
+        if (!isEvidence()) {
+            active?.abort();
+            evidence?.abort();
+            lastQuery = undefined;
+            return;
+        }
         if (lastQuery !== location.search || el("evidence").hidden && !active) search(fromUrl());
     }
     window.addEventListener("popstate", restore);
