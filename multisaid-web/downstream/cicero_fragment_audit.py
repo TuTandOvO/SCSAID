@@ -59,6 +59,21 @@ def recount(lines, intervals, barcodes, stop):
     raise ValueError("Incomplete interval")
 
 
+def compare_window(x, peaks, barcodes, prefix):
+    selected = []
+    for i, peak in enumerate(peaks):
+        chrom, span = peak.split(":")
+        a, b = map(int, span.split("-"))
+        if chrom == "chr1" and b <= STOP:
+            selected.append(((a, b), i))
+    selected.sort()
+    intervals = [pair for pair, i in selected]
+    expected = x[:, [i for pair, i in selected]].toarray()
+    with gzip.open(prefix, "rt") as stream:
+        actual = recount(stream, intervals, barcodes, STOP)
+    return expected, actual
+
+
 def audit(root, donor):
     accession, geo_pin = SOURCE[donor]
     source, pin = PREFIX[donor]
@@ -76,20 +91,10 @@ def audit(root, donor):
         barcodes, peaks = strings(h["obs/source_barcode"]), strings(h["var/_index"])
         x = matrix(h["X"], (len(barcodes), len(peaks)))
     verify_source(geo, x, barcodes, peaks)
-    selected = []
-    for i, peak in enumerate(peaks):
-        chrom, span = peak.split(":")
-        a, b = map(int, span.split("-"))
-        if chrom == "chr1" and b <= STOP:
-            selected.append(((a, b), i))
-    selected.sort()
-    intervals = [pair for pair, i in selected]
-    expected = x[:, [i for pair, i in selected]].toarray()
-    with gzip.open(prefix, "rt") as stream:
-        actual = recount(stream, intervals, barcodes, STOP)
+    expected, actual = compare_window(x, peaks, barcodes, prefix)
     changed = actual != expected
     return dict(donor=donor, matrix=accession, fragments=source, full_matrix_matches_geo=True,
-                cells=len(barcodes), peaks=len(selected), native_insertions=int(expected.sum()),
+                cells=len(barcodes), peaks=expected.shape[1], native_insertions=int(expected.sum()),
                 fragment_insertions=int(actual.sum()), changed_cells=int(changed.any(axis=1).sum()),
                 higher_entries=int((actual > expected).sum()), lower_entries=int((actual < expected).sum()),
                 prefix_matches=not changed.any(), scientific_status="HOLD", release_eligible=False)

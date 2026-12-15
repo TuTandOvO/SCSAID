@@ -65,3 +65,15 @@
     .atac-detail .atac-use { grid-row:1; grid-column:2; padding:3px 8px; }
     .atac-detail .mi-index nav { grid-column:1/-1; min-width:0; }
 }
+
+.atac-source-report { border-top:1px solid #ddd; padding-top:16px; scroll-margin-top:112px; }
+.atac-source-report summary { cursor:pointer; color:#185978; line-height:1.5; }
+.atac-source-report p { margin:14px 0; line-height:1.6; }
+.atac-source-report .atac-source-caution { padding:10px 14px; border-left:3px solid #966122; background:#fff8eb; color:#634512; }
+.atac-source-report button {
+    cursor:pointer; margin-top:20px; border:1px solid #185978; border-radius:4px;
+    color:#185978; background:#fff; font:200 15px/1.45 var(--multisaid-font);
+    padding:10px 14px; max-width:100%; white-space:normal;
+}
+.atac-source-report button:hover { background:#f4f7f9; }
+.atac-source-report :is(summary,button):focus-visible { outline:2px solid #185978; outline-offset:3px; }

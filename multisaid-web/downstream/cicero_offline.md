@@ -297,3 +297,24 @@ retained fragments in this interval. The cause remains unresolved. Check the
 original filtering, recovery and counting receipts before using these fragments
 on shared coordinates. This partial check cannot establish genome-wide agreement
 even for HC2. Both controls remain on scientific HOLD.
+
+### ATAC v8 sample source checks
+
+From `multisaid-web`, supply the paired RNA inputs described in
+`paired_rna_readback.py`, the frozen `atac-GSE312129-source-fragments.json`
+as `$INPUTS/fragment_sources/sources.json` and exactly the first 1,048,576
+compressed bytes of each fragment file as `$INPUTS/fragment_sources/<ATAC GSM>.first`.
+
+```sh
+python3 -m downstream.atac_source_checks "$INPUTS" "$PAIRED_PROOF" \
+  --verify-js shared_web/assets/atac-samples.js
+```
+
+Omit the last option to emit the aggregate viewer snapshot. The paired proof
+is `atac-GSE312129-paired-expression.json`. The generator checks the full
+retained native peak matrix against the filtered GEO matrix and recounts
+fragment ends separately at peaks wholly within GRCh38 chr1 [0, 1000000).
+The first check passed for all 14 libraries. The second covered 286 library-specific
+peaks and differed for HC3 alone. In the TSV, higher and lower entries compare
+fragment counts with matrix counts for each nucleus and peak. The checks do
+not establish agreement for other intervals, common peaks or downstream models.
