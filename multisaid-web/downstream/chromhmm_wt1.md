@@ -101,3 +101,28 @@ just the 200 bp bins that overlap a peak of either mark. Large numbers of
 unmarked bins can obscure differences in the marked subset. Treat state
 numbers as model-local labels. Check stability and independent biological
 evidence before interpreting a segmentation or considering publication.
+
+## Within-treatment support for each input mark
+
+Run this separate check with the five pinned metadata files and the ten
+single-library narrowPeak files from the same release. Keep each file's GSM
+filename. Use the working directory containing the downstream package.
+
+```sh
+python3 -m downstream.chromhmm_peak_support "$input" > "$private_report"
+python3 -m unittest downstream.test_chromhmm_peak_support
+```
+
+The check verifies the GEO sample titles, antibody, treatment and number of
+mice, then checks library QC, peak counts, coordinates and file digests.
+For each mark it compares WT1 with WT2 and all three pairs of KO libraries
+separately. It retains complete 200 bp and 400 bp autosomal bins. A bin is
+occupied if it overlaps at least one peak, with each bin counted once.
+
+Each comparison reports the shared and union counts and their ratio
+(Jaccard index). The two support fractions divide the shared count by the
+occupied count for each library in turn. Differences in peak yield can make
+these fractions asymmetric. KO3 contains one mouse. The remaining samples
+each contain two. This check cannot verify that marks share the same
+source pool, establish replication of a fitted state or measure a treatment
+effect. The results remain on scientific HOLD.
