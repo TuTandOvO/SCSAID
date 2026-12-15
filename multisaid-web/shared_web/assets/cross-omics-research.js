@@ -123,6 +123,8 @@
         el("pairs").hidden = !archived;
         form.hidden = archived;
         chartObserver?.disconnect();
+        panelRequest?.abort();
+        panelRequest = null;
         if (archived) showPanel();
         if (isSpatial()) updateSpatialSource();
     }
@@ -286,7 +288,7 @@
         }
     }
 
-    function table(title, headers, rows, cells = row => row) {
+    function table(title, headers, rows, cells = row => row, selection) {
         const fragment = document.createDocumentFragment();
         const scroll = document.createElement("div");
         scroll.className = "research-result-table";
@@ -311,7 +313,26 @@
         range.setAttribute("role", "status");
         controls.append(previous, next, range);
         if (rows.length > 40) fragment.append(controls);
-        let start = 0;
+        let start = selection ? Math.floor(selection.index / 40) * 40 : 0;
+        function mark() {
+            if (!selection) return;
+            for (const [i, row] of Array.from(body.rows).entries()) {
+                const current = start + i === selection.index;
+                row.classList.toggle("research-selected", current);
+                row.querySelector("button").setAttribute("aria-current", String(current));
+            }
+        }
+        if (selection) selection.reveal = index => {
+            selection.index = index;
+            const page = Math.floor(index / 40) * 40;
+            if (start !== page) { start = page; render(); }
+            else mark();
+            const item = body.rows[index - start];
+            const rect = item.getBoundingClientRect(), view = scroll.getBoundingClientRect();
+            if (rect.bottom > view.bottom || rect.top < view.top + grid.tHead.offsetHeight) {
+                scroll.scrollTop += rect.top - view.top - (view.height - rect.height) / 2;
+            }
+        };
         function render() {
             body.replaceChildren(...rows.slice(start, start + 40).map(cells).map(values => {
                 const row = document.createElement("tr");
@@ -322,6 +343,8 @@
                 }));
                 return row;
             }));
+            scroll.scrollTop = 0;
+            mark();
             previous.disabled = start === 0;
             next.disabled = start + 40 >= rows.length;
             range.textContent = `${start + 1}–${Math.min(start + 40, rows.length)} of ${rows.length}`;
@@ -614,23 +637,52 @@
     // pilot had its own testing family and must never be merged with these rows.
     const panelPath = "/data/assay-supplement/20261214-v1/atac.json";
     const panelHash = "271e16f35c0047279682c4cc6d02562e0c428936e2ef6f4eb0b1f48b59ba1ac6";
-    let panelRequest;
+    // Leave-one-out extrema are aggregate estimates. Near-zero rank residuals
+    // can be a few floating point units away from zero after centering.
+    const zeroTolerance = 1e-12;
+    const cleanRho = v => Math.abs(v) <= zeroTolerance ? 0 : v;
+    const signLabels = {positive: "Always positive", negative: "Always negative",
+        crosses: "Crosses zero", touches: "Reaches zero"};
+    function sensitivity(row) {
+        const lo = cleanRho(row.loo_min), hi = cleanRho(row.loo_max);
+        const sign = lo > 0 ? "positive" : hi < 0 ? "negative" : lo < 0 && hi > 0 ? "crosses" : "touches";
+        return {...row, loo_sign: sign, loo_span: row.loo_max - row.loo_min,
+            max_abs_shift: Math.max(Math.abs(row.loo_max - row.rho), Math.abs(row.loo_min - row.rho))};
+    }
+    function rangeBar(row) {
+        const bar = text("span", "", "research-range");
+        bar.setAttribute("aria-hidden", "true");
+        const limits = text("span", "", "research-limits");
+        limits.style.left = (cleanRho(row.loo_min) + 1) * 50 + "%";
+        limits.style.width = row.loo_span * 50 + "%";
+        const estimate = text("span", "", "research-estimate");
+        estimate.style.left = (row.rho + 1) * 50 + "%";
+        bar.append(limits, estimate);
+        return bar;
+    }
 
-    async function fetchPanel() {
-        const response = await fetch(panelPath, {headers: {Accept: "application/json"}});
+    let cachedPanel, panelRequest;
+    async function fetchPanel(signal) {
+        const response = await fetch(panelPath, {signal, headers: {Accept: "application/json"}});
         if (!response.ok) throw new Error("The paired archive returned HTTP " + response.status + ".");
         const data = await response.arrayBuffer();
         const hash = await digest(data);
-        if (hash && hash !== panelHash) throw new Error("The paired archive differs from the verified release.");
+        if (!hash || hash !== panelHash) throw new Error("The paired archive could not be verified against the release checksum.");
         const panel = JSON.parse(new TextDecoder().decode(data));
         if (panel.study !== "GSE312129" || panel.version !== "20261214-v1" || panel.assembly !== "GRCh38" ||
-            panel.genes.length !== 8 || panel.rows.length !== 637 || panel.rows.filter(row => row.fdr < .05).length !== 12) {
+            panel.donors !== 14 || panel.cells !== 39493 || panel.region_count !== 637 ||
+            panel.scientific_status !== "HOLD" || panel.scope !== "Aggregate only" ||
+            panel.genes.length !== 8 || panel.rows.length !== 637 || panel.rows.filter(row => row.fdr < .05).length !== 12 ||
+            new Set(panel.rows.map(row => row.region)).size !== panel.rows.length ||
+            panel.rows.some(row => ![row.rho, row.loo_min, row.loo_max].every(x => Number.isFinite(x) && Math.abs(x) <= 1) ||
+                row.loo_min > row.loo_max || !panel.genes.includes(row.gene))) {
             throw new Error("The eight-gene analysis could not be verified.");
         }
+        panel.rows = panel.rows.map(sensitivity);
         return panel;
     }
 
-    function pairedPlot(rows) {
+    function pairedPlot(rows, selected, updateSelection) {
         const figure = text("figure", "", "research-paired-plot");
         const canvas = document.createElement("canvas");
         const detail = text("p", "", "research-pair-detail");
@@ -638,7 +690,6 @@
         canvas.setAttribute("role", "img");
         canvas.setAttribute("aria-label", "Condition-centered rank correlation by distance from TSS. All values appear in the table.");
         const ctx = canvas.getContext("2d");
-        const selected = rows.find(row => row.fdr < .05) ?? rows[0];
         let focus = selected;
         let points = [];
         function draw() {
@@ -650,7 +701,7 @@
             ctx.scale(scale, scale);
             const x = distance => 50 + (distance + 50000) * (width - 78) / 100000;
             const y = rho => 18 + (1 - rho) * (height - 68) / 2;
-            ctx.font = "13px " + getComputedStyle(canvas).fontFamily;
+            ctx.font = "300 13px " + getComputedStyle(canvas).fontFamily;
             ctx.fillStyle = "#485a68";
             for (const tick of [-1, -.5, 0, .5, 1]) {
                 const xx = x(50000 * tick), yy = y(tick);
@@ -682,15 +733,53 @@
             ctx.arc(x(focus.distance_tss), y(focus.rho), 7.5, 0, 2 * Math.PI);
             ctx.stroke();
         }
-        function inspect(row) {
+        const nav = text("div", "", "research-result-controls");
+        const previous = text("button", "Previous pair", "secondary");
+        const next = text("button", "Next pair", "secondary");
+        const position = text("span", "");
+        previous.type = next.type = "button";
+        nav.append(previous, next, position);
+        const interval = text("a", "View cCRE in genome browser");
+        const symbol = text("a", "");
+        const line = text("span", "");
+        const report = text("span", "");
+        const scale = text("span", "", "research-scale");
+        scale.setAttribute("aria-hidden", "true");
+        scale.append(...["−1", "0", "+1"].map(label => text("span", label)));
+        const track = text("span", "");
+        detail.append(symbol, line, track, scale, report, interval);
+        function inspect(row, update = true) {
             focus = row;
-            const link = text("a", row.gene);
-            link.href = "/cross-omics/?" + new URLSearchParams({gene: row.gene, assembly: "GRCh38"});
-            detail.replaceChildren(link, " · " + row.region + " · " + row.chr + ":" + row.start + "–" + row.end +
-                " · ρ " + format(row.rho) + " · FDR " + format(row.fdr) +
-                " · Leave-one-out ρ " + format(row.loo_min) + " to " + format(row.loo_max));
+            const i = rows.indexOf(row);
+            position.textContent = (i + 1) + " of " + rows.length;
+            previous.setAttribute("aria-disabled", String(i === 0));
+            next.setAttribute("aria-disabled", String(i + 1 === rows.length));
+            symbol.textContent = row.gene;
+            symbol.href = "/cross-omics/?" + new URLSearchParams({gene: row.gene, assembly: "GRCh38"});
+            interval.href = "/cross-omics/?" + new URLSearchParams({genes: row.gene, assembly: "GRCh38",
+                chrom: row.chr, start: row.start, end: row.end}) + "#integration";
+            line.textContent = row.region + " · " + row.chr + ":" + row.start + "–" + row.end +
+                " · ρ " + format(row.rho) + " · FDR " + format(row.fdr);
+            track.replaceChildren(rangeBar(row));
+            report.textContent = signLabels[row.loo_sign] + " · Leave-one-out ρ " + format(cleanRho(row.loo_min)) +
+                " to " + format(cleanRho(row.loo_max)) + " · Largest absolute shift " + format(row.max_abs_shift);
+            updateSelection(row, update);
             draw();
         }
+        function step(delta) {
+            const target = rows[rows.indexOf(focus) + delta];
+            if (target) inspect(target);
+        }
+        previous.onclick = () => step(-1);
+        next.onclick = () => step(1);
+        nav.addEventListener("keydown", event => {
+            if (event.altKey || event.ctrlKey || event.metaKey || event.shiftKey) return;
+            if (!["Home", "End", "ArrowLeft", "ArrowRight"].includes(event.key)) return;
+            event.preventDefault();
+            if (event.key === "Home") inspect(rows[0]);
+            else if (event.key === "End") inspect(rows.at(-1));
+            else step(event.key === "ArrowLeft" ? -1 : 1);
+        });
         canvas.addEventListener("click", event => {
             let distance = 18, match;
             for (const point of points) {
@@ -699,27 +788,46 @@
             }
             if (match) inspect(match);
         });
-        figure.append(canvas, text("figcaption", "Orange points pass BH FDR < 0.05. Select a point or a cCRE in the table to inspect it."), detail);
-        inspect(selected);
+        figure.append(canvas, text("figcaption", "Orange points pass BH FDR < 0.05. Select a point or a cCRE. Use the arrow keys on either pair button to step through the results."), nav, detail,
+            text("figcaption", "The dot shows the full estimate. The bar spans leave-one-donor-out estimates on a scale from −1 to +1."));
+        inspect(selected, false);
         return {figure, inspect, draw};
     }
 
     let chartObserver;
     async function showPanel() {
         const output = el("paired-catalog");
-        output.replaceChildren(text("p", "Loading paired associations…"));
-        let panel;
-        try {
-            panelRequest ??= fetchPanel();
-            panel = await panelRequest;
-        } catch (error) {
-            panelRequest = null;
-            const retry = text("button", "Try again", "secondary");
-            retry.addEventListener("click", showPanel);
-            output.replaceChildren(text("p", error.message, "research-status"), retry);
-            return;
+        let panel = cachedPanel;
+        if (!panel) {
+            const request = panelRequest = new AbortController();
+            const {signal} = request;
+            const finish = window.MultiSAIDLoading?.start("Loading paired associations…", {signal});
+            const message = text("p", "Loading paired associations…", "research-status");
+            message.setAttribute("role", "status");
+            const retry = output.querySelector(".research-retry") ?? text("button", "Try again", "secondary research-retry");
+            if (!retry.isConnected) output.replaceChildren(message);
+            else {
+                output.firstChild.replaceWith(message);
+                retry.setAttribute("aria-disabled", "true");
+            }
+            try {
+                panel = await fetchPanel(signal);
+                if (signal.aborted) return;
+                cachedPanel = panel;
+            } catch (error) {
+                if (signal.aborted) return;
+                message.textContent = error.message;
+                retry.removeAttribute("aria-disabled");
+                retry.onclick = () => { if (!panelRequest) showPanel(); };
+                if (!retry.isConnected) output.append(retry);
+                return;
+            } finally {
+                if (panelRequest === request) panelRequest = null;
+                finish?.();
+            }
         }
         if (el("pairs").hidden) return;
+        const restoreRetry = output.querySelector(".research-retry") === document.activeElement;
         const query = new URLSearchParams(location.search);
         const filter = text("div", "", "research-fields research-pair-filter");
         const gene = document.createElement("select");
@@ -741,7 +849,7 @@
         search.maxLength = 32;
         search.placeholder = "Search by cCRE ID";
         search.value = (query.get("ccre") ?? "").slice(0, 32);
-        const save = text("button", "Download filtered TSV", "secondary");
+        const save = text("button", "Download filtered TSV", "primary");
         const result = text("div", "");
         const notice = text("p", "", "research-note");
         if (requested && !gene.value) notice.textContent = requested.slice(0, 64) + " is outside this eight-gene panel. All panel genes are selected.";
@@ -758,53 +866,112 @@
             text("p", "Candidate cis-regulatory elements (cCREs) within ±50 kb of the GENCODE v50 TSS were tested by midpoint. Distances follow transcription direction. Coordinates use GRCh38 with zero-based starts and exclusive ends."),
             text("p", "ρ is the correlation of ranks centered by condition. Two-sided P values use 9,999 permutations within condition. Benjamini–Hochberg correction covers all 637 tests, regardless of filters. The earlier three-gene pilot used a separate family. The leave-one-donor-out range checks sensitivity to individual donors."),
             json, " · ", atac);
-        filter.append(field("Panel gene", gene), field("Evidence", evidence), field("Candidate element", search), save);
-        output.replaceChildren(text("p", "14 donors · 39,493 nuclei · 8 genes · 12 of 637 associations at BH FDR < 0.05"), methods, notice, filter, metrics, result);
+        const sign = document.createElement("select");
+        sign.append(new Option("All ranges", "all"));
+        for (const [key, caption] of Object.entries(signLabels)) sign.append(new Option(caption, key));
+        if (Object.hasOwn(signLabels, query.get("pairSign"))) sign.value = query.get("pairSign");
+        const order = document.createElement("select");
+        const rankings = {
+            fdr: ["Lowest FDR", (a, b) => a.fdr - b.fdr],
+            shift: ["Largest shift in ρ", (a, b) => b.max_abs_shift - a.max_abs_shift],
+            span: ["Widest range", (a, b) => b.loo_span - a.loo_span],
+            distance: ["Nearest to TSS", (a, b) => Math.abs(a.distance_tss) - Math.abs(b.distance_tss)],
+        };
+        for (const [key, [caption]] of Object.entries(rankings)) order.append(new Option(caption, key));
+        if (Object.hasOwn(rankings, query.get("pairOrder"))) order.value = query.get("pairOrder");
+        const clear = text("button", "Reset filters", "secondary");
+        clear.type = save.type = "button";
+        methods.append(text("p", "Each range shows the smallest and largest ρ after omitting one donor at a time. " +
+            "The largest shift is the greater absolute distance from the full estimate to either end. " +
+            "Values within 10⁻¹² of zero count as zero for sign classification. The TSV retains the original estimates. " +
+            "The range measures sensitivity. It cannot establish replication or provide a confidence interval."));
+        const actions = text("div", "", "research-pair-actions");
+        actions.append(clear, save);
+        filter.append(field("Panel gene", gene), field("Evidence", evidence), field("Candidate element", search),
+            field("Leave-one-out sign", sign), field("Order by", order), actions);
+        output.replaceChildren(text("p", "14 donors · 39,493 nuclei · 8 genes · 12 of 637 associations at BH FDR < 0.05"),
+            methods, notice, filter, metrics, result);
+        let selected = query.get("pairSelected");
+        function remember() {
+            const url = new URL(location.href);
+            const update = {panelGene: gene.value, pairFdr: evidence.value, ccre: search.value.trim(),
+                pairSign: sign.value, pairOrder: order.value, pairSelected: selected};
+            for (const [key, value] of Object.entries(update)) {
+                if (value || key === "panelGene") url.searchParams.set(key, value);
+                else url.searchParams.delete(key);
+            }
+            history.replaceState(history.state, "", url);
+        }
         function render(event) {
             chartObserver?.disconnect();
             if (event) {
-                const url = new URL(location.href);
-                url.searchParams.set("panelGene", gene.value);
-                url.searchParams.set("pairFdr", evidence.value);
-                if (search.value.trim()) url.searchParams.set("ccre", search.value.trim());
-                else url.searchParams.delete("ccre");
-                history.replaceState(history.state, "", url);
-                if (event.target === gene) notice.textContent = "";
+                selected = null;
+                if (event.target === gene || event.target === clear) notice.textContent = "";
             }
             const rows = panel.rows.filter(row => (!gene.value || row.gene === gene.value) &&
-                (evidence.value === "all" || row.fdr < .05) && row.region.includes(search.value.trim().toUpperCase()));
-            metrics.textContent = rows.length + " of 637 tests in view · " + rows.filter(row => row.fdr < .05).length + " pass FDR < 0.05";
+                (evidence.value === "all" || row.fdr < .05) && (sign.value === "all" || sign.value === row.loo_sign) &&
+                row.region.includes(search.value.trim().toUpperCase())).sort(rankings[order.value][1]);
+            const counts = key => rows.filter(row => row.loo_sign === key).length;
+            metrics.textContent = rows.length + " of 637 tests in view · " + rows.filter(row => row.fdr < .05).length +
+                " pass FDR < 0.05 · " + counts("crosses") + " cross zero · " + counts("touches") + " reach zero";
             save.disabled = !rows.length;
             save.onclick = () => saveTable("GSE312129-paired-" + panel.version + ".tsv", rows.map(row => ({
                 study: panel.study, version: panel.version, analysis: "condition_centered_rank_correlation",
                 assembly: panel.assembly, donors: panel.donors, nuclei: panel.cells, status: panel.status, scientific_status: panel.scientific_status,
                 correction: "BH", tests: panel.region_count, permutations: panel.permutations,
-                coordinates: "0-based half-open", source_sha256: panelHash, ...row, source: new URL(panelPath, location.origin).href,
+                coordinates: "0-based half-open", source_sha256: panelHash, ...row, zero_tolerance: zeroTolerance,
+                source: new URL(panelPath, location.origin).href,
             })));
             if (!rows.length) {
-                result.replaceChildren(text("p", "No associations match these filters. Try all tests or clear the cCRE search."));
+                result.replaceChildren(text("p", "No associations match these filters. Reset filters to see all tested pairs."));
+                if (event) remember();
                 return;
             }
-            const chart = pairedPlot(rows);
+            const first = rows.find(row => row.region === selected) ?? rows[0];
+            const selection = {index: rows.indexOf(first)};
+            const chart = pairedPlot(rows, first, (row, update) => {
+                selected = row.region;
+                if (update) {
+                    remember();
+                    selection.reveal(rows.indexOf(row));
+                }
+            });
             const rowCells = row => {
                 const button = text("button", row.region, "research-ccre");
+                button.type = "button";
                 button.addEventListener("click", () => {
                     chart.inspect(row);
-                    chart.figure.scrollIntoView({block: "center"});
+                    chart.figure.querySelector(".research-pair-detail").scrollIntoView({block: "center"});
                 });
+                const range = text("div", format(cleanRho(row.loo_min)) + " to " + format(cleanRho(row.loo_max)));
+                range.append(rangeBar(row));
                 return [row.gene, button, row.chr + ":" + row.start + "–" + row.end, format(row.distance_tss), format(row.rho),
-                    format(row.p), format(row.fdr), format(row.loo_min) + " to " + format(row.loo_max)];
+                    format(row.p), format(row.fdr), range, signLabels[row.loo_sign], format(row.max_abs_shift)];
             };
             result.replaceChildren(chart.figure, table("Association statistics", ["Gene", "cCRE", "GRCh38 · 0-based, end-exclusive",
-                "TSS distance (bp)", "ρ", "P", "BH FDR", "Leave-one-out ρ"], rows, rowCells));
+                "TSS distance (bp)", "ρ", "P", "BH FDR", "Leave-one-out ρ", "Sign", "Max |Δρ|"], rows, rowCells, selection));
             chartObserver = new ResizeObserver(chart.draw);
             chartObserver.observe(chart.figure.querySelector("canvas"));
             chart.draw();
+            document.fonts?.ready.then(() => { if (chart.figure.isConnected) chart.draw(); });
+            selection.reveal(selection.index);
+            if (event) remember();
         }
+        clear.onclick = event => {
+            gene.value = search.value = "";
+            evidence.value = sign.value = "all";
+            order.value = "fdr";
+            render(event);
+        };
         filter.addEventListener("input", render);
         render();
+        if (restoreRetry) gene.focus({preventScroll: true});
     }
 
+    window.addEventListener("pagehide", () => panelRequest?.abort());
+    window.addEventListener("pageshow", event => {
+        if (event.persisted && !el("pairs").hidden && !cachedPanel && !panelRequest) showPanel();
+    });
     el("pair-source").addEventListener("change", () => setMode(mode));
     el("tsv").addEventListener("click", () => {
         if (exportData) saveTable("cross-omics-" + mode + "-results.tsv", exportRows(exportData));
