@@ -86,6 +86,8 @@
             if (!libraries.has(id)) libraries.set(id,{study:r.study,sample:r.key,archiveLibrary:r.key,
                 reference:r.assembly,sections:{}});
             libraries.get(id).sections[r.kind]=supplementalSections[r.kind];
+            if (r.kind==='annotation' && r.version==='extra_exploratory' && r.public_access==='public' &&
+                window.atacCandidates?.supports(r)) libraries.get(id).candidate=true;
         }
         return [...libraries.values()].sort((a,b)=>a.study.localeCompare(b.study)||a.sample.localeCompare(b.sample));
     }
@@ -99,16 +101,17 @@
             const box=node('details',null,'atac-archive-list');
             box.dataset.atacArchiveLibraries='';
             box.open=Boolean(study);
-            box.append(node('summary','Archive-only libraries · '+records.length+' · HOLD'));
+            box.append(node('summary','Supplementary ATAC libraries · '+records.length+' · exploratory'),
+                status('Independent candidates outside the V8 catalog. Open a library for archived single-nucleus, gene and peak results.'));
             const list=node('ul');
             for (const r of records) {
                 const dest=new URL(url.pathname,url);
                 dest.searchParams.set('study',r.study);dest.searchParams.set('archiveLibrary',r.sample);
                 const tab=legacy && url.searchParams.get('tab');
-                if (tab && !Object.hasOwn(r.sections,tab)) {
+                if (tab && !Object.hasOwn(r.sections,tab) && !(r.candidate && Object.hasOwn(window.atacCandidates.sections,tab))) {
                     dest.searchParams.set('analysis','downstream');dest.searchParams.set('tab',tab);
                 } else {
-                    dest.hash='downstream-'+(tab || Object.keys(r.sections).sort()[0]);
+                    dest.hash=tab ? 'downstream-'+tab : (r.candidate ? 'overview' : 'downstream-annotation');
                 }
                 const a=link(r.study+' · '+r.sample,dest.href);a.dataset.archiveLibrary=r.sample;
                 const li=node('li');li.append(a);list.append(li);
@@ -362,24 +365,29 @@
         const matches=(await archiveLibraries()).filter(r=>r.sample===id && (!study || study===r.study));
         if (matches.length!==1) throw Error('Unknown archive library.');
         const record=matches[0];
-        const visibleSections=sections.filter(([key])=>key==='overview'||Object.values(record.sections).includes(key));
+        const additional=record.candidate ? window.atacCandidates.sections : {};
+        const available={...record.sections,...additional};
+        const visibleSections=sections.filter(([key])=>key==='overview'||Object.values(available).includes(key));
         const nav=sectionNav(visibleSections);
-        nav.append(node('small','Archive-only · HOLD','atac-use'));
+        nav.append(node('small','Supplementary · outside V8','atac-use'));
         const {studies} = await studyInfo() || {};
+        const meta=record.candidate ? window.atacCandidates.metadata(record) : {};
+        const studyInfoRow=studies?.[record.study] || meta.study;
         const hero=window.makeEpigenomicsOverview({
-            nav, id:record.sample, accession:record.study, study:studies?.[record.study],
-            title:'Archive-only library · HOLD', technology:'ATAC-seq',
-            facts:[['Assembly',record.reference]],
+            nav, id:record.sample, accession:record.study, study:studyInfoRow, species:meta.species,
+            title:'Supplementary library · exploratory', technology:'ATAC-seq',
+            facts:[['Assembly',record.reference],['GEO sample',meta.sample ?? record.sample]],
         });
         const content=node('div',null,'mi-content');
-        window.appendEpigenomicsStudy(content, {study:studies?.[record.study], accession:record.study});
+        window.appendEpigenomicsStudy(content, {study:studyInfoRow, accession:record.study,sample:record.sample});
         const panels=analysisPanels(content,visibleSections);
         root.classList.add('atac-detail');
         if (!location.hash) nav.querySelector('a[href="#overview"]').setAttribute('aria-current','location');
         root.replaceChildren(hero,nav,content);
         document.title=record.sample+' · '+record.study+' | MultiSAID';
         document.querySelector('#inventory-find-dataset')?.addEventListener('click',()=>location.assign(url.pathname+'#catalog-search'));
-        restoreAnalysisLink(record.sections,content,Object.keys(record.sections).sort()[0]);
+        restoreAnalysisLink(available,content,Object.keys(record.sections).sort()[0]);
+        if (record.candidate) window.atacCandidates.mount({record,panels,signal,node,link,status,geo});
         await window.mountAtacDownstream({record,panels,sections:record.sections,signal});
         trackNavigation(nav);
     }
