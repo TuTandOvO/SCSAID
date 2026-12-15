@@ -105,18 +105,17 @@
 }
 
 /* The study brief follows the original scSAID reading order. */
-.dataset-detail #study-information { gap:1.15rem; }
 #study-information .study-brief__value { min-width:0; }
-#study-information .st-citations { display:grid; gap:4px; }
-#study-information .st-study-note { margin:4px 0 0; color:#566a79; font-size:13px; line-height:1.55; }
-#study-information .st-study-nav { display:flex; flex-wrap:wrap; align-items:center; gap:8px 12px; padding-top:10px; }
-#study-information .st-study-nav label { margin:0; font-size:14px; font-weight:500; }
-#study-information .st-study-nav select { width:min(24rem, 100%); max-width:100%; min-width:0; height:34px; font:inherit; font-size:14px; padding:5px 8px; color:#364955; border:1px solid #bbc9d5; border-radius:4px; background:white; }
-#study-information .st-study-nav button { min-height:34px; font-size:14px; }
-#study-information .st-study-nav button:disabled { color:#657684; background:#f3f6f8; border:1px solid #d9e1e7; cursor:default; }
-#study-information .st-study-nav button:enabled { color:white; background:#337ab7; border:1px solid #2e6da4; }
-#study-information .st-study-nav button:enabled:hover { background:#286090; }
+#study-information + .study-supplement .st-citations { display:grid; gap:4px; }
+#study-information + .study-supplement .st-study-note { margin:4px 0 0; color:#566a79; font-size:13px; line-height:1.55; }
+#study-information + .study-supplement .st-study-nav { display:flex; flex-wrap:wrap; align-items:center; gap:8px 12px; padding-top:10px; }
+#study-information + .study-supplement .st-study-nav label { margin:0; font-size:14px; font-weight:500; }
+#study-information + .study-supplement .st-study-nav select { width:min(24rem, 100%); max-width:100%; min-width:0; height:34px; font:inherit; font-size:14px; padding:5px 8px; color:#364955; border:1px solid #bbc9d5; border-radius:4px; background:white; }
+#study-information + .study-supplement .st-study-nav button { min-height:34px; font-size:14px; }
+#study-information + .study-supplement .st-study-nav button:disabled { color:#657684; background:#f3f6f8; border:1px solid #d9e1e7; cursor:default; }
+#study-information + .study-supplement .st-study-nav button:enabled { color:white; background:#337ab7; border:1px solid #2e6da4; }
+#study-information + .study-supplement .st-study-nav button:enabled:hover { background:#286090; }
 @media(max-width:620px) {
-  #study-information .st-study-nav { display:grid; grid-template-columns:minmax(0,1fr); }
-  #study-information .st-study-nav select { width:100%; }
+  #study-information + .study-supplement .st-study-nav { display:grid; grid-template-columns:minmax(0,1fr); }
+  #study-information + .study-supplement .st-study-nav select { width:100%; }
 }

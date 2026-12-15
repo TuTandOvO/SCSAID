@@ -425,17 +425,28 @@
                 }
             }
         }
+        // Map metadata can add a source after the study brief has been rendered.
+        const studySupplement = document.querySelector('#study-information + .study-supplement');
+        const canonical = href => href.toLowerCase().replace(/\/$/, '');
+        const cited = new Set([...document.querySelectorAll(
+            '#study-information a, #study-information + .study-supplement a',
+        )].map(a => canonical(a.href)));
         for (const [label,id,pattern,prefix] of [
             ['PubMed',data?.pmid,/^\d+$/,'https://pubmed.ncbi.nlm.nih.gov/'],
             ['DOI',data?.doi,/^10\.\d{4,9}\/\S+$/,'https://doi.org/'],
         ]) {
-            const study=$('study-information');
-            if (!pattern.test(id || '') || [...study.querySelectorAll('a')].some(a=>a.href.toLowerCase().replace(/\/$/,'')===(prefix+id).toLowerCase())) continue;
-            const link=node('a',label==='PubMed' ? 'PMID '+id : id);
-            link.href=prefix+id; link.target='_blank'; link.rel='noopener';
-            const group=node('div',''), title=node('span',label), value=node('div','');
-            group.className='study-brief__item'; title.className='study-brief__label'; value.className='study-brief__value';
-            value.append(link); group.append(title,value); study.append(group);
+            if (!studySupplement || !pattern.test(id || '') || cited.has(canonical(prefix + id))) continue;
+            const link = node('a',label === 'PubMed' ? 'PMID: ' + id : id);
+            link.href = prefix + id;
+            link.target = '_blank';
+            link.rel = 'noopener noreferrer';
+            const group = node('div',''), title = node('span',label), value = node('div','');
+            group.className = 'study-brief__item';
+            title.className = 'study-brief__label';
+            value.className = 'study-brief__value';
+            value.append(link);
+            group.append(title,value);
+            studySupplement.append(group);
         }
         new ResizeObserver(resize).observe(canvas);
         refresh(true);

@@ -622,15 +622,26 @@
     }
 
     function studyIntroduction(record, publication, slide, metadata) {
-        const study = byId('study-information');
-        const item = (label, value, heading = false) => {
-            if (!value) return;
+        const box = byId('study-information');
+        const references = publication.references || [];
+        window.renderStudyOverview(box, {
+            title: publication.title || record.study_title || record.study,
+            summary: publication.summary || record.study_summary,
+            design: publication.design || record.study_design,
+            pmids: references.map(reference => reference.pmid).filter(Boolean),
+        });
+
+        const supplement = document.querySelector('#study-information + .study-supplement') ||
+            element('section', undefined, 'study-supplement');
+        supplement.setAttribute('aria-label', 'Study sources and related datasets');
+        supplement.replaceChildren();
+        box.after(supplement);
+        const item = (label, value) => {
             const group = element('div', undefined, 'study-brief__item');
-            const entry = element(heading ? 'h2' : 'div', undefined, 'study-brief__value' +
-                (heading ? ' study-brief__value--title' : ''));
-            entry.append(value instanceof Node ? value : display(value));
+            const entry = element('div', undefined, 'study-brief__value');
+            entry.append(value);
             group.append(element('span', label, 'study-brief__label'), entry);
-            study.append(group);
+            supplement.append(group);
         };
         const external = (label, url) => {
             const link = element('a', label);
@@ -639,16 +650,10 @@
             link.rel = 'noopener noreferrer';
             return link;
         };
-        item('Study Introduction', publication.title || record.study_title || record.study, true);
-        item('Summary', publication.summary || record.study_summary);
-        item('Overall Design', publication.design || record.study_design);
-
         const papers = element('div', undefined, 'st-citations');
-        for (const reference of publication.references || []) {
+        for (const reference of references) {
             const line = element('div');
             if (reference.citation) line.append(reference.citation);
-            if (reference.pmid) line.append(line.childNodes.length ? ' · ' : '',
-                external('PMID ' + reference.pmid, 'https://pubmed.ncbi.nlm.nih.gov/' + reference.pmid + '/'));
             if (reference.doi) line.append(line.childNodes.length ? ' · ' : '',
                 external('DOI ' + reference.doi, 'https://doi.org/' + reference.doi));
             if (line.childNodes.length) papers.append(line);
