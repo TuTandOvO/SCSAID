@@ -44,8 +44,52 @@ The workflow uses the original peaks for TOBIAS background selection and a separ
 python3 -m downstream.footprinting_fixture
 ```
 
-The standard-library fixtures check the manifest, BAM/receipt contract, absolute cut positions, same-coordinate counts across independent pairs, depth, command routing and sparse track validation. They use test doubles for the BAM and bigWig libraries and do not generate results. The current checkout has accession-reviewed fragment evidence, including GSE312129 HC2, HC3 and SSC10, but no approved native BAM/BAI, matched FASTA/FAI or independently audited alignment receipt for this run. The inspected execution environment also lacks TOBIAS, pysam and pyBigWig. The first real run needs one verified library with the inputs above and an independent review of the bias diagnostic and candidate tracks. [ATAC evidence audit](advanced-audit.md)
+The standard-library fixtures check the manifest, BAM/receipt contract, absolute cut positions, same-coordinate counts across independent pairs, depth, command routing and sparse track validation. They use test doubles for the BAM and bigWig libraries and do not generate results. The current checkout has accession-reviewed fragment evidence, including GSE312129 HC2, HC3 and SSC10, but no approved native BAM/BAI, matched FASTA/FAI or independently audited alignment receipt for this run. The synthetic integration test below exercises TOBIAS, pysam and pyBigWig. The first study run needs one verified library with the inputs above and an independent review of the bias diagnostic and candidate tracks. [ATAC evidence audit](advanced-audit.md)
 
 The public MultiSAID release manifest has 3,162 artifacts and lists no BAM, CRAM or alignment index. The GEO supplementary metadata for the registered ATAC studies likewise yielded no directly listed native alignment. For the first pilot, the original SSc1 Cell Ranger ARC `outs/atac_possorted_bam.bam` and its index should correspond to **GSM9338144**, the ATAC companion of MultiSAID's GSM9338143 entry. Record the exact reference and resolve the pipeline version from the original alignment receipt. The 2.50 GB deposited fragment table already carries inferred interval coordinates. [MultiSAID ATAC release](https://skin-multisaid.com/data/20261204-atac-downstream-v1/release-manifest.json) · [GSM9338144](https://www.ncbi.nlm.nih.gov/geo/query/acc.cgi?acc=GSM9338144) · [10x ARC ATAC BAM](https://www.10xgenomics.com/support/software/cell-ranger-arc/2.0/analysis/atac-barcoded-bam)
 
 If the original alignment is unavailable, SRA run **SRR36263574** has a public normalized object of 22,306,319,665 bytes. Validate recovery of the technical reads and exact barcodes before using it to reconstruct a native alignment. NCBI registers four original index and genomic FASTQs totaling 40,181,360,753 bytes. Their anonymous object requests returned HTTP 403. The separately available genomic mates alone cannot establish recovery of the original cell barcodes. [NCBI SRA run metadata](https://eutils.ncbi.nlm.nih.gov/entrez/eutils/efetch.fcgi?db=sra&id=41777191&rettype=full&retmode=xml)
+
+## Local Footprint Scores
+
+[Open the calculator](https://skin-multisaid.com/assays/accessibility/?dataset=human%3AGSE312129%3AGSM9338143#footprints)
+and choose **Try synthetic example**. For local data, use **Input format and scoring**
+to download a template. The calculator expects a previously corrected signal with
+30 bp of context on each side. Each row describes one base. The TSV export covers
+the inner interval. All computation stays in the browser. A score alone cannot
+identify a bound factor or determine occupancy. The displayed study contributes
+no data to this calculator.
+
+Results use the TOBIAS 0.17.5 ScoreBigwig footprint defaults with zero region
+extension. Each candidate window averages positive flank signal and subtracts
+the central mean of negative signal. Other values contribute zero to these means.
+The highest score over windows covering each base wins. The implementation
+reproduces the native single-precision sums and window bounds. Fewer windows
+cover the ends, including an unscored last base reported as zero by this convention.
+
+## Native synthetic tests
+
+From multisaid-web with TOBIAS 0.17.5, pysam, pyBigWig and Node available,
+set FOOTPRINT_PYTHON and TOBIAS to the corresponding executable paths.
+The browser test also needs playwright-core and CHROME_PATH.
+
+```sh
+python3 -B -m downstream.footprinting_fixture
+"$FOOTPRINT_PYTHON" -B -m downstream.footprinting_integration "$TOBIAS"
+node tools/check_footprints.cjs
+node tools/check_atac_footprints.cjs
+```
+
+The integration test uses a temporary random reference, 50,000 generated
+pairs, four retained regions and one blacklisted region. It compares raw cuts
+at 200,000 positions and all 2,826 scores with the ATACorrect and ScoreBigwig
+tracks. ATACorrect merges overlapping 162 bp context regions before trimming
+62 bp at each outer end. Track validation accounts for signal between nearby
+peaks. Footprint scores are still restricted to the original retained regions.
+
+For the macOS test, a dedicated headless launcher used Python's fork start
+method before importing the TOBIAS command entry point. The default spawn
+method could not serialize the TOBIAS logger. No changes to the scoring or
+correction code were required. The separate numerical test compared 23,379
+scores across nine signals with the compiled native routine. Synthetic results
+do not establish biological validity for any sample.

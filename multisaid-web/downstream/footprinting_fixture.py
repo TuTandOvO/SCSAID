@@ -208,6 +208,22 @@ class FootprintFixture(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "differs from the native BAM"):
             workflow.result_summary(self.root, {"chr1": 3000}, allowed, {("chr1", 534): 1}, fake_bigwig)
 
+    def test_correction_context_merges_strict_overlaps_only(self):
+        peaks = workflow.IntervalIndex.make([
+            ("chr1", 500, 850), ("chr1", 1100, 1350), ("chr1", 1674, 2000),
+            ("chr2", 500, 850), ("chr2", 1173, 1350),
+        ])
+        padded = workflow.correction_regions(peaks)
+        self.assertEqual(list(padded.records()), [
+            ("chr1", 400, 1450), ("chr1", 1574, 2100), ("chr2", 400, 1450)])
+        peaks = workflow.IntervalIndex.make([("chr1", 500, 850), ("chr1", 1100, 1350)])
+        padded = workflow.correction_regions(peaks)
+        lengths = {"chr1": 3000}
+        gap = TestTrack([(975, 976, 1.0)], 1)
+        self.assertEqual(workflow.audit_track(gap, lengths, padded), 1)
+        with self.assertRaisesRegex(ValueError, "outside its allowed intervals"):
+            workflow.audit_track(gap, lengths, peaks)
+
     def test_readback_contigs_gaps_non_finite_outside(self):
         lengths = {"chr1": 3000}
         allowed = workflow.IntervalIndex.make([("chr1", 500, 850)])

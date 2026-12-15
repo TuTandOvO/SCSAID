@@ -26,7 +26,8 @@
         ['Data exploration', nativeSections.filter(([id])=>!downstreamSectionIds.has(id))],
         ['Downstream analysis', nativeSections.filter(([id])=>downstreamSectionIds.has(id))],
         ['Local analysis', [['coaccessibility','Cicero Comparison','regulatory-element'],
-            ['motif-deviations','chromVAR Deviations','differential-bars']]]
+            ['motif-deviations','chromVAR Deviations','differential-bars'],
+            ['footprints','Footprint Scores','accessibility-track']]]
     ] : [['Analyses', nativeSections]];
     const sections = sectionGroups.flatMap(([,items])=>items);
     const api = '/api/inventory/atac/';
@@ -1008,6 +1009,205 @@ write_motif_input <- function(counts, matches, background, path) {
         signal.addEventListener('abort',reset,{once:true});
     }
 
+    function footprintExample() {
+        const lines=['assembly\tchrom\tposition0\tcorrected'];
+        for (let i=0;i<600;i++) {
+            const d=Math.min(Math.abs(i-150),Math.abs(i-390));
+            const value=(d<14?-1.4:d<35?2.4:0.1)+0.35*Math.sin(i*1.43)+0.2*Math.cos(i*0.27);
+            lines.push('Synthetic\tchrExample\t'+(1000+i)+'\t'+value.toFixed(4));
+        }
+        return lines.join('\n')+'\n';
+    }
+
+    function parseFootprint(text) {
+        const lines=text.replace(/^\uFEFF/,'').replace(/\r\n/g,'\n').replace(/\n$/,'').split('\n');
+        if (lines.shift()!=='assembly\tchrom\tposition0\tcorrected') throw Error('Check the TSV header against the example.');
+        if (lines.length<111 || lines.length>20060) throw Error('Supply 111 to 20,060 consecutive bases, including context.');
+        const values=new Float32Array(lines.length);
+        let assembly,chrom,first;
+        for (const [i,line] of lines.entries()) {
+            const [build,label,pos,raw,...extra]=line.split('\t');
+            if (i===0) {assembly=build;chrom=label;first=Number(pos);}
+            if (extra.length || !['GRCh38','GRCm38','GRCm39','Synthetic'].includes(build) || build!==assembly ||
+                !/^[a-zA-Z0-9][a-zA-Z0-9_.-]{0,79}$/.test(label) || label!==chrom ||
+                !/^(0|[1-9]\d{0,9})$/.test(pos) || Number(pos)!==first+i ||
+                !/^[+-]?(?:\d+(?:\.\d*)?|\.\d+)(?:e[+-]?\d+)?$/i.test(raw) ||
+                !Number.isFinite(Number(raw)) || Math.abs(Number(raw))>1e20) {
+                throw Error('Check assembly, chromosome, consecutive positions and signal on row '+(i+2)+'.');
+            }
+            values[i]=Number(raw);
+        }
+        return {assembly,chrom,start:first+30,values};
+    }
+
+    // Match ScoreBigwig 0.17.5 with --score footprint --extend 0, including
+    // its strict upper bound on window starts and single-precision sums.
+    async function scoreFootprint(values,active,yieldFrame) {
+        const n=values.length, scores=new Float32Array(n-60), f=Math.fround;
+        const arrays=nWidths=>Array.from({length:nWidths},()=>new Float32Array(n));
+        const positive=arrays(21), negative=arrays(31);
+        active.throwIfAborted();
+        for (let i=0;i<n;i++) {
+            let hi=0,lo=0;
+            for (let w=1;w<=50 && i+w<=n;w++) {
+                const v=values[i+w-1];
+                if (v>0) hi=f(hi+v);
+                if (v<0) lo=f(lo+v);
+                if (w>=10 && w<=30) positive[w-10][i]=hi;
+                if (w>=20) negative[w-20][i]=f(lo/w);
+            }
+        }
+        // Group candidate windows by their central interval. Only the best
+        // flank score for a given center and width can affect the result.
+        for (let start=10;start<n-80;start++) {
+            if ((start-10)%1024===0) {await yieldFrame();active.throwIfAborted();}
+            const lo=Math.max(10,start-n+111),hi=Math.min(30,start);
+            let best=0;
+            for (let w=50;w>=20;w--) {
+                const mid=negative[w-20][start];
+                for (let flank=lo;flank<=hi;flank++) {
+                    const side=positive[flank-10];
+                    const mean=f(f(side[start-flank]+side[start+w])/(2*flank));
+                    best=Math.max(best,f(mean-mid));
+                }
+                const j=start+w-1-30;
+                if (j>=0 && j<scores.length && best>scores[j]) scores[j]=best;
+            }
+            for (let j=Math.max(0,start-30);j<Math.min(scores.length,start-11);j++) {
+                if (best>scores[j]) scores[j]=best;
+            }
+        }
+        return scores;
+    }
+
+    function footprintCalculator(host) {
+        const card=node('article',null,'atac-card atac-cicero atac-motif-local atac-footprints');
+        const note=s=>node('p',s,'atac-note');
+        const controls=()=>node('div',null,'atac-controls');
+        const button=text=>{const b=node('button',text);b.type='button';return b;};
+        const source=controls(), help=node('details'), message=status('');
+        const file=node('input');file.type='file';file.accept='.tsv,.txt';
+        const label=node('label','Corrected signal TSV');label.append(file);
+        const run=button('Score region'),demo=button('Try synthetic example'),clear=button('Clear');
+        const example=button('Download example TSV'), templates=controls();
+        source.append(label,run,demo,clear);
+        templates.append(example);
+        help.append(node('summary','Input format and scoring'),
+            note('Use one row per base with tab-separated columns assembly, chrom, position0 and corrected. Supply a single contiguous interval with 30 extra bases on each side. Include measured zeros. Leave out regions with unknown coverage.'),
+            note('Use GRCh38, GRCm38, GRCm39 or Synthetic. Positions start at zero. Include 111 to 20,060 rows in a plain text file up to 4 MiB.'),
+            note('Scores follow TOBIAS 0.17.5 ScoreBigwig with default footprint widths of 20–50 bp, flanks of 10–30 bp and no region extension. Fewer windows cover the ends. A score of zero can reflect a boundary.'),
+            link('TOBIAS scoring documentation','https://github.com/loosolab/TOBIAS/wiki/ScoreBigwig'),templates);
+        const results=node('div'),plot=node('figure'),chart=node('canvas'),title=node('figcaption');
+        chart.width=1600;chart.height=350;
+        chart.setAttribute('role','img');
+        const limits=node('div',null,'fp-axis'),inspect=node('label','Inspect position (0-based)');
+        const slider=node('input');slider.type='range';slider.min='0';slider.step='1';
+        inspect.append(slider);
+        const details=node('div',null,'cicero-counts');
+        const actions=controls(),highest=button('Highest score'),save=button('Export scores TSV');
+        actions.append(highest,save);
+        plot.append(title,chart,limits,inspect);
+        results.append(plot,details,actions);results.hidden=true;
+        card.append(node('h3','Score a region'),note('Explore a Tn5 bias-corrected signal from your own ATAC library. A high score alone cannot identify a bound transcription factor.'),
+            note('Files stay on this device. The displayed sample is separate from this calculation.'),
+            source,help,message,results);
+        host.append(card);
+        let task,data;
+        function reset() {
+            task?.abort();task=data=null;results.hidden=true;
+            message.textContent='';details.replaceChildren();limits.replaceChildren();
+            chart.getContext('2d').clearRect(0,0,chart.width,chart.height);
+            chart.removeAttribute('aria-label');title.textContent='';
+            slider.max='0';slider.value='0';slider.removeAttribute('aria-valuetext');
+        }
+        function download(name,text) {
+            const href=URL.createObjectURL(new Blob([text],{type:'text/tab-separated-values;charset=utf-8'}));
+            const a=link('Download',href);a.download=name;a.click();
+            setTimeout(()=>URL.revokeObjectURL(href),30000);
+        }
+        function draw() {
+            if (!data) return;
+            const {values,scores,start,peak,span}=data;
+            const i=Number(slider.value), n=scores.length, position=start+i;
+            const score=number.format(scores[i]),value=number.format(values[i+30]);
+            slider.setAttribute('aria-valuetext',position+', corrected signal '+value+', footprint score '+score);
+            details.replaceChildren();
+            for (const [name,v] of [['Position',position],['Corrected signal',value],['Footprint score',score]]) {
+                const cell=node('div',name);cell.append(node('span',v));details.append(cell);
+            }
+            const c=chart.getContext('2d'),w=chart.width;
+            const x=j=>j*(w-1)/(n-1);
+            c.clearRect(0,0,w,chart.height);
+            c.fillStyle='#a3b6c2';c.fillRect(0,90,w,2);c.fillRect(0,334,w,2);
+            for (const [track,top,scale,color] of [
+                [values.subarray(30,n+30),90,80/(span||1),'#457fa8'],
+                [scores,334,132/(scores[peak]||1),'#267363']]) {
+                c.beginPath();c.lineWidth=3;c.strokeStyle=color;
+                for(let j=0;j<n;j++) c.lineTo(x(j),top-track[j]*scale);
+                c.stroke();
+            }
+            c.fillStyle='#243c4c';c.fillRect(Math.min(w-3,x(i)),0,3,chart.height);
+        }
+        function jump(i) {slider.value=String(i);draw();}
+        slider.oninput=draw;
+        highest.onclick=()=>jump(data.peak);
+        chart.onclick=event=>{
+            const box=chart.getBoundingClientRect();
+            jump(Math.round((data.scores.length-1)*(event.clientX-box.left)/box.width));
+        };
+        const yieldFrame=()=>new Promise(resolve=>setTimeout(resolve,0));
+        async function calculate(synthetic) {
+            reset();
+            if (!synthetic && !file.files[0]) {message.textContent='Choose a corrected signal TSV first.';return;}
+            task=new AbortController();
+            const active=task.signal;
+            const finish=window.MultiSAIDLoading?.start('Scoring the ATAC region…',{signal:active});
+            try {
+                message.textContent='Scoring the region…';
+                const input=file.files[0];
+                if (!synthetic && input.size>4194304) throw Error('Use a file up to 4 MiB.');
+                const text=synthetic?footprintExample():await input.text();
+                active.throwIfAborted();
+                const item=parseFootprint(text);
+                const scores=await scoreFootprint(item.values,active,yieldFrame);
+                active.throwIfAborted();
+                const peak=scores.indexOf(Math.max(...scores));
+                const origin=synthetic?'Example':'Local file';
+                const span=Math.max(...item.values.subarray(30,-30).map(Math.abs));
+                data={...item,scores,peak,span,origin};
+                const last=item.start+scores.length-1;
+                message.textContent=origin+' · '+item.assembly+' · '+item.chrom+' · '+scores.length+' bases scored.';
+                title.textContent='Corrected signal above · Footprint score below';
+                chart.setAttribute('aria-label','Corrected signal and footprint scores. Maximum score '+
+                    number.format(scores[peak])+' at position '+(item.start+peak)+'. Use the slider to inspect each base.');
+                limits.append(node('span',item.start),node('span',last));
+                slider.max=String(scores.length-1);
+                results.hidden=false;
+                jump(peak);
+            } catch (error) {if (!active.aborted) message.textContent=error.message;}
+            finally {finish?.();}
+        }
+        save.onclick=async()=>{
+            const active=task.signal;
+            const finish=window.MultiSAIDLoading?.start('Preparing scores…',{signal:active});
+            try {
+                await yieldFrame();
+                if (active.aborted) return;
+                const {origin,assembly,chrom,start,values,scores}=data;
+                const lines=['source\tassembly\tchrom\tposition0\tcorrected\tfootprint_score'];
+                scores.forEach((v,i)=>lines.push([origin,assembly,chrom,start+i,values[i+30],v].join('\t')));
+                download('footprint-'+assembly+'.tsv',lines.join('\n')+'\n');
+            } finally {finish?.();}
+        };
+        example.onclick=()=>download('synthetic-corrected.tsv',footprintExample());
+        demo.onclick=()=>calculate(true);
+        run.onclick=()=>calculate(false);
+        file.onchange=reset;
+        clear.onclick=()=>{reset();file.value='';message.textContent='Signal and results cleared.';};
+        signal.addEventListener('abort',reset,{once:true});
+    }
+
+
     function analysisPanels(content,visibleSections) {
         const panels={};
         for (const [key,title] of visibleSections.slice(1)) {
@@ -1016,6 +1216,7 @@ write_motif_input <- function(counts, matches, background, path) {
             section.setAttribute('aria-labelledby',heading.id);
             panels[key]=node('div');
             if (key==='motif-deviations') motifCalculator(panels[key]);
+            if (key==='footprints') footprintCalculator(panels[key]);
             if (key==='coaccessibility') ciceroComparison(panels[key]);
             section.append(heading,panels[key]);content.append(section);
         }

@@ -360,9 +360,21 @@ def audit_track(track, lengths, allowed):
     return observed
 
 
+def correction_regions(regions):
+    """Match ATACorrect 0.17.5 expansion, strict overlap merge and context trim."""
+    merged = []
+    for chrom, start, end in regions.records():
+        left, right = start - REGION_GUARD, end + REGION_GUARD
+        if merged and merged[-1][0] == chrom and left < merged[-1][2]:
+            merged[-1] = chrom, merged[-1][1], max(merged[-1][2], right)
+        else:
+            merged.append((chrom, left, right))
+    return IntervalIndex.make((chrom, start + CORRECTION_FLANK, end - CORRECTION_FLANK)
+                              for chrom, start, end in merged)
+
+
 def result_summary(root, lengths, regions, anchor_counts, pybigwig):
-    padded = IntervalIndex.make((chrom, start - EXTENSION, end + EXTENSION)
-                               for chrom, start, end in regions.records())
+    padded = correction_regions(regions)
     n_values = {}
     files = {kind: root / "atacorrect" / f"library_{kind}.bw"
              for kind in ("uncorrected", "bias", "expected", "corrected")}
