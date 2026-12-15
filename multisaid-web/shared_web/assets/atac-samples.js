@@ -24,7 +24,8 @@
     ];
     const sectionGroups = downstream ? [
         ['Data exploration', nativeSections.filter(([id])=>!downstreamSectionIds.has(id))],
-        ['Downstream analysis', nativeSections.filter(([id])=>downstreamSectionIds.has(id))]
+        ['Downstream analysis', nativeSections.filter(([id])=>downstreamSectionIds.has(id))],
+        ['Local analysis', [['coaccessibility','Cicero Comparison','regulatory-element']]]
     ] : [['Analyses', nativeSections]];
     const sections = sectionGroups.flatMap(([,items])=>items);
     const api = '/api/inventory/atac/';
@@ -397,6 +398,230 @@
         document.querySelector('#inventory-find-dataset')?.addEventListener('click',()=>location.assign(backUrl()+'#catalog-search'));
         return {panels,nav};
     }
+    // Compare user-provided scores in memory. No sample data or requests are involved.
+    async function ciceroTable(file, mode, build, task) {
+        if (file.size > 16*1024*1024) throw Error('Use a TSV up to 16 MiB.');
+        const text = await file.text();
+        task.throwIfAborted();
+        let lines=0;
+        for (let i=0;i<text.length;i++) {
+            if (text.charCodeAt(i)===10 && ++lines>200001) throw Error('Use up to 200,000 rows per file.');
+        }
+        const rows = text.replace(/^\uFEFF/,'').split(/\r?\n/);
+        const fields = line => line.split('\t').map(s=>s.trim().replace(/^"([^"]*)"$/, '$1'));
+        const header = fields(rows.shift()).map(v=>v.toLowerCase());
+        const columns = ['peak1','peak2','coaccess'].map(k=>header.indexOf(k));
+        if (columns.some(i=>i<0) || new Set(header).size!==header.length)
+            throw Error('Use a tab-separated header with Peak1, Peak2 and coaccess.');
+        const result = new Map();
+        function peak(text, line) {
+            const match = mode==='closed' ? /^(chr(?:[1-9]\d?|X|Y|M))_(\d{1,10})_(\d{1,10})$/.exec(text)
+                : /^(chr(?:[1-9]\d?|X|Y|M)):(\d{1,10})-(\d{1,10})$/.exec(text);
+            const start = match && Number(match[2]) - (mode==='closed' ? 1 : 0);
+            if (!match || Number(match[1].slice(3))>(build.startsWith('GRCh')?22:19) ||
+                    start<0 || start>=Number(match[3]) || Number(match[3])>2147483647)
+                throw Error('Check peak coordinates and format on line '+line+'.');
+            return {chrom:match[1], start, end:Number(match[3])};
+        }
+        for (let i=0; i<rows.length; i++) {
+            if (i%4000===0) {
+                await new Promise(resolve=>setTimeout(resolve,0));
+                task.throwIfAborted();
+            }
+            if (!rows[i].trim()) continue;
+            const line=i+2;
+            if (i>=200000) throw Error('Use up to 200,000 rows per file.');
+            const values=fields(rows[i]);
+            if (values.length!==header.length) throw Error('Check the number of columns on line '+line+'.');
+            const [first,second,text]=columns.map(j=>values[j]);
+            let a=peak(first,line), b=peak(second,line);
+            if (a.chrom!==b.chrom || (a.start===b.start && a.end===b.end))
+                throw Error('Use two distinct peaks on one chromosome on line '+line+'.');
+            if (a.start>b.start || (a.start===b.start && a.end>b.end)) [a,b]=[b,a];
+            const key=a.chrom+':'+a.start+'-'+a.end+'\t'+b.chrom+':'+b.start+'-'+b.end;
+            let value=null;
+            if (text!=='' && text!=='NA') {
+                value=Number(text);
+                if (!/^[+-]?(?:\d+\.?\d*|\.\d+)(?:e[+-]?\d+)?$/i.test(text) || !Number.isFinite(value) || Math.abs(value)>1)
+                    throw Error('Use a score from −1 to 1 or NA on line '+line+'.');
+            }
+            if (result.has(key) && result.get(key)!==value)
+                throw Error('Conflicting scores for the same pair on line '+line+'.');
+            result.set(key,value);
+        }
+        if (!result.size) throw Error('The file contains no peak pairs.');
+        return result;
+    }
+
+    function ciceroComparison(host) {
+        const card=node('article',null,'atac-card atac-cicero');
+        const note=text=>node('p',text,'atac-note');
+        const button=text=>{const b=node('button',text); b.type='button'; return b;};
+        const field=(label,input)=>{const l=node('label',label); l.append(input);return l;};
+        const controls=()=>node('div',null,'atac-controls');
+        const select=options=>{
+            const s=node('select');
+            for (const [value,label] of options) s.add(new Option(label,value));
+            return s;
+        };
+        const files=Array.from({length:2},()=>{
+            const input=node('input'); input.type='file';input.accept='.tsv,.txt';return input;
+        });
+        const format=select([['closed','chr1_101_200 · 1-based'],['bed','chr1:100-200 · 0-based']]);
+        const assembly=select([['','Select a shared assembly'],...['GRCh38','GRCh37','GRCm38','GRCm39'].map(k=>[k,k])]);
+        const compare=button('Compare files'), demo=button('Try synthetic example'), clear=button('Clear');
+        const form=controls(), actions=controls(), message=status('');
+        form.classList.add('cicero-inputs');
+        form.append(field('First run',files[0]),field('Second run',files[1]),field('Assembly',assembly),field('Peak format',format));
+        actions.append(compare,demo,clear);
+        const help=node('details');
+        help.append(node('summary','File format and interpretation'),
+            note('Use two tab-separated Cicero results with Peak1, Peak2 and coaccess columns. Each file can contain up to 200,000 rows and 16 MiB. Use primary chromosome names such as chr1 and chrX. Enter NA or leave a score empty for an unscored pair.'),
+            note('Use inclusive ends for 1-based coordinates and exclusive ends for 0-based coordinates. Confirm both runs use the same genome assembly and coordinate convention. The tool matches exact boundaries in either order and combines identical duplicates. It cannot verify the assembly from the coordinates alone.'),
+            note('A missing pair has no row in one file. A reported zero has a measured score. A shared direction describes these runs only and does not establish a physical interaction.'));
+        const output=node('div'), filters=controls(), grid=node('div',null,'atac-grid');
+        const cutoff=node('input'); cutoff.type='number'; cutoff.min='0';cutoff.max='1';cutoff.step='any';cutoff.value='0.1';
+        const query=node('input');query.type='search';query.placeholder='chr1:100-200';query.maxLength=60;
+        const labels=['Same sign','Opposite signs','Below cutoff','Measured zero','Unscored','First run only','Second run only'];
+        const category=select([['','All pairs'],...labels.map(k=>[k,k])]);
+        const download=button('Export filtered TSV'), prev=button('Previous'), next=button('Next');
+        const counts=node('div',null,'cicero-counts'), paging=controls(), tally=status('');
+        grid.tabIndex=0;grid.setAttribute('role','region');grid.setAttribute('aria-label','Peak comparison table');
+        filters.append(field('Minimum |score| in both runs',cutoff),field('Comparison',category),field('Find peak',query),download);
+        paging.append(prev,next,tally);
+        output.hidden=true;
+        output.append(filters,counts,grid,paging);
+        card.append(node('h3','Compare two co-accessibility runs'),
+            note('Open your own Cicero results on this device. Files stay in this tab. This comparison is independent of the displayed sample.'),
+            form,actions,help,message,output);
+        host.append(card);
+        let job, data, matching=[], offset=0;
+        function reset() {
+            job?.abort(); job=null;data=null;matching=[];offset=0;
+            output.hidden=true;grid.replaceChildren();counts.replaceChildren();message.textContent='';tally.textContent='';
+            cutoff.value='0.1';cutoff.removeAttribute('aria-invalid');category.value='';query.value='';
+        }
+        function classify(a,b,t) {
+            if (a===undefined) return 'Second run only';
+            if (b===undefined) return 'First run only';
+            if (a===null || b===null) return 'Unscored';
+            if (a===0 || b===0) return 'Measured zero';
+            if (Math.min(Math.abs(a),Math.abs(b))<t) return 'Below cutoff';
+            return Math.sign(a)===Math.sign(b)?'Same sign':'Opposite signs';
+        }
+        const value=x=>x===undefined?'Absent':x===null?'NA':String(x);
+        const headings=['Peak 1','Peak 2','First run','Second run','Comparison'];
+        const cells=row=>[...row.key.split('\t'),value(row.a),value(row.b),row.label];
+        function showPage() {
+            const table=node('table'),head=table.createTHead().insertRow(),body=table.createTBody();
+            for (const text of headings) {
+                const th=node('th',text);th.scope='col';head.append(th);
+            }
+            for (const row of matching.slice(offset,offset+20)) {
+                const tr=body.insertRow();
+                for (const text of cells(row)) tr.insertCell().textContent=text;
+            }
+            grid.replaceChildren(table);grid.scrollTop=0;
+            tally.textContent=matching.length ? (offset+1)+'–'+Math.min(offset+20,matching.length)+' of '+matching.length+' pairs' : 'No matching pairs.';
+            prev.disabled=!offset;next.disabled=offset+20>=matching.length;
+            download.disabled=!matching.length;
+        }
+        function filter() {
+            if (!data) return;
+            const min=cutoff.valueAsNumber;
+            const valid=Number.isFinite(min) && min>=0 && min<=1;
+            cutoff.setAttribute('aria-invalid',String(!valid));
+            const total=new Map(labels.map(k=>[k,0]));
+            const term=query.value.trim().toLowerCase();
+            matching=[];offset=0;
+            if (valid) for (const row of data.rows) {
+                if (term && !row.key.toLowerCase().includes(term)) continue;
+                row.label=classify(row.a,row.b,min);
+                total.set(row.label,total.get(row.label)+1);
+                if (!category.value || category.value===row.label) matching.push(row);
+            }
+            counts.replaceChildren();
+            for (const [label,count] of total) {
+                const item=node('div',label);
+                item.prepend(node('span',count.toLocaleString('en-US')));
+                counts.append(item);
+            }
+            showPage();
+            if (!valid) tally.textContent='Enter a minimum score between 0 and 1.';
+        }
+        for (const control of [cutoff,category,query]) control.oninput=filter;
+        prev.onclick=()=>{offset-=20;showPage();};
+        next.onclick=()=>{offset+=20;showPage();};
+        download.onclick=async()=>{
+            if (!data || !matching.length) return;
+            const active=data;
+            const rows=matching, min=cutoff.valueAsNumber;
+            const finish=window.MultiSAIDLoading?.start('Preparing the comparison…',{signal:job.signal});
+            try {
+                const parts=['source\tassembly\tcoordinates\tminimum_abs_score\tpeak1\tpeak2\tfirst\tsecond\tcomparison\n'];
+                const prefix=[active.source,active.assembly,'BED0',min].join('\t')+'\t';
+                for (let i=0;i<rows.length;i+=5000) {
+                    await new Promise(resolve=>setTimeout(resolve,0));
+                    if (active!==data) return;
+                    parts.push(rows.slice(i,i+5000).map(r=>prefix+[...cells(r).slice(0,4),classify(r.a,r.b,min)].join('\t')+'\n').join(''));
+                }
+                const href=URL.createObjectURL(new Blob(parts,{type:'text/tab-separated-values'}));
+                const anchor=link('Download',href);
+                anchor.download='cicero-'+active.source+'-'+active.assembly+'.tsv';
+                anchor.click();
+                setTimeout(()=>URL.revokeObjectURL(href),30000);
+            } finally {finish?.();}
+        };
+        function example(scores,reverse) {
+            const rows=['Peak1\tPeak2\tcoaccess'];
+            scores.forEach((score,i)=>{
+                if (score===undefined) return;
+                const a='chr1_101_200',b='chr1_'+(301+i*200)+'_'+(400+i*200);
+                rows.push([reverse?b:a,reverse?a:b,score].join('\t'));
+            });
+            return new Blob([rows.join('\n')]);
+        }
+        async function run(synthetic) {
+            reset();
+            const inputs=synthetic ? [example([0.6,0.4,0.01,0.3,'NA',-0.3]),example([0.4,-0.5,0.7,0,0.3,undefined,0.9],true)] : files.map(f=>f.files[0]);
+            if (inputs.some(f=>!f) || (!synthetic && !assembly.value)) {
+                message.textContent='Choose two TSV files and their shared assembly.';return;
+            }
+            const source=synthetic?'synthetic':'local';
+            const build=synthetic?'GRCh38':assembly.value, mode=synthetic?'closed':format.value;
+            job=new AbortController();
+            const task=job.signal;
+            const finish=window.MultiSAIDLoading?.start('Comparing peak pairs…',{signal:task});
+            let where='First run';
+            try {
+                const first=await ciceroTable(inputs[0],mode,build,task);
+                where='Second run';
+                const second=await ciceroTable(inputs[1],mode,build,task);
+                task.throwIfAborted();
+                const rows=[];
+                for (const [key,a] of first) rows.push({key,a,b:second.get(key)});
+                for (const [key,b] of second) if (!first.has(key)) rows.push({key,b});
+                data={source,assembly:build,rows};
+                message.textContent=(synthetic?'Synthetic example':'Local comparison')+' · '+build+' · '+rows.length+
+                    ' unique pairs. Coordinates use 0-based, half-open intervals. Counts cover all categories matching your peak search.';
+                filter();
+                output.hidden=false;
+            } catch (error) {
+                if (!task.aborted) message.textContent=where+' — '+error.message;
+            } finally {finish?.();}
+        }
+        for (const control of [...files,format,assembly]) control.onchange=reset;
+        compare.onclick=()=>run(false);
+        demo.onclick=()=>run(true);
+        clear.onclick=()=>{
+            reset();
+            for (const input of files) input.value='';
+            assembly.value='';format.value='closed';
+            message.textContent='Files and comparison cleared.';
+        };
+        signal.addEventListener('abort',reset,{once:true});
+    }
+
     function analysisPanels(content,visibleSections) {
         const panels={};
         for (const [key,title] of visibleSections.slice(1)) {
@@ -404,6 +629,7 @@
             const heading=node('h2',title);heading.id=key+'-heading';
             section.setAttribute('aria-labelledby',heading.id);
             panels[key]=node('div');
+            if (key==='coaccessibility') ciceroComparison(panels[key]);
             section.append(heading,panels[key]);content.append(section);
         }
         return panels;

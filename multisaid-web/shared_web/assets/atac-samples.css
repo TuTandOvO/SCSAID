@@ -88,3 +88,22 @@
     #downstream-paired .ds-donor-omissions figure { padding-bottom:8px; }
     #downstream-paired .ds-donor-omissions figcaption { overflow-wrap:anywhere; }
 }
+
+.atac-cicero .atac-controls label { min-width:0; }
+.atac-cicero .cicero-inputs { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); }
+.atac-cicero .atac-controls.cicero-inputs :is(input,select) { max-width:100%; }
+.atac-cicero .atac-controls :is(input,select) { box-sizing:border-box; min-width:0; width:100%; max-width:285px; }
+.atac-cicero .atac-controls input[type="number"] { width:150px; }
+.atac-cicero .atac-controls button:first-of-type:not(:disabled) { color:#fff; background:#316a97; border-color:#316a97; }
+.atac-cicero .atac-controls button:focus-visible { outline:2px solid #245a85; outline-offset:3px; }
+.atac-cicero .atac-controls button:hover:not(:disabled) { border-color:#245a85; box-shadow:0 0 0 1px #245a85; }
+.atac-cicero input::file-selector-button { font:inherit; font-weight:200; border:0; background:#eaf2f6; color:#274c63; padding:4px 8px; cursor:pointer; }
+.atac-cicero .atac-status { font-size:14px; overflow-wrap:anywhere; }
+.atac-cicero .cicero-counts { display:grid; grid-template-columns:repeat(auto-fit,minmax(104px,1fr)); gap:12px; margin:18px 0; padding:16px; background:#f7fafb; color:#435260; font-size:13px; }
+.atac-cicero .cicero-counts span { display:block; color:#274c63; font-size:22px; font-variant-numeric:tabular-nums; }
+.atac-cicero .atac-controls .atac-status { margin:0; align-self:center; }
+@media (max-width:600px) {
+    .atac-cicero .cicero-inputs { grid-template-columns:1fr; }
+    .atac-cicero .atac-controls label { width:100%; }
+    .atac-cicero .atac-controls :is(input,select) { font-size:16px; max-width:100%; }
+}
