@@ -3,10 +3,6 @@
   const $ = (id) => document.getElementById(id);
   $('mr-study-style').media = 'all';
   const main = $('main');
-  const nav = document.createElement('div');
-  nav.setAttribute('role', 'navigation');
-  nav.id = 'mr-nav';
-  nav.setAttribute('aria-label', 'Reviewed study analyses');
   const work = document.createElement('section');
   work.id = 'mr-work';
   work.hidden = true;
@@ -27,6 +23,11 @@
   const link = (params) => path + '?' + esc(new URLSearchParams(params));
   const initial = new URLSearchParams(location.search);
   const tab = initial.has('dataset') ? 'browser' : initial.get('tab') || 'browser';
+  const browser = tab === 'browser' || !Object.hasOwn(tabs,tab);
+  const nav = document.createElement(browser ? 'div' : 'nav');
+  if (browser) nav.setAttribute('role', 'navigation');
+  nav.id = 'mr-nav';
+  nav.setAttribute('aria-label', 'Reviewed study analyses');
   const records = Object.values(window.MultiSAIDMirnaMetadata?.samples || {});
   if (initial.has('sample') && !initial.has('dataset') && (!initial.has('tab') || tab === 'browser')) {
     const redirected = new URL(location.href);
@@ -66,8 +67,7 @@
     }
     return;
   }
-  // Keep the shared assay catalog full width. Its header hosts the study links.
-  const browser = tab === 'browser' || !Object.hasOwn(tabs,tab);
+  // Keep the shared assay catalog full width. Its footer hosts the study links.
   if (!browser) main.classList.add('mr-layout','mr-study');
   const icon = name => '<svg class="concept-icon" width="16" height="16" aria-hidden="true"><use href="/assets/vellum-icons.svg#'+name+'"></use></svg>';
   const icons={browser:'specimen-card',studies:'library-stack',expression:'expression-bars',
@@ -97,15 +97,20 @@
     });
     return;
   }
-  nav.querySelector('[data-tab=browser]').before(Object.assign(document.createElement('p'),{textContent:'Browse'}));
-  nav.querySelector('[data-tab=expression]').before(Object.assign(document.createElement('p'),{textContent:'Analyses'}));
-  nav.querySelector('[data-tab=cross-study]').before(Object.assign(document.createElement('p'),{textContent:'Integration'}));
+  // Share the sample rail and responsive menu, retaining the study-specific links.
+  const sidebar = document.createElement('aside');
+  sidebar.className = 'mi-index';
+  sidebar.setAttribute('aria-label', 'Study navigation');
+  const back = nav.querySelector('[data-tab=browser]');
+  back.className = 'mi-back';
   const toggle=document.createElement('button');
   toggle.type='button';
-  toggle.className='mr-menu';
+  toggle.className='mr-menu analysis-menu-toggle';
   toggle.setAttribute('aria-expanded','false');
   toggle.setAttribute('aria-controls','mr-nav');
-  toggle.innerHTML='<span aria-hidden="true">☰</span> microRNA analyses';
+  toggle.textContent='Analysis menu';
+  sidebar.append(back,toggle,nav);
+  window.arrangeSampleSidebar(sidebar);
   function closeNav(focus=false) {
     toggle.setAttribute('aria-expanded','false');
     if(focus)toggle.focus({preventScroll:true});
@@ -121,7 +126,7 @@
   document.addEventListener('click',e=>{
     if(!toggle.contains(e.target) && (!nav.contains(e.target) || e.target.closest('a')))closeNav();
   });
-  main.prepend(toggle,nav,work);
+  main.prepend(sidebar,work);
   main.querySelector('[data-mirna-catalog]')?.remove();
   work.hidden = false;
   document.title = tabs[tab] + ' | microRNA | MultiSAID';
@@ -2278,7 +2283,7 @@
     for (const a of nav.querySelectorAll('[data-jump]')) a.remove();
     let after = nav.querySelector('[aria-current=page]');
     for (const [id,label] of shortcuts) {
-      const a = node('a','mr-jump',label);
+      const a = node('a','mr-jump mi-subsection',label);
       a.dataset.jump=id;
       a.href='#'+id;
       a.classList.toggle('is-section',location.hash===a.hash);
@@ -2289,6 +2294,7 @@
       after.after(a);
       after=a;
     }
+    window.arrangeSampleSidebar(sidebar);
     polishWorkspace();
     for (const chart of work.querySelectorAll('svg[data-chart-scale]')) {
       const v = chart.viewBox.baseVal;

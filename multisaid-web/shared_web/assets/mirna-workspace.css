@@ -32,27 +32,16 @@
   display:grid; grid-template-columns:240px minmax(0,1fr); align-items:start;
   width:100%; margin:0; max-width:none; min-height:calc(100vh - 50px); background:#fff;
 }
-.mr-layout .mr-menu {display:none}
-.mr-atlas #main.mr-layout > #mr-nav {
-  display:block; position:sticky; top:50px; height:calc(100vh - 50px); background:#fff;
-  padding:8px 16px 32px; border:0; border-right:1px solid #ddd; margin:0; width:100%;
-  overflow:auto; scrollbar-width:thin; z-index:6;
+/* Keep the shared .mi-index rail in the study workspace grid. */
+@media(min-width:1200px) {
+  .mr-layout > .mi-index {position:sticky;top:50px;height:calc(100vh - 50px)}
 }
-.mr-layout #mr-nav p {
-  margin:27px 16px 13px; font-size:11px; font-weight:500; color:#1588b3;
-  line-height:1.5; text-transform:uppercase; letter-spacing:.18em;
+#main .mi-index :where(nav#mr-nav) > a[data-tab] {
+  padding:11.2px 16px; min-height:0; gap:16px; margin:0;
+  font-size:14.4px; line-height:1.428; color:#555;
 }
-.mr-layout #mr-nav p:first-child {margin-top:14px}
-.mr-atlas .mr-layout #mr-nav a {
-  display:flex; align-items:center; gap:15px; padding:12px 14px; margin:3px 0;
-  line-height:1.4; font-size:14px; color:#52585d; font-weight:500;
-  border-radius:4px; box-shadow:none; text-decoration:none; overflow-wrap:anywhere;
-}
-.mr-layout #mr-nav .concept-icon {color:#69737b;flex:0 0 16px}
-.mr-atlas .mr-layout #mr-nav .mr-jump {margin:0 0 0 26px; padding:8px 9px;gap:11px;font-size:13px;font-weight:400;color:#54616a}
-.mr-layout .mr-jump::before {content:"↳";color:#85929b;font-size:15px}
-.mr-atlas .mr-layout #mr-nav a:is([aria-current],:hover) {background:var(--mr-wash); color:var(--mr-blue)}
-.mr-atlas .mr-layout #mr-nav [aria-current] .concept-icon, .mr-atlas .mr-layout #mr-nav .mr-jump.is-section {color:var(--mr-blue);font-weight:600}
+.mr-layout #mr-nav .concept-icon {margin:0}
+.mr-layout #mr-nav .mr-jump.is-section {color:#23527c;background:var(--mr-wash)}
 .mr-atlas .mr-layout #mr-work {
   width:100%; min-width:0; max-width:1460px; margin:0 auto; padding:29px var(--mr-gutter) 60px;
   color:var(--mr-ink); box-sizing:border-box; font-size:14px;
@@ -169,10 +158,7 @@
 }
 @media(max-width:1199px) {
  .mr-atlas #main.mr-layout {display:block;--mr-gutter:24px}
- .mr-layout .mr-menu {position:sticky;top:50px;z-index:7;display:flex;align-items:center;gap:10px;width:100%;background:white;border:0;border-bottom:1px solid #d9e2e8;text-align:left;font:inherit;color:#245d91;padding:10px var(--mr-gutter);cursor:pointer}
- .mr-atlas #main.mr-layout > #mr-nav {display:none;position:fixed;top:91px;left:0;width:min(310px,92vw);height:auto;max-height:calc(100dvh - 91px);box-shadow:0 10px 18px #162e4221;z-index:12}
- .mr-atlas #main.mr-layout > .mr-menu[aria-expanded=true] + #mr-nav {display:block}
- .mr-atlas #mr-work [id] {scroll-margin-top:105px}
+ .mr-atlas #mr-work [id] {scroll-margin-top:126px}
 }
 @media(max-width:920px) {
  .mr-atlas #mr-work .mr-overview,.mr-atlas #mr-work .mr-columns {grid-template-columns:minmax(0,1fr)}
@@ -202,21 +188,20 @@
 
 /* Browse uses the shared assay template. Only the count, study links and
    analysis switcher are specific to microRNA. */
-[data-mirna-catalog] .mr-total {margin-left:12px;font-size:13px;color:#697781;white-space:nowrap}
+[data-mirna-catalog] .mr-total {white-space:nowrap}
 [data-mirna-catalog] .mr-study-link {color:#337ab7;text-underline-offset:3px}
 [data-mirna-catalog] .filter-bar .catalog-search input {padding-right:8px;cursor:text}
-[data-mirna-catalog] .mr-browser-menu {position:relative;margin:0 0 0 auto}
+[data-mirna-catalog] .mr-browser-menu {position:relative;margin:0}
 [data-mirna-catalog] .mr-browser-menu summary {cursor:pointer;list-style:none;color:#286090;padding:7px 2px;font-size:14px}
 [data-mirna-catalog] .mr-browser-menu summary::-webkit-details-marker {display:none}
 [data-mirna-catalog] .mr-browser-menu summary::after {content:'';display:inline-block;margin:0 4px 3px 9px;width:6px;height:6px;border:solid currentColor;border-width:0 1.5px 1.5px 0;transform:rotate(45deg)}
 [data-mirna-catalog] .mr-browser-menu[open] summary::after {transform:rotate(225deg);margin-bottom:0}
 [data-mirna-catalog] .mr-browser-menu #mr-nav {
-  position:absolute;top:100%;right:0;z-index:4;width:232px;max-width:calc(100vw - 80px);
+  position:absolute;bottom:100%;right:0;z-index:4;width:232px;max-width:calc(100vw - 80px);
   background:#fff;border:1px solid #ddd;border-radius:4px;padding:6px;box-shadow:0 5px 14px #2034471c;
 }
 [data-mirna-catalog] .mr-browser-menu #mr-nav a {display:flex;align-items:center;gap:10px;padding:10px;color:#36546a;border-radius:3px;font-size:14px;box-shadow:none}
 [data-mirna-catalog] .mr-browser-menu #mr-nav a:is(:hover,:focus) {color:#23527c;background:#eaf1f8}
 @media (max-width:768px) {
-  [data-mirna-catalog] .mr-browser-menu {margin:0}
-  [data-mirna-catalog] .mr-browser-menu #mr-nav {right:auto;left:0}
+  [data-mirna-catalog] .mr-browser-menu #mr-nav {right:auto;left:50%;transform:translateX(-50%)}
 }

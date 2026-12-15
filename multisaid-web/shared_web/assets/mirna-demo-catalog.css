@@ -1,5 +1,5 @@
 /* Browse layout from the supplied multiSAID HTML demo. Keep the sizing and
-   breakpoints local to the assay catalogs and use the site's Helvetica font stack. */
+   breakpoints local to the assay catalogs and use the site's font stack. */
 :is(.assay-demo-catalog, [data-mirna-catalog]) {
     --bg-muted: #f5f5f5;
     --bg-surface: #ffffff;
@@ -40,6 +40,7 @@
     overflow-wrap: break-word;
 }
 
+#main [data-mirna-catalog] .page-hero,
 :is(.assay-demo-catalog, [data-mirna-catalog]) .page-hero {
     background: transparent;
     padding: var(--space-3xl) clamp(var(--space-md), 4vw, var(--space-2xl)) var(--space-2xl);
@@ -55,6 +56,7 @@
     margin: 0 auto;
 }
 
+#main [data-mirna-catalog] .page-hero__eyebrow,
 :is(.assay-demo-catalog, [data-mirna-catalog]) .page-hero__eyebrow {
     display: inline-flex;
     align-items: center;
@@ -76,6 +78,7 @@
     background: var(--color-accent);
 }
 
+#main [data-mirna-catalog] .page-hero__title,
 :is(.assay-demo-catalog, [data-mirna-catalog]) .page-hero__title {
     display: block;
     font-family: var(--font-display);
@@ -87,6 +90,7 @@
     margin: 0 0 var(--space-md);
 }
 
+#main [data-mirna-catalog] .page-hero__description,
 :is(.assay-demo-catalog, [data-mirna-catalog]) .page-hero__description {
     font-size: 1.05rem;
     color: var(--text-secondary);
@@ -96,6 +100,7 @@
 }
 
 @media (max-width: 640px) {
+    #main [data-mirna-catalog] .page-hero,
     :is(.assay-demo-catalog, [data-mirna-catalog]) .page-hero { padding: var(--space-2xl) var(--space-md); }
 }
 
@@ -588,3 +593,28 @@
 :is(.assay-demo-catalog, [data-mirna-catalog]) :is(input, select, button) { margin: 0; }
 :is(.assay-demo-catalog, [data-mirna-catalog]) :is(.filter-group__select, .filter-bar__btn) { line-height: normal; }
 :is(.assay-demo-catalog, [data-mirna-catalog]) .table-card__title { letter-spacing: normal; }
+
+
+/* The spatial catalog uses regular Nunito throughout. Limit these overrides
+   to the microRNA list, leaving the shared header and analysis pages alone. */
+#main [data-mirna-catalog] {
+    --multisaid-control-weight: 400;
+}
+#main [data-mirna-catalog] :is(h1, h2, th, button, .btn, .page-hero__description) {
+    --multisaid-role-weight: 400;
+}
+#main [data-mirna-catalog] .table-card__title { line-height: 1.2; }
+#main [data-mirna-catalog] :is(th, td) { line-height: 1.428; border-color: #ddd; }
+#main [data-mirna-catalog] .filter-group__select { border-color: var(--input-border); }
+#main [data-mirna-catalog] .table-card__footer { flex-wrap: wrap; gap: 1rem; }
+#main [data-mirna-catalog] .mr-records { font-size: .8rem; color: #555; }
+#mr-extra-filters { border-top: 1px solid var(--border-light); scroll-margin-top: 60px; }
+#mr-extra-filters summary { padding: .75rem 2rem; color: var(--color-secondary); cursor: pointer; }
+#mr-extra-filters .filter-bar { border-top: 1px solid var(--border-light); }
+@media (max-width: 768px) {
+    #main [data-mirna-catalog] .table-card__footer { flex-direction: column; gap: .5rem; }
+}
+@media (max-width: 640px) {
+    .mr-intro-break { display: none; }
+    #mr-extra-filters summary { padding-inline: 1rem; }
+}

@@ -3,6 +3,7 @@
 function renderAssayCatalog({host, records, title, description, columns, facets, secondaryFacets,
     defaultSort, unit, searchText}) {
     const url = new URL(location.href);
+    const isMirna = host.matches('[data-mirna-catalog]');
     host.classList.add('assay-demo-catalog');
     host.innerHTML = `
         <section class="page-hero"><div class="page-hero__inner">
@@ -39,7 +40,13 @@ function renderAssayCatalog({host, records, title, description, columns, facets,
     const find = selector => host.querySelector(selector);
     const status = find('.catalog-status');
     find('.page-hero__title').textContent = title;
-    find('.page-hero__description').textContent = description;
+    const intro = find('.page-hero__description');
+    intro.textContent = description;
+    if (isMirna) {
+        intro.append(make('br', 'mr-intro-break'), ' by species, condition and tissue.');
+        const menu = document.querySelector('.mr-browser-menu');
+        if (menu) find('.table-card__footer').append(menu);
+    }
     if (!records.length) {
         find('.filter-bar').hidden = true;
         find('.data-table-wrapper').hidden = true;
@@ -67,7 +74,7 @@ function renderAssayCatalog({host, records, title, description, columns, facets,
     let page = params.has('page') ? Math.max(1, Number.parseInt(params.get('page'), 10) || 1) : oldPage;
     const search = find('#inventory-search');
     search.value = (params.get('q') || '').slice(0, 128);
-    search.parentElement.hidden = !host.matches('[data-mirna-catalog]') && !search.value;
+    search.parentElement.hidden = !isMirna && !search.value;
 
     function labelFor(key, value) {
         if (Array.isArray(value)) return value.length ? value.join(' · ') : missing;
@@ -117,6 +124,51 @@ function renderAssayCatalog({host, records, title, description, columns, facets,
         label.append(caption, field);
         filterForm.insertBefore(label, actions);
         filters[key] = field;
+    }
+
+    // Match the spatial browser: keep three primary facets in view and move
+    // the disclosure next to the main filters while expanded.
+    if (isMirna) {
+        filterForm.id = 'mr-dataset-filters';
+        const extra = make('details', 'mr-extra-filters');
+        extra.id = 'mr-extra-filters';
+        const controls = make('div', 'filter-bar');
+        extra.append(make('summary', '', 'Search and additional filters'), controls);
+        search.placeholder = 'Sample or study';
+        search.name = 'q';
+        for (const field of [search, filters.study, filters.platform]) {
+            field.setAttribute('form', filterForm.id);
+            controls.append(field.parentElement);
+            if (field.value) extra.open = true;
+        }
+        controls.addEventListener('change', event => {
+            if (event.target !== search) applyFilters();
+        });
+        const opener = document.querySelector('#inventory-find-dataset');
+        opener?.setAttribute('aria-controls', extra.id);
+        const position = () => {
+            if (extra.open) {
+                if (filterForm.nextElementSibling !== extra) filterForm.after(extra);
+            } else {
+                find('.table-card').append(extra);
+            }
+            opener?.setAttribute('aria-expanded', String(extra.open));
+        };
+        position();
+        extra.addEventListener('toggle', () => {
+            const focused = extra.contains(document.activeElement) && document.activeElement;
+            position();
+            if (focused) focused.focus({preventScroll: true});
+            if (extra.open) extra.scrollIntoView({block: 'nearest'});
+        });
+        opener?.addEventListener('click', () => {
+            extra.open = true;
+            position();
+            search.focus();
+        });
+        const count = make('span', 'mr-records');
+        count.append(make('span', 'mr-total'), ' samples from ' + new Set(records.map(r => r.study)).size + ' studies');
+        find('.pagination').after(count);
     }
 
     const selectedLink = find('#view-selected');
@@ -222,7 +274,7 @@ function renderAssayCatalog({host, records, title, description, columns, facets,
                 td.dataset.label = title;
                 if (key === 'species') td.append(make('span', 'species-badge species-badge--' + record.species,
                     labelFor(key, record.species)));
-                else if (key === 'study' && host.matches('[data-mirna-catalog]')) {
+                else if (key === 'study' && isMirna) {
                     const studyLink = make('a', 'mr-study-link', record.study);
                     studyLink.href = '/assays/mirna/?' + new URLSearchParams({tab:'expression',study:record.study,sample:record.sample});
                     studyLink.title = 'Open study expression and quality control';
@@ -257,10 +309,8 @@ function renderAssayCatalog({host, records, title, description, columns, facets,
         find('#page-total').textContent = 'of ' + pages;
         find('#previous').disabled = page === 1;
         find('#next').disabled = page === pages;
-        if (host.matches('[data-mirna-catalog]')) {
-            const counter = find('#preview-title');
-            counter.textContent = 'Dataset Preview';
-            counter.append(make('span', 'mr-total',matches.length.toLocaleString('en-US') + ' of ' + records.length.toLocaleString('en-US')));
+        if (isMirna) {
+            find('.mr-total').textContent = matches.length.toLocaleString('en-US') + ' of ' + records.length.toLocaleString('en-US');
             for (const item of document.querySelectorAll('#mr-nav a[data-tab]')) {
                 const target = new URL(item.href);
                 if (!['expression','differential','targets'].includes(item.dataset.tab)) continue;
@@ -294,7 +344,7 @@ function renderAssayCatalog({host, records, title, description, columns, facets,
         search.value = '';
         applyFilters();
     };
-    document.querySelector('#inventory-find-dataset')?.addEventListener('click', () => {
+    if (!isMirna) document.querySelector('#inventory-find-dataset')?.addEventListener('click', () => {
         search.parentElement.hidden = false;
         host.querySelectorAll('.catalog-extra-filter').forEach(label => { label.hidden = false; });
         search.focus();
@@ -314,18 +364,13 @@ function renderAssayCatalog({host, records, title, description, columns, facets,
         host,
         records,
         title: 'Browse microRNA Datasets',
-        description: 'Browse ' + records.length.toLocaleString('en-US') + ' microRNA samples from ' + new Set(records.map(r => r.study)).size + ' studies of skin and appendage tissues.',
-        columns: {id: 'Sample', study: 'Study', species: 'Species',
-            platform: 'Platform', condition: 'Condition', tissue: 'Tissue'},
+        description: 'Browse microRNA datasets from skin and appendage tissues',
+        columns: {id: 'Dataset ID', study: 'Study ID', species: 'Species',
+            platform: 'Technology', condition: 'Condition', tissue: 'Tissue'},
         facets: {species: 'Species', condition: 'Conditions', tissue: 'Tissues', study: 'Studies', platform: 'Platforms'},
         secondaryFacets: [],
         defaultSort: 'id',
         unit: 'samples',
         searchText: record => [record.id, record.label, record.sample, record.study, record.condition, record.tissue].join(' '),
     });
-    const menu = document.querySelector('.mr-browser-menu');
-    if (menu) host.querySelector('#view-selected').before(menu);
-    const search = host.querySelector('#inventory-search');
-    search.placeholder = 'Sample or study';
-    host.querySelector('.filter-bar__actions').before(search.parentElement);
 })();
