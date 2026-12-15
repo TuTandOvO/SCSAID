@@ -1,0 +1,13 @@
+{
+  "purpose": "Within-library technical sensitivity, whole skin. Compare unthinned insertions to two independent random thinnings on the identical eligible cell set and original peak axis per donor. Never pool donors. Internal HOLD.",
+  "source_receipts": {
+    "HC2": "271c287c39f081f024dd53f9a742ae73b9f05e05f67e58751b653d892763d6cc",
+    "HC3": "4ee5d1cb20f7990e753a994854d285f00c6ce2292f40bfc990c2918817196279"
+  },
+  "max_sample_windows": 2000,
+  "amendment": "HC2 thin1 reached 91 successful calibrations in 500 attempts. Increase only the attempt cap to 2000 for all six arms and still require 100 successful calibration windows. No scoring threshold change.",
+  "target": 1000,
+  "seeds": {"thin1": 312130, "thin2": 312131},
+  "sampling": "Sample 1000 individual nuclear peak insertions without replacement per cell. Keep all cells with at least 1000 insertions. Abort if any cell loses minimum detected peaks. Refit support, LSI and models separately for every arm, using the parent model settings except the calibration attempt cap.",
+  "comparison": "From the unthinned eligible cells select scored pairs at absolute 0.1 or above. Compare by exact unordered pair within the same donor. Separate absent, unscored, below 0.1, concordant and opposite. Keep measured zero distinct. No biological replication or read-level downsampling claim."
+}

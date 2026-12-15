@@ -118,3 +118,67 @@ The HC3 lookup separates same sign, opposite sign, below threshold, unavailable
 score and unmapped endpoint. Exact coordinate matches are counted separately.
 Missing data never count as measured zero. The two libraries cannot provide
 independent evidence of a replicated biological effect.
+
+## Within-library sensitivity to insertion depth
+
+[Protocol and amendment](cicero_depth.json) · Internal verification only · Scientific HOLD
+
+The two control libraries had different distributions of peak insertions. This
+check compares the same cells within each library at the original depth and at
+1,000 nuclear peak insertions per cell. Only cells with at least 1,000 such
+insertions are included. Two seeded draws sample without replacement from the
+insertion counts. No reads are realigned. The procedure does not preserve mate
+relationships. Each arm recomputes peak eligibility, LSI, cell aggregates,
+calibration and scores. The two donors retain their separate peak definitions.
+
+The first HC2 draw yielded 91 satisfactory calibration windows in 500 attempts.
+That attempt stopped before scoring. We increased the maximum attempts to 2,000
+for all six runs and retained the requirement of 100 successful calibrations.
+The original and repeated input matrices, coordinate files and sidecars matched
+byte for byte.
+
+| Library | Eligible cells | Full-depth pairs at absolute score ≥ 0.1 | Same direction at ≥ 0.1 in draw 1 | Draw 2 | Both draws |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| HC2 | 3,030 | 42,820 | 174 | 118 | 24 |
+| HC3 | 3,581 | 9,111 | 609 | 581 | 247 |
+
+Many pairs disappear as peaks lose support. The output distinguishes missing
+pairs, pairs without a score, measured zeros, nonzero scores below threshold,
+and scores reaching the threshold with the same or opposite sign. These results
+show sensitivity to insertion depth in whole skin. They cannot establish
+biological replication or support the release of individual links.
+
+The independent upstream checks covered 348 windows and 16,457 pair comparisons
+across the six fits, including repeated loci and unscored pairs. Missing values
+agreed and the maximum absolute difference among scored pairs was zero. Two
+complete report runs yielded identical tables and receipts.
+
+### Reproduce the depth checks
+
+From `multisaid-web`, use the archived `HC2` and `HC3` input directories from
+the independent analysis above. The protocol pins both original receipts. Use
+the same numerical libraries and native R environment. Keep inputs, outputs and
+logs outside the checkout and web root.
+
+```sh
+set -eu
+export VECLIB_MAXIMUM_THREADS=1 OPENBLAS_NUM_THREADS=1 OMP_NUM_THREADS=1
+depth="$WORK/depth"
+python3 -m unittest downstream.test_cicero_depth downstream.test_cicero_hc_inputs
+for sample in HC2 HC3; do
+    python3 downstream/cicero_depth.py "$WORK/$sample" "$depth"
+done
+python3 downstream/cicero_depth_verify.py "$WORK" "$depth"
+for sample in HC2 HC3; do
+    for arm in thin1 thin2 full; do
+        dest="$depth/$sample/$arm"
+        pin=$(shasum -a 256 "$dest/receipt.json" | cut -d' ' -f1)
+        for mode in check run; do
+            /usr/local/bin/Rscript --vanilla downstream/cicero_offline.R "$mode" "$dest/receipt.json" "$pin" "$dest/$mode.rds" --indexed
+        done
+        shasum -a 256 "$dest/run.rds" > "$dest/run.sha256"
+        /usr/local/bin/Rscript --vanilla downstream/cicero_hc_verify.R "$dest/run.rds" "$(cut -d' ' -f1 "$dest/run.sha256")"
+    done
+done
+/usr/local/bin/Rscript --vanilla downstream/cicero_depth_readback.R "$depth" "$WORK/depth-report" "$WORK"
+```
