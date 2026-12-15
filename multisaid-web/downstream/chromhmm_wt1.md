@@ -126,3 +126,56 @@ these fractions asymmetric. KO3 contains one mouse. The remaining samples
 each contain two. This check cannot verify that marks share the same
 source pool, establish replication of a fitted state or measure a treatment
 effect. The results remain on scientific HOLD.
+
+## Decode local models in the Histone viewer
+
+Open [ChromHMM Segmentation](https://skin-multisaid.com/assays/chromatin/?dataset=EXP__mouse__CUTRUN__H3K4me2__GSE302477__GSE302477_H3K4me2_NKC32_WT1__ab01e4d33e#chromhmm) in **Local analysis**.
+The synthetic example includes a three-state model and 240 bins of 200 bp each.
+Both files are downloadable. To use your own data, choose an uncompressed
+`model_N.txt` from ChromHMM LearnModel, plus one matching chromosome's
+`*_binary.txt`. Select the assembly and enter the original bin size.
+Use a complete chromosome starting at coordinate zero. Split files or
+regional extracts would place the first bin at the wrong position or
+restart the state probabilities.
+
+The first line of the binary table gives the sample ID and chromosome.
+The second lists mark names in the exact order used by the model. Every
+subsequent row is one tab-delimited bin. Use 0 for absent, 1 for present
+and 2 for missing. The algorithm marginalizes missing marks. It starts
+from the supplied initial probabilities, applies the state transitions
+and emission probabilities, and scales the forward and backward passes.
+It chooses the maximum marginal posterior state per bin. An exact tie
+selects the first state. Adjacent equal calls merge into a segment. The
+mean posterior averages the selected probabilities over all its bins.
+
+The track summarizes the visible window. At broad scales one screen
+pixel can represent multiple bins. Use the table to zoom into short
+segments. State filters affect the table and TSV. BED export covers the
+whole chromosome. Coordinates are zero-based with exclusive ends. The
+tool emits the full width of the last input bin. It cannot infer
+chromosome length, assembly, specimen matching or bin size.
+
+Calculations run locally. This tool applies an existing model. Training,
+background controls and review of biological state labels are separate
+steps. No animal samples or private models are included in the demo.
+
+### Reproduce the checks
+
+Run from `multisaid-web` with Node 22+, Java and `playwright-core`.
+Set `CHROME_PATH` and `CHROMHMM_JAR` to the isolated test browser and
+pinned ChromHMM 1.28 JAR. Pass a staging web directory as an optional
+final argument for the browser test.
+
+```sh
+node --test tools/test_chromhmm.cjs
+node tools/check_histone_chromhmm.cjs
+```
+
+The small fixture enumerates all 2,187 paths across seven bins, including
+missing marks. The browser test compares the downloaded example BED to
+MakeSegmentation and the segment mean probabilities to the rounded
+native posterior output. For the internal full check, give
+`node tools/check_chromhmm_wt1.cjs` the private WT1 run directory containing
+the pinned `readback.json` and models, then the directory with native
+BinarizeBed outputs in `bin200/` and `bin400/`. It checks all bins and
+segment boundaries for the four fits independently of the synthetic test.

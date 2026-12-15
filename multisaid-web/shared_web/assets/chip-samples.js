@@ -27,6 +27,7 @@
         ['differential', 'Differential Regions', 'differential-bars'],
         ['genes', 'Gene-associated Histone Signals', 'regulatory-element'],
         ['enrichment', 'Functional Enrichment', 'pathway-enrichment'],
+        ['chromhmm', 'ChromHMM Segmentation', 'peak-track'],
     ];
     const number = new Intl.NumberFormat('en-US');
     const percent = new Intl.NumberFormat('en-US', {maximumFractionDigits: 2});
@@ -180,8 +181,8 @@
         const ns = 'http://www.w3.org/2000/svg';
         let group;
         for (const [id, label, symbol] of sectionsInfo) {
-            if (id === 'overview' || id === 'regions') {
-                const name = id === 'overview' ? 'Data exploration' : 'Downstream analysis';
+            if (id === 'overview' || id === 'regions' || id === 'chromhmm') {
+                const name = id === 'overview' ? 'Data exploration' : id === 'chromhmm' ? 'Local analysis' : 'Downstream analysis';
                 group = el('div', null, 'chip-nav-group');
                 group.setAttribute('role','group');
                 group.setAttribute('aria-label',name);
@@ -243,6 +244,416 @@
         observed.forEach(section => observer.observe(section));
         if (anchored) anchored.scrollIntoView({block: 'start'});
         update();
+    }
+
+    // Decode locally supplied ChromHMM models. Each input starts at bin zero of one chromosome.
+    function readStateModel(text) {
+        const lines=text.replace(/^\uFEFF/,'').trimEnd().split(/\r?\n/);
+        const [s,m,prefix]=lines.shift().split('\t');
+        const n=Number(s), marks=Number(m);
+        if (!/^[1-9]\d?$/.test(s) || !/^[1-9]\d?$/.test(m) || n>40 || marks>64 ||
+            !/^[A-Za-z]$/.test(prefix||'')) throw Error('Use a ChromHMM model with up to 40 states and 64 marks.');
+        const initial=new Float64Array(n).fill(NaN);
+        const transitions=new Float64Array(n*n).fill(NaN);
+        const emissions=new Float64Array(n*marks*2).fill(NaN);
+        const names=Array(marks).fill(null);
+        function index(value,size,base) {
+            const i=Number(value)-base;
+            if (!/^\d+$/.test(value) || i<0 || i>=size) throw Error('Invalid state, mark or symbol in model.');
+            return i;
+        }
+        for (const line of lines) {
+            const [key,id,...fields]=line.split('\t');
+            const row=index(id,n,1);
+            const value=fields.pop();
+            let matrix, pos;
+            if (key==='probinit' && fields.length===0) {
+                matrix=initial;pos=row;
+            } else if (key==='transitionprobs' && fields.length===1) {
+                matrix=transitions;pos=row*n+index(fields[0],n,1);
+            } else if (key==='emissionprobs' && fields.length===3) {
+                const col=index(fields[0],marks,0);
+                const name=fields[1];
+                if (!name.trim() || (names[col]!==null && names[col]!==name)) throw Error('Inconsistent mark names in model.');
+                names[col]=name;
+                matrix=emissions;pos=(row*marks+col)*2+index(fields[2],2,0);
+            } else throw Error('Unrecognized model parameter.');
+            if (!Number.isNaN(matrix[pos]) || !/^(?:\d+\.?\d*|\.\d+)(?:e[+-]?\d+)?$/i.test(value) ||
+                !Number.isFinite(+value) || +value>1) throw Error('Repeated or invalid model probability.');
+            matrix[pos]=+value;
+        }
+        for (const [matrix,width] of [[initial,n],[transitions,n],[emissions,2]]) {
+            for (let i=0;i<matrix.length;i+=width) {
+                let sum=0;
+                for (let k=0;k<width;k++) sum+=matrix[i+k];
+                if (!Number.isFinite(sum) || Math.abs(sum-1)>1e-8) throw Error('Missing or non-normalized model probabilities.');
+            }
+        }
+        if (new Set(names).size!==marks) throw Error('Repeated mark name in model.');
+        return {n,marks,prefix,names,initial,transitions,emissions};
+    }
+
+    async function readStateBins(file,model,task) {
+        const {marks,n,names,emissions}=model;
+        if (!file.size || file.size>128*1024*1024) throw Error('Use an uncompressed binary text table up to 128 MiB.');
+        const maxBins=Math.min(2500000,Math.floor(800000000/n/n));
+        const codes=new Uint32Array(Math.min(maxBins,Math.ceil(file.size/(marks*2))));
+        const patterns=new Map(), weights=[];
+        const decoder=new TextDecoder('utf-8',{fatal:true});
+        let sample,chrom,partial='',line=0,length=0,missing=0;
+        function add(row) {
+            line++;
+            if (line===1) {
+                const pair=row.split('\t');
+                if (pair.length!==2 || !pair.every(x=>/^[A-Za-z0-9][A-Za-z0-9._:+-]{0,149}$/.test(x)))
+                    throw Error('Expected a sample and chromosome separated by a tab.');
+                [sample,chrom]=pair;
+            } else if (line===2) {
+                if (row!==names.join('\t')) throw Error('Mark names and order must match the fitted model.');
+            } else {
+                if (length>=codes.length) throw Error('This chromosome exceeds '+maxBins.toLocaleString('en-US')+' bins for this model.');
+                if (row.length!==marks*2-1) throw Error('Incorrect mark count on line '+line+'.');
+                let code=patterns.get(row);
+                if (code===undefined) {
+                    if (patterns.size>=100000) throw Error('More than 100,000 distinct observation patterns.');
+                    const factors=new Float64Array(n).fill(1);
+                    for (let j=0;j<marks;j++) {
+                        const bit=row.charCodeAt(2*j)-48;
+                        if (bit<0 || bit>2 || (j>0 && row[2*j-1]!=='\t')) throw Error('Use tab-separated 0, 1 or 2 on line '+line+'.');
+                        if (bit!==2) for (let k=0;k<n;k++) factors[k]*=emissions[(k*marks+j)*2+bit];
+                    }
+                    code=weights.length;
+                    weights.push(factors);
+                    patterns.set(row,code);
+                }
+                if (row.includes('2')) missing++;
+                codes[length++]=code;
+            }
+        }
+        const chunk=512*1024;
+        for (let i=0;i<file.size;i+=chunk) {
+            task.throwIfAborted();
+            const block=await file.slice(i,i+chunk).arrayBuffer();
+            task.throwIfAborted();
+            const lines=(partial+decoder.decode(block,{stream:true})).split(/\r?\n/);
+            partial=lines.pop();
+            if (partial.length>65536) throw Error('Line too long for a ChromHMM binary table.');
+            for (const row of lines) add(row);
+        }
+        partial+=decoder.decode();
+        if (partial) add(partial);
+        if (!length) throw Error('No genomic bins in this file.');
+        return {sample,chrom,codes:codes.subarray(0,length),weights,missing};
+    }
+
+    // Checkpoints bound memory to one block of forward probabilities plus the output.
+    async function decodeStateBins(model,bins,task,pause) {
+        const {n,initial,transitions}=model;
+        const {codes,weights}=bins;
+        const size=codes.length, span=4096;
+        const labels=new Uint8Array(size), confidence=new Float64Array(size);
+        const checkpoints=[],forward=new Float64Array(n*span),previous=new Float64Array(n);
+        let beta=new Float64Array(n).fill(1),temp=new Float64Array(n);
+        let checkpointTime=performance.now();
+        function advance(begin,end) {
+            for (let i=begin;i<end;i++) {
+                const at=(i-begin)*n, likelihood=weights[codes[i]];
+                let sum=0;
+                for (let j=0;j<n;j++) {
+                    let value=0;
+                    if (!i) value=initial[j];
+                    else for (let k=0;k<n;k++) value+=previous[k]*transitions[k*n+j];
+                    forward[at+j]=value*likelihood[j];
+                    sum+=forward[at+j];
+                }
+                if (!(sum>0)) throw Error('Zero likelihood at bin '+(i+1)+'. Check model and observations.');
+                for (let j=0;j<n;j++) previous[j]=forward[at+j]/=sum;
+            }
+        }
+        for (let start=0;start<size;start+=span) {
+            task.throwIfAborted();
+            checkpoints.push(previous.slice());
+            advance(start,Math.min(start+span,size));
+            if (performance.now()-checkpointTime>30) {await pause();checkpointTime=performance.now();}
+        }
+        for (let b=checkpoints.length-1;b>=0;b--) {
+            task.throwIfAborted();
+            const start=b*span, end=Math.min(start+span,size);
+            previous.set(checkpoints[b]);
+            advance(start,end);
+            for (let i=end-1;i>=start;i--) {
+                const at=(i-start)*n, likelihood=weights[codes[i]];
+                let mode=0, best=-1, total=0;
+                for (let j=0;j<n;j++) {
+                    const v=forward[at+j]*beta[j];
+                    total+=v;
+                    if (v>best) {best=v;mode=j;}
+                }
+                if (!(total>0)) throw Error('Cannot normalize the posterior for bin '+(i+1)+'.');
+                labels[i]=mode+1;
+                confidence[i]=best/total;
+                if (!i) break;
+                let sum=0;
+                for (let j=0;j<n;j++) {
+                    let v=0;
+                    for (let k=0;k<n;k++) v+=transitions[j*n+k]*likelihood[k]*beta[k];
+                    sum+=v;
+                    temp[j]=v;
+                }
+                if (!(sum>0)) throw Error('Cannot normalize the backward pass.');
+                for (let j=0;j<n;j++) temp[j]/=sum;
+                const swap=beta;beta=temp;temp=swap;
+            }
+            if (performance.now()-checkpointTime>30) {await pause();checkpointTime=performance.now();}
+        }
+        task.throwIfAborted();
+        const boundaries=new Uint32Array(size+1);
+        let segments=1;
+        for (let i=1;i<size;i++) if (labels[i]!==labels[i-1]) boundaries[segments++]=i;
+        boundaries[segments]=size;
+        return {labels,confidence,boundaries:boundaries.subarray(0,segments+1)};
+    }
+
+    function stateExample() {
+        const model=['3\t2\tE\t-120.0\t10'];
+        const markNames=['MarkA','MarkB'];
+        const emission=[[0.04,0.03],[0.91,0.08],[0.72,0.93]];
+        for (let j=1;j<=3;j++) model.push(['probinit',j,[0.8,0.12,0.08][j-1]].join('\t'));
+        for (let j=1;j<=3;j++) for (let k=1;k<=3;k++)
+            model.push(['transitionprobs',j,k,j===k?'0.9':'0.05'].join('\t'));
+        for (let j=1;j<=3;j++) for (let m=0;m<2;m++) for (let v=0;v<=1;v++)
+            model.push(['emissionprobs',j,m,markNames[m],v,v?emission[j-1][m]:1-emission[j-1][m]].join('\t'));
+        const bins=['Demo\tchrExample',markNames.join('\t')];
+        const patterns=['0\t0','1\t0','1\t1','0\t1','2\t1','2\t2'];
+        for (let i=0;i<240;i++) {
+            const k=[0,1,2,3,0,2,1,0,1,2,0,3,2,0,1,0,2,1,0,1,2,0,2,0][Math.floor(i/10)];
+            bins.push(patterns[i%47===0?5:i%23===0?4:k]);
+        }
+        return {model:model.join('\n')+'\n',observations:bins.join('\n')+'\n'};
+    }
+
+    function renderSegmentation(host) {
+        const card=el('article',null,'chip-card chip-local-states');
+        const text=value=>el('p',value,'chip-note');
+        const controls=()=>el('div',null,'chip-controls');
+        function button(label,primary=false) {
+            const b=el('button',label,'chip-button'+(primary?' chip-primary':''));
+            b.type='button';
+            return b;
+        }
+        function field(name,input) {
+            const l=el('label',name,'chip-field');
+            l.append(input);
+            return l;
+        }
+        function box(type) {
+            const input=el('input');
+            input.type=type;
+            return input;
+        }
+        function save(name,parts) {
+            const href=URL.createObjectURL(new Blob(parts,{type:'text/tab-separated-values;charset=utf-8'}));
+            const a=link('Download',href);a.download=name;a.click();
+            setTimeout(()=>URL.revokeObjectURL(href),30000);
+        }
+        const panel=controls(),actions=controls(),modelFile=box('file'),observationFile=box('file');
+        panel.classList.add('chip-state-inputs');
+        for (const input of [modelFile,observationFile]) input.accept='.txt,.tsv';
+        const assembly=el('select'),width=box('number');
+        assembly.add(new Option('Select assembly',''));
+        for (const name of ['GRCh38','GRCh37','GRCm38','GRCm39','Synthetic']) assembly.add(new Option(name,name));
+        width.min='1';width.max='1000000';width.placeholder='e.g. 200';
+        panel.append(field('Model file',modelFile),field('Binary file',observationFile),
+            field('Assembly',assembly),field('Bin size (bp)',width));
+        const segment=button('Segment chromosome',true),demo=button('Try synthetic example'),clear=button('Clear');
+        actions.append(segment,demo,clear);
+        const help=el('details',null,'chip-details'),samples=controls();
+        const modelExample=button('Download example model'),binaryExample=button('Download example bins');
+        samples.append(modelExample,binaryExample);
+        modelExample.onclick=()=>save('model_3.txt',[stateExample().model]);
+        binaryExample.onclick=()=>save('Demo_chrExample_binary.txt',[stateExample().observations]);
+        help.append(el('summary','Input format and assumptions'),
+            text('Choose an uncompressed model_N.txt from ChromHMM LearnModel and one uncompressed chromosome_binary.txt. The first data header gives the sample and chromosome. The second lists marks in model order. Each tab-separated row is one bin starting at the first base of the chromosome.'),
+            text('Use 0 for absent, 1 for present and 2 for unobserved. Supply the assembly and width used for binarization. The tool cannot infer either value or check specimen matching. It reports complete bins without trimming the last interval.'),
+            text('The example uses synthetic 200 bp bins. The calculator supports up to 40 states, 64 marks and 128 MiB per binary file. Long tracks are limited by model size.'),samples);
+        const message=text('');message.setAttribute('role','status');
+        const output=el('div');output.hidden=true;
+        const summary=text(''),region=controls(),from=box('number'),to=box('number'),focusState=el('select');
+        const whole=button('Whole chromosome');
+        from.min='0';to.min='1';
+        region.append(field('Start (0-based)',from),field('End (exclusive)',to),field('State',focusState),whole);
+        const chart=el('figure',null,'chip-state-track'),caption=el('figcaption'),canvas=el('canvas');
+        canvas.setAttribute('role','img');
+        const legend=el('div',null,'chip-state-key');
+        chart.append(caption,canvas,legend);
+        const downloads=controls(),bed=button('Export chromosome BED'),tsv=button('Export filtered TSV');
+        downloads.append(tsv,bed);
+        const grid=el('div',null,'chip-table-wrap');
+        grid.tabIndex=0;grid.setAttribute('role','region');grid.setAttribute('aria-label','Chromatin segments');
+        const pager=controls(),prev=button('Previous'),next=button('Next'),tally=text('');
+        tally.setAttribute('role','status');
+        pager.append(prev,next,tally);
+        output.append(summary,region,chart,
+            text('The table and TSV include complete segments that overlap the window. Each bin takes the state with the highest posterior probability. Mean posterior averages that probability over the segment.'),
+            downloads,grid,pager);
+        card.append(el('h3','Segment a chromosome'),
+            text('Apply your fitted ChromHMM model to matched histone marks. Files stay on this device. The displayed experiment and reference tracks are independent of this calculation.'),
+            panel,actions,help,message,output);
+        host.append(card);
+        let request, data, filtered=[], offset=0;
+        const wait=()=>new Promise(resolve=>setTimeout(resolve,0));
+        const colors=['#859aad','#ad662d','#246d95','#51785f','#765990','#9d4761','#398884','#59483e'];
+        const color=k=>colors[k-1]||'hsl('+((k*137.5)%360)+' 45% 43%)';
+        function reset() {
+            request?.abort();request=null;
+            data=null;filtered=[];offset=0;output.hidden=true;
+            for (const e of [focusState,summary,message,grid,tally,caption,legend]) e.replaceChildren();
+            from.value=to.value='';canvas.width=1;
+        }
+        function draw(start,end) {
+            const {labels,bin,chrom,model}=data;
+            caption.textContent=chrom+' · '+number.format(start)+'–'+number.format(end)+' bp';
+            const counts=new Uint32Array(model.n+1);
+            const first=Math.floor(start/bin),last=Math.ceil(end/bin);
+            const pixels=canvas.width=1800;
+            canvas.height=76;
+            const ctx=canvas.getContext('2d');
+            const parts=[];
+            for (let i=first;i<last;i++) counts[labels[i]]+=Math.min(end,(i+1)*bin)-Math.max(start,i*bin);
+            // Paint the state covering each pixel center. The table retains subpixel segments.
+            for (let x=0;x<pixels;x++) {
+                const k=labels[Math.floor((start+(x+0.5)*(end-start)/pixels)/bin)];
+                ctx.globalAlpha=!focusState.value||k===+focusState.value?1:0.18;
+                ctx.fillStyle=color(k);ctx.fillRect(x,0,1,canvas.height);
+            }
+            legend.replaceChildren();
+            for (let k=1;k<=model.n;k++) {
+                if (!counts[k]) continue;
+                const name=model.prefix+k+' · '+percent.format(100*counts[k]/(end-start))+'%';
+                const item=el('span',name),swatch=el('i');
+                swatch.style.background=color(k);
+                item.prepend(swatch);legend.append(item);parts.push(name);
+            }
+            canvas.setAttribute('aria-label','State coverage in the selected window. '+parts.join(', '));
+        }
+        function values(i) {
+            const {boundaries,bin,confidence,labels,model}=data;
+            const a=boundaries[i],b=boundaries[i+1];
+            let sum=0;
+            for (let j=a;j<b;j++) sum+=confidence[j];
+            return [a*bin,b*bin,model.prefix+labels[a],b-a,sum/(b-a)];
+        }
+        function page() {
+            const table=el('table'),head=table.createTHead().insertRow(),body=table.createTBody();
+            for (const name of ['Start','End','State','Bins','Mean posterior','View']) {
+                const th=el('th',name);th.scope='col';head.append(th);
+            }
+            for (const i of filtered.slice(offset,offset+15)) {
+                const row=body.insertRow();
+                const [a,b,state,n,probability]=values(i);
+                for (const v of [number.format(a),number.format(b),state,number.format(n),probability.toFixed(5)]) row.insertCell().textContent=v;
+                const zoom=button('Zoom');
+                zoom.setAttribute('aria-label','Zoom to '+state+' '+a+' to '+b);
+                zoom.onclick=()=>{from.value=a;to.value=b;filter();whole.focus({preventScroll:true});};
+                row.insertCell().append(zoom);
+            }
+            grid.replaceChildren(table);grid.scrollTop=0;
+            prev.disabled=!offset;next.disabled=offset+15>=filtered.length;tsv.disabled=!filtered.length;
+            tally.textContent=filtered.length?(offset+1)+'–'+Math.min(filtered.length,offset+15)+' of '+number.format(filtered.length)+' segments':'No matching segments.';
+        }
+        function filter() {
+            if (!data) return;
+            const a=from.valueAsNumber,b=to.valueAsNumber;
+            const {bin,labels,boundaries}=data;
+            const valid=Number.isInteger(a)&&Number.isInteger(b)&&a>=0&&b>a&&b<=labels.length*bin;
+            chart.hidden=!valid;
+            offset=0;filtered=[];
+            if (valid) {
+                draw(a,b);
+                for (let i=0;i<boundaries.length-1&&boundaries[i]*bin<b;i++) {
+                    if (boundaries[i+1]*bin>a && (!focusState.value||labels[boundaries[i]]===+focusState.value)) filtered.push(i);
+                }
+            }
+            page();
+            if (!valid) tally.textContent='Use whole-base coordinates between 0 and '+number.format(labels.length*bin)+' with end greater than start.';
+        }
+        for (const control of [from,to,focusState]) control.oninput=filter;
+        prev.onclick=()=>{offset-=15;page();};
+        next.onclick=()=>{offset+=15;page();};
+        whole.onclick=()=>{from.value='0';to.value=data.bin*data.labels.length;focusState.value='';filter();};
+        async function download(asBed) {
+            if (!data || (!asBed && !filtered.length)) return;
+            const active=request.signal;
+            const finish=window.MultiSAIDLoading?.start('Preparing segments…',{signal:active});
+            const {sample,chrom,assembly,source,bin,labels,boundaries,model}=data;
+            const rows=filtered;
+            const count=asBed?boundaries.length-1:rows.length;
+            const parts=asBed?[]:['source\tassembly\tsample\tchrom\tstart0\tend0\tstate\tbins\tmean_posterior\tbin_bp\n'];
+            try {
+                for (let i=0;i<count;i+=4000) {
+                    await wait();active.throwIfAborted();
+                    const lines=[];
+                    for (let j=i;j<Math.min(count,i+4000);j++) {
+                        lines.push((asBed?[chrom,boundaries[j]*bin,boundaries[j+1]*bin,model.prefix+labels[boundaries[j]]]:
+                            [source,assembly,sample,chrom,...values(rows[j]),bin]).join('\t'));
+                    }
+                    parts.push(lines.join('\n')+'\n');
+                }
+                save('chromhmm-'+source+'-'+assembly+'-'+chrom+(asBed?'.bed':'.tsv'),parts);
+            } catch (error) {
+                if (!active.aborted) message.textContent='Export failed. '+error.message;
+            } finally {finish?.();}
+        }
+        bed.onclick=()=>download(true);
+        tsv.onclick=()=>download(false);
+        async function run(example) {
+            reset();
+            const bin=example?200:width.valueAsNumber;
+            const build=example?'Synthetic':assembly.value;
+            if (!example && (!modelFile.files[0] || !observationFile.files[0] || !build || !width.checkValidity() || !Number.isInteger(bin))) {
+                message.textContent='Choose two files, an assembly and a whole bin size from 1 to 1,000,000 bp.';return;
+            }
+            request=new AbortController();
+            const active=request.signal;
+            const finish=window.MultiSAIDLoading?.start('Segmenting chromosome…',{signal:active});
+            try {
+                const source=example?'synthetic':'local';
+                const fixture=example?stateExample():null;
+                const parameters=example?new Blob([fixture.model]):modelFile.files[0];
+                const observations=example?new Blob([fixture.observations]):observationFile.files[0];
+                if (parameters.size>2*1024*1024) throw Error('Use a model file up to 2 MiB.');
+                message.textContent='Checking the model and mark order…';
+                const model=readStateModel(await parameters.text());
+                active.throwIfAborted();
+                const bins=await readStateBins(observations,model,active);
+                active.throwIfAborted();
+                const {sample,chrom}=bins;
+                if (bins.codes.length*bin>2147483647) throw Error('Track exceeds the supported chromosome length. Check bin size.');
+                message.textContent='Calculating posterior state probabilities…';
+                await wait();
+                const result=await decodeStateBins(model,bins,active,wait);
+                active.throwIfAborted();
+                data={...result,bin,sample,chrom,model,assembly:build,source};
+                message.textContent=(example?'Synthetic example':'Local segmentation')+' · '+build+' · '+sample+' · '+
+                    chrom+' · '+number.format(result.labels.length)+' bins of '+bin+' bp · '+number.format(result.boundaries.length-1)+' segments';
+                summary.textContent=model.n+' states · '+model.names.join(', ')+' · '+number.format(bins.missing)+' bins with missing observations';
+                focusState.add(new Option('All states',''));
+                for (let k=1;k<=model.n;k++) focusState.add(new Option(model.prefix+k,String(k)));
+                output.hidden=false;
+                whole.onclick();
+            } catch (error) {
+                if (!active.aborted) message.textContent='Segmentation failed. '+error.message;
+            } finally {finish?.();}
+        }
+        modelFile.onchange=observationFile.onchange=assembly.onchange=width.oninput=reset;
+        segment.onclick=()=>run(false);
+        demo.onclick=()=>run(true);
+        clear.onclick=()=>{
+            reset();
+            for (const e of [modelFile,observationFile,width,assembly]) e.value='';
+            message.textContent='Files and results cleared.';
+        };
+        signal.addEventListener('abort',reset,{once:true});
     }
 
     function libraryTable(libraries) {
@@ -360,6 +771,7 @@
                 section.setAttribute('aria-labelledby', heading.id);
                 const body = el('div');
                 sections[key] = body;
+                if (key === 'chromhmm') renderSegmentation(body);
                 section.append(heading, body);
                 observed.push(section);
                 content.append(section);

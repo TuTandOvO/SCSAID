@@ -1,0 +1,144 @@
+// Run with playwright-core and CHROME_PATH. Pass a staging root to test a local build.
+'use strict';
+const {chromium}=require('playwright-core');
+const fs=require('node:fs');
+const path=require('node:path');
+const assert=require('node:assert/strict');
+const stage=process.argv[2], base='https://skin-multisaid.com';
+const address='https://skin-multisaid.com/assays/chromatin/?dataset=EXP__mouse__CUTRUN__H3K4me2__GSE302477__GSE302477_H3K4me2_NKC32_WT1__ab01e4d33e#chromhmm';
+async function check(browser) {
+    const page=await browser.newPage({viewport:{width:1440,height:900},acceptDownloads:true,locale:'en-US'});
+    page.setDefaultTimeout(150000);
+    const errors=[], out=[];
+    page.on('pageerror',e=>errors.push(e.message));
+    if (stage) await page.route(base+'/**',route=>{
+        const u=new URL(route.request().url());
+        const file=path.join(stage,u.pathname,u.pathname.endsWith('/')?'index.html':'');
+        if(fs.existsSync(file)&&fs.statSync(file).isFile()) return route.fulfill({path:file});
+        return route.continue();
+    });
+    page.on('requestfailed',r=>console.log('Failed',new URL(r.url()).pathname,r.failure().errorText));
+    page.on('response',r=>{if (r.status()>=400) console.log(r.status(),new URL(r.url()).pathname);});
+    await page.goto(address,{waitUntil:'domcontentloaded'});
+    const panel=page.locator('#chromhmm');
+    const btn=name=>panel.getByRole('button',{name,exact:true});
+    const demo=btn('Try synthetic example'), run=btn('Segment chromosome');
+    const loading=page.locator('.multisaid-loading'),wait=()=>loading.waitFor({state:'hidden'});
+    const rows=panel.locator('tbody tr'),inputs=panel.locator('input[type=file]');
+    const widthBox=panel.getByLabel('Bin size (bp)'),select=panel.locator('select');
+    const start=panel.getByLabel('Start (0-based)'),end=panel.getByLabel('End (exclusive)');
+    const message=panel.locator('[role=status]').first();
+    const click=async label=>{await btn(label).click();await wait();};
+    const download=async name=>{
+        const event=page.waitForEvent('download');
+        await btn(name).click();
+        const file=await event;
+        return fs.readFileSync(await file.path(),'utf8');
+    };
+    await Promise.race([demo.waitFor(),page.locator('[data-chip-browser]').getByRole('button',{name:'Retry',exact:true}).first().waitFor()]);
+    if (!await demo.isVisible()) {
+        console.log('Retrying sample load',errors);
+        await page.locator('[data-chip-browser]').getByRole('button',{name:'Retry',exact:true}).first().click();
+    }
+    console.log('Opening sample',await panel.count());
+    await demo.waitFor();await wait();
+    console.log('Loaded Histone panel');
+    await page.locator('a[href="#chromhmm"]').first().click();
+    assert.equal(await page.locator('a[href="/assays/chromatin/overlap/"]').count(),1);
+    page.on('request',r=>{if(r.url().startsWith('http'))out.push(r.url());});
+    await page.context().setOffline(true);
+    await panel.locator('summary').click();
+    const model=await download('Download example model'),bins=await download('Download example bins');
+    await panel.locator('summary').click();
+    const {bed,posterior}=reference(model,bins);
+    const verify=async source=>{
+        assert.equal(await download('Export chromosome BED'),bed);
+        const lines=(await download('Export filtered TSV')).trimEnd().split('\n').slice(1);
+        assert.equal(lines.length,bed.trimEnd().split('\n').length);
+        lines.forEach((line,i)=>{
+            const [kind,assembly,sample,chrom,a,b,state,n,p,w]=line.split('\t');
+            assert.deepEqual([kind,assembly,sample,chrom,w],[source,'Synthetic','Demo','chrExample','200']);
+            assert.equal([chrom,a,b,state].join('\t'),bed.split('\n')[i]);
+            assert.equal((b-a)/200,+n);
+            const scores=posterior.slice(+a/200,+b/200).map(row=>row[Number(state.slice(1))-1]);
+            assert(Math.abs(scores.reduce((sum,v)=>sum+v,0)/+n-Number(p))<0.000051);
+        });
+    };
+    for(const width of [1440,390,320]){
+        await page.setViewportSize({width,height:900});
+        await demo.click();await rows.first().waitFor();await wait();
+        const layout=await panel.evaluate(el=>[document.documentElement.scrollWidth,
+            getComputedStyle(el.querySelector('button')).fontWeight,getComputedStyle(el.querySelector('h2')).fontWeight,
+            getComputedStyle(el.querySelector('h2')).fontFamily]);
+        console.log(width,layout);
+        assert.equal(layout[0],width);assert.deepEqual(layout.slice(1,3),['200','300']);assert.match(layout[3],/Inter Variable/);
+        assert.equal(await panel.locator('.chip-state-key span').count(),3);
+        await panel.evaluate(el=>el.scrollIntoView({block:'start',behavior:'instant'}));
+        if(process.env.QA_DIR) await page.screenshot({path:path.join(process.env.QA_DIR,(stage?'stage':'live')+width+'.png')});
+        await verify('synthetic');
+        await click('Next');assert(await btn('Next').isDisabled());await click('Previous');
+        await select.last().selectOption('2');
+        const filtered=(await download('Export filtered TSV')).trim().split('\n').slice(1);
+        assert(filtered.length>1 && filtered.every(x=>x.split('\t')[6]==='E2'));
+        await start.fill('2000');await end.fill('4000');
+        assert.equal(await rows.count(),1);
+        await end.fill('2000');
+        assert.equal(await rows.count(),0);assert(await btn('Export filtered TSV').isDisabled());
+        await click('Whole chromosome');
+        await panel.getByRole('button',{name:/Zoom to E1/}).first().click();
+        assert.equal(await rows.count(),1);assert.equal(await end.inputValue(),'2000');
+        assert.equal(await download('Export chromosome BED'),bed);
+        await click('Clear');
+    }
+    const put=(i,s)=>inputs.nth(i).setInputFiles({name:'private_'+i+'.txt',mimeType:'text/plain',buffer:Buffer.from(s)});
+    await put(0,model);await put(1,bins);
+    await click('Segment chromosome');assert.match(await message.innerText(),/assembly/);
+    await select.first().selectOption('Synthetic');await widthBox.fill('200');
+    await run.click();await rows.first().waitFor();await wait();
+    await verify('local');
+    for (const [i,bad,re] of [[1,bins.replace('MarkA\tMarkB','MarkB\tMarkA'),/order/],
+        [1,bins.replace('2\t2','9\t2'),/tab-separated/],[1,'Sample\tchr1\nMarkA\tMarkB\n',/No genomic bins/],
+        [0,model.replace('probinit\t1\t0.8','probinit\t1\t0.5'),/normalized/],
+        [0,model+'probinit\t1\t0.8\n',/Repeated/]]) {
+        await put(i,bad);await click('Segment chromosome');assert.equal(await rows.count(),0);
+        assert.match(await message.innerText(),re);
+        await put(i,i===1?bins:model);
+    }
+    await page.evaluate(()=>{
+        const read=Blob.prototype.arrayBuffer;
+        Blob.prototype.arrayBuffer=async function(){await new Promise(r=>setTimeout(r,750));return read.call(this);};
+    });
+    await run.focus();await run.press('Enter');await loading.waitFor();
+    assert(await loading.evaluate(e=>{
+        const r=e.getBoundingClientRect();
+        return Math.abs(r.x+r.width/2-innerWidth/2)<2&&Math.abs(r.y+r.height/2-innerHeight/2)<2&&getComputedStyle(e).pointerEvents==='none';
+    }));
+    assert(await run.evaluate(e=>e===document.activeElement));
+    await click('Clear');await page.waitForTimeout(950);
+    assert.equal(await rows.count(),0);assert.equal(await inputs.first().evaluate(e=>e.files.length),0);
+    assert.deepEqual(out.filter(u=>u.includes('private_')||u.includes('chrExample')),[]);
+    assert.deepEqual(errors,[]);
+    console.log('PASS native segments and posterior means, both exports, filters, zoom, errors, cancellation and offline use');
+}
+function reference(model,bins){
+    const jar=process.env.CHROMHMM_JAR;
+    assert.equal(require('crypto').createHash('sha256').update(fs.readFileSync(jar)).digest('hex'),
+        '4f87091329df1148db1f3c53286efcae2502e95ca9e2310d9fb88762a1baab6d');
+    const tmp=fs.mkdtempSync(path.join(require('node:os').tmpdir(),'check-hmm-'));
+    try {
+        const dir=path.join(tmp,'input'),out=path.join(tmp,'out'),param=path.join(tmp,'model_3.txt');
+        fs.mkdirSync(dir);
+        fs.writeFileSync(param,model);
+        fs.writeFileSync(path.join(dir,'Demo_chrExample_binary.txt'),bins);
+        require('child_process').execFileSync('java',['-Xmx600m','-jar',jar,'MakeSegmentation','-b','200','-printposterior',param,dir,out]);
+        const bed=fs.readFileSync(path.join(out,'Demo_3_segments.bed'),'utf8');
+        const posterior=fs.readFileSync(path.join(out,'POSTERIOR','Demo_3_chrExample_posterior.txt'),'utf8')
+            .trim().split('\n').slice(2).map(row=>row.split('\t').map(Number));
+        assert.equal(posterior.length,240);
+        return {bed,posterior};
+    } finally {fs.rmSync(tmp,{recursive:true,force:true});}
+}
+(async()=>{
+    const browser=await chromium.launch({headless:true,executablePath:process.env.CHROME_PATH});
+    try {await check(browser);} finally {await browser.close();}
+})().catch(e=>{console.error(e);process.exitCode=1;});
