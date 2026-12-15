@@ -92,6 +92,9 @@ async function verifyWgbs(page) {
     const route = '/assays/methylation/';
     await go(page, route, {dataset: 'GSM7295284'}, 'differential');
     const diff = page.locator('#wg-private-diff');
+    await diff.getByText('1–58 of 58', {exact: true}).waitFor();
+    assert.equal(await diff.getByLabel('Within-tissue comparison', {exact: true}).inputValue(), 'dorsal_Dox_Old');
+    await diff.getByLabel('Within-tissue comparison', {exact: true}).selectOption('dorsal_Old_Young');
     await diff.getByText('No regions meet the archived criteria in this comparison.', {exact: true}).waitFor();
     const comparison = diff.getByLabel('Within-tissue comparison', {exact: true});
     const delayed = (url) => url.origin === origin.origin && url.pathname === '/api/review/wgbs/analysis' &&

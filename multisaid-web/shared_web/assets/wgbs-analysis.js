@@ -107,7 +107,7 @@ window.renderWgbsAnalysis = async function ({r,panels,catalog,masks,signal,read,
         return draw({chrom:current.chrom,start,end:start+next});
     }
     step.append(button('Pan left',()=>shift(-.5,1)),button('Pan right',()=>shift(.5,1)),button('Zoom in',()=>shift(0,.5)),button('Zoom out',()=>shift(0,2)));
-    genome.append(form,step,note('QC view of measured calls. 10 kb bins · CpG depth ≥5× · 0-based, end-exclusive coordinates. Bins without qualifying calls have no value.'),summary,charts,extras);
+    genome.append(form,step,note('Historical QC view of native-strand calls. 10 kb bins · CpG depth ≥5× · 0-based, end-exclusive coordinates. Bins without qualifying calls have no value.'),summary,charts,extras);
     regions.append(rowsHost);
     let sequence=0;
     function updateLinks(loc) {
@@ -295,7 +295,7 @@ window.renderWgbsAnalysis = async function ({r,panels,catalog,masks,signal,read,
         const pair=node('div',null,'wg-pair');panels.landscape.append(pair);
         histogram(pair,'CpG methylation distribution · depth ≥5×',data.betaHistogram,'β');
         histogram(pair,'Depth distribution · covered CpGs',data.depthHistogram,'depth');
-        const profile=card(panels.landscape,'Methylation around transcription start sites');
+        const profile=card(panels.landscape,'Original marker panel · transcription start sites');
         profile.append(note('Weighted β in 500 bp bins aligned to transcription direction · '+data.genes.length+' selected skin genes · qualifying CpGs ≥5×.'));
         const first=data.genes[0], offsets=first.bins.map(b=>b.startOffset);
         const heat=table('TSS methylation heatmap',['Gene',...offsets.map(v=>(v>0?'+':'')+format(v))],data.genes.map(g=>[
@@ -338,7 +338,7 @@ window.renderWgbsAnalysis = async function ({r,panels,catalog,masks,signal,read,
     async function renderMatrix(data) {
         const finishLoading = window.MultiSAIDLoading?.start("Loading the methylation matrix…");
         try {
-            const pane=card(panels.matrix,'CpG methylation (β)');
+            const pane=card(panels.matrix,'Original marker panel · native-strand CpGs');
             const gene=select(data.genes.map(g=>[g.id,g.gene]));
             const studyIds=Object.entries(catalog.samples).filter(([,v])=>v.study===r.study && v.assembly===r.reference).map(([id])=>id).sort();
             const scope=select(studyIds.length>1 ? [['selected',r.sample],['study','Libraries from '+r.study]] : [['selected',r.sample]]);

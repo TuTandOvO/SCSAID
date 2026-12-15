@@ -93,7 +93,7 @@ export async function mount({ r, panels, signal, node, state }) {
         overview.append(summary, links);
       }
       const label = {sites:'Single CpGs', tss:'TSS profiles', genes:'Gene regions',
-        diff:'Differential methylation', terms:'GO and KEGG'}[id];
+        diff:'Differential methylation', terms:'GO and KEGG', distribution:'Distribution and PCA', context:'Genomic context', matrix:'CpG matrix'}[id];
       if (label && (data.comparisons.length || !['diff','terms'].includes(id))) {
         const shortcut = node('a',label);
         shortcut.href = '#' + box.id;
@@ -147,7 +147,8 @@ export async function mount({ r, panels, signal, node, state }) {
       assembly,
       version: data.version,
       ...item,
-      source_study: r.study,
+      ...(['diff','terms'].includes(item.view) ? {library_in_comparison:participates(item.contrast)} : {}),
+      source_study: page.libraries?.[item.sample]?.study ?? r.study,
       source_scope: page.scope ?? data.scope,
       source_page_offset: page.offset,
     }));
@@ -282,12 +283,15 @@ export async function mount({ r, panels, signal, node, state }) {
                 fmt(g.q_hits) +
                 ' · after spatial stress test ' +
                 fmt(g.q_stress_hits) +
-                '.',
+                '. Across this collection in the selected panel, ' + fmt(g.q_resource_hits) +
+                ' pass BH and ' + fmt(g.q_stress_resource_hits) + ' pass stress BH for this selection.',
             ),
           );
         }
         if (!v.rows?.length) {
           out.append(note(messages[v.state] || 'No rows on this page.'));
+          if (v.group?.status==='no_linked_genes') out.append(note('No candidate overlaps the selected gene regions.'));
+          if (v.group?.status==='no_mapped_genes') out.append(note('No linked gene maps to this collection.'));
           return;
         }
         const bar = row(),
@@ -344,6 +348,245 @@ export async function mount({ r, panels, signal, node, state }) {
       loadPage();
     };
     for (let e of form.querySelectorAll('select')) e.addEventListener('change', () => loadPage());
+  }
+    // This release holds summaries only. Counts for individual sites always
+  // come from the same read-only CpG service used by the genome browser.
+  const cohortURL = '/data/assay-supplement/20261215-v1/wgbs.json';
+  const supporting = fetch(cohortURL, { signal }).then(response => {
+    if (!response.ok) throw Error('Unavailable cohort archive');
+    return response.json();
+  }).then(d => {
+    const lib = d.libraries[r.sample];
+    if (d.version !== data.version || lib.study !== r.study || lib.group !== data.sample.group ||
+        lib.tissue !== data.sample.tissue || lib.distribution.reduce((n,x) => n+x, 0) !== +data.sample.new_ge5)
+      throw Error('Mismatched WGBS release');
+    return d;
+  }).catch(() => null);
+  function contextView(lib) {
+    const box = card('regions', 'CpG islands and gene annotations', 'context');
+    box.append(note('Each partition covers all reference CpGs at ≥5×. A CpG appears once in each partition. β is weighted by depth.'),
+      note('Shore · 0–2 kb from an island. Shelf · 2–4 kb. Open sea · beyond 4 kb. Gene assignment takes the first applicable category, starting with promoters, then exons, introns and intergenic sequence.'),
+      table('Corrected methylation by genomic context', [
+        ['Partition', x => x.partition === 'island' ? 'CpG island' : 'Gene'],
+        ['Annotation', x => x.category.replace('_', ' ')],
+        ['CpGs', x => fmt(x.n5)], ['Methylated', x => fmt(x.m)],
+        ['Unmethylated', x => fmt(x.u)], ['Weighted β', x => heat(x.beta)],
+      ],lib.context), button('Export annotation TSV', () => save('genomic-context', lib.context)));
+  }
+  function distributionView(lib) {
+    const panel = card('landscape','Genome-wide methylation and coverage','distribution');
+    // Keep the all-gene profile ahead of sample-level QC summaries.
+    tss.after(panel);
+    const bins = lib.distribution.map((count,i) => ({lower:i/20, upper:(i+1)/20, count}));
+    const hist = svg('svg',{viewBox:'0 0 620 186',class:'wg-chart',role:'img','aria-label':'Methylation distribution for corrected CpG calls'});
+    const top = Math.max(...lib.distribution);
+    const label = b => b.lower.toFixed(2)+' to '+b.upper.toFixed(2);
+    const detail = note('Select a bar to inspect a β interval and its number of CpGs.');
+    detail.setAttribute('aria-live','polite');
+    bins.forEach((b,i) => {
+      const h = 121*b.count/top;
+      const bar = svg('rect',{x:74+i*26,y:151-h,width:24,height:h,fill:'#337ab7'});
+      const desc = 'β '+label(b)+' · '+fmt(b.count)+' CpGs';
+      bar.append(svg('title',{},desc));
+      activate(bar,desc,() => { detail.textContent = desc; });
+      hist.append(bar);
+    });
+    hist.append(svg('text',{x:6,y:18},'CpGs'),svg('text',{x:68,y:36,'text-anchor':'end'},fmt(top)),
+      svg('text',{x:68,y:151,'text-anchor':'end'},'0'),
+      svg('line',{x1:72,x2:592,y1:151,y2:151,stroke:'#99acbb'}));
+    [0,.25,.5,.75,1].forEach(t => hist.append(svg('text',{x:74+t*520,y:171,'text-anchor':'middle'},String(t))));
+    const qc = lib.conversion;
+    const text = qc.scope === 'study_mean'
+      ? 'The author reports '+fmt(qc.percent)+'% mean conversion across the study. No library-specific control is available.'
+      : 'ENCODE reports '+fmt(qc.percent)+'% conversion in the control for this library.';
+    const source = node('a','Source');
+    source.href = qc.source;
+    const methods = note(text+' The archived 1 − CHH proxy ('+fmt(qc.chh_proxy)+'%) is an endogenous estimate. ');
+    methods.append(source);
+    const chr = node('details');
+    chr.append(node('summary','Coverage by chromosome'),
+      table('Corrected chromosome coverage',[
+        ['Chromosome',x => x.chrom],['Reference CpGs',x => fmt(x.refsites)],['Covered',x => fmt(x.covered)],
+        ['≥5×',x => fmt(x.ge5)],['≥10×',x => fmt(x.ge10)],
+        ['Weighted β at ≥5×',x => heat(+x.ge5 ? +x.m5/(+x.m5 + +x.u5) : null)],
+      ],lib.chromosomes),button('Export chromosome TSV', () => save('chromosomes',lib.chromosomes)));
+    panel.append(note(fmt(data.sample.new_ge5)+' CpGs at ≥5× · '+fmt(data.sample.new_weighted_pct)+'% depth-weighted methylation. The histogram counts each CpG once. β bins include the lower boundary. The final bin includes 1.'),
+      hist,detail,button('Export distribution TSV', () => save('beta-bins',bins)),methods,chr);
+    return panel;
+  }
+  function cohortView(panel, cohort, d, matrix) {
+    const { scores, correlations, summary } = cohort;
+    const human = summary.tissue === 'human';
+    const ids = scores.map(x => x.sample);
+    const label = s => {
+      const lib = d.libraries[s];
+      return s+' · '+(human ? lib.tissue : lib.group);
+    };
+    const copy = node('details');
+    const cols = [
+      ['Library', x => label(x.sample)], ['Mean β (%)', x => fmt(x.mean_site_pct)],
+      ['PC1', x => fmt(x.PC1)], ['PC2', x => fmt(x.PC2)],
+    ];
+    const xy = svg('svg',{class:'wg-chart',viewBox:'0 0 520 272',role:'img','aria-label':'Principal components of common 10 kb windows'});
+    const lim = k => Math.max(...scores.map(x => Math.abs(+x[k]))) || 1;
+    const a = lim('PC1'), b = lim('PC2');
+    const pc = k => k+' ('+fmt(100*summary[k+'_fraction'])+'%)';
+    xy.append(svg('line',{x1:63,x2:497,y1:121,y2:121,stroke:'#c1cfd8'}),
+      svg('line',{x1:280,x2:280,y1:15,y2:227,stroke:'#c1cfd8'}),
+      svg('text',{x:280,y:262,'text-anchor':'middle'},pc('PC1')),
+      svg('text',{transform:'translate(16 120) rotate(-90)','text-anchor':'middle'},pc('PC2')));
+    for (const t of [-1,0,1]) {
+      xy.append(svg('text',{x:280+202*t,y:242,'text-anchor':'middle'},(t*a).toFixed(2)),
+        svg('text',{x:64,y:125-96*t,'text-anchor':'end'},(t*b).toFixed(2)));
+    }
+    const pointInfo = note('');
+    pointInfo.setAttribute('aria-live','polite');
+    const inspect = x => {pointInfo.textContent = label(x.sample)+' · PC1 '+fmt(x.PC1)+' · PC2 '+fmt(x.PC2);};
+    const colors = human ? {'lower leg skin':'#24689d','suprapubic skin':'#ae4d20'}
+      : {Young:'#24689d',Old:'#ae4d20','Old+OSKM':'#308369'};
+    for (const x of scores) {
+      const lib = d.libraries[x.sample];
+      const dot = svg('circle',{cx:280+202*x.PC1/a,cy:121-96*x.PC2/b,r:6,
+        fill:colors[human?lib.tissue:lib.group],stroke:x.sample===r.sample?'#111':'white','stroke-width':2});
+      dot.append(svg('title',{},label(x.sample)));
+      activate(dot,label(x.sample),() => inspect(x));
+      if (x.sample===r.sample) inspect(x);
+      xy.append(dot);
+    }
+    const legend = layers();
+    for (const [name,color] of Object.entries(colors)) {
+      if (!ids.some(s => d.libraries[s][human?'tissue':'group']===name)) continue;
+      const item = node('span','● '+name);
+      item.style.color=color; legend.append(item);
+    }
+    const left = node('div'), right = node('div'), pair = node('div',null,'wg-pair');
+    left.append(node('h4','Principal components'),xy,legend,pointInfo);
+    right.append(node('h4','Common-site means and scores'),table('Library principal components',cols,scores));
+    pair.append(left,right);
+    copy.append(node('summary','Pearson correlations between libraries'),
+      table('Pairwise window correlations', [
+        ['Library A', x => x.sample_a], ['Library B', x => x.sample_b],
+        ['Pearson r', x => fmt(x.Pearson)],['RMS difference (pp)',x => fmt(x.rms_pp)],
+      ],correlations),button('Export correlations TSV',() => save('window-correlations',correlations)));
+    const scope = human?'Three human libraries represent two donors. GSM3633681 and GSM3633992 share a donor. Differences in site, age or sex are descriptive only.'
+      : 'Each point represents one male mouse. Dorsal skin and tail epidermis are analysed separately.';
+    panel.append(node('h4','Sample relationships · '+data.sample.tissue.replace(/^(lower leg|suprapubic) skin$/,'human skin')),
+      note(scope+' '+fmt(summary.dyads)+' common autosomal CpGs at 5–100×. Means give each site equal weight. PCA and correlations use '+fmt(summary.bins)+' 10 kb windows with ≥20 common CpGs. PCA centres each window without variance scaling. The outlined point is the selected library.'),
+      pair,button('Export PCA TSV',() => save('PCA',scores,{libraries:d.libraries})),copy);
+    if (!human) return;
+    const regionTable = node('details');
+    regionTable.append(node('summary','Shared regions by human library pair'),
+      note('Coordinate duplicates are collapsed. Medians use the first library minus the second, in percentage points.'),
+      table('Human shared regions',[
+        ['Region',x => x.region],['Library A',x => x.sample_a],['Library B',x => x.sample_b],
+        ['Regions',x => fmt(x.unique_regions)],['Median Δ',x => fmt(x.median_pp)],
+        ['Median |Δ|',x => fmt(x.median_abs_pp)],['Pearson r',x => fmt(x.Pearson)],
+      ],d.human),button('Export pair summaries TSV',() => save('human-regions',d.human)));
+    matrix.append(node('h4','Shared human marker regions'),
+      note('Site means across all three libraries at 5–100×. Fewer than 10 common CpGs gives insufficient support for a regional comparison. Choose a region to inspect CpGs in this library.'),
+      table('Matched human marker regions',[
+        ['Gene', x => x.symbol], ['Region', x => button(x.region,() => visit(x))],['Common CpGs', x => x.n_shared],
+        ...ids.map(id => [id, x => +x.n_shared>=10 ? heat(x[id]) : 'Low support']),
+      ],d.markers),button('Export marker regions TSV',() => save('human-markers',d.markers.map(x => ({...x,eligible:+x.n_shared>=10})))),regionTable);
+  }
+  function matrixView(d, cohort) {
+    const box = card('matrix','Matched CpGs · current library and optional comparator','matrix');
+    const options = [['','Current library only']];
+    for (const { sample } of cohort?.scores || []) {
+      if (sample===r.sample) continue;
+      const lib = d.libraries[sample];
+      options.push([sample,sample+' · '+(lib.cohort==='human'?lib.tissue:lib.group)]);
+    }
+    const prior = query.get('wg.pair.sample');
+    const other = select(options,prior);
+    const address = input(query.get('wg.pair.locus') || locus.value);
+    const threshold = input(query.get('wg.pair.depth') || '5');
+    threshold.type='number'; threshold.min=1; threshold.max=100000; threshold.required=true;
+    const form = node('form',null,'wg-controls');
+    const status = node('div');
+    status.setAttribute('aria-live','polite');
+    form.append(field('Matrix interval · up to 10 kb',address),field('Depth ≥',threshold));
+    if (options.length>1) form.append(field('Compare with',other));
+    const run = button('Build matrix'); run.type='submit';
+    form.append(run,button('Use CpG interval',() => { address.value=locus.value; threshold.value=depth.value; address.dispatchEvent(new Event('input',{bubbles:true})); }));
+    box.append(note('Positions are 0-based C anchors. β is methylated reads divided by total depth. A dash indicates no qualifying call. Follow a position to inspect the current library. This view is descriptive.'),form,status);
+    let token=0;
+    async function build(initial) {
+      const current=++token;
+      const range=address.value.trim().replaceAll(',','');
+      const match=/^([\w.-]+):(\d+)-(\d+)$/.exec(range);
+      if (!match || !Object.hasOwn(data.sizes,match[1]) || +match[2]>=+match[3] ||
+          +match[3]>data.sizes[match[1]] || +match[3]-match[2]>10000 || !threshold.checkValidity()) {
+        status.replaceChildren(note('Use a valid '+assembly+' interval up to 10 kb and positive depth.'));
+        return;
+      }
+      const ids=[r.sample], min=threshold.value;
+      if (other.value) ids.push(other.value);
+      status.replaceChildren(note('Reading matching CpGs…'));
+      try {
+        const columns=await Promise.all(ids.map(async sample => {
+          const calls=new Map();
+          for (let offset=0; ; ) {
+            if (signal.aborted || current!==token) return calls;
+            const res=await load({view:'sites',sample,locus:range,depth:min,offset});
+            if (!res.rows || res.offset!==offset) throw Error();
+            for (const item of res.rows) calls.set(item.start0,item);
+            offset+=res.rows.length;
+            if (offset===res.total && calls.size===offset) return calls;
+            if (!res.rows.length || offset>=res.total) throw Error();
+          }
+        }));
+        if (signal.aborted || current!==token) return;
+        if (!initial) state.update({'wg.pair.sample':ids[1] || null,'wg.pair.locus':range,'wg.pair.depth':min},box.id);
+        const positions=Array.from(new Set(columns.flatMap(c => [...c.keys()]))).sort((a,b) => a-b);
+        status.replaceChildren(note(range+' · depth ≥'+min+' · '+fmt(positions.length)+' positions'));
+        if (!positions.length) { status.append(note(messages.no_covered_sites)); return; }
+        const exported = positions.map(pos => {
+          const row={chrom:match[1],start0:pos,minimum_depth:min};
+          ids.forEach((id,i) => {
+            const call=columns[i].get(pos);
+            for (const k of ['m','u','depth','beta']) row[id+'_'+k]=call?.[k] ?? 'NA';
+          });
+          return row;
+        });
+        const pane=node('div'), step=150;
+        function show(start) {
+          const controls=row(), prev=button('Previous sites',()=>show(start-step)), next=button('More sites',()=>show(start+step));
+          prev.disabled=start===0; next.disabled=start+step>=positions.length;
+          controls.append(prev,node('span',(start+1)+'–'+Math.min(start+step,positions.length)),next,button('Export matrix TSV',()=>save('matched-cpg',exported)));
+          pane.replaceChildren(controls,table('Corrected single CpG matrix',[
+            ['C anchor',x => button(match[1]+':'+x,() => {
+              depth.value=min;
+              visit({chrom:match[1],start0:x,end0:x+1});
+            })],
+            ...ids.flatMap((id,i) => [[id+' β',x => heat(columns[i].get(x)?.beta ?? null)],['Depth',x=>fmt(columns[i].get(x)?.depth)]]),
+          ],positions.slice(start,start+step)));
+        }
+        status.append(pane);
+        show(0);
+      } catch {
+        if (!signal.aborted && current===token) status.replaceChildren(note('Could not verify all CpGs. Retry the query.'));
+      }
+    }
+    form.onsubmit=e=>{ e.preventDefault(); build(false); };
+    form.oninput=()=>{ token++; status.replaceChildren(note('Build the matrix to apply these settings.')); };
+    if (prior && other.value!==prior) status.replaceChildren(note('The linked comparator does not belong to this cohort. Select an available library to rebuild the matrix.'));
+    else if (query.has('wg.pair.locus')) build(true);
+    return box;
+  }
+  async function appendProfiles() {
+    const d = await supporting;
+    if (signal.aborted) return;
+    if (!d) {
+      panels.landscape.append(note('Corrected cohort summaries could not be verified. The individual site and TSS queries are still available.'));
+      return;
+    }
+    const lib=d.libraries[r.sample], cohort=d.cohorts[lib.cohort];
+    const panel=distributionView(lib);
+    contextView(lib);
+    const matrix=matrixView(d,cohort);
+    if (cohort) cohortView(panel,cohort,d,matrix);
+    else panel.append(note('Only one skin library is available in this study. Between-library PCA and correlation require other samples.'));
   }
   const coordinates = (x) => x.chrom + ':' + x.start0 + '-' + x.end0;
   const site = card('genome', 'Single CpG query · corrected counts', 'sites');
@@ -607,14 +850,20 @@ export async function mount({ r, panels, signal, node, state }) {
     },
   );
   submit(geneForm, 'Find genes', showGenes);
+  const extra = appendProfiles().catch(() => {
+    if (!signal.aborted) panels.landscape.append(note('Some cohort summaries are unavailable.'));
+  });
   const diff = card('differential', 'Differential methylation · archived comparisons', 'diff'),
     terms = card('enrichment', 'GO Biological Process and KEGG', 'terms');
   if (!data.comparisons.length) {
     for (let box of [diff, terms])
       box.append(
         note('Not applicable. No eligible independent group contrast was archived for this study.'),
+        note(assembly==='hg38'
+          ? 'Three ENCODE skin libraries come from two donors. The two sites in one donor do not establish independent groups. Matched marker summaries remain available in the CpG matrix.'
+          : 'GSE42836 contains one female mouse skin specimen. Other tissues from this animal cannot supply independent controls. No group-level DMR or enrichment test is supported.'),
       );
-    await Promise.all([showSites(), showGenes()]);
+    await Promise.all([extra, showSites(), showGenes()]);
     return;
   }
   const labels = {
@@ -623,6 +872,23 @@ export async function mount({ r, panels, signal, node, state }) {
     region: '50 kb regions',
     block: 'Variable blocks',
   };
+  // The API intentionally returns all contrasts for this tissue. Pick one
+  // containing the actual animal, unless a shared link chooses otherwise.
+  const membership = {
+    dorsal_Old_Young:['Old','Young'],
+    dorsal_Dox_Old:['Old+OSKM','Old'],
+    tail_Old_Young:['Old','Young'],
+  };
+  function participates(k) {
+    return Boolean(membership[k]?.includes(data.sample.group));
+  }
+  function describeComparison(k) {
+    const n = {dorsal_Old_Young:'4 old vs 3 young', dorsal_Dox_Old:'5 old + OSKM vs 4 old', tail_Old_Young:'5 old vs 5 young'};
+    const role = participates(k) ? r.sample+' participates in the '+data.sample.group+' group.'
+      : r.sample+' is not included in this comparison. This is a separate contrast for the same tissue.';
+    return n[k]+' male mice · '+role+(k==='dorsal_Dox_Old'
+      ? ' Read-end bias and processing differences limit treatment interpretation.' : '');
+  }
   const contrasts = [...new Set(data.comparisons.map((x) => x.contrast))].map((k) => [
     k,
     k
@@ -631,7 +897,8 @@ export async function mount({ r, panels, signal, node, state }) {
       .replace(/ · ([^·]+)$/, ' minus $1'),
   ]);
   const scales = Object.entries(labels);
-  const contrast = select(contrasts),
+  const preferred = contrasts.find(([k]) => participates(k))?.[0];
+  const contrast = select(contrasts, preferred),
     feature = select(scales, 'dmr'),
     subset = select([
       ['calls', 'Screened calls'],
@@ -650,7 +917,7 @@ export async function mount({ r, panels, signal, node, state }) {
     'wg.diff.direction': direction, 'wg.diff.locus': region, 'wg.diff.q': geneFilter,
   });
   const dForm = node('form', null, 'wg-controls'),
-    summary = note('');
+    summary = note(''), participation=node('p','','wg-inline-info');
   dForm.append(
     field('Within-tissue comparison', contrast),
     field('Feature', feature),
@@ -667,6 +934,7 @@ export async function mount({ r, panels, signal, node, state }) {
       'Comparison coverage',
       [
         ['Comparison', (x) => x.contrast],
+        ['This mouse', x => participates(x.contrast)?'Included':'Outside group'],
         ['Feature', (x) => labels[x.feature]],
         ['Tested', (x) => fmt(x.tested)],
         ['Calls', (x) => fmt(x.calls)],
@@ -675,10 +943,11 @@ export async function mount({ r, panels, signal, node, state }) {
       data.comparisons,
     ),
     dForm,
+    participation,
     summary,
   );
   const rules = {
-    dmr: 'Genome-wide BH ≤ 0.05 and |Δβ| ≥ 0.10. Strict calls also pass the alternate β model, retain direction on leave-one-out and avoid blacklisted regions. All archived calls are searchable. Non-calls have counts only.',
+    dmr: 'Each mouse contributes once. The primary limma model uses transformed counts at common autosomal CpGs with 5–100× depth. Calls require genome-wide BH ≤ 0.05 and |Δβ| ≥ 0.10. Strict calls also pass the alternate β model, retain direction on leave-one-out and avoid blacklisted regions. All archived calls are searchable. Non-calls have counts only.',
     region:
       '50 kb calls require model BH and permutation BH ≤ 0.05, |Δβ| ≥ 0.05, leave-one-out direction and ≥70% concordance. All tested windows are available.',
     block:
@@ -689,6 +958,7 @@ export async function mount({ r, panels, signal, node, state }) {
     diff,
     'differential',
     () => {
+      participation.textContent=describeComparison(contrast.value);
       let full = ['region', 'block'].includes(feature.value);
       subset.options[2].disabled = !full;
       if (!full && subset.value === 'all') subset.value = 'calls';
@@ -726,7 +996,7 @@ export async function mount({ r, panels, signal, node, state }) {
           fill: x.call.toLowerCase() !== 'true' ? '#888' : x.delta > 0 ? '#b84c31' : '#3479ac',
         });
         pt.append(svg('title', {}, coordinates(x) + ' · Δβ ' + fmt(x.delta)));
-        pt.onclick = () => inspect(x);
+        activate(pt,coordinates(x)+' · Δβ '+fmt(x.delta),() => inspect(x));
         s.append(pt);
       }
       return [
@@ -751,10 +1021,10 @@ export async function mount({ r, panels, signal, node, state }) {
       ];
     },
   );
-  const eContrast = select(contrasts),
+  const eContrast = select(contrasts, contrast.value),
     eFeature = select(
       scales.filter(([k]) => k !== 'block'),
-      'dmr',
+      feature.value==='block' ? 'dmr' : feature.value,
     ),
     panel = select([
       ['masked', 'Screened'],
@@ -784,7 +1054,7 @@ export async function mount({ r, panels, signal, node, state }) {
     'wg.terms.rule': rule, 'wg.terms.direction': dir, 'wg.terms.resource': resource,
     'wg.terms.cutoff': cutoff, 'wg.terms.q': term,
   });
-  const eForm = node('form', null, 'wg-controls');
+  const eForm = node('form', null, 'wg-controls'), enrichmentDesign=node('p','','wg-inline-info');
   for (const [label, el] of [
     ['Comparison', eContrast],
     ['Feature', eFeature],
@@ -798,9 +1068,11 @@ export async function mount({ r, panels, signal, node, state }) {
     eForm.append(field(label, el));
   terms.append(
     note(
-      'Enrichment uses the tested gene background, matched by tested feature count. BH covers the comparison, feature, mapping and direction family. Stress BH tests sensitivity to a dense genomic cluster. Variable blocks have no independent enrichment. Select a term for the available statistics and supporting information.',
+      'Enrichment uses the tested gene background, matched by tested feature count. BH is within comparison, feature, mapping, direction and collection. Stress BH checks removal of a dense 1 Mb cluster. Collection-wide values pool tests for the same resource within the screened or strict panel. Variable blocks have no independent enrichment. Select a term for the available statistics and supporting information.',
     ),
+    note('These are exploratory screens. No GO or KEGG finding passed all sensitivity checks. The two remaining GO terms in tail epidermis did not survive the multiple-testing correction for spatial shifts.'),
     eForm,
+    enrichmentDesign,
   );
   function termPlot(rows, inspect, stress) {
     const values = rows.slice(0, 12),
@@ -841,7 +1113,7 @@ export async function mount({ r, panels, signal, node, state }) {
         }),
         svg('text', { x: 630, y: y + 4 }, stat(x[metric])),
       );
-      g.onclick = () => inspect(x);
+      activate(g,x.term_id+' · '+label,() => inspect(x));
       chart.append(g);
     });
     return chart;
@@ -849,17 +1121,20 @@ export async function mount({ r, panels, signal, node, state }) {
   const showTerms = paged(
     terms,
     'enrichment',
-    () => ({
-      view: 'terms',
-      contrast: eContrast.value,
-      feature: eFeature.value,
-      panel: panel.value,
-      rule: rule.value,
-      direction: dir.value,
-      resource: resource.value,
-      cutoff: cutoff.value,
-      q: term.value.trim(),
-    }),
+    () => {
+      enrichmentDesign.textContent=describeComparison(eContrast.value);
+      return {
+        view: 'terms',
+        contrast: eContrast.value,
+        feature: eFeature.value,
+        panel: panel.value,
+        rule: rule.value,
+        direction: dir.value,
+        resource: resource.value,
+        cutoff: cutoff.value,
+        q: term.value.trim(),
+      };
+    },
     (rows, inspect, p) => [
       termPlot(rows, inspect, p.cutoff === 'stress'),
       table(
@@ -872,6 +1147,8 @@ export async function mount({ r, panels, signal, node, state }) {
           ['P', (x) => stat(x.p)],
           ['BH q', (x) => stat(x.q)],
           ['Stress BH q', (x) => stat(x.q_stress)],
+          ['Collection BH q', (x) => stat(x.q_resource)],
+          ['Collection stress BH q', (x) => stat(x.q_stress_resource)],
         ],
         rows,
       ),
@@ -889,5 +1166,5 @@ export async function mount({ r, panels, signal, node, state }) {
   });
   submit(dForm, 'Apply', showDiff);
   submit(eForm, 'Apply', showTerms);
-  await Promise.all([showSites(), showGenes(), showDiff(), showTerms()]);
+  await Promise.all([extra, showSites(), showGenes(), showDiff(), showTerms()]);
 }
