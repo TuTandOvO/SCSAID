@@ -31,7 +31,7 @@
   const gene = (r) => first(r, 'gene', 'gene_name', 'symbol', 'feature', 'gene_id', 'feature_id');
   const marker = window.STMeasure.marker;
   const fdr = (r) => first(r, 'fdr_bh', 'FDR', 'padj', 'q_value', 'BH');
-  const moran = (r) => first(r, 'moran_i', 'morans_I', 'Moran_I');
+  const moran = (r) => first(r, 'moran_i', 'morans_I', 'Moran_I', 'I_adjusted_for_log_depth', 'depth_adjusted_I');
   const pretty = (s) =>
     String(s ?? '')
       .replace(/^(HALLMARK|GO[PMCBF]{2})_/, '')
@@ -475,7 +475,8 @@
       p,
       a.registered
         ? 'Registered H&E and matched spot coordinates.'
-        : 'Native spatial coordinates. No registered tissue image for this sample.',
+        : a.coordinates ? 'Model coordinates in ' + a.coordinates + '.'
+          : 'Native spatial coordinates. No registered tissue image for this sample.',
     );
     if (display)
       display.onchange = () => {
@@ -1298,7 +1299,7 @@
     }
     if (!ctx.entry(title)) return warn(root, 'No ' + title + ' result for this sample.');
     if (path) select(tools, 'Pathway score display', ['Archived gene-set activity']);
-    select(tools, path ? 'Spatial variability method' : 'SVG Method', ['Moran’s I · recorded graph']);
+    const metric = select(tools, path ? 'Spatial variability method' : 'SVG Method', ['Moran’s I · recorded graph']);
     const cutoff = select(
       tools,
       path ? 'FDR cutoff' : 'SVG FDR cutoff',
@@ -1347,7 +1348,15 @@
     if (!path) go(lower, ctx);
     count.textContent = 'Loading the ranking and spatial coordinates…';
     const [a, records] = await Promise.all([geometry(ctx), ctx.all(title)]);
-    rows = records;
+    const adjusted = records.some(r => 'I_adjusted_for_log_depth' in r || 'depth_adjusted_I' in r);
+    if (adjusted) {
+      choices(metric, ['Moran’s I · depth adjusted']);
+      note(left, 'The host panel was adjusted for log depth. Recorded zero P values indicate numerical underflow.');
+    }
+    rows = path ? records.map(r => ({
+      ...r, pathway:r.pathway ?? r.program, symbols:r.symbols ?? r.measured_symbols,
+      detected_members:r.detected_members ?? r.measured_members,
+    })) : records;
     ready = true;
     rows.sort((r, s) => cmp(moran(s), moran(r)));
     let selected = null, filteredRows = [],
@@ -1457,7 +1466,8 @@
         [
           [path ? 'Pathway Name' : 'Gene', (r) => pretty(key(r))],
           ['Moran’s I', moran, fmt],
-          path ? ['Gene Count', (r) => r.detected_members] : ['Adjusted P', fdr, probability],
+          ...(path ? [['Gene Count', 'detected_members']] : []),
+          ['Adjusted P', fdr, probability],
         ],
         choose,
         selected,
@@ -1482,6 +1492,8 @@
     }
     paint();
     if (path) {
+      if (!ctx.entry('Region means'))
+        return note(lower, 'No compatible regional activity means were archived. Individual activity maps remain available.');
       const panel = card(lower, 'sv', 'Pathway × Region Heatmap'),
         tools = div(panel, 'sv-tools');
       const top = select(tools, 'Top pathways', [10, 15, 20], 15, () => redrawHeat()),
@@ -1494,11 +1506,6 @@
           ],
           'rank',
           () => redrawHeat(),
-        );
-      if (!ctx.entry('Region means'))
-        return warn(
-          panel,
-          'No compatible regional activity means were archived. Individual activity maps remain available.',
         );
       const h = div(panel);
       regions = await ctx.all('Region means');
@@ -1872,13 +1879,90 @@
     drawMarkers();
     methods(panel, ctx, 'Niche Discovery');
   }
+  // A lineage may be supported on a different grid from the displayed cell labels.
+  async function abundance(host, ctx) {
+    const base = '/data/assay-supplement/20261215-v1/';
+    async function read(path) {
+      const response = await fetch(base + path, { signal: ctx.signal });
+      if (!response.ok) throw Error('Abundance data could not be loaded. Please retry.');
+      return response.json();
+    }
+    const status = note(host, 'Loading supported abundance estimates…');
+    const index = await read('spatial.json');
+    const key = index[ctx.id];
+    if (!/^[a-f0-9]{20}$/.test(key)) throw Error('No verified abundance collection for this sample.');
+    const data = await read('spatial/' + key + '.json');
+    if (ctx.signal.aborted) return;
+    if (data.dataset !== ctx.id || data.version !== '20261215-v1') throw Error('Abundance sample or version mismatch.');
+    const catalog = new Map();
+    for (const source of data.sources) {
+      source.lineages.forEach((lineage, i) => catalog.set(lineage, { source, i }));
+    }
+    const methods = {
+      ganier_cell2location: 'Author cell2location · 5th percentile',
+      cell2location_prior10: 'Project cell2location · posterior median (prior 10)',
+      candidate: 'Relative RNA weight · alternative reference',
+      legacy_comparable: 'Relative RNA weight · original reference',
+    };
+    const names = [...catalog.keys()].sort(cmp);
+    status.remove();
+    const bar = div(host, 'mx-tools');
+    const lineage = select(bar, 'Lineage', names, names[0], show);
+    const exportSlot = div(bar, 'mx-row');
+    const explanation = note(host, '');
+    const pair = div(host, 'mx-pair');
+    const mapBox = card(pair, 'dm', 'Abundance by location');
+    const tableBox = card(pair, 'dm', 'Supported observations');
+    const hint = note(tableBox, '');
+    const grid = div(tableBox);
+    let current, plot, stop;
+    const clear = () => stop?.abort();
+    ctx.signal.addEventListener('abort', clear, { once: true });
+    function show() {
+      const { source: s, i } = catalog.get(lineage.value);
+      const values = s.rows.map(r => r[4+i]);
+      const scale = s.scale === 'grid32um' ? '32 µm bin' : s.scale === 'connected_visium_pool' ? 'Adjacent spot pool' : 'Spot';
+      const units = s.rows.length.toLocaleString('en-US');
+      const text = s.method === 'ganier_cell2location' ?
+        'Subtype quantiles cannot be added to obtain a combined quantile.' :
+        s.method === 'cell2location_prior10' ? 'Posterior estimates are model-dependent.' :
+        'Weights describe RNA contributions on matched genes. They are not cell fractions.';
+      explanation.textContent = methods[s.method] + ' · ' + s.unit + '. ' + text +
+        ' Only units meeting the lineage and model criteria are shown. An absent location is not a zero.' +
+        (s.scale === 'native_visium' ? '' : ' Pooled estimates apply only to the displayed units.');
+      if (current !== s) {
+        clear();
+        stop = new AbortController();
+        current = s;
+        mapBox.replaceChildren();
+        el(mapBox, 'h3', '', 'Abundance by location');
+        const axis = { ids:s.rows.map(r=>r[0]), x:s.rows.map(r=>r[1]), y:s.rows.map(r=>r[2]),
+          fov:[], layers:{}, displayUnit:scale, coordinates:s.coordinates };
+        plot = spatialMap(mapBox, axis, { continuous:true, title:'Spatial abundance', signal:stop.signal });
+      }
+      plot.set(values, lineage.value + ' · ' + s.valueUnit);
+      hint.textContent = units + ' supported units · ' + s.coordinates + '.';
+      const rows = s.rows.map(([unit_id,x,y,native_members],j) => ({
+        unit_id,x,y,native_members,lineage:lineage.value,estimate:values[j],unit:s.unit,
+        method:s.method,value_unit:s.valueUnit,coordinate_units:s.coordinates,source_field:s.fields[i],
+      }));
+      gridTable(grid, rows, [['Unit','unit_id'],['Estimate','estimate',fmt],['X','x',fmt],['Y','y',fmt],['Members','native_members']], null, null, 20);
+      exportSlot.replaceChildren();
+      download(exportSlot, 'abundance-' + lineage.value, rows, {...ctx,meta:{...ctx.meta,version:data.version}},
+        {id:key,title:lineage.value,status:data.mode}, {lineage:lineage.value,scale:s.scale,method:s.method});
+    }
+    show();
+  }
   async function cells(root, ctx) {
+    const resource = ctx.meta.features.find(f => f.feature === 'Deconvolution');
+    const supported = resource && ['author_5th_percentile','project_posterior_median',
+      'supported_relative_RNA_at_spot_or_32um','supported_relative_RNA_only_in_adjacent_pools'].includes(resource.status);
     const tools = div(root, 'mx-tools');
     sample(tools, ctx, 'Sample');
     const view = select(
       tools,
       'View',
-      ['Spatial Map', 'Density Map', 'Composition', 'Enrichment'],
+      ['Spatial Map', 'Density Map', 'Composition', 'Enrichment', ...(supported ? ['Abundance'] : [])],
       'Spatial Map',
       draw,
     );
@@ -1905,6 +1989,10 @@
       if (view.selectedIndex >= 2) view.value = 'Spatial Map';
       draw();
     }
+    const abundanceHost = div(root, 'mx-abundance');
+    let started = false;
+    if (resource?.status === 'exploratory_fits_only')
+      note(root, 'No lineage passed the reference and spatial support criteria. Exploratory fits are excluded from the abundance map.');
     const map = spatialMap(left, a, { signal: ctx.signal, pick });
     map.set(values);
     const bars = div(right, 'mx-scroll');
@@ -1922,7 +2010,24 @@
     function draw() {
       pair.hidden = view.selectedIndex >= 2;
       which.parentElement.hidden = pair.hidden;
+      abundanceHost.hidden = view.value !== 'Abundance';
       other.replaceChildren();
+      if (!abundanceHost.hidden) {
+        if (!started) {
+          started = true;
+          const open = () => {
+            abundanceHost.replaceChildren();
+            abundance(abundanceHost, ctx).catch(err => {
+              if (ctx.signal.aborted) return;
+              abundanceHost.replaceChildren();
+              warn(abundanceHost, err.message);
+              btn(abundanceHost, 'Retry', open);
+            });
+          };
+          open();
+        }
+        return;
+      }
       for (const b of bars.children) b.setAttribute('aria-pressed', b.dataset.key === which.value);
       if (!pair.hidden) {
         left.firstChild.textContent = view.value;

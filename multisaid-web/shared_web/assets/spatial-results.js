@@ -134,7 +134,7 @@
     const fdr = pick(columns, 'FDR fdr_bh padj q_value BH');
     const axis = pick(columns, 'center bin_index bin');
     const metric = pick(columns, 'mean mean_log1p_cp10k value');
-    const label = pick(columns, 'term pathway gene gene_name gene_id symbol feature go_id ligand region cell_type');
+    const label = pick(columns, 'term pathway program gene gene_name gene_id symbol feature go_id ligand region cell_type');
     const pair = [
       ['type_a', 'type_b', 'edge_end_pearson_r z observed_expected'],
       ['lineage_a', 'lineage_b', 'edge_end_pearson_r z'],
@@ -149,7 +149,7 @@
     ].find(([a, b, m]) => columns.includes(a) && columns.includes(b) && pick(columns, m));
     const rank = pick(
       columns,
-      'moran_i morans_I hit_n logFC mean_difference_log2 difference_log2CPM mean_log_normalized_difference log2_ratio_mean_CP10k_plus1 difference_log2_1p_cp10k difference score mean_expression summary_score fraction_detected mean_activity',
+      'moran_i morans_I I_adjusted_for_log_depth depth_adjusted_I hit_n logFC mean_difference_log2 difference_log2CPM mean_log_normalized_difference log2_ratio_mean_CP10k_plus1 difference_log2_1p_cp10k difference score mean_expression summary_score fraction_detected mean_activity',
     );
     const values = columns.filter(
       (k) => ![x, y, 'obs_id', 'source_obs_row', 'row_index', 'feature'].includes(k),
@@ -717,12 +717,12 @@
     }
     if (
       (o.feature === 'SVG' || o.title === 'Spatially Variable Pathways') &&
-      (page[0].gene || page[0].pathway)
+      (page[0].gene || page[0].pathway || page[0].program)
     ) {
-      const pathway = !!page[0].pathway;
+      const pathway = !!(page[0].pathway || page[0].program);
       grid.classList.add('sr-ranking');
       compact(
-        ['gene', 'pathway', 'moran_i', 'morans_I', 'detected_members', 'fdr_bh', 'FDR'],
+        ['gene', 'pathway', 'moran_i', 'morans_I', 'program', 'depth_adjusted_I', 'I_adjusted_for_log_depth', 'detected_members', 'measured_members', 'fdr_bh', 'FDR'],
         grid,
         pathway ? 'SVP Ranking Table' : 'SVG Ranking Table',
       );
@@ -730,7 +730,7 @@
         area = add(map, 'div'),
         info = add(map, 'p', 'sr-sub');
       selection = (r) => {
-        const name = pathway ? r.pathway : r.gene;
+        const name = pathway ? (r.pathway || r.program) : r.gene;
         if (!name) return;
         map.firstChild.textContent = name + (pathway ? ' · Activity' : ' · Spatial Expression');
         area.replaceChildren();
@@ -1356,10 +1356,10 @@
                   linked(g, sub);
                 }
               });
-            if (r.pathway && all.some((v) => v.title === 'Activity map'))
+            if ((r.pathway || r.program) && all.some((v) => v.title === 'Activity map'))
               button('Open activity map', () => {
                 result.value = all.find((v) => v.title === 'Activity map').id;
-                select(r.pathway);
+                select(r.pathway || r.program);
               });
             if (r.hit_genes) network(extra, r, page, linked);
             if (
@@ -1373,7 +1373,7 @@
                 select('', r.domain ? {f_domain:r.domain} : {f_internal_domain:r.internal_domain});
               });
           }
-          graph(
+          if (o.status !== 'screened_zero') graph(
             $(out, '[data-chart]'),
             chart,
             data.projection,

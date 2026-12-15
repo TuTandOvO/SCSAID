@@ -1241,8 +1241,9 @@
   }
   async function cci(c, box, o) {
     const all = await rows(c, o);
-    if (!all.length) {
-      box.innerHTML = help('The screen was run. No eligible interactions were retained.');
+    if (!all.length || o.status === 'screened_zero') {
+      box.innerHTML = help('The screen was run. No eligible interactions were retained.' +
+        (all.length ? ' The ' + all.length + ' tested ligand–receptor pairs remain available in the full table.' : ''));
       return;
     }
     const unit = c.feature('Spatial CCI')?.observation_unit;
