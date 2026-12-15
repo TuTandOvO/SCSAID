@@ -176,3 +176,30 @@ axis of 1,059,763 elements, the six library summaries, the paired ATAC
 denominator and all 357 archived pilot observations. Across all retained
 nuclei, 637 public element counts and normalized rates agreed. The five
 additional genes have no paired donor totals in the aggregate public table.
+
+### Whole-library accessibility
+
+In the [eight-gene panel](https://skin-multisaid.com/assays/accessibility/?dataset=human%3AGSE312129%3AGSM9338143#atac-expanded-pairs),
+select **Compare 14 libraries**. The element selector follows the panel filters.
+Select **All tested pairs** for all 637 elements. The download includes each
+filtered element in all 14 libraries. The graph and TSV use each library's
+cCRE insertion total across retained ATAC nuclei (56,853 in total).
+The paired analysis uses the smaller RNA-qualified cohort (39,493).
+These descriptive counts cannot resolve the separate HC3 source discrepancy.
+
+From multisaid-web, use the pinned eight-gene table, expansion inventory
+and fragment source manifest. The builder caches both libraries of each
+public interval request and checks genomic positions, counts, denominators
+and rates. Start with an empty cache to refresh the public responses.
+
+```sh
+python3 downstream/atac_panel_counts.py atac.json atac-GRCh38-ccre-expansion.json sources.json cache counts.json
+cmp counts.json shared_web/assets/atac-panel-counts.json
+python3 -m unittest downstream.test_atac_panel_counts
+node tools/check_atac_panel_counts.cjs cache /path/to/staged/site
+node tools/check_atac_panel_counts.cjs cache
+```
+
+The browser checks require playwright-core and CHROME_PATH. Staging
+also simulates a damaged file, HTTP failure and delayed cancellation.
+The browser checks the SHA-256 digest of the counts before display.

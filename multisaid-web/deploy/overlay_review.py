@@ -17,7 +17,8 @@ def install(output, *, private):
         if src.is_dir():
             continue
         rel = src.relative_to(SOURCE)
-        if not src.is_file() or src.suffix not in EXTENSIONS or src.stat().st_size > 8 * 1024**2:
+        panel_counts = rel.as_posix() == "assets/atac-panel-counts.json"
+        if not src.is_file() or (src.suffix not in EXTENSIONS and not panel_counts) or src.stat().st_size > 8 * 1024**2:
             raise ValueError(f"Unexpected UI asset {rel}")
         dest = output / rel
         if dest.resolve() != dest:

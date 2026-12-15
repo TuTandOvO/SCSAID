@@ -182,10 +182,145 @@
         a.remove();
         setTimeout(()=>URL.revokeObjectURL(url),30000);
     }
+    function libraryExplorer(data, toggle, report, host) {
+        const region=choice('Regulatory element',[]);
+        const units=choice('Display',[['rate','Per million insertions'],['raw','Raw insertions']]);
+        const order=choice('Library order',[['group','By group'],['high','Highest first']]);
+        const tools=el('div',null,'ds-controls'), exportButton=el('button','Download library counts');
+        exportButton.type='button';
+        const caption=note(''), plot=el('ol',null,'panel-libraries'), warning=note(
+            'HC3 has an unresolved difference between the fragment file and the peak matrix in a separate chromosome 1 check. ');
+        warning.append(link('Review the source checks','/assays/accessibility/?dataset=human%3AGSE312129%3AGSM9338167#atac-input-checks'));
+        caption.setAttribute('aria-live','polite');
+        plot.setAttribute('aria-label','Whole-library ATAC accessibility');
+        tools.append(region.label,units.label,order.label,exportButton);
+        host.append(el('h4','Whole-library accessibility'),
+            note('These bars include all 56,853 retained nuclei. The RNA–ATAC associations use the 39,493 nuclei that also passed RNA quality checks. Select a library to open the original interval.'),
+            tools,caption,plot,warning);
+        let source,request,rows=[];
+        function draw() {
+            if (!source || host.hidden) return;
+            const row=rows.find(r=>r.region===region.select.value);
+            plot.replaceChildren();
+            region.select.disabled=exportButton.disabled=!row;
+            if (!row) {
+                caption.textContent='No elements match the current panel filters.';
+                return;
+            }
+            const entries=source.libraries.map((lib,i)=>{
+                const raw=source.counts[row.region][i];
+                return {...lib,raw,rate:raw*1e6/lib.total};
+            });
+            const field=units.select.value;
+            if (order.select.value==='high') entries.sort((a,b)=>b[field]-a[field]);
+            const max=Math.max(1e-12,...entries.map(s=>s[field]));
+            caption.textContent=row.gene+' · '+row.region+' · '+row.chr+' ['+row.start+', '+row.end+') · GRCh38 · '+
+                (field==='rate'?'Insertions per million cCRE insertions':'Insertions')+'.';
+            for (const item of entries) {
+                const li=el('li'),line=el('div'),bar=el('div'),value=el('span',fmt(item[field]));
+                const params=new URLSearchParams({dataset:item.id,chrom:row.chr,start:row.start,end:row.end,offset:'0'});
+                const anchor=link(item.label,'/review/atac/?'+params);
+                anchor.setAttribute('aria-label',item.label+' · '+item.id+' · Open interval');
+                if (dataset.split(':').at(-1)===item.id) {
+                    li.className='panel-current';
+                    anchor.setAttribute('aria-label',anchor.getAttribute('aria-label')+' · Current library');
+                }
+                line.setAttribute('aria-hidden','true');
+                bar.style.width=(item[field]/max*100)+'%';
+                line.append(bar);
+                li.title=item.id+' · '+fmt(item.nuclei)+' nuclei · '+fmt(item.raw)+' insertions';
+                li.append(anchor,line,value);
+                plot.append(li);
+            }
+        }
+        function update(filtered) {
+            rows=filtered;
+            if (host.hidden || !source) return;
+            const selected=region.select.value;
+            region.select.replaceChildren(...rows.map(r=>new Option(r.gene+' · '+r.region,r.region)));
+            if (rows.some(r=>r.region===selected)) region.select.value=selected;
+            draw();
+        }
+        region.select.onchange=units.select.onchange=order.select.onchange=draw;
+        toggle.setAttribute('aria-controls',host.id);
+        toggle.setAttribute('aria-expanded','false');
+        function close() {
+            request?.abort();request=null;
+            host.hidden=true;
+            report.textContent='';
+            toggle.textContent='Compare 14 libraries';
+            toggle.setAttribute('aria-expanded','false');
+        }
+        toggle.onclick=async()=>{
+            if (request || !host.hidden) {close();return;}
+            const active=new AbortController();
+            request=active;
+            const finish=window.MultiSAIDLoading?.start('Loading library counts…',{signal:active.signal});
+            toggle.textContent='Cancel library comparison';
+            report.textContent='Loading whole-library ATAC counts…';
+            try {
+                if (!source) {
+                    const res=await fetch('/assets/atac-panel-counts.json?v=20261216-libraries',{signal:active.signal});
+                    if (!res.ok) throw Error('Unavailable');
+                    const bytes=await res.arrayBuffer();
+                    const digest=await crypto.subtle.digest('SHA-256',bytes);
+                    const hex=Array.from(new Uint8Array(digest),x=>x.toString(16).padStart(2,'0')).join('');
+                    if (hex!=='2d9ab201d3c825fe8929b9fcdbc99ec43b11a3f9119273a0649c148138fd7b5a') throw Error('File mismatch');
+                    const content=JSON.parse(new TextDecoder().decode(bytes));
+                    if (content.study!==data.study || content.assembly!==data.assembly || data.version!==content.panel ||
+                        content.scope!=='whole_library' || content.libraries.length!==14 ||
+                        data.rows.some(r=>content.counts[r.region]?.length!==14)) throw Error('Inconsistent panel');
+                    active.signal.throwIfAborted();
+                    source=content;
+                }
+                report.textContent='';
+                host.hidden=false;
+                toggle.setAttribute('aria-expanded','true');
+                toggle.textContent='Hide library comparison';
+                update(rows);
+            } catch {
+                if (!active.signal.aborted) {
+                    close();
+                    report.textContent='Library counts could not be verified. Select Compare 14 libraries to retry.';
+                }
+            } finally {
+                if (request===active) request=null;
+                finish?.();
+            }
+        };
+        exportButton.onclick=async()=>{
+            const selectedRows=rows;
+            const finish=window.MultiSAIDLoading?.start('Preparing library counts…');
+            try {
+                await new Promise(resolve=>setTimeout(resolve,0));
+                if (host.hidden || selectedRows!==rows) return;
+                const fields=['study','assembly','scope','gene','element','chrom','start0','end_exclusive','library',
+                    'accession','nuclei','insertions','library_ccre_insertions','per_million_ccre_insertions'];
+                const lines=[fields.join('\t')];
+                for (const r of rows) source.libraries.forEach((s,i)=>{
+                    const n=source.counts[r.region][i];
+                    lines.push([source.study,source.assembly,source.scope,r.gene,r.region,r.chr,r.start,r.end,
+                        s.label,s.id,s.nuclei,n,s.total,n*1e6/s.total].join('\t'));
+                });
+                const url=URL.createObjectURL(new Blob([lines.join('\n')+'\n'],{type:'text/tab-separated-values;charset=utf-8'}));
+                const a=link('Download',url);
+                a.download='GSE312129-whole-library-counts.tsv';
+                a.click();
+                setTimeout(()=>URL.revokeObjectURL(url),30000);
+            } finally {finish?.();}
+        };
+        window.addEventListener('pagehide',close,{once:true});
+        return update;
+    }
+
+
     function accessibility(host, data) {
         if (data.genes.length !== 8 || data.rows.length !== 637 || data.region_count !== 637 ||
-            new Set(data.rows.map(pairKey)).size !== 637 ||
-            data.rows.some(r=>!data.genes.includes(r.gene) || !validFdr(r.fdr))) throw Error('Incomplete panel');
+            new Set(data.rows.map(r=>r.region)).size !== 637 ||
+            data.rows.some(r=>!data.genes.includes(r.gene) || !validFdr(r.fdr) ||
+                !/^[A-Z][A-Z0-9]+$/.test(r.gene) || !/^EH38E[0-9]+$/.test(r.region) ||
+                !/^chr[0-9]+$/.test(r.chr) || !Number.isSafeInteger(r.start) || !Number.isSafeInteger(r.end) ||
+                r.start<0 || r.start>=r.end)) throw Error('Incomplete panel');
         const gene = choice('Panel gene', [['','All genes'], ...data.genes.map(g=>[g,g])]);
         const threshold = choice('Show pairs', [['strict','8 genes · BH FDR < 0.05'],['all','All tested pairs']]);
         const sort = choice('Order by', [['fdr','Lowest FDR'],['rho','Largest |ρ|'],['distance_tss','Nearest to TSS']]);
@@ -200,7 +335,13 @@
         compare.type = download.type = 'button';
         const summary = note('');
         summary.setAttribute('role','status');
-        controls.append(gene.label,threshold.label,sort.label,label,compare);
+        const libraries=el('button','Compare 14 libraries'), libraryMessage=note(''), explorer=el('section');
+        libraries.type='button';
+        libraryMessage.setAttribute('role','status');
+        explorer.id='atac-library-counts';
+        explorer.hidden=true;
+        const updateLibraries=libraryExplorer(data,libraries,libraryMessage,explorer);
+        controls.append(gene.label,threshold.label,sort.label,label,compare,libraries);
         const pager = el('div', null, 'ds-controls');
         const back = el('button','Previous'), next = el('button','Next');
         back.type = next.type = 'button';
@@ -216,7 +357,7 @@
             facts.append(fact);
         }
         host.append(note('GSE312129 · GRCh38 · Exploratory · Scientific review HOLD · 14 Dec 2026. The expanded panel uses the same donors as the original three-gene analysis. BH correction covers all 637 pairs separately from the original 357.'),
-            facts, controls, summary, pager, body, note('RNA and accessibility were aggregated by donor across whole skin. Two-sided permutations compare centered ranks within condition. Cell composition can affect associations. The leave-one-out range shows sensitivity to individual donors. These associations do not establish direct regulation.'));
+            facts, controls, summary, libraryMessage, explorer, pager, body, note('RNA and accessibility were aggregated by donor across whole skin. Two-sided permutations compare centered ranks within condition. Cell composition can affect associations. The leave-one-out range shows sensitivity to individual donors. These associations do not establish direct regulation.'));
         let start = 0;
         const limit = 12;
         let prior, pending, filtered;
@@ -241,6 +382,7 @@
                 && filters[threshold.select.value](r) && r.region.includes(query))
                 .sort((a,b)=>(Math.abs(a[key])-Math.abs(b[key]))*(key==='rho'?-1:1) || a.p-b.p);
             filtered = rows;
+            updateLibraries(rows);
             download.disabled = !rows.length;
             const end = Math.min(rows.length, start+limit);
             count.textContent = rows.length ? (start+1)+'–'+end+' of '+rows.length : 'No matching pairs';
