@@ -1,6 +1,6 @@
 # Offline chromVAR pilot
 
-The driver accepts one frozen, single-library GRCh38 fragment-count dataset. The proposed first library is human GSE312129 GSM9338143 on its native disjoint peak axis. Confirm its count unit against the native matrix producer. The common cCRE insertion-count product and the previously selected-pair JASPAR enrichment scan use a different input or universe.
+The driver accepts one frozen, single-library GRCh38 fragment-count dataset. The first library uses human GSE312129 GSM9338144 fragments on the native disjoint GSM9338143 peak axis from the same multiome specimen. The common cCRE insertion-count product and the previously selected-pair JASPAR enrichment scan use a different input or universe.
 
 ## Freeze the inputs
 
@@ -47,7 +47,7 @@ GSE312129 SSc1 is [GSM9338143 GEX](https://www.ncbi.nlm.nih.gov/geo/query/acc.cg
 
 Independent source readback matched all 5,299 retained barcodes and 62,956 native peaks, including their ordered public sidecars. The entire retained sparse block equals the original [GEO filtered feature H5](https://ftp.ncbi.nlm.nih.gov/geo/samples/GSM9338nnn/GSM9338143/suppl/GSM9338143_SSC1_filtered_feature_bc_matrix.h5), which has SHA-256 `d0f412a317d9c71394f5a28571e25039350f6a334449db84cd5ac991c381dd58`. The matching block has 9,421,829 nonzero entries and 20,155,869 counts. The [Cell Ranger ARC 2.0 algorithm](https://www.10xgenomics.com/support/cn/software/cell-ranger-arc/2.0/algorithms-overview/algorithms-overview) defines those peak-matrix counts as transposition cut sites. The input for the fragment-count chromVAR pilot is generated separately.
 
-The [official fragment gzip](https://ftp.ncbi.nlm.nih.gov/geo/samples/GSM9338nnn/GSM9338144/suppl/GSM9338144_SSC1_atac_fragments.tsv.gz) is 2,504,226,756 bytes. Its header identifies Cell Ranger ARC 2.0.0 and the 2020-A GRCh38 reference FASTA identifier `b6f131840f9f337e7b858c3d1e89d7ce0321b243`. Verify full size and gzip integrity, then record the SHA-256 before building. A resumed HTTPS read should preserve the source Last-Modified value and total byte length. Archive the transfer and checksum receipt in a private analysis directory. The [reference package metadata archived by Broad](https://personal.broadinstitute.org/bjames/ref/refdata-cellranger-arc-GRCh38-2020-A-2.0.0/reference.json) declares the same FASTA identifier. Verify the exact FASTA SHA-1 to that identifier before pinning its plain or BGZF bytes for the candidate.
+The [official fragment gzip](https://ftp.ncbi.nlm.nih.gov/geo/samples/GSM9338nnn/GSM9338144/suppl/GSM9338144_SSC1_atac_fragments.tsv.gz) is 2,504,226,756 bytes. The SHA-256 recorded after gzip verification and confirmed by the independent matrix replay is `02287eaccbf0404b88883f9d700578c7e04f49bd5df92ae9aec687c7e9deb95a`. The SSc1 counter requires this exact input. Its header identifies Cell Ranger ARC 2.0.0 and the 2020-A GRCh38 reference FASTA identifier `b6f131840f9f337e7b858c3d1e89d7ce0321b243`. Verify full size and gzip integrity, then record the SHA-256 before building. A resumed HTTPS read should preserve the source Last-Modified value and total byte length. Archive the transfer and checksum receipt in a private analysis directory. The [reference package metadata archived by Broad](https://personal.broadinstitute.org/bjames/ref/refdata-cellranger-arc-GRCh38-2020-A-2.0.0/reference.json) declares the same FASTA identifier. Verify the exact FASTA SHA-1 to that identifier before pinning its plain or BGZF bytes for the candidate.
 
 ```sh
 c++ -std=c++17 -O2 -Wall -Wextra ssc1_fragment_counter.cpp -lz -o "$ATTEMPT_DIR/fragment-counter"
@@ -78,3 +78,18 @@ Use native R with Rcpp and a C++ compiler for score replay. Record the candidate
 ```
 
 The verifier checks the frozen inputs and ordered axes, repeats motif matching in reversed batches of up to 128 profiles and regenerates the entire background matrix from the original seed. A separate integer counter reconstructs each foreground and background total. It uses the pooled fragment fraction and online sample variance to check every deviation and Z-score. Missing values must agree exactly and the maximum absolute error for finite values must be at most 1e-8. The fixture checks missing scores below one expected count and deliberately corrupts a score to exercise rejection. A successful replay verifies implementation and reproducibility. The single-library candidate stays on scientific HOLD.
+
+## SSc1 native verification on 15 December 2026
+
+The complete gzip contained 222,136,208 fragment rows. All 5,299 retained
+barcodes were observed, with 44,935,040 records. Of those records, 10,607,379
+overlapped at least one native peak. This produced 10,630,285 assignments across
+9,419,525 nonzero entries. The separate insertion count was 20,155,869 across
+9,421,829 nonzero entries. The independent recount agreed for all 333,603,844
+entries per matrix, including the zeroes.
+
+The frozen internal pilot used 100 fragment assignments per nucleus, 10 per
+peak and 50 matched peaks per motif as minimums, with seed 312129. Preflight
+retained 5,294 nuclei and 62,494 disjoint nuclear peaks. The comparison uses
+the same specimen for both matrix reconstructions. Independent donor validation
+and scientific review remain open.

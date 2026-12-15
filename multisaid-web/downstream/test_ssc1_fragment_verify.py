@@ -3,10 +3,12 @@ import gzip
 from pathlib import Path
 import tempfile
 import unittest
+from unittest.mock import patch
 
 import numpy as np
 from scipy import sparse
 
+from ssc1_fragment_counts import FRAGMENT_SHA, SOURCE_REFERENCE, digest, verify_fragments
 from ssc1_fragment_verify import replay
 
 
@@ -30,6 +32,20 @@ class FragmentReplayTest(unittest.TestCase):
         with gzip.open(self.path, "wt") as handle:
             handle.write("# version=fixture\n# source=local\n" + "\n".join(self.lines) + "\n")
         return replay(self.path, self.cells, self.intervals, self.fragment, self.insertion, block_size)
+
+    def test_archive_identity(self):
+        with gzip.open(self.path, "wt") as handle:
+            handle.write("#pipeline_version=cellranger-arc-2.0.0\n#reference_version=2020-A\n"
+                         f"#reference_fasta_hash={SOURCE_REFERENCE}\n{self.lines[0]}\n")
+        actual = digest(self.path)
+        with patch("ssc1_fragment_counts.FRAGMENT_BYTES", self.path.stat().st_size):
+            # A replacement with a self-consistent receipt and the correct header still fails.
+            with self.assertRaises(ValueError):
+                verify_fragments(self.path, actual)
+            with self.assertRaises(ValueError):
+                verify_fragments(self.path, FRAGMENT_SHA)
+            with patch("ssc1_fragment_counts.FRAGMENT_SHA", actual):
+                verify_fragments(self.path, actual)
 
     def test_totals(self):
         expected = dict(source_fragment_rows=8, retained_fragment_rows=7, retained_rows_with_multiple_read_support=2,

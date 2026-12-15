@@ -18,6 +18,7 @@ from scipy import sparse
 DATASET = "human:GSE312129:GSM9338143"
 NATIVE_SHA = "fc26936fb64787895b27cc25005d239278c907fee7576b9b254d9858b20b3b8f"
 FRAGMENT_BYTES = 2_504_226_756
+FRAGMENT_SHA = "02287eaccbf0404b88883f9d700578c7e04f49bd5df92ae9aec687c7e9deb95a"
 FRAGMENT_URL = (
     "https://ftp.ncbi.nlm.nih.gov/geo/samples/GSM9338nnn/GSM9338144/"
     "suppl/GSM9338144_SSC1_atac_fragments.tsv.gz"
@@ -76,7 +77,7 @@ def axes(native):
 
 
 def verify_fragments(file, expected):
-    if not re.fullmatch("[a-f0-9]{64}", expected) or file.stat().st_size != FRAGMENT_BYTES or digest(file) != expected:
+    if expected != FRAGMENT_SHA or file.stat().st_size != FRAGMENT_BYTES or digest(file) != expected:
         raise ValueError("Expected full official fragment size and the separately recorded SHA-256")
     fields = {}
     with gzip.open(file, "rt") as stream:
