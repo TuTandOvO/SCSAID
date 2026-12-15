@@ -4,6 +4,7 @@
 const {chromium}=require('playwright-core');
 const fs=require('node:fs'),path=require('node:path'),assert=require('node:assert/strict');
 const base='https://skin-multisaid.com',dir=process.argv[2],stage=process.argv[3];
+const bundled=stage&&!fs.existsSync(path.join(stage,'assets/atac-panel-counts.json'));
 const source=new Map();
 for(const name of fs.readdirSync(dir).filter(n=>/^GSM\d+-[A-Z0-9]+\.json$/.test(n))){
     const gene=name.split('-')[1].slice(0,-5);
@@ -23,6 +24,7 @@ async function test(browser){
     let mode=stage?'bad':'real';
     p.on('pageerror',e=>errors.push(e.message));
     p.setDefaultTimeout(120000);
+    if(bundled) assert(fs.readFileSync(path.join(stage,'assets/assay-supplement.js'),'utf8').includes('new Response('));
     if(stage) await p.route(base+'/**',async route=>{
         const {pathname}=new URL(route.request().url());
         const f=path.join(stage,pathname,pathname.endsWith('/')?'index.html':'');
@@ -46,7 +48,7 @@ async function test(browser){
     const focused=b=>b.evaluate(e=>e===document.activeElement);
     await show.waitFor();await settle();
     console.log('Loaded the eight-gene panel');
-    if(stage) {
+    if(stage&&!bundled) {
         for(mode of ['bad','fail']){
             await show.click();
             await panel.getByText(/Library counts could not be verified/).waitFor({timeout:10000});await settle();
@@ -96,7 +98,7 @@ async function test(browser){
         assert.equal(await host.locator('.panel-current a').innerText(),'SSc1');
         const weights=await host.evaluate(el=>['button','h4','li'].map(s=>getComputedStyle(el.querySelector(s)).fontWeight));
         assert.deepEqual(weights,['200','300','300']);
-        if(process.env.QA_DIR) await p.screenshot({path:path.join(process.env.QA_DIR,(stage?'stage':'live')+width+'.png')});
+        if(process.env.QA_DIR) await p.screenshot({path:path.join(process.env.QA_DIR,(bundled?'preview':stage?'stage':'live')+width+'.png')});
         for(const unit of ['raw','rate']){
             await units.selectOption(unit);
             const values=await rows.evaluateAll(items=>items.map(el=>[el.querySelector('a').href,el.querySelector('span').textContent]));

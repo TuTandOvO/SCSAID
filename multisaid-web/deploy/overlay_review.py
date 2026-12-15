@@ -1,5 +1,6 @@
 """Install one reviewed interface. Only the private build advertises review access."""
 from pathlib import Path
+import json
 import re
 import sys
 
@@ -7,6 +8,23 @@ SOURCE = Path(__file__).resolve().parents[1] / "shared_web"
 MARK = b'\n    <meta name="multisaid-internal" content="enabled">'
 NOINDEX = b'\n    <meta name="robots" content="noindex, nofollow">'
 EXTENSIONS = {".css", ".js", ".html", ".svg", ".ttf", ".woff2", ".webp"}
+
+PANEL_COUNTS = Path("assets/atac-panel-counts.json")
+SUPPLEMENT = Path("assets/assay-supplement.js")
+
+
+def bundle_preview_counts(data):
+    # The private receiver only accepts a fixed set of separate JSON files.
+    # Bundle the static response as data, retaining the browser digest check.
+    request = b"await fetch('/assets/atac-panel-counts.json?v=20261216-libraries',{signal:active.signal})"
+    if data.count(request) != 1:
+        raise ValueError("Expected one panel count request")
+    raw = (SOURCE / PANEL_COUNTS).read_bytes()
+    if len(raw) > 128 * 1024 or not isinstance(json.loads(raw), dict):
+        raise ValueError("Unexpected panel payload")
+    literal = json.dumps(raw.decode("utf-8"), ensure_ascii=True).encode("ascii")
+    return data.replace(request, b"new Response(" + literal + b")")
+
 
 def install(output, *, private):
     output = Path(output).resolve()
@@ -17,13 +35,17 @@ def install(output, *, private):
         if src.is_dir():
             continue
         rel = src.relative_to(SOURCE)
-        panel_counts = rel.as_posix() == "assets/atac-panel-counts.json"
+        panel_counts = rel == PANEL_COUNTS
         if not src.is_file() or (src.suffix not in EXTENSIONS and not panel_counts) or src.stat().st_size > 8 * 1024**2:
             raise ValueError(f"Unexpected UI asset {rel}")
+        if private and panel_counts:
+            continue
         dest = output / rel
         if dest.resolve() != dest:
             raise ValueError(f"Linked destination {rel}")
         data = src.read_bytes()
+        if private and rel == SUPPLEMENT:
+            data = bundle_preview_counts(data)
         if src.suffix == ".html":
             if b'name="multisaid-internal"' in data:
                 raise ValueError(f"Access settings belong outside the shared page {rel}")
