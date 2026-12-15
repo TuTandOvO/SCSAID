@@ -93,3 +93,27 @@ peak and 50 matched peaks per motif as minimums, with seed 312129. Preflight
 retained 5,294 nuclei and 62,494 disjoint nuclear peaks. The comparison uses
 the same specimen for both matrix reconstructions. Independent donor validation
 and scientific review remain open.
+
+Native R 4.4.0 with chromVAR 1.28.0 and motifmatchr 1.28.0 retained all 1,019
+profiles. Five cells failed the initial depth screen. The procedure excluded
+419 peaks by contig or depth and a further 43 for ambiguous reference bases.
+The minimum of 100 fragment assignments was applied before peak filtering.
+The smallest remaining cell depth after filtering was 99. The minimum expected
+count across motif and nucleus combinations was 1.05664. The synthetic fixture
+provides the low-expectation omission check.
+
+| Native replay | Entries | Result |
+| --- | ---: | --- |
+| Peak by motif | 63,681,386 | All matches and absences agreed, including 8,873,569 positive entries |
+| Matched backgrounds | 3,124,700 | Identical peak indices on all 50 draws |
+| Corrected deviations | 5,394,586 | Maximum absolute difference 1.8401947e-14 |
+| Z-scores | 5,394,586 | Maximum absolute difference 2.2843949e-12 |
+
+The native matrix had no missing or infinite scores. The independent integer
+replay passed the 1e-8 tolerance. A separate R check rebuilt the sparse counts,
+GC fractions and expected values and repeated the arithmetic for nine motifs
+across all 5,294 nuclei. The internal input receipt SHA-256 was
+`be0178f996261d5d3a62d862779b831f46355eae764a4dac808b2b69e8c0ab34`.
+The local candidate SHA-256 was
+`a4fca73c77cf41e747998fd18bb3e5b49573df8459cde298de87f1fe78024fdb`.
+No candidate score matrix is included in the public build.
