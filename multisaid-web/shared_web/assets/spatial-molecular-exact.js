@@ -770,7 +770,7 @@
         const archive=await r.json();
         if(archive.comparisons.length!==25) throw Error();
         content.replaceChildren();
-        note(content,archive.comparisonNote+' These summaries are independent of the cohort selected in the volcano plot.');
+        note(content,archive.comparisonNote+' These study summaries do not imply that the current section contributed to any given comparison.');
         const tools=div(content,'dg-tools');
         const selectStudy=select(tools,'Exploratory comparison',archive.comparisons.map(entry=>[
           entry.id,entry.cellType+' · '+entry.case+' vs '+entry.reference]),archive.comparisons[0].id,paint);
@@ -803,7 +803,7 @@
     const own = candidates.some((s) => s.id === ctx.id);
     if (!candidates.length) return warn(root, 'No eligible comparisons.');
     el(root, 'h2', '', 'Differential Expression by Study');
-    descriptiveEffects(root, ctx);
+    if (ctx.id.includes(':GSE301280:') || location.hash === '#st-exploratory') descriptiveEffects(root, ctx);
     const method = div(root),
       filter = card(root, 'dg', 'Analysis Filters');
     filter.classList.add('mx-filter');
@@ -864,7 +864,7 @@
         left = card(pair, 'dg', 'Expression Comparison'),
         right = card(pair, 'dg', 'Spatial Expression Maps');
       const means = Object.entries(r).filter(
-        ([key, v]) => /(case_mean|reference_mean|mean_case|mean_reference)/.test(key) && valid(v),
+        ([key, v]) => /(case_mean|reference_mean|mean_case|mean_reference|mean_log2CPM_(case|reference))/.test(key) && valid(v),
       );
       if (means.length)
         gridTable(left, means, [
@@ -880,7 +880,9 @@
         ['Model field', (x) => pretty(x[0])],
         ['Value', (x) => (isProbability(x[0]) ? probability(x[1]) : valid(x[1]) ? fmt(x[1]) : x[1])],
       ]);
-      note(c, 'Effect ' + fmt(fc(r)) + ' · Adjusted P ' + probability(fdr(r)) + ' · ' + names[group(r)]);
+      note(c, 'Effect ' + fmt(fc(r)) + (valid(fdr(r))
+        ? ' · Adjusted P ' + probability(fdr(r)) + ' · ' + names[group(r)]
+        : ' · Descriptive only. No significance test.'));
       const info = div(right);
       note(
         right,
@@ -1014,6 +1016,7 @@
       );
       const selected = active.meta.options.find((item) => item.id === comparison.value);
       download(save, selected.title, matched, active, selected, {
+        ...(selected.scopeLabel ? { comparison_scope: selected.scopeLabel, interpretation: selected.interpretation } : {}),
         fdr: tested ? cutoff.value : null,
         min_abs_log2_fold_change: tested ? effect.value : null,
         regulation: direction.value,
@@ -1023,6 +1026,7 @@
     function clearComparison() {
       rows = [];
       plot.hidden = result.hidden = true;
+      search.value = '';
       direction.value = 'All';
       for (const element of [summary, chartBox, hover, list, key, save, detail, extra]) element.replaceChildren();
       plot.firstChild.textContent = 'Volcano Plot';
@@ -1039,6 +1043,10 @@
       const item = active.meta.options.find((o) => o.id === comparison.value);
       if (!item) return warn(extra, 'No applicable differential model.');
       summary.textContent = 'Loading comparison…';
+      if (item.scopeLabel) {
+        el(extra, 'strong', '', item.scopeLabel);
+        note(extra, item.interpretation);
+      }
       const d = details(extra, 'Methodology');
       note(d, window.STReview.english(item.note + ' · ' + item.status));
       const finish = window.MultiSAIDLoading?.start('Loading differential expression…', { signal: ctx.signal });
@@ -1067,9 +1075,9 @@
       for (const control of [comparison, search, cutoff, effect]) control.parentElement.hidden = !id;
       if (!id) {
         const record = ctx.meta.features.find(f => f.feature === 'DEG');
-        const reason = record?.status === 'provisional_only'
+        const reason = record?.design_review || (record?.status === 'provisional_only'
           ? 'Pairing is provisional. An independent donor comparison is not confirmed.'
-          : 'The study design does not support an indexed differential comparison for this sample.';
+          : 'The study design does not support an indexed differential comparison for this sample.');
         note(method, ctx.id + ' · ' + reason + ' Select another cohort explicitly to inspect its results.');
         methods(method, ctx, 'DEG');
         return;

@@ -1174,7 +1174,7 @@
         screened_zero: 'Screening was completed. No candidates passed.',
         computed_no_FDR_hits: 'The analysis was completed. No results passed the recorded FDR cutoff.',
       };
-      const reason = reasons[features[0]?.status] || 'No ' + label + ' table is connected for this sample.';
+      const reason = features[0]?.design_review || reasons[features[0]?.status] || 'No ' + label + ' table is connected for this sample.';
       body.innerHTML = `<p class="sr-hint">${esc(reason)}</p>${features.length ? '<details class="sr-method"><summary>Design and coverage</summary><p>'+esc(features.map(f=>[f.limitations,f.result_detail].filter(Boolean).join(' · ')).join(' '))+'</p></details>' : ''}<div class="sr-line">${chooser(candidates, '', candidates.length + ' samples indexed for ' + label)}</div>`;
       if (id === 'deg' && candidates.length) {
         const row = $(body, '.sr-line'),

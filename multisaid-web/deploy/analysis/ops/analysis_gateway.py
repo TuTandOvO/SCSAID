@@ -9,6 +9,7 @@ import socketserver
 import threading
 from urllib.parse import parse_qsl, urlencode, urlsplit
 
+import release_spatial
 import release_epi
 import release_mirna
 
@@ -81,7 +82,7 @@ def query(path):
     def fetch(q):
         return read(route,m,q)
     if m=="spatial":
-        d=fetch(p)
+        d=release_spatial.query(p,fetch)
         if d.get("version")!="st_scientific_review_20261202_01":
             raise Status(503)
         d.update(access="public",public_admission="public",review_status=d.get("public_admission"),
