@@ -9,6 +9,8 @@ window.createMirnaSection = function ({tab, work, read, params, update, signal})
       (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c],
     );
   const records = Object.values(window.MultiSAIDMirnaMetadata?.samples || {});
+  const reviewed = window.MultiSAIDMirnaReview;
+  const unavailable = study => Object.hasOwn(reviewed?.reasons || {},study) ? reviewed.reasons[study] : '';
   const path = '/assays/mirna/';
   const link = params => path + '?' + esc(new URLSearchParams(params));
   const events = work;
@@ -217,9 +219,9 @@ window.createMirnaSection = function ({tab, work, read, params, update, signal})
       cutoff: 'start edge',
       needle: 'start edge',
       reference: 'gene mirnas score picked term offset',
-      study: 'layer sample scale contrast mirna condition direction mirnas offset gene picked term',
-      layer: 'sample scale mirna condition',
-      condition: 'sample',
+      study: 'layer sample scale contrast mirna condition direction mirnas offset gene picked term ordination',
+      layer: 'sample scale mirna condition ordination',
+      condition: 'sample ordination',
       search: 'mirna',
       contrast: 'mirna direction mirnas gene picked term offset',
       direction: 'mirnas picked term offset',
@@ -606,17 +608,46 @@ window.createMirnaSection = function ({tab, work, read, params, update, signal})
       return {
         html:
           html +
-          empty('No matching expression matrix is indexed. See the sample records for scope and exclusions.'),
+          empty(esc(unavailable(id) || 'No matching expression matrix is indexed. See the sample records for scope and exclusions.')),
         after,
       };
-    const data = await read('matrix', { layer: layer.id, scale: p.scale || 'source' });
-    const all = data.samples.map((s, i) => ({
-      ...s,
-      i,
-      condition: s.model_condition || s.stratum || 'Unspecified',
-    }));
+    const factors = reviewed?.tmm[layer.id];
+    const useTmm = p.scale === 'tmm';
+    let data = await read('matrix', {layer:layer.id, scale:useTmm ? 'source' : p.scale || 'source'});
+    if (useTmm) {
+      if (!factors || !['counts','fractional_counts'].includes(data.unit) ||
+          data.samples.some(s => !(factors[s.gsm] > 0)))
+        throw Error('No verified TMM scale is available for this layer. Reset the expression selection.');
+      // The gain is fixed for each original library and stratum. Never estimate
+      // factors from a user selection or mutate the cached source matrix.
+      const rows = data.rows.filter(r => !r.id.startsWith('novel')).map(r => ({
+        ...r,values:r.values.map((x,i)=> x == null ? null : x * factors[data.samples[i].gsm]),
+      }));
+      data = {...data,unit:'TMM CPM · annotated features within each original stratum',rows};
+    }
+    const strata = ['GSE57012','GSE106453','GSE286566','GSE249675','GSE95354'].includes(id);
+    const all = data.samples.map((s, i) => {
+      const condition = s.model_condition || s.stratum || 'Unspecified';
+      const stratum = id === 'GSE57012' ? ({E:'Epidermis',D:'Dermis',whole:'Whole skin'}[s.stratum] || s.stratum) : s.stratum;
+      return {...s,i,condition:strata && stratum ? stratum+' · '+condition : condition};
+    });
     const samples = all.filter((s) => !p.condition || s.condition === p.condition);
-    const focus = p.sample ? samples.find(s => s.gsm === p.sample) : samples[0];
+    const selectedSample = reviewed?.aliases[p.sample] || p.sample;
+    const focus = selectedSample ? samples.find(s => s.gsm === selectedSample) : samples[0];
+    const limits = {
+      tag_exact: id === 'GSE33665' ? 'Technical lanes are summed by tumor. Each GSM labels one representative column, not a separate lane or donor.'
+        : id === 'GSE57012' ? 'Use the corrected exact-sequence matrix. Skin layers share donors. Do not treat layers as independent replications.' : 'Exact mature sequences only. Variant reads may not be represented.',
+      author64:'Use these 64 author libraries for subtype comparisons. The original sample profiles cover only a subset.',
+      repeat_culture_QC:'Primary and repeat cultures are summed by donor for sensitivity checks only. Do not count these columns as additional donors.',
+      core_QC_only:'QC only. Insufficient mature signal for expression inference.',
+      locus_only:'Locus counts cannot identify mature microRNA strands.',
+      all_sRNA:'The RPM denominator includes all assigned small RNAs. This is not expression per vesicle.',
+      author_prefix19:'Counts represent 19-nucleotide prefixes, which can match multiple mature sequences.',
+    };
+    const caution = [limits[layer.layer], id==='GSE279220' ? 'Tissue fields suggest dorsal skin but the extraction notes state retina. Treat as exploratory.' : '',
+      id==='GSE129373' || id==='GSE136241' || id==='GSE198696' ? 'The source matrix includes novel features. Archived TMM values, PCA and clustering exclude these rows.' : '',
+      id==='GSE286566' || id==='GSE106453' || id==='GSE249675' || id==='GSE95354' ? 'PCA and clustering are stratified. Avoid interpreting differences between strata as treatment effects.' : '',
+      data.rows.some(r=>r.values.includes(null)) ? 'Missing measurements remain blank and are omitted from summaries.' : ''].filter(Boolean).join(' ');
     html += panel(
       'Expression matrix',
       tools(
@@ -625,6 +656,7 @@ window.createMirnaSection = function ({tab, work, read, params, update, signal})
           'Measurement scale',
           [
             ['source', layer.unit],
+            ...(factors ? [['tmm','TMM CPM within each stratum']] : []),
             ...(data.alternate
               ? [['normalized', layer.layer === 'author64' ? 'TMM log₂ CPM' : 'CPM from mature counts']]
               : []),
@@ -654,7 +686,8 @@ window.createMirnaSection = function ({tab, work, read, params, update, signal})
             data.rows.length.toLocaleString() +
             ' features. Values retain the selected source scale. Shared mature sequences may have several names. Source-specific features retain their original identifiers.',
         ) +
-        (p.sample && focus?.gsm !== p.sample
+        (caution ? note(esc(caution)) : '') +
+        (p.sample && focus?.gsm !== selectedSample
           ? empty(
               'The selected library is unavailable in this layer or condition. Choose a library to explore this study.',
             )
@@ -846,7 +879,7 @@ window.createMirnaSection = function ({tab, work, read, params, update, signal})
     html += panel(
       'Expression distribution',
       note(
-        'All measured features per library on the displayed scale, including zeros. Select a box to inspect its library.',
+        'Indexed features per library on the displayed scale, including zeros. A zero can also reflect a missing source mapping. Select a box to inspect its library.',
       ) +
         boxes(
           samples.map((s) => ({
@@ -857,7 +890,13 @@ window.createMirnaSection = function ({tab, work, read, params, update, signal})
           'Library distributions',
         ),
     );
-    const o = data.ordination;
+    const options = reviewed?.ord[layer.id] || [];
+    const nearest = options.find(u=>u.points.some(pt=>pt.gsm===focus.gsm));
+    const o = options.length ? (p.ordination ? options.find(u=>u.tag===p.ordination) : nearest) : data.ordination;
+    const choose = options.length > 1 || (options.length && !o)
+      ? tools(menu('ordination','Archived sample set',[
+          ...(!o ? [['','Choose a sample set']] : []),...options.map(u=>[u.tag,u.tag+' · '+u.points.length+' columns'])
+        ],o?.tag || '')) : '';
     if (o) {
       const colors = unique(all.map((s) => s.condition));
       const points = o.points
@@ -867,6 +906,8 @@ window.createMirnaSection = function ({tab, work, read, params, update, signal})
         'PC' + (i + 1) + (num(o.variance[i]) ? ' (' + (100 * o.variance[i]).toFixed(1) + '%)' : '');
       html += panel(
         'PCA and sample clustering',
+        choose +
+        (o.points.some(r=>r.gsm===focus.gsm) ? '' : note('The selected sample is not part of this archived analysis.')) +
         note(
           esc(o.scope) +
             '. These saved analyses retain the original sample set and preprocessing when display filters change.',
@@ -896,7 +937,9 @@ window.createMirnaSection = function ({tab, work, read, params, update, signal})
     } else
       html += panel(
         'PCA and sample clustering',
-        empty('No matching study-wide coordinates or linkage were verified for this layer.'),
+        choose + empty(options.length ? 'The selected column is outside the archived analysis set. Select a verified sample set above.'
+          : samples.length === 1 && all.length === 1 ? 'Only one library is available. A sample comparison is not defined.'
+          : esc(caution || 'No matching study-wide coordinates or linkage were verified for this layer.')),
       );
     return { html, after };
   }
@@ -933,7 +976,7 @@ window.createMirnaSection = function ({tab, work, read, params, update, signal})
         html: panel(
           'Study design',
           controls +
-            empty('No matching preferred comparison. Select an indexed study and design.') +
+            empty(esc(!list.length && unavailable(id) || 'No matching preferred comparison. Select an indexed study and design.')) +
             (list.length ? action('contrast', list[0].version, 'Open the first available comparison') : ''),
         ),
       };
@@ -976,6 +1019,20 @@ window.createMirnaSection = function ({tab, work, read, params, update, signal})
   async function differential(c, p) {
     const base = comparison(c, p),
       item = base.item;
+    if (!item && p.study==='GSE243948' && !p.contrast && reviewed?.scars?.length) {
+      const rows = reviewed.scars.filter(r=>byName(r,p.search || ''));
+      return {
+        html:base.html + panel('Scar sites · descriptive effects only',
+          note('Upper-back tension scars minus lower-back control scars. Three specimens per site, from the same mice. Sample-to-mouse pairing is unknown. Site and tension cannot be separated.') +
+          note('Mean TMM log₂ CPM by site after expression filtering, with a prior count of 2. No P values, adjusted P values or differential target sets are assigned.') +
+          tools(field('search','miRNA, accession or cluster',p.search || '')) +
+          '<div id="mr-scar-sites"></div>'),
+        after:[()=>table('mr-scar-sites',rows,{
+          filename:'GSE243948-upper-minus-lower-descriptive',
+          labels:{upper_logCPM:'Upper · log₂ CPM',lower_logCPM:'Lower · log₂ CPM',upper_minus_lower:'Upper − lower'},
+        })],
+      };
+    }
     if (!item) return base;
     const data = await read('differential', { contrast: item.version });
     const reversed = p.reverse === 'yes',
@@ -2045,8 +2102,7 @@ window.createMirnaSection = function ({tab, work, read, params, update, signal})
         const controls = matrix.querySelector('.mr-tools');
         controls.classList.add('mr-measures');
         source.append(controls);
-        const note = matrix.querySelector('.mr-note');
-        if (note) source.append(note);
+        source.append(...matrix.querySelectorAll(':scope > .mr-note'));
         if (profile) {
           matrix.before(group);
           group.append(profile,matrix);

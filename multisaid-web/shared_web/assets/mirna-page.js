@@ -1,10 +1,31 @@
-(() => {
+(async () => {
   'use strict';
   const main = document.getElementById('main');
   const catalog = main.querySelector('[data-mirna-catalog]');
   const template = document.getElementById('mirna-detail');
   const records = window.MultiSAIDMirnaMetadata?.samples || {};
   const path = '/assays/mirna/';
+  // Keep the independently released sample profiles intact. Matrix-only rows
+  // must never be sent to the run-level inventory endpoints.
+  const extra = '/data/assay-supplement/20261215-v1/mirna.json';
+  let reviewed;
+  try {
+    const response = await fetch(extra, {signal:AbortSignal.timeout(12000)});
+    if (!response.ok) throw Error('Index unavailable');
+    const data = await response.json();
+    if (data.release !== 'final_review_20261202' ||
+        !Object.entries(data.samples).every(([gsm,r])=>/^GSM[0-9]+$/.test(gsm) &&
+          r.id === gsm && r.sample === gsm && r.matrixOnly && !records[gsm] &&
+          /^GSE[0-9]+$/.test(r.study))) throw Error('Unexpected sample index');
+    Object.assign(records,data.samples);
+    window.MultiSAIDMirnaReview = reviewed = data;
+  } catch {
+    const alert = document.createElement('p');
+    alert.className = 'mr-note';
+    alert.setAttribute('role','status');
+    alert.textContent = 'Additional study profiles and clustering are temporarily unavailable. Reload to retry.';
+    main.prepend(alert);
+  }
   const titles = {
     expression: 'Expression Explorer', differential: 'Differential Expression',
     targets: 'Targets & Enrichment', 'cross-study': 'Cross-study Evidence', studies: 'Study Index',
@@ -13,7 +34,7 @@
   // Sample links also carry browser filters. Only accept unambiguous controls
   // for the named analysis. Shared names (e.g. q, condition) use mr.<tab>.*.
   const sampleTabParams = {
-    expression: ['mirna','layer','scale','search','group','color','top'],
+    expression: ['mirna','layer','scale','search','group','color','top','ordination'],
     differential: ['mirna','reverse','fold','show','sign','search'],
     targets: ['reference','direction','evidence','gene','mirnas','score','picked','collection',
       'term','termSearch','qcut','zoom','termZoom'],
@@ -185,7 +206,8 @@
       const hero = find('mi-hero-summary');
       const eyebrow = element('div','microRNA','mi-eyebrow');
       hero.replaceChildren(eyebrow,element('h1',id || 'Study analyses'));
-      if (data?.title) hero.append(element('p',data.title,'mi-subtitle'));
+      const studyTitle = data?.title || reviewed?.titles[id];
+      if (typeof studyTitle === 'string') hero.append(element('p',studyTitle,'mi-subtitle'));
       document.title = (id || 'Study analyses') + ' · microRNA | MultiSAID';
       const selector = overview.querySelector('select');
       const matches = Object.values(records).filter(r => r.study === id);
@@ -199,7 +221,7 @@
     const initial = new Map();
     function defaults(key, study) {
       if (!studyTabs.includes(key)) return {};
-      return {study, ...(key === 'expression' && sample?.study === study ? {sample:sample.sample} : {})};
+      return {study, ...(key === 'expression' && sample?.study === study ? {sample:reviewed?.aliases[sample.sample] || sample.sample} : {})};
     }
     function restore(current) {
       for (const key of sections) {

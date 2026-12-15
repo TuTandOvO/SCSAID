@@ -35,7 +35,14 @@ window.mountMirnaSample = function ({host, signal, back, onReady, read}) {
         list.append(...items);
         return [node('h3', label), list];
     }
-    start.after(
+    const indexRow = window.MultiSAIDMirnaMetadata?.samples[id];
+    if (indexRow?.matrixOnly) {
+        for (const key of ['expression','enrichment','network']) {
+            sampleNav.querySelector('[href="#'+key+'"]').remove();
+            host.querySelector('#'+key).remove();
+        }
+        start.after(...group('Data exploration', [sublink('study-record','Study design'), sublink('sample-qc','Metadata & QC')]));
+    } else start.after(
         ...group('Data exploration', [
             sublink('study-record','Study design'), sublink('sample-qc','Metadata & QC'),
             sampleNav.querySelector('[href="#expression"]'),
@@ -112,6 +119,41 @@ window.mountMirnaSample = function ({host, signal, back, onReady, read}) {
         try {
             const ids = url.searchParams.getAll('dataset');
             if (ids.length !== 1 || !/^GSM\d+$/.test(id)) throw new Error('Select a valid GSM accession in the Sample Browser.');
+            if (indexRow?.matrixOnly) {
+                const study = indexRow.study;
+                const [catalog, qc] = await Promise.all([read('catalog'),read('qc',{study})]);
+                if (signal.aborted) return;
+                const entry = catalog.studies.find(s=>s.study===study);
+                const layers = catalog.layers.filter(l=>l.study===study && l.samples.includes(id));
+                const row = qc.rows.find(r=>r.gsm===id);
+                if (!entry || !row || layers.length!==1 || entry.species!==indexRow.species)
+                    throw Error('The selected accession does not have a unique reviewed matrix column.');
+                const layer = layers[0];
+                const species = entry.species === 'mouse' ? 'Mouse' : 'Human';
+                const eyebrow = node('div','Dataset ','mi-eyebrow');
+                eyebrow.append(node('code',id));
+                hero.replaceChildren(eyebrow,node('h1',[species,indexRow.condition || indexRow.tissue].filter(Boolean).join(' · ')),
+                    node('p',entry.study_title,'mi-subtitle'),
+                    listFacts([['Study ID',study],['Species',species],['Tissue',indexRow.tissue],
+                        ['Study group',indexRow.condition],['Technology',indexRow.platform]],'mi-hero-facts'));
+                document.title = id+' · microRNA | MultiSAID';
+                const quality = node('section',null,'mi-qc');
+                quality.id = 'sample-qc';
+                const label = row.scope === 'repeat_culture_QC' ? 'Combined cultures for sensitivity checks only'
+                    : row.scope === 'locus_only' ? 'Locus counts only. Mature strands cannot be resolved.'
+                    : row.scope === 'expression_only' ? 'Expression only' : 'Study expression matrix';
+                const body = node('div',null,'mi-layer');
+                body.append(node('p',label+' · '+layer.unit),
+                    node('p','Study-level quantification. No separate run-level profile is indexed for this accession.'),
+                    link('View the selected matrix column and QC','#study-expression'));
+                if (row.omission_or_limit) body.append(node('p',row.omission_or_limit));
+                quality.append(node('h2','Metadata & QC'),listFacts([['GEO sample',row.title],['Source',layer.layer.replaceAll('_',' ')],
+                    ['Core runs',row.core_qc_runs],['Passed',row.core_pass_runs],['Failed',row.core_fail_runs]],'mi-facts'),body);
+                const meta = window.MultiSAIDMirnaMetadata.studies[study] || {title:entry.study_title};
+                overview.replaceChildren(studyBrief(meta,indexRow),quality);
+                onReady();
+                return;
+            }
             const fetchData = async (path, search) => {
                 const res = await fetch('/api/inventory/mirna/' + path + '?' + new URLSearchParams(search), {signal});
                 if (!res.ok) throw new Error(res.status === 404 ? 'This sample is unavailable in the processed inventory.'
@@ -159,13 +201,19 @@ window.mountMirnaSample = function ({host, signal, back, onReady, read}) {
                     if (signal.aborted || rows?.length!==1) return;
                     const row=rows[0];
                     const details = [];
+                    if (row.recommended_layer==='core_QC_only') {
+                        details.push('QC only. Low mature read recovery prevents biological interpretation of the sample profile.');
+                    } else if (row.recommended_layer && row.recommended_layer!=='core_mature') {
+                        details.push('The original run profile differs from the preferred study matrix. Use Expression Explorer for study analyses.');
+                    }
+                    const representative = window.MultiSAIDMirnaReview?.aliases[record.sample];
+                    if (representative) details.push('Technical lane pooled under '+representative+' in the study matrix.');
                     if (row.model_condition) details.push('Study group · '+row.model_condition);
                     if (row.matrix_unit) details.push('Study matrix · '+row.matrix_unit);
                     if (row.omission_or_limit) details.push(row.omission_or_limit);
                     if (!details.length) return;
                     studyLayer.append(node('p',details.join('  /  ')),
-                        link('Study expression and QC', '/assays/mirna/?'+new URLSearchParams({
-                            tab:'expression',study:record.study,sample:record.sample})));
+                        link('Study expression and QC', '#study-expression'));
                     studyLayer.hidden=false;
                     if (!matched.condition && row.model_condition && row.model_condition!==matched.tissue) {
                         const hint=hero.querySelector('.mi-hero-facts > div:nth-child(5)');
