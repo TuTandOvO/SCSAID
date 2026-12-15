@@ -41,7 +41,7 @@
 
     async function fromArchive(record, signal) {
         const params = new URLSearchParams({dataset: record.id});
-        const opts = {signal, headers: {Accept: 'application/json'}};
+        const opts = {signal, priority: 'high', headers: {Accept: 'application/json'}};
         const base = '/api/inventory/mirna/';
         const fast = await fetch(base + 'expression-profile?' + params, opts);
         if (fast.ok && fast.headers.get('content-type')?.includes('application/json')) {
@@ -248,10 +248,16 @@
                 'The released sample matrix contains mature expression counts. The focused ' + capability + ' index covers the human GSE36236 collection.');
         section.replaceChildren(node('h2', title), method, body);
         let viewer;
+        let observer;
+        function clear() {
+            observer?.disconnect();
+            observer = null;
+            viewer?.clear();
+        }
         return {
             available,
-            clear() { viewer?.clear(); },
-            error(text) { viewer?.clear(); message.textContent = text; },
+            clear,
+            error(text) { clear(); message.textContent = text; },
             render(profile, run) {
                 const template = document.getElementById(network ? 'mirna-network-template' : 'mirna-enrichment-template');
                 const create = network ? window.createMirnaTargetNetwork : window.createMirnaTargetEnrichment;
@@ -267,7 +273,20 @@
                             viewer = create({onResults: enrichmentDots(body, signal)});
                         }
                     }
-                    viewer.render(profile);
+                    // The sample table and comparison do not need either large
+                    // reference file. Start only the panel the reader reaches.
+                    if (location.hash === '#' + type || !window.IntersectionObserver) {
+                        viewer.render(profile);
+                        return;
+                    }
+                    const pending = new IntersectionObserver(entries => {
+                        if (signal.aborted || observer !== pending || !entries.some(e => e.isIntersecting)) return;
+                        pending.disconnect();
+                        observer = null;
+                        viewer.render(profile);
+                    }, {rootMargin: '-110px 0px -60px'});
+                    observer = pending;
+                    pending.observe(section);
                 } else {
                     message.append(' The evidence panel could not be initialized. Refresh the page to retry.');
                 }

@@ -19,7 +19,7 @@
             }
         }
         const response = await fetch(`/api/inventory/mirna/${route}?${new URLSearchParams(params)}`, {
-            headers: {Accept: 'application/json'}, signal,
+            headers: {Accept: 'application/json'}, signal, priority: 'high',
         });
         if (!response.ok) {
             if (response.status === 404 && route === 'detail') {

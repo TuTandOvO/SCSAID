@@ -157,7 +157,11 @@ async function check(browser, width, mode) {
         assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+1));
         if (mode==='sample' && out) {
             await page.locator('#overview').evaluate(el=>el.scrollIntoView({block:'start',behavior:'instant'}));
-            await page.screenshot({path:path.join(out,'startup-'+(stage?'stage':'live')+width+'.png')});
+            await page.evaluate(async()=>{
+                await document.fonts.ready;
+                await new Promise(resolve=>requestAnimationFrame(()=>requestAnimationFrame(resolve)));
+            });
+            await page.screenshot({animations:'disabled',path:path.join(out,'startup-'+(stage?'stage':'live')+width+'.png')});
         }
         assert.deepEqual(errors,[]);
         console.log('PASS',stage?'delayed':'public',width,mode,Date.now()-start,'ms');

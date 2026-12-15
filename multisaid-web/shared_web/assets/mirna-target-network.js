@@ -12,19 +12,25 @@ window.createMirnaTargetNetwork = function createMirnaTargetNetwork() {
     const genePattern = /^ENSG[0-9]{11}$/;
     const pmidPattern = /^[1-9][0-9]{0,9}$/;
     const columns = ["Reported target", "Site (hg38)", "Reporter cell model", "Regulation", "Seed pattern", "Publications"];
-    let indexRequest;
+    let indexRequest, pendingIndex;
     let current;
 
     function readIndex() {
-        indexRequest ??= fetch("/data/mirna-targets/target-evidence-v4.json", {headers: {Accept: "application/json"}})
+        if (indexRequest) return indexRequest;
+        const controller = pendingIndex = new AbortController();
+        indexRequest = fetch("/data/mirna-targets/target-evidence-v4.json", {signal: controller.signal, headers: {Accept: "application/json"}})
             .then(async response => {
                 if (!response.ok) throw new Error();
                 const data = await response.json();
                 if (data?.schema !== 1 || data.source?.doi !== "10.5281/zenodo.19744622" ||
                     !data.profiles || typeof data.profiles !== "object" || Array.isArray(data.profiles)) throw new Error();
+                if (pendingIndex === controller) pendingIndex = null;
                 return data;
             }).catch(error => {
-                indexRequest = null;
+                if (pendingIndex === controller) {
+                    pendingIndex = null;
+                    indexRequest = null;
+                }
                 throw error;
             });
         return indexRequest;
@@ -97,6 +103,13 @@ window.createMirnaTargetNetwork = function createMirnaTargetNetwork() {
     }
 
     function clear() {
+        // Retain completed indexes across feature selections. A late failure
+        // from a cancelled fetch must never evict the next request.
+        if (pendingIndex) {
+            pendingIndex.abort();
+            pendingIndex = null;
+            indexRequest = null;
+        }
         current = null;
         network.hidden = true;
         status.textContent = "";

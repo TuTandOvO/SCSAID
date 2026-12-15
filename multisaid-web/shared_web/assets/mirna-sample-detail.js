@@ -158,7 +158,7 @@ window.mountMirnaSample = function ({host, signal, back, onReady, read, reviewRe
                 return;
             }
             const fetchData = async (path, search) => {
-                const res = await fetch('/api/inventory/mirna/' + path + '?' + new URLSearchParams(search), {signal});
+                const res = await fetch('/api/inventory/mirna/' + path + '?' + new URLSearchParams(search), {signal, priority: 'high'});
                 if (!res.ok) throw new Error(res.status === 404 ? 'This sample is unavailable in the processed inventory.'
                     : 'The processed sample could not be loaded.');
                 return res.json();

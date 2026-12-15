@@ -81,7 +81,9 @@
     return function read(view, params = {}) {
       const url = '/api/review/mirna/analysis?' + new URLSearchParams({view, ...params});
       if (!cache.has(url)) {
-        const request = fetch(url, {signal, headers:{Accept:'application/json'}}).then(response => {
+        const priority = sampleID(new URL(location.href)) && !location.hash.startsWith('#study-') &&
+            !Object.hasOwn(titles, location.hash.slice(1)) ? 'low' : 'auto';
+        const request = fetch(url, {signal, priority, headers:{Accept:'application/json'}}).then(response => {
           if (!response.ok || !response.headers.get('content-type')?.includes('json'))
             throw Error('These results could not be loaded. Retry this section.');
           return response.json();

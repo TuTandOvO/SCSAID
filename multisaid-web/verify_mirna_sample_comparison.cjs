@@ -65,6 +65,7 @@ async function verify() {
             assert.ok(withTargets && withEnrichment, 'Expected the curated target and enrichment panels.');
         }
         if (withTargets) {
+            await expression.getByRole('link', {name:'Regulatory network', exact:true}).click();
             await page.locator('#network [data-mirna-target-gene]').first().waitFor();
             assert.match(await page.locator('#mirna-target-summary').innerText(), /24 target genes · 28 evidence records/);
             const genes = page.locator('#network [data-mirna-target-gene]');
@@ -76,6 +77,7 @@ async function verify() {
             assert.ok(!evidenceFiles.some(path => path.includes('mirna-targets')));
         }
         if (withEnrichment) {
+            await expression.getByRole('link', {name:'Enrichment', exact:true}).click();
             await page.locator('#enrichment [data-mirna-enrich-pathway]').first().waitFor();
             const dots = page.locator('#enrichment .mp-dot');
             await dots.first().waitFor();

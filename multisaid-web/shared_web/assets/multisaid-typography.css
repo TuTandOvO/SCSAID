@@ -2,10 +2,18 @@
 @import url("multisaid-workflow-typography.css?v=20261203-ux") layer(multisaid-typography);
 
 @font-face {
-    font-family: "Nunito";
-    src: url("nunito.ttf") format("truetype");
+    font-family: "Inter Variable";
+    src: url("inter-variable.woff2?v=20261203-inter-r2") format("woff2");
     font-style: normal;
-    font-weight: 200 1000;
+    font-weight: 100 900;
+    font-display: swap;
+}
+
+@font-face {
+    font-family: "Inter Variable";
+    src: url("inter-variable-italic.woff2?v=20261203-inter-r2") format("woff2");
+    font-style: italic;
+    font-weight: 100 900;
     font-display: swap;
 }
 
@@ -19,10 +27,10 @@
 
 @layer multisaid-typography {
     :root {
-        --multisaid-font: "Nunito", -apple-system, system-ui, sans-serif;
+        --multisaid-font: "Inter Variable", Helvetica, Arial, system-ui, sans-serif;
         --multisaid-parameter-font: "JetBrains Mono Variable", ui-monospace, SFMono-Regular, Consolas, monospace;
-        --multisaid-text-weight: 400;
-        --multisaid-control-weight: 500;
+        --multisaid-text-weight: 300;
+        --multisaid-control-weight: 200;
         --font-display: var(--multisaid-font) !important;
         --font-body: var(--multisaid-font) !important;
         --font-mono: var(--multisaid-font) !important;
@@ -37,7 +45,8 @@
     :where(body *)::before,
     :where(body *)::after,
     :where(body *)::marker {
-        font-weight: var(--multisaid-role-weight, var(--multisaid-text-weight)) !important;
+        /* Older assay templates still supply 400–700 as local role weights. */
+        font-weight: min(300, var(--multisaid-role-weight, var(--multisaid-text-weight))) !important;
         font-variation-settings: normal !important;
     }
 
@@ -48,19 +57,11 @@
         button, [role="button"], input[type="button"], input[type="submit"], input[type="reset"],
         a.primary, a.secondary, a.btn, a.button, a.download-btn
     ) {
-        --multisaid-role-weight: var(--multisaid-control-weight);
+        --multisaid-role-weight: 200 !important;
     }
 
     :where(h1, h2, h3, h4, h5, h6, [role="heading"], svg text, svg tspan) {
-        --multisaid-role-weight: var(--multisaid-text-weight);
-    }
-
-    :where(h1, h2, h3, h4, h5, h6, [role="heading"], legend) {
-        --multisaid-role-weight: 600;
-    }
-
-    :where(strong, b, th) {
-        --multisaid-role-weight: 700;
+        --multisaid-role-weight: 300 !important;
     }
 
     :where(input, textarea)::placeholder {
@@ -71,7 +72,7 @@
 
     ::file-selector-button {
         font-family: var(--multisaid-font) !important;
-        font-weight: var(--multisaid-control-weight) !important;
+        font-weight: 200 !important;
     }
 }
 

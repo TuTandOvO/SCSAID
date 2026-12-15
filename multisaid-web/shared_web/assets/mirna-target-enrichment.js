@@ -16,7 +16,7 @@ window.createMirnaTargetEnrichment = function createMirnaTargetEnrichment({onRes
     const topOptions = new Set(["10", "20", "30"]);
     const filterOptions = new Set(["all", "significant"]);
     const keys = ["enrich_mirna", "enrich_pathway", "enrich_top", "enrich_filter"];
-    let indexRequest;
+    let indexRequest, pendingIndex;
     let active;
 
     function node(tag, value, className) {
@@ -27,7 +27,9 @@ window.createMirnaTargetEnrichment = function createMirnaTargetEnrichment({onRes
     }
 
     function readIndex() {
-        indexRequest ??= fetch("/data/mirna-enrichment/target-enrichment-v98.json", {headers: {Accept: "application/json"}})
+        if (indexRequest) return indexRequest;
+        const controller = pendingIndex = new AbortController();
+        indexRequest = fetch("/data/mirna-enrichment/target-enrichment-v98.json", {signal: controller.signal, headers: {Accept: "application/json"}})
             .then(async response => {
                 if (!response.ok) throw new Error();
                 const data = await response.json();
@@ -38,9 +40,13 @@ window.createMirnaTargetEnrichment = function createMirnaTargetEnrichment({onRes
                     !Number.isSafeInteger(facts.testedPathways) || facts.minMappedTargets !== 5 || facts.fdrThreshold !== 0.05) {
                     throw new Error();
                 }
+                if (pendingIndex === controller) pendingIndex = null;
                 return data;
             }).catch(error => {
-                indexRequest = null;
+                if (pendingIndex === controller) {
+                    pendingIndex = null;
+                    indexRequest = null;
+                }
                 throw error;
             });
         return indexRequest;
@@ -115,6 +121,13 @@ window.createMirnaTargetEnrichment = function createMirnaTargetEnrichment({onRes
     }
 
     function clear() {
+        // Retain completed indexes across feature selections. A late failure
+        // from a cancelled fetch must never evict the next request.
+        if (pendingIndex) {
+            pendingIndex.abort();
+            pendingIndex = null;
+            indexRequest = null;
+        }
         active = null;
         panel.hidden = true;
         clearContent();
