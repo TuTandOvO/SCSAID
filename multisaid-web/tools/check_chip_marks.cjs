@@ -16,6 +16,14 @@ const trials = [
      'EXP__mouse__CUTTAG__H3K27me3__GSE212824__GSE212824_H3K27me3_Tet2_3_DKO_ha__6c458d6bce',
      'chr2',150500000,[46054,10828,1162],'5442a19c530253af2af7942f2d0423d7cf9df6dd5acc4cb4b2b5c7d2bc26b8fb']
 ];
+const sameMark = [
+    [trials[0][0], 'EXP__mouse__CUTRUN__H3K4me2__GSE302477__GSE302477_H3K4me2_NKC35_WT2__d0e844ffd7',
+     'chr1',3669700,[40,863,1556],'d5eee860b96f6ac396ffc418488f220572d8a233bbbafb7b95f48aab1f15e983'],
+    [trials[1][0], 'EXP__human__CHIP__H3K27ac__GSE111009__GSE111009_H3K27ac_Skin_Fibroblas__23ff70a5d1',
+     'chr15',39000000,[6558,10003,48140],'fb0e07df7a5ce7991f817ae4d9d70cfb4181efd1474873aa79e4103a50ac049b'],
+    [trials[2][0], 'EXP__mouse__CUTTAG__H3K27ac__GSE212824__GSE212824_H3K27ac_Wild_type_hair__93f70f3dd3',
+     'chr2',150500000,[25117,25192,22099],'dfc41ca92da1d7c902f8ccf078eb6e22602d2d57de84fb2718bbd87ceeb25a18']
+];
 function url([dataset,comparePeaks,chrom,start]) {
     return origin+'/assays/chromatin/?'+new URLSearchParams({dataset,comparePeaks,chrom,start,end:start+500000})+'#genome';
 }
@@ -24,7 +32,7 @@ async function test(browser,width) {
     const errors = [];
     page.on('pageerror',e => errors.push(e.message));
     page.on('response',r => { if (r.status()>=400) console.log(r.status(),r.url().slice(0,140)); });
-    page.setDefaultTimeout(60000);
+    page.setDefaultTimeout(100000);
     if (stage) await page.route('**/*',route => {
         const {origin:host,pathname} = new URL(route.request().url());
         if(host!==origin || route.request().method()!=='GET') return route.abort();
@@ -36,16 +44,24 @@ async function test(browser,width) {
     const spinner = page.locator('.multisaid-loading');
     const bookmark = page.getByText('Link to this interval',{exact:true});
     try {
-        for (const trial of width===1440 ? trials : trials.slice(0,1)) {
+        const examples = width===1440 ? [...sameMark,...trials] : [sameMark[0],trials[0]];
+        for (const trial of examples) {
+            const same = sameMark.includes(trial);
             const [a,b,chrom,start,bp,pin]=trial;
             console.log(width,url(trial));
             assert.equal((await page.goto(url(trial),{waitUntil:'domcontentloaded'})).status(),200);
             await result.waitFor();
             assert.equal(await picker.inputValue(),b);
+            assert.equal(await picker.evaluate(e=>e.selectedOptions[0].parentElement.label.startsWith('Same mark')),same);
+            if (same) {
+                assert.match(await result.innerText(),/does not establish replication/);
+                assert.equal(await card.locator('.chip-mark-selection').isVisible(),true);
+                assert.equal(await card.locator("p:visible").filter({hasText:/^B · .*GSM/}).count(),1);
+            }
             if (width<600) {
                 const selection=card.locator('.chip-mark-selection');
                 assert.ok(await selection.isVisible());
-                assert.match(await selection.innerText(),/NKC33_H3K4me3_WT1/);
+                assert.match(await selection.innerText(),same ? /NKC35_H3K4me2_WT2/ : /NKC33_H3K4me3_WT1/);
             }
             assert.equal(new URL(await bookmark.getAttribute('href')).searchParams.get('comparePeaks'),b);
             assert.equal(await result.locator('svg').count(),3);
@@ -60,7 +76,14 @@ async function test(browser,width) {
                 assert.ok(r.review==='HOLD' && r.experiment_A===a && r.experiment_B===b && r.chrom===chrom &&
                     +r.window_start0===start && +r.window_end0===start+500000 && +r.bp===r.end0-r.start0 &&
                     +r.shared_bp===bp[2] && +r.union_bp===union && +r.jaccard===bp[2]/union);
-                return [+r.start0,+r.end0,['',a.split('__')[3]+' only',b.split('__')[3]+' only','Both'].indexOf(r.membership)];
+                assert.equal(r.mark_A,a.split('__')[3]);
+                assert.equal(r.mark_B,b.split('__')[3]);
+                assert.match(r.libraries_A,/^GSM[0-9]+(,GSM[0-9]+)*$/);
+                assert.match(r.libraries_B,/^GSM[0-9]+(,GSM[0-9]+)*$/);
+                assert.equal(+r.fraction_A_shared,bp[2]/(bp[0]+bp[2]));
+                assert.equal(+r.fraction_B_shared,bp[2]/(bp[1]+bp[2]));
+                const names = same ? ['','A only','B only','Both'] : ['',r.mark_A+' only',r.mark_B+' only','Both'];
+                return [+r.start0,+r.end0,names.indexOf(r.membership)];
             });
             assert.equal(createHash('sha256').update(JSON.stringify(spans)).digest('hex'),pin);
             await card.evaluate(el=>el.scrollIntoView({block:'center',behavior:'instant'}));
@@ -72,7 +95,7 @@ async function test(browser,width) {
             assert.match(layout[2],/Inter Variable/);
             assert.deepEqual(layout.slice(3,5),['200','300']);
             console.log('PASS',width,a.split('__')[2],spans.length,'exact BED segments',bp,layout);
-            if(out) await page.screenshot({path:path.join(out,'marks-'+(stage?'stage':'live')+'-'+width+'-'+a.split('__')[2]+'.png')});
+            if(out) await page.screenshot({path:path.join(out,(same?'same-':'marks-')+(stage?'stage':'live')+'-'+width+'-'+a.split('__')[2]+'.png')});
             await result.getByText(/^Inspect .*segments$/).click();
             assert.equal(await result.locator('table[aria-label="Peak membership"] tbody tr').count(),spans.length);
             await picker.focus();

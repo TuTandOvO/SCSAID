@@ -49,11 +49,13 @@ The candidate systemd unit binds the worker to loopback port 9213 with a read-on
 
 The isolated check builds both modes, runs the three-file worker against all five real public sources, checks public access and request bounds via a local proxy, and exercises the real two-set filter and TSV on desktop and mobile. Public activation requires a separate review of the route and static overlay. The minimal static overlay is the built `assays/chromatin/index.html`, `assays/chromatin/overlap/index.html` and the two `assets/histone-overlap-preview.*` files. Service and gateway candidates are `deploy/multisaid-histone-overlap.service` and `deploy/skin-multisaid-histone-overlap.conf`.
 
-## Compare different marks in the Genome Browser
+## Compare experiment peaks in the Genome Browser
 
-Open a Histone experiment, choose **Genome Browser**, then **Compare peaks across marks**. Choose a second experiment under **Compare peaks with**. Pan or zoom to update both sets. **Link to this interval** preserves the selection. **Download overlap TSV** exports all covered segments for the current window.
+Open a Histone experiment, choose **Genome Browser**, then **Compare experiment peaks**. Choose a second experiment under **Compare peaks with**. Pan or zoom to update both sets. **Link to this interval** preserves the selection. **Download overlap TSV** exports all covered segments for the current window.
 
-This panel uses the public archived experiment calls on the interval API. It requires different marks from the same study, species, assembly and assay. It checks the study evidence and library identities against the archived catalog and excludes GSE226425, whose corrected supplement has its own workspace. Signal library selection leaves experiment peaks intact. The 20261125 archive supplies 1,268 eligible pairs across 220 experiments in 24 studies.
+This panel uses the public archived experiment calls on the interval API. Both experiments must share the study, species, assembly and assay. The libraries must be disjoint. Same-mark comparisons also require matching peak formats and aggregation methods. It checks the study evidence and library identities against the archived catalog and excludes GSE226425, whose corrected supplement has its own workspace. Signal library selection leaves experiment peaks intact. The 20261125 archive supplies 1,268 cross-mark pairs across 220 experiments in 24 studies and 852 same-mark pairs across 292 experiments in 38 studies.
+
+A is the current experiment and B is the selected one. The percentage shared on each track divides shared bases by that track’s covered bases. An empty track has no defined fraction. The TSV includes both fractions, the source library accessions and both experiment IDs. Labels A only and B only distinguish experiments with the same mark. A common mark does not imply biological replication.
 
 Coordinates are 0-based and half-open. The viewer clips each call to the window, collapses overlapping calls within each set and measures the intersection and union in bases. Jaccard is undefined when both sets are empty. Windows above 500,000 bases or 800 calls in either set require a narrower query. Scientific use remains on HOLD. Shared coverage can arise from distinct specimens or cell populations.
 

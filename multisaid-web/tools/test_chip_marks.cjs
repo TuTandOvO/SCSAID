@@ -42,15 +42,52 @@ test('clip complete pages to the locus and refuse malformed or unbounded pages',
 const dir = process.env.CHIP_EVIDENCE;
 test('frozen catalog includes every eligible pair in both directions',{skip:!dir},()=>{
     const catalog=require(process.env.CHIP_CATALOG);
-    const studies=new Set();
-    let covered=0, directed=0;
+    const studies=new Set(), within=new Set(), peers=new Set();
+    let covered=0, directed=0, same=0;
     for(const base of catalog.experiments) {
         const ctx={catalog,experiment:base,studyEvidence:require(dir+'/'+base.study+'.json')};
         const actual=window.chipMarks.compatible(ctx);
         const expected=catalog.experiments.filter(e=>base.study!=='GSE226425' && base.study===e.study &&
-            base.species===e.species && base.assembly===e.assembly && base.assay===e.assay && base.target!==e.target);
+            base.species===e.species && base.assembly===e.assembly && base.assay===e.assay && base.id!==e.id);
         assert.deepEqual([...actual.keys()].sort(),expected.map(e=>e.id).sort());
-        if (actual.size) {covered++;directed+=actual.size;studies.add(base.study);}
+        const equal=expected.filter(e=>base.target===e.target);
+        if (equal.length) {
+            same+=equal.length;
+            within.add(base.study);
+            peers.add(base.id);
+            for (const exp of equal) {
+                assert.equal(exp.method,base.method);
+                assert.equal(exp.peak_type,base.peak_type);
+                assert.ok(exp.replicates.every(id=>!base.replicates.includes(id)));
+            }
+        }
+        if (actual.size>equal.length) {covered++;directed+=actual.size-equal.length;studies.add(base.study);}
     }
     assert.deepEqual([covered,directed/2,studies.size],[220,1268,24]);
+    assert.deepEqual([peers.size,same/2,within.size],[292,852,38]);
+});
+
+test('same-mark choices require comparable methods and disjoint verified libraries',{skip:!dir},()=>{
+    const catalog=require(process.env.CHIP_CATALOG);
+    const studyEvidence=require(dir+'/GSE302477.json');
+    const find=id=>catalog.experiments.find(e=>e.replicates.includes(id));
+    const experiment=find('GSM9104763'), peer=find('GSM9104766');
+    function available(changes={},alter={}) {
+        const candidate={...peer,...changes};
+        const record={...studyEvidence.experiments[peer.id],...alter};
+        const choices=window.chipMarks.compatible({experiment,
+            catalog:{...catalog,experiments:[experiment,candidate]},
+            studyEvidence:{...studyEvidence,experiments:{...studyEvidence.experiments,[peer.id]:record}}});
+        assert.ok(!choices.has(experiment.id));
+        return choices.has(peer.id);
+    }
+    assert.equal(available(),true);
+    const libraries=studyEvidence.experiments[experiment.id].libraries;
+    assert.equal(available({replicates:experiment.replicates},{libraries}),false);
+    for (const change of [{method:'other'},{peak_type:'broadPeak'},{fallback:true},{assembly:'GRCh38'},
+        {species:'human'},{study:'other'},{assay:'CUTTAG'},{replicates:[]}]) {
+        assert.equal(available(change),false,JSON.stringify(change));
+    }
+    assert.equal(available({},{libraries:[]}),false);
+    assert.equal(available({},{target:'another'}),false);
 });

@@ -396,7 +396,7 @@
                 syncLocus(true);
                 marks.update(locus);
             });
-        if (marks?.available) navigation.append(link('Compare peaks across marks','#cross-mark-peaks'));
+        if (marks?.available) navigation.append(link('Compare experiment peaks','#cross-mark-peaks'));
         function syncLocus(updateAddress) {
             const url=new URL(location.href);
             for (const [key,value] of Object.entries({...locus,sample:library.value,assembly:exp.assembly})) url.searchParams.set(key,value);

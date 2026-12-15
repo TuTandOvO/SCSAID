@@ -23,7 +23,8 @@
         }
         if (!valid(base)) return options;
         for (const exp of catalog.experiments) {
-            if (exp.target === base.target || !valid(exp) || exp.replicates.some(id => base.replicates.includes(id))) continue;
+            if (!valid(exp) || exp.id === base.id || exp.replicates.some(id => base.replicates.includes(id))) continue;
+            if (exp.target === base.target && (exp.peak_type !== base.peak_type || !base.method || exp.method !== base.method)) continue;
             options.set(exp.id,exp);
         }
         return options;
@@ -91,22 +92,31 @@
         const describe = exp => exp.target+' · '+exp.replicates.join(' + ')+' · '+
             study.experiments[exp.id].libraries.map(lib => lib.title || lib.condition).filter(Boolean).join(' / ');
         if (!options.size && !requested.length) return;
-        const card = block(ctx.sections.genome,'Cross-mark peak overlap');
+        const card = block(ctx.sections.genome,'Peak overlap between experiments');
         card.classList.add('chip-marks');
         card.id = 'cross-mark-peaks';
-        const picker = select([['','Choose another mark'], ...Array.from(options,([id,exp]) => [id,describe(exp)])]);
+        const picker = select([['','Choose another experiment']]);
+        for (const same of [true,false]) {
+            const group = el('optgroup');
+            group.label = same ? 'Same mark · '+base.target : 'Other marks';
+            for (const [id,exp] of options) {
+                if ((exp.target === base.target) === same) group.append(new Option(describe(exp),id));
+            }
+            if (group.childElementCount) picker.append(group);
+        }
         const output = el('div');
         const selection = note('');
         selection.classList.add('chip-mark-selection');
         if (options.size) {
-            card.append(note('Compare archived experiment peaks in this interval. Signal library choices apply only to the tracks above.'),
-                note(describe(base)),field('Compare peaks with',picker),selection);
+            card.append(note('Compare archived peaks in this interval. Check the specimen and condition in each experiment before interpreting overlap. The signal library selection only affects the tracks above.'),
+                note('A · '+describe(base)),field('Compare peaks with',picker),selection);
         }
         card.append(output);
         if (requested.length === 1 && options.has(requested[0])) picker.value = requested[0];
         else if (requested.length) output.append(state('The linked peak comparison is unavailable for this experiment.'));
         function showSelection() {
-            selection.textContent = picker.value ? describe(options.get(picker.value)) : '';
+            selection.textContent = picker.value ? 'B · '+describe(options.get(picker.value)) : '';
+            selection.style.display = options.get(picker.value)?.target === base.target ? 'block' : '';
             picker.title = selection.textContent;
         }
         showSelection();
@@ -115,19 +125,24 @@
         function render(exps,pair,locus) {
             const {bp,spans,union,jaccard} = partition(pair);
             const [a,b] = exps.map(exp => exp.target);
-            const labels = ['',a+' only',b+' only','Both'];
+            const same = a === b;
+            const labels = ['',same ? 'A only' : a+' only',same ? 'B only' : b+' only','Both'];
+            const titles = same ? ['A · '+a,'B · '+b] : [a,b];
+            const fraction = mask => (bp[mask]+bp[3]) ? bp[3]/(bp[mask]+bp[3]) : null;
             const score = union ? metric(bp[3])+' shared bp of '+metric(union)+' bp in either set · Jaccard '+metric(jaccard)
                 : 'Neither set has peaks in this interval. Jaccard is undefined.';
             const view = el('div',null,'chip-mark-result');
             view.append(state(score),note(base.study+' · '+base.assay+' · '+base.assembly+' · '+locusName(locus)+
                 ' · 0-based, half-open. Each base counts once per set.'));
+            if (same) view.append(note('Shared coverage across conditions does not establish replication.'));
             const rows = [];
             for (const mask of [1,2,3]) {
                 const total = mask === 3 ? bp[3] : bp[mask]+bp[3];
                 const row = el('div',null,'chip-mark-row');
                 const label = el('div',null,'chip-pair-line');
-                label.append(el('span',mask === 3 ? 'Shared' : exps[mask-1].target),
-                    el('span',metric(total)+' bp'+(mask===3 ? '' : ' · '+metric(bp[mask])+' unique')));
+                const coverage = mask === 3 || !total ? '' : ' · '+metric(Number((100*fraction(mask)).toPrecision(4)))+'% shared';
+                label.append(el('span',mask === 3 ? 'Shared' : titles[mask-1]),
+                    el('span',metric(total)+' bp'+(mask===3 ? '' : ' · '+metric(bp[mask])+' unique')+coverage));
                 const plot = svg('svg',{viewBox:'0 0 '+(locus.end-locus.start)+' 1',preserveAspectRatio:'none','aria-hidden':'true'});
                 for (const span of spans) {
                     if ((span.mask & mask) !== mask) continue;
@@ -141,7 +156,7 @@
                     const url = new URL(location.href);
                     url.search = new URLSearchParams({dataset:exp.id,...locus});
                     url.hash = 'genome';
-                    rows.push([link(exp.target,url.href),exp.replicates.join(' + '),exp.peak_type,metric(pair[mask-1].length),exp.method]);
+                    rows.push([link(titles[mask-1],url.href),exp.replicates.join(' + '),exp.peak_type,metric(pair[mask-1].length),exp.method]);
                 }
             }
             view.append(note('Scientific use HOLD. Matching study and assembly do not guarantee matched specimens. Overlap alone cannot establish co-binding or a chromatin state.'),
@@ -149,13 +164,15 @@
             if (union) {
                 const download = button('Download overlap TSV',() => {
                     const header = ['archive','review','study','assembly','chrom','window_start0','window_end0',
-                        'experiment_A','experiment_B','start0','end0','bp','membership','shared_bp','union_bp','jaccard'];
+                        'experiment_A','experiment_B','start0','end0','bp','membership','shared_bp','union_bp','jaccard',
+                        'mark_A','mark_B','libraries_A','libraries_B','fraction_A_shared','fraction_B_shared'];
                     const lines = spans.map(s => [archive,'HOLD',base.study,base.assembly,locus.chrom,locus.start,locus.end,
-                        base.id,exps[1].id,s.start,s.end,s.end-s.start,labels[s.mask],bp[3],union,jaccard]);
+                        base.id,exps[1].id,s.start,s.end,s.end-s.start,labels[s.mask],bp[3],union,jaccard,
+                        a,b,base.replicates.join(','),exps[1].replicates.join(','),fraction(1),fraction(2)]);
                     const blob = new Blob([[header,...lines].map(r => r.join('\t')).join('\n')+'\n'],{type:'text/tab-separated-values'});
                     const url = URL.createObjectURL(blob);
                     const save = link('Download',url);
-                    save.download = [base.study,a,b,locus.chrom,locus.start,locus.end,'overlap.tsv'].join('-');
+                    save.download = [base.study,a,same ? base.replicates[0]+'-'+exps[1].replicates[0] : b,locus.chrom,locus.start,locus.end,'overlap.tsv'].join('-');
                     save.click();
                     setTimeout(() => URL.revokeObjectURL(url),30000);
                 });
