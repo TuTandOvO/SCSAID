@@ -182,3 +182,86 @@ for sample in HC2 HC3; do
 done
 /usr/local/bin/Rscript --vanilla downstream/cicero_depth_readback.R "$depth" "$WORK/depth-report" "$WORK"
 ```
+
+## Candidate cell populations
+
+The [population protocol](cicero_populations.json) keeps the two control libraries
+separate. Under the existing minimum of 500 eligible nuclei per donor, two
+named groups qualified in both donors. These are provisional labels from the
+paired RNA analysis. Use only `external_source=paired_RNA_candidate` with the
+specified `external_label`. Exclude unresolved and fallback labels. Retain
+the original counts and native peak axis, and recompute peak support, LSI,
+aggregation and model calibration for each group in each donor.
+
+The smaller peak sets can require more attempts to sample eligible calibration
+windows. The cap is 10,000 attempts. The original minimum of 100 successful
+calibrations, all other thresholds and the seed are unchanged. The calibration
+cap and group labels were fixed before scoring. These fits use all qualifying
+counts, so insertion depth and library-specific peak calling can affect the
+comparison. The 80% reciprocal endpoint match is a coordinate sensitivity
+check. Only 13 of the 39,781 endpoint matches have identical native boundaries.
+
+Start with the two original whole-skin input folders and the frozen release
+inputs above. Use a new output directory for each run. Keep the candidate
+matrices and all derived results outside the web root and Git.
+
+```sh
+set -eu
+export VECLIB_MAXIMUM_THREADS=1 OPENBLAS_NUM_THREADS=1 OMP_NUM_THREADS=1
+for group in Fibroblast Keratinocyte; do
+    for donor in HC2 HC3; do
+        dest="$OUT/$group/$donor"
+        python3 downstream/cicero_hc_inputs.py "$WORK" "$WORK/catalog.json" "$donor" "$dest" --population "$group"
+        shasum -a 256 "$dest/receipt.json" > "$dest/receipt.sha256"
+    done
+done
+python3 downstream/cicero_population_verify.py "$WORK" "$OUT"
+for group in Fibroblast Keratinocyte; do
+    pair="$OUT/$group"
+    for donor in HC2 HC3; do
+        dest="$pair/$donor"
+        pin=$(cut -d' ' -f1 "$dest/receipt.sha256")
+        /usr/local/bin/Rscript --vanilla downstream/cicero_offline.R run "$dest/receipt.json" "$pin" "$dest/candidate.rds" --indexed
+        shasum -a 256 "$dest/candidate.rds" > "$dest/candidate.sha256"
+        /usr/local/bin/Rscript --vanilla downstream/cicero_hc_verify.R "$dest/candidate.rds" "$(cut -d' ' -f1 "$dest/candidate.sha256")"
+    done
+    /usr/local/bin/Rscript --vanilla downstream/cicero_hc_readback.R \
+        "$pair/HC2/candidate.rds" "$(cut -d' ' -f1 "$pair/HC2/candidate.sha256")" \
+        "$pair/HC3/candidate.rds" "$(cut -d' ' -f1 "$pair/HC3/candidate.sha256")" "$pair/sensitivity" "$group"
+done
+```
+
+The independent input check reconstructs each ordered cell subset from the
+paired annotation records and the pinned whole-skin parent. It checks all
+insertions, peak coordinates, cell identities and metadata, peak support and
+the order and scaling of the 29 coordinate columns. The comparison checks the
+requested population and its frozen protocol on both sides. Mixed-group and
+whole-skin versus subgroup comparisons are rejected.
+
+### Verification on 15 December 2026
+
+All four models reached 100 successful calibration samples. The input readback
+confirmed all 4,730 selected nuclei and their complete count rows. Tests rejected
+a changed insertion even after the local checksum was updated, a substituted
+group label and an incorrect population in the comparison command. Running the
+original whole-skin comparison reproduced its original receipt byte for byte.
+
+| Provisional group | HC2 nuclei | HC3 nuclei | HC2 supported peaks | HC3 supported peaks | Upstream windows checked | Pairs checked |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: |
+| Fibroblast | 1,729 | 1,029 | 32,139 | 5,472 | 99 | 3,583 |
+| Keratinocyte | 951 | 1,021 | 5,512 | 3,749 | 58 | 241 |
+
+The first 10 Mb of chr1, chr3 and chr8 contributed 3,824 pairs in these upstream
+checks. All finite scores agreed exactly, and 101 unscored entries agreed.
+An independent interval sweep reproduced all 39,781 matches and a separate
+classifier reproduced the disposition of every HC2 pair with an absolute score
+of at least 0.1.
+
+| Provisional group | HC2 pairs | Unmapped endpoint | Unscored in HC3 | Below threshold | Same sign at threshold | Opposite sign at threshold |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: |
+| Fibroblast | 4,976 | 1,753 | 2,361 | 779 | 63 | 20 |
+| Keratinocyte | 599 | 26 | 355 | 195 | 17 | 6 |
+
+Both groups have substantial missing support. Independent donor validation on
+a common feature axis with reviewed labels and comparable depth remains open.
+All four candidates remain on scientific HOLD.

@@ -1,0 +1,10 @@
+{
+  "study": "GSE312129",
+  "groups": ["Fibroblast", "Keratinocyte"],
+  "evidence": "paired_RNA_candidate",
+  "selection": "Use the frozen final_cells external_label and external_source after the native singlet and depth checks. Include the two named candidate groups with at least 500 eligible cells in each of HC2 and HC3. Omit unresolved, fallback and other labels. Keep donor-specific native peaks and insertion counts. Recalculate support, LSI and models for every group and donor.",
+  "purpose": "Exploratory cell-composition sensitivity on provisional paired RNA labels. Independent fits only. No cross-donor pooling, confirmed cell identities, replication claim or distribution. Internal HOLD.",
+  "calibration": "Allow 10000 sampled windows to obtain the original 100 successful fits on the smaller within-group peak sets. Keep all minimums and the seed fixed. Report failures without relaxing the minimum.",
+  "max_sample_windows": 10000,
+  "parent_protocol": "4c71a7daaeb046da35beeb043b7511a963f8a86779e5da75431942bc9b075d3b"
+}

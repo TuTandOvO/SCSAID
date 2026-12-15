@@ -7,10 +7,20 @@ import h5py
 import numpy as np
 from scipy import sparse
 
-from downstream.cicero_hc_inputs import coordinates, matrix, verify_source
+from downstream.cicero_hc_inputs import coordinates, matrix, population_mask, verify_source
 
 
 class InputTests(unittest.TestCase):
+    def test_candidate_population(self):
+        design = dict(groups=["Fibroblast", "Keratinocyte"], evidence="paired_RNA_candidate")
+        rows = [dict(external_label=name, external_source=src, preferred_label="Fibroblast")
+                for name, src in [("unresolved", design["evidence"]), ("Fibroblast", "transfer"),
+                                  ("Keratinocyte", design["evidence"]), ("Fibroblast", design["evidence"])]]
+        np.testing.assert_array_equal(population_mask(rows, "Fibroblast", design), [0, 0, 0, 1])
+        np.testing.assert_array_equal(population_mask(rows, "Keratinocyte", design), [0, 0, 1, 0])
+        with self.assertRaises(ValueError):
+            population_mask(rows, "unresolved", design)
+
     def setUp(self):
         work = tempfile.TemporaryDirectory()
         self.addCleanup(work.cleanup)

@@ -16,6 +16,7 @@ from sklearn.feature_extraction.text import TfidfTransformer
 
 MANIFEST = "b93e9be922f7344cddf122bd05e73cf9103a4b7de1cd0fc62bae329b4486c855"
 PROTOCOL = "4c71a7daaeb046da35beeb043b7511a963f8a86779e5da75431942bc9b075d3b"
+POPULATIONS = "188473e1aea8957967f6ffdecc81280d58789caf4d42b313250fa5b8d661351d"
 SOURCE = {
     "HC2": ("GSM9338165", "92d835a666abbd0108e51b316e40085cf30c7b32bb81b4dd467259f954d8e0b5"),
     "HC3": ("GSM9338167", "7b4ac1be39664b6b27e5e339c027a015dd5a61868b8ffa799a716a0143a4767f"),
@@ -103,7 +104,13 @@ def coordinates(counts, params):
     return support, int(eligible.sum()), (u - u.mean(0)) / u.std(0)
 
 
-def run(root, catalog, donor, out):
+def population_mask(rows, population, design):
+    require(population in design["groups"], "Unknown candidate population")
+    return np.asarray([row["external_source"] == design["evidence"] and
+                       row["external_label"] == population for row in rows], dtype=bool)
+
+
+def run(root, catalog, donor, out, population=None):
     gsm, geo_pin = SOURCE[donor]
     manifest = root / "atac.json"
     protocol = Path(__file__).with_name("cicero_hc_protocol.json")
@@ -159,6 +166,23 @@ def run(root, catalog, donor, out):
     print(gsm, stats, flush=True)
     primary = np.array([c in genome["chromosomes"] for c, a, b in coords])
     x = x[:, primary]
+    details = {}
+    if population is not None:
+        stratification = Path(__file__).with_name("cicero_populations.json")
+        require(digest(stratification) == POPULATIONS, "Population protocol drift")
+        design = json.loads(stratification.read_text())
+        require(design["parent_protocol"] == PROTOCOL and design["study"] == "GSE312129",
+                "Wrong population protocol")
+        mask = population_mask(rows, population, design)
+        require(mask.sum() >= params["min_cells"], "Insufficient group support")
+        x, cells = x[mask], cells[mask]
+        stats.update(candidate_group_cells=len(cells))
+        params["max_sample_windows"] = design["max_sample_windows"]
+        selection["purpose"] = design["purpose"]
+        selection["features"] += " " + design["selection"]
+        details = dict(candidate_group=population, label_evidence=design["evidence"],
+                       population_protocol_sha256=POPULATIONS, scientific_status="HOLD",
+                       release_eligible=False)
     keep, eligible, lsi = coordinates(x, params)
     x = x[keep]
     cells = cells[keep]
@@ -189,7 +213,7 @@ def run(root, catalog, donor, out):
                    source_hashes={**expected, geo.name:geo_pin}, protocol_sha256=PROTOCOL, stats=stats,
                    software=dict(numpy=np.__version__, scipy=scipy.__version__, sklearn=sklearn.__version__),
                    parameters=params, files=axes, donors=[dict(donor_id=donor, library_id=gsm,
-                   partition="independent", files=files)])
+                   partition="independent", files=files)], **details)
     file = out / "receipt.json"
     file.write_text(json.dumps(receipt, indent=2, sort_keys=True)+"\n")
     print(stats, digest(file))
@@ -201,5 +225,7 @@ if __name__ == "__main__":
     parser.add_argument("catalog", type=Path)
     parser.add_argument("donor", choices=SOURCE)
     parser.add_argument("output", type=Path)
+    parser.add_argument("--population", choices=["Fibroblast", "Keratinocyte"],
+                        help="Restrict to an exploratory paired RNA label within this donor")
     args = parser.parse_args()
-    run(args.root, args.catalog, args.donor, args.output)
+    run(args.root, args.catalog, args.donor, args.output, args.population)

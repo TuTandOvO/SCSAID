@@ -47,3 +47,19 @@ for (direction in c(1, -1)) {
             identical(full$coaccess, grouped$coaccess[match(key(full), key(grouped))]))
 }
 cat("PASS chromosome batches preserve repeated edges and score conflicts.\n")
+
+# Prevent mixed groups, fallback labels and whole-skin comparisons by mistake.
+group_plan <- list(candidate_group = "Fibroblast", population_protocol_sha256 = "test",
+                   label_evidence = "paired_RNA_candidate", purpose = "internal test")
+group_receipt <- c(group_plan, list(scientific_status = "HOLD", release_eligible = FALSE,
+                   partition_provenance = "internal test", stats = list(candidate_group_cells = 15, modeled_cells = 14)))
+validate_group(group_receipt, group_plan)
+validate_group(list(), list())
+for (change in list(list(candidate_group = "Keratinocyte"), list(population_protocol_sha256 = "changed"),
+                    list(label_evidence = "fallback"), list(release_eligible = TRUE))) {
+  wrong <- utils::modifyList(group_receipt, change)
+  stopifnot(inherits(try(validate_group(wrong, group_plan), silent = TRUE), "try-error"))
+}
+stopifnot(inherits(try(validate_group(group_receipt, list()), silent = TRUE), "try-error"),
+          inherits(try(validate_group(list(), group_plan), silent = TRUE), "try-error"))
+cat("PASS population and whole-skin separation, evidence and hold checks.\n")
