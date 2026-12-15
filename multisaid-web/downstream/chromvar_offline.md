@@ -181,3 +181,14 @@ assigns temporary cell identifiers. It checks all scores, including
 missing values, against the saved native result with absolute tolerance
 1e-8. Temporary files remain outside the website. Run the independent
 native replay first to verify the motif and background inputs themselves.
+
+### SSc2 numerical replay on 16 December 2026
+
+The complete second donor archive matched the retained matrix over
+3,608 cells and 67,804 peaks. Native replay recovered 3,244,500 background
+indices and 66,122,910 peak–motif entries. The JavaScript library check
+above compared 1,019 motifs over 64,890 eligible peaks with native R.
+All 3,676,552 cell–motif combinations agreed within 1e-8, including
+205 missing values. Maximum absolute errors were below 5.06e-12 for
+Z-scores and 1.46e-14 for deviations. Sample-specific outputs remain on
+HOLD pending scientific review.

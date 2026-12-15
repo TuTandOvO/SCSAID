@@ -388,3 +388,17 @@ The SSc1 whole-genome check matched 2,058 successful upstream windows
 and all 6,714 unordered pairs, including 65 unscored pairs. The maximum
 absolute difference in the scored pairs was zero. This checks the indexed
 window implementation at the fitted penalty on this input only.
+
+### Second shared-axis replay on 16 December 2026
+
+For SSc2 the two counting implementations agreed across 3,608 retained
+cells, 1,059,763 elements, 13,480,928 nonzero entries and 21,903,703
+insertions. The full-depth fit used 648 provisional keratinocytes and
+2,123 supported elements. The whole-genome verification matched all 935
+successful upstream windows and 1,388 pairs with maximum error zero.
+
+At 1,000 insertions per cell, only three and one elements met the support
+threshold in the respective runs. This left 498 and 597 cells without
+support. Both reduced-depth fits failed preflight. Shared coordinates
+permit comparison, but the two full-depth fits cannot establish depth
+robustness. Keep the outputs on HOLD.

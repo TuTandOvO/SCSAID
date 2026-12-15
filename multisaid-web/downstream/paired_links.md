@@ -203,3 +203,42 @@ node tools/check_atac_panel_counts.cjs cache
 The browser checks require playwright-core and CHROME_PATH. Staging
 also simulates a damaged file, HTTP failure and delayed cancellation.
 The browser checks the SHA-256 digest of the counts before display.
+
+### Reconstruct the 637 published paired observations per donor
+
+Use a private directory with restrictive permissions. This check compares
+all 637 whole-library totals with the reviewer and all 357 paired pilot
+observations with their archived values. The other 280 paired observations
+per donor have no public donor-level baseline. Keep the records private.
+
+The fragment route rebuilds the cell-by-element matrix temporarily, then
+uses the [independent counter](cicero_offline.md#rebuild-and-verify-the-shared-regulatory-element-matrix)
+on the original file before selecting the RNA-qualified cells. Supply
+the SHA-256 of the trusted compiled counter. A previously verified SSc1
+or SSc2 matrix can instead be reused by replacing all three fragment
+options with `--verified "$MATRIX_DIR" --receipt-pin "$VERIFIED_JSON_SHA256"`.
+
+```sh
+umask 077
+python3 paired_panel_replay.py donor "$REFERENCE" "$RNA_PROOF" "$NATIVE" "$PILOT" \
+  "$PANEL/atac.json" "$INTERVAL_PAGES" "$PRIVATE/$GSM.json" "$GSM" \
+  --fragments "$GZIP" --counter "$COUNTER" --binary-pin "$COUNTER_SHA256"
+python3 paired_panel_replay.py panel "$PILOT" "$PANEL/atac.json" \
+  "$PRIVATE/manifest.json" "$MANIFEST_SHA256"
+```
+
+Each interval file contains the original list of single-library pages for
+one gene. The manifest maps all 14 GEX accessions to private record SHA-256
+values recorded during reconstruction. The second command requires the
+complete cohort. It reconstructs centered ranks, 9,999 permutations,
+leave-one-out extrema and BH adjustment over the 637 published pairs.
+It cannot establish completeness of the original candidate selection,
+causality or independent replication.
+
+SSc1 and SSc2 passed the whole-library and pilot comparisons. A fresh
+SSc2 fragment run reproduced all 637 paired counts and eight RNA totals
+from the independently verified matrix. The statistic check applied to
+the original 357-test family matched its raw and adjusted p-values exactly
+and all 4,998 leave-one-out fits within 1e-12 for the reported extrema.
+Full cohort verification of the expanded panel remains
+open. Scientific status stays on HOLD.
