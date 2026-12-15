@@ -762,6 +762,40 @@
     }
 
 
+    // Summarize one motif at a time so memory use stays bounded by the cell count.
+    async function rankMotifs(library, signal, update, score=motifScores) {
+        const ranked=[];
+        let last=performance.now();
+        for (let i=0;i<library.motifs.length;i++) {
+            signal.throwIfAborted();
+            const yieldControl=async()=>{
+                await update(i);
+                signal.throwIfAborted();
+                last=performance.now();
+            };
+            const rows=await score(library,i,signal,yieldControl);
+            let n=0,mean=0,m2=0;
+            for (const {z} of rows) {
+                if (z===null) continue;
+                const delta=z-mean;
+                mean+=delta/++n;
+                m2+=delta*(z-mean);
+            }
+            ranked.push({index:i,name:library.motifs[i],hits:library.hits[i].length,
+                n,missing:rows.length-n,mean:n?mean:null,sd:n>1?Math.sqrt(m2/(n-1)):null});
+            if (performance.now()-last>25) await yieldControl();
+        }
+        signal.throwIfAborted();
+        ranked.sort((a,b)=>(b.sd??-1)-(a.sd??-1)||a.index-b.index);
+        let rank=null;
+        for (let j=0;j<ranked.length;j++) {
+            const item=ranked[j];
+            if (item.sd!==null && item.sd!==ranked[j-1]?.sd) rank=j+1;
+            item.rank=item.sd===null?null:rank;
+        }
+        return ranked;
+    }
+
     function motifExample() {
         // Fixed artificial counts, incidence and draws for learning the file format.
         const cells=Array.from({length:36},(_,j)=>'Cell'+String(j+1).padStart(2,'0'));
@@ -858,6 +892,106 @@ write_motif_input <- function(counts, matches, background, path) {
         const selection=controls(),motifs=node('select'),results=node('div');
         selection.append(field('Motif',motifs));
         selection.hidden=results.hidden=true;
+        const rankButton=button('Rank all motifs'),rankProgress=node('progress'),rankStatus=status('');
+        const ranking=node('section',null,'motif-ranking'),rankList=node('div');
+        const rankTools=controls(),find=node('input'),exportRanks=button('Export all motifs');
+        const back=button('Previous motifs'),more=button('Next motifs'),rankPage=status(''),pages=controls();
+        rankProgress.setAttribute('aria-label','Motifs processed');
+        rankProgress.hidden=ranking.hidden=true;
+        selection.append(rankButton);
+        find.type='search';find.maxLength=150;find.placeholder='Motif ID';
+        rankTools.append(field('Find motif',find),exportRanks);
+        pages.append(back,more,rankPage);
+        ranking.setAttribute('aria-label','Motif variability');
+        ranking.append(node('h4','Motif variability'),
+            note('Ranked by the sample standard deviation of Z-scores across scored cells. Larger values indicate more variation within this library. At least two scored cells are needed. Choose a motif to see its cells below.'),
+            rankTools,rankList,pages);
+        let batch,ranked=[],start=0;
+        function resetRanks() {
+            batch?.abort();batch=null;ranked=[];start=0;
+            rankStatus.textContent=find.value='';
+            rankProgress.hidden=ranking.hidden=true;
+            rankList.replaceChildren();rankButton.textContent='Rank all motifs';
+        }
+        function renderRanks() {
+            const term=find.value.trim().toLowerCase();
+            const filtered=ranked.filter(r=>r.name.toLowerCase().includes(term));
+            const max=ranked[0]?.sd||1;
+            rankList.replaceChildren();
+            for (const row of filtered.slice(start,start+8)) {
+                const item=button('');
+                item.className='motif-rank';
+                item.setAttribute('aria-pressed',String(motifs.selectedIndex===row.index));
+                const title=node('span',row.name),value=node('span',row.sd===null?'SD unavailable':'SD '+row.sd.toPrecision(4));
+                const track=node('span',null,'motif-track'),bar=node('span');
+                bar.style.width=100*(row.sd??0)/max+'%';
+                track.append(bar);
+                item.append(node('span',row.rank===null?'—':'#'+row.rank),title,value,track,
+                    node('span',row.n+' of '+library.cells.length+' cells'));
+                item.onclick=()=>{
+                    motifs.selectedIndex=row.index;
+                    motifs.dispatchEvent(new Event('change'));
+                };
+                rankList.append(item);
+            }
+            back.disabled=!start;more.disabled=start+8>=filtered.length;
+            rankPage.textContent=filtered.length?(start+1)+'–'+Math.min(start+8,filtered.length)+' of '+filtered.length+' motifs':'No matching motifs.';
+        }
+        find.oninput=()=>{start=0;renderRanks();};
+        back.onclick=()=>{start-=8;renderRanks();};
+        more.onclick=()=>{start+=8;renderRanks();};
+        rankButton.onclick=async()=>{
+            if (ranked.length) {
+                ranking.hidden=!ranking.hidden;
+                rankButton.textContent=ranking.hidden?'Show ranking':'Hide ranking';
+                return;
+            }
+            if (batch) {
+                batch.abort();
+                rankStatus.textContent='Ranking cancelled. Your cell results are still available.';
+                return;
+            }
+            const current=batch=new AbortController(),active=current.signal;
+            const finish=window.MultiSAIDLoading?.start('Ranking motif variability…',{signal:active});
+            rankButton.textContent='Cancel ranking';
+            rankProgress.max=library.motifs.length;rankProgress.value=0;rankProgress.hidden=false;
+            rankStatus.textContent='Calculating variability across all cells…';
+            const update=i=>new Promise(resolve=>{
+                rankProgress.value=i;
+                setTimeout(resolve,0);
+            });
+            try {
+                await update(0);
+                active.throwIfAborted();
+                const complete=await rankMotifs(library,active,update);
+                active.throwIfAborted();
+                ranked=complete;
+                renderRanks();
+                ranking.hidden=false;
+                rankStatus.textContent=ranked.filter(r=>r.sd!==null).length+' of '+ranked.length+' motifs ranked.';
+            } catch (e) {
+                if (!active.aborted) rankStatus.textContent='Ranking failed. '+e.message;
+            } finally {
+                if (batch===current) {
+                    batch=null;rankProgress.hidden=true;
+                    rankButton.textContent=ranked.length?'Hide ranking':'Rank all motifs';
+                }
+                finish?.();
+            }
+        };
+        exportRanks.onclick=async()=>{
+            if (!ranked.length) return;
+            const snapshot=ranked;
+            const finish=window.MultiSAIDLoading?.start('Preparing motif ranking…');
+            try {
+                await new Promise(resolve=>setTimeout(resolve,0));
+                if (ranked!==snapshot) return;
+                const text=['source\tmotif\trank\tvariability_sd_z\tmean_z\tscored_cells\tunscored_cells\tmatching_peaks\tbackground_draws'];
+                for (const r of ranked) text.push([origin,r.name,r.rank,r.sd,r.mean,r.n,r.missing,r.hits,library.draws]
+                    .map(v=>v===null?'NA':v).join('\t'));
+                save('chromvar-variability-'+origin+'.tsv',text.join('\n')+'\n');
+            } finally {finish?.();}
+        };
         const summary=note(''),plot=node('figure',null,'motif-distribution'),filters=controls();
         const query=node('input');query.type='search';query.placeholder='Cell ID';query.maxLength=150;
         const view=node('select');
@@ -875,11 +1009,12 @@ write_motif_input <- function(counts, matches, background, path) {
         card.append(node('h3','Calculate motif deviations'),
             note('Measure how accessible motif-bearing peaks are in each cell, relative to matched backgrounds. This measures accessibility and cannot establish transcription factor binding.'),
             note('Your library stays on this device. No data from the displayed sample enter the calculation.'),
-            source,help,progress,message,selection,results);
+            source,help,progress,message,selection,rankProgress,rankStatus,ranking,results);
         host.append(card);
 
         let task, library, rows=[], visible=[], offset=0, origin='', resultName='';
         function reset() {
+            resetRanks();
             task?.abort();task=null;library=null;rows=[];visible=[];offset=0;origin='';resultName='';
             progress.hidden=selection.hidden=results.hidden=true;
             query.value='';view.value='all';order.value='input';
@@ -1004,7 +1139,11 @@ write_motif_input <- function(counts, matches, background, path) {
             if (!input.files[0]) {reset();message.textContent='Choose a fragment library TSV first.';return;}
             calculate(input.files[0]);
         };
-        motifs.onchange=()=>calculate();
+        motifs.onchange=()=>{
+            for (const item of rankList.children)
+                item.setAttribute('aria-pressed',String(item.children[1].textContent===library.motifs[motifs.selectedIndex]));
+            calculate();
+        };
         demo.onclick=()=>calculate(new Blob([motifExample()]),true);
         clear.onclick=()=>{reset();input.value='';message.textContent='Library and results cleared.';};
         signal.addEventListener('abort',reset,{once:true});

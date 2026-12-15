@@ -9,8 +9,8 @@ const root=path.resolve(__dirname,'..');
 const src=fs.readFileSync(path.join(root,'shared_web/assets/atac-samples.js'),'utf8');
 const start=src.indexOf('async function readMotifLibrary('), end=src.indexOf('function motifCalculator(');
 assert(start>0 && end>start);
-const {readMotifLibrary,motifScores,motifWriter}=Function(src.slice(start,end)+
-    ';return {readMotifLibrary,motifScores,motifWriter};')();
+const {readMotifLibrary,motifScores,motifWriter,rankMotifs}=Function(src.slice(start,end)+
+    ';return {readMotifLibrary,motifScores,motifWriter,rankMotifs};')();
 
 async function run(tmp) {
     const file=name=>path.join(tmp,name);
@@ -31,6 +31,8 @@ stopifnot(identical(x$provenance$receipt_sha256,args[4]),identical(p$receipt,x$p
           identical(colnames(matches),rownames(x$z_scores)),identical(dimnames(x$deviations),dimnames(x$z_scores)))
 colnames(m) <- paste0("C",seq_len(ncol(m)))
 write_motif_input(m,matches,x$background_indices,file.path(args[2],"counts.tsv"))
+writeBin(apply(x$z_scores,1,sd,na.rm=TRUE),file.path(args[2],"sd"),endian="little")
+writeBin(rowMeans(x$z_scores,na.rm=TRUE),file.path(args[2],"mean"),endian="little")
 for (name in c("deviations","z_scores"))
   writeBin(as.numeric(t(x[[name]])),file.path(args[2],name),endian="little")
 `,{flag:'wx'});
@@ -47,8 +49,8 @@ for (name in c("deviations","z_scores"))
         return Math.abs(v-expected);
     };
     let i=0,dz=0,dd=0,finite=0;
-    for(let m=0;m<library.motifs.length;m++) {
-        const rows=await motifScores(library,m,signal,async()=>{});
+    const ranked=await rankMotifs(library,signal,async()=>{},async(...params)=>{
+        const m=params[1], rows=await motifScores(...params);
         for (const row of rows) {
             dz=Math.max(dz,compare(row.z,z.readDoubleLE(i*8)));
             dd=Math.max(dd,compare(row.deviation,d.readDoubleLE(i*8)));
@@ -57,7 +59,22 @@ for (name in c("deviations","z_scores"))
         }
         assert(dz<=1e-8 && dd<=1e-8);
         if ((m+1)%100===0) console.log('Verified',m+1,'motifs',i,'pairs');
+        return rows;
+    });
+    const sd=fs.readFileSync(file('sd')),mean=fs.readFileSync(file('mean'));
+    assert.equal(ranked.length,sd.length/8);
+    assert.equal(new Set(ranked.map(r=>r.index)).size,library.motifs.length);
+    let maxError=0,previous=Infinity;
+    for (const r of ranked) {
+        const expected=sd.readDoubleLE(r.index*8);
+        maxError=Math.max(maxError,compare(r.sd,expected),compare(r.mean,mean.readDoubleLE(r.index*8)));
+        assert((r.sd??-1)<=previous);
+        previous=r.sd??-1;
+        assert.equal(r.n+r.missing,library.cells.length);
     }
+    assert(maxError<1e-8);
+    assert.equal(ranked.reduce((a,r)=>a+r.n,0),finite);
+    console.log('PASS',ranked.length,'motif summaries, maximum mean and SD error',maxError);
     assert(i*8===z.length && finite>0);
     console.log('PASS',i,'pairs,',finite,'finite Z-scores, maximum errors',dz,dd);
 }

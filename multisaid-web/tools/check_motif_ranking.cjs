@@ -1,0 +1,42 @@
+// Run with node --test tools/check_motif_ranking.cjs. No input data or R packages required.
+'use strict';
+const {test}=require('node:test');
+const assert=require('node:assert/strict');
+const fs=require('node:fs'),path=require('node:path');
+const code=fs.readFileSync(path.join(__dirname,'../shared_web/assets/atac-samples.js'),'utf8');
+const begin=code.indexOf('async function rankMotifs('),end=code.indexOf('function motifExample(');
+assert(begin>0 && end>begin);
+const rank=Function(code.slice(begin,end)+';return rankMotifs;')();
+const library={motifs:['unscored','constant','one','first','second','smaller'],
+    hits:Array.from({length:6},()=>[0,1])};
+const values=[[null,null,null],[1,1,1],[null,2,null],[1,3,5],[5,3,1],[1,null,3]];
+const score=async(_,i)=>values[i].map(z=>({z}));
+test('zero variability is ranked, undefined variability is retained, exact ties share rank',async()=>{
+    const out=await rank(library,new AbortController().signal,async()=>{},score);
+    assert.deepEqual(out.map(r=>[r.name,r.rank,r.sd,r.mean,r.n,r.missing]),[
+        ['first',1,2,3,3,0],['second',1,2,3,3,0],['smaller',3,Math.SQRT2,2,2,1],
+        ['constant',4,0,1,3,0],['unscored',null,null,null,0,3],['one',null,null,2,1,2]
+    ]);
+});
+test('abort while yielding between draws stops the batch without returning partial ranks',async()=>{
+    const task=new AbortController(),seen=[];
+    await assert.rejects(rank(library,task.signal,async i=>{if (i===2) task.abort();},async(lib,i,signal,pause)=>{
+        seen.push(i);
+        if (i===2) await pause();
+        return score(lib,i);
+    }),{name:'AbortError'});
+    assert.deepEqual(seen,[0,1,2]);
+});
+test('the last result cannot escape after cancellation',async()=>{
+    const task=new AbortController();
+    await assert.rejects(rank(library,task.signal,async()=>{},async(lib,i)=>{
+        if (i===5) task.abort();
+        return score(lib,i);
+    }),{name:'AbortError'});
+});
+test('a failed motif rejects the entire batch',async()=>{
+    await assert.rejects(rank(library,new AbortController().signal,async()=>{},async(lib,i)=>{
+        if (i===1) throw Error('unavailable');
+        return score(lib,i);
+    }),/unavailable/);
+});

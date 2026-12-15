@@ -126,6 +126,17 @@ library in R** and download the example TSV and R helper. The displayed
 sample supplies no data to this tool. Files and calculations stay in the
 browser tab.
 
+After loading a library, choose **Rank all motifs**. The viewer calculates
+the sample standard deviation of each motif's Z-scores over scored cells,
+as in the variability column of chromVAR's computeVariability. A motif
+with fewer than two scored cells has no rank. Exact ties share a rank
+and keep file order. The search box filters the displayed ranking.
+**Export all motifs** includes every row, with mean Z, scored and missing
+counts, matching peaks and draw count. Select any motif for its histogram
+and per-cell results. Cancelling the ranking preserves the individual
+motif view. Variability describes one library. Neither significance
+tests nor bootstrap intervals are computed here.
+
 The helper takes one filtered library with counts of assigned fragments
 (peaks by cells), a binary motif incidence matrix (peaks by motifs), and the
 matched background indices produced for that exact peak order. Keep all
@@ -167,6 +178,9 @@ Matrix and BiocParallel. Pass a built web directory to test staging.
 The check compares the downloaded R helper to the tracked code before
 running it, round-trips the synthetic TSV, computes the native reference,
 and verifies exported scores, missing values and interactive controls.
+It compares the ranking against chromVAR 1.28.0 computeVariability with
+bootstrap intervals disabled. Use `node --test tools/check_motif_ranking.cjs`
+for ties, zero and undefined variability, cancellation and error handling.
 
 For an independently verified, checksum-pinned native run, check the
 browser calculation against every eligible motif and cell offline. Use
@@ -179,7 +193,8 @@ node tools/check_chromvar_library.cjs "$RECEIPT" "$RECEIPT_SHA256" "$CANDIDATE" 
 The test reopens the frozen counts, retains the original peak order, and
 assigns temporary cell identifiers. It checks all scores, including
 missing values, against the saved native result with absolute tolerance
-1e-8. Temporary files remain outside the website. Run the independent
+1e-8. It also compares the variability and mean of every motif against
+independent R calculations from the native score matrix. Temporary files remain outside the website. Run the independent
 native replay first to verify the motif and background inputs themselves.
 
 ### SSc2 numerical replay on 16 December 2026

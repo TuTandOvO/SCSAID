@@ -24,7 +24,7 @@ async function check(browser) {
     const loading=page.locator('.multisaid-loading');
     const rows=panel.locator('tbody tr');
     const files=panel.locator('input[type=file]');
-    const query=panel.locator('input[type=search]');
+    const query=panel.getByPlaceholder('Cell ID');
     const select=panel.locator('select');
     const message=panel.locator('[role=status]').first();
     const wait=async()=>loading.waitFor({state:'hidden'});
@@ -75,6 +75,80 @@ async function check(browser) {
             }
         });
     }
+    const expectedRanks=fs.readFileSync(ref+'.variability','utf8').trim().split('\n').slice(1).map(row=>{
+        const [name,sd,mean]=row.split('\t');
+        return {name,sd:Number(sd),mean:Number(mean)};
+    }).sort((a,b)=>b.sd-a.sd);
+    const ranking=panel.locator('.motif-ranking'),items=ranking.locator('.motif-rank');
+    const rank=btn('Rank all motifs');
+    async function rankNow() {
+        await rank.click();
+        await ranking.waitFor();
+        await wait();
+        assert(await btn('Hide ranking').evaluate(e=>document.activeElement===e));
+    }
+    const exportRanks=async()=>fs.readFileSync(await get('Export all motifs'),'utf8').trim()
+        .split('\n').slice(1).map(row=>row.split('\t'));
+    for (const width of [1440,390,320]) {
+        await page.setViewportSize({width,height:900});
+        await demo.click();await rows.first().waitFor();await wait();
+        await rankNow();
+        const data=await exportRanks();
+        assert.equal(data.length,3);
+        assert.equal(await items.count(),3);
+        for (let j=0;j<3;j++) {
+            const [source,name,order,sd,mean,n,missing,hits,draws]=data[j],expected=expectedRanks[j];
+            assert.deepEqual([source,name,+order,+n,+missing,+hits,+draws],
+                ['synthetic',expected.name,j+1,35,1,name==='Demo-C'?12:16,50]);
+            assert(Math.abs(sd-expected.sd)<1e-10 && Math.abs(mean-expected.mean)<1e-10);
+        }
+        const layout=await items.first().evaluate(el=>[document.documentElement.scrollWidth,
+            getComputedStyle(el).fontWeight,getComputedStyle(el).fontFamily,el.scrollWidth<=el.clientWidth]);
+        assert.deepEqual(layout.slice(0,2),[width,'200']);assert(layout[3]);assert.match(layout[2],/Inter Variable/);
+        await ranking.evaluate(el=>el.scrollIntoView({block:'center',behavior:'instant'}));
+        if (process.env.QA_DIR) await page.screenshot({path:path.join(process.env.QA_DIR,(stage?'stage':'live')+width+'.png')});
+        const chosen=items.nth(1);
+        await chosen.focus();await chosen.press('Enter');await wait();
+        assert(await chosen.evaluate(el=>el===document.activeElement && el.getAttribute('aria-pressed')==='true'));
+        verify(await result(),'synthetic',['Demo-A','Demo-B','Demo-C'].indexOf(data[1][1]));
+        await ranking.locator('input').fill('demo-b');
+        assert.equal(await items.count(),1);assert.deepEqual(await exportRanks(),data);
+        await ranking.locator('input').fill('missing');assert.equal(await items.count(),0);
+        await btn('Hide ranking').click();await btn('Show ranking').click();
+        await ranking.locator('input').fill('');assert.equal(await items.count(),3);
+        await btn('Clear').click();assert.equal(await items.count(),0);
+        console.log('PASS ranking vs native computeVariability at',width,layout);
+    }
+    // Identical incidences tie even across page boundaries.
+    const names=Array.from({length:17},(_,i)=>i===16?'X'.repeat(150):'T'+i);
+    const ties=text.replace(/^motifs\t.*$/m,'motifs\t'+names.join('\t'))
+        .replace(/^(\d+\tPeak\d+\t)([^\t]+)/gm,(_,prefix,s)=>prefix+
+            (s.split(',').includes('1')?names.map((_,i)=>i+1).join(','):'-'));
+    await put(ties);await run.click();await rows.first().waitFor();await wait();
+    await rankNow();
+    const tied=await exportRanks();
+    assert.deepEqual(tied.map(r=>r[1]),names);
+    assert(tied.every(r=>r[0]==='local'&&r[2]==='1'));
+    await btn('Next motifs').click();await btn('Next motifs').click();
+    assert.equal(await items.count(),1);
+    assert(await items.first().evaluate(el=>el.scrollWidth<=el.clientWidth && document.documentElement.scrollWidth===320));
+    await btn('Previous motifs').click();assert.equal(await items.count(),8);
+    await demo.click();await rows.first().waitFor();await wait();
+    // Cancel before the first scoring slice. Controls and single-motif results remain active.
+    await rank.focus();
+    assert(await rank.evaluate(button=>{
+        button.click();
+        const spinner=document.querySelector('.multisaid-loading'),r=spinner.getBoundingClientRect();
+        const visible=r.width>0 && Math.abs(r.x+r.width/2-innerWidth/2)<2&&Math.abs(r.y+r.height/2-innerHeight/2)<2;
+        const ok=button===document.activeElement && button.textContent==='Cancel ranking' &&
+            getComputedStyle(spinner).pointerEvents==='none';
+        button.click();
+        return ok && visible;
+    }));
+    await wait();await page.waitForTimeout(100);assert.equal(await items.count(),0);
+    verify(await result(),'synthetic',0);
+    await btn('Clear').click();
+    console.log('PASS tie order, long names, paging and cancellation');
     for (const width of [1440,390,320]) {
         await page.setViewportSize({width,height:900});
         await demo.click();
@@ -88,7 +162,7 @@ async function check(browser) {
         assert.deepEqual(layout.slice(1,3),['200','300']);
         assert.match(layout[3],/Inter Variable/);
         await panel.evaluate(el=>el.scrollIntoView({block:'start',behavior:'instant'}));
-        if(process.env.QA_DIR) await page.screenshot({path:path.join(process.env.QA_DIR,(stage?'stage':'live')+width+'.png')});
+        if(process.env.QA_DIR) await page.screenshot({path:path.join(process.env.QA_DIR,(stage?'stage':'live')+'-scores'+width+'.png')});
         for(let i=0;i<3;i++) {
             await select.first().selectOption(String(i));
             await wait();
@@ -126,6 +200,8 @@ async function check(browser) {
     }
     const constant='cells\tA\tB\nmotifs\tX\nindex\tpeak\tmotifs\tbackground\tfragments\n1\tP1\t1\t1,1\t1:2\n2\tP2\t1\t2,2\t2:2\n';
     await put(constant); await run.click();await rows.first().waitFor();await wait();
+    await rankNow();
+    assert.deepEqual(await exportRanks(),[['local','X','NA','NA','NA','0','2','2','2']]);
     const noVariation=await result();
     assert(noVariation.length===2 && noVariation.every(r=>r[5]==='NA'&&r[6]==='0'&&r[10]==='No background variation'));
     await page.evaluate(()=>{

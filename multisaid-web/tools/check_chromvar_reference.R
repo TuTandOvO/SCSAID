@@ -34,3 +34,6 @@ options(digits=17)
 write.table(data.frame(motif=rep(motifs,times=ncol(z)),cell=rep(cells,each=nrow(z)),
                        deviation=c(d),z=c(z)),args[3],sep="\t",quote=FALSE,row.names=FALSE)
 cat("PASS",as.character(packageVersion("chromVAR")),length(z),"native synthetic scores and R helper roundtrip\n")
+variability <- chromVAR::computeVariability(fit,bootstrap_error=FALSE)
+write.table(data.frame(motif=motifs,sd=variability$variability,mean=rowMeans(z,na.rm=TRUE)),
+            paste0(args[3],".variability"),sep="\t",quote=FALSE,row.names=FALSE)
