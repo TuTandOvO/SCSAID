@@ -117,3 +117,67 @@ across all 5,294 nuclei. The internal input receipt SHA-256 was
 The local candidate SHA-256 was
 `a4fca73c77cf41e747998fd18bb3e5b49573df8459cde298de87f1fe78024fdb`.
 No candidate score matrix is included in the public build.
+
+## Score a local library in the ATAC viewer
+
+Open [chromVAR Deviations](https://skin-multisaid.com/assays/accessibility/?dataset=human%3AGSE312129%3AGSM9338143#motif-deviations)
+under Local analysis. Select **Try synthetic example** or open **Prepare a
+library in R** and download the example TSV and R helper. The displayed
+sample supplies no data to this tool. Files and calculations stay in the
+browser tab.
+
+The helper takes one filtered library with counts of assigned fragments
+(peaks by cells), a binary motif incidence matrix (peaks by motifs), and the
+matched background indices produced for that exact peak order. Keep all
+eligible peaks, including peaks without motif matches. All cells and peaks
+must have positive depth. Remove motifs with fewer than two hits. For
+example, with the three inputs already prepared in R, use
+
+```r
+source("write_motif_input.R")
+write_motif_input(counts, matches, background, "library.tsv")
+```
+
+The first two tab-separated rows start with `cells` and `motifs` and name
+each axis. Each subsequent peak row after the column headings carries its
+one-based index, ID, comma-separated motif indices or `-`, comma-separated
+background peak indices in draw order, and comma-separated
+`cell_index:count` entries sorted by increasing cell index. All indices
+start at one. The helper preserves repeated draws. Identifiers must begin
+with an ASCII letter or digit and contain at most 150 characters. Letters,
+digits, dots, underscores, colons, plus signs and hyphens are allowed.
+
+For each selected motif the browser computes the expected count per cell as
+cell depth times the fraction of all fragments assigned to matched peaks.
+It calculates observed over expected minus one for the motif and each
+background draw, counting repeated indices with their full multiplicity.
+The corrected deviation subtracts the mean background value. The Z-score
+uses the sample standard deviation across draws. Below one expected
+assignment, both scores are missing. Without background variation, Z is
+missing and the deviation is retained. The histogram includes all scored
+cells. Table filters and sort order apply to the TSV export.
+
+The tool relies on the supplied motif scans and matched backgrounds. It
+cannot audit their biological provenance, infer occupancy, or test a
+donor-level contrast. All native pilot results remain on scientific HOLD.
+
+Run `node tools/check_atac_chromvar.cjs` from `multisaid-web` with
+`CHROME_PATH`, `playwright-core`, and native `Rscript` with chromVAR,
+Matrix and BiocParallel. Pass a built web directory to test staging.
+The check compares the downloaded R helper to the tracked code before
+running it, round-trips the synthetic TSV, computes the native reference,
+and verifies exported scores, missing values and interactive controls.
+
+For an independently verified, checksum-pinned native run, check the
+browser calculation against every eligible motif and cell offline. Use
+Node 22+ and the same native R packages as the pilot.
+
+```sh
+node tools/check_chromvar_library.cjs "$RECEIPT" "$RECEIPT_SHA256" "$CANDIDATE" "$CANDIDATE_SHA256"
+```
+
+The test reopens the frozen counts, retains the original peak order, and
+assigns temporary cell identifiers. It checks all scores, including
+missing values, against the saved native result with absolute tolerance
+1e-8. Temporary files remain outside the website. Run the independent
+native replay first to verify the motif and background inputs themselves.

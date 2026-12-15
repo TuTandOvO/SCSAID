@@ -107,3 +107,15 @@
     .atac-cicero .atac-controls label { width:100%; }
     .atac-cicero .atac-controls :is(input,select) { font-size:16px; max-width:100%; }
 }
+
+.atac-motif-local [hidden] { display:none !important; }
+.atac-motif-local :is(p,select) { overflow-wrap:anywhere; }
+.atac-motif-local progress { width:100%; height:6px; accent-color:#316a97; }
+.atac-motif-local .motif-distribution { margin:16px 0; padding:14px 18px; background:#f7fafb; color:#435260; font-size:14px; }
+.atac-motif-local .motif-bars { display:grid; grid-template-columns:repeat(24,minmax(0,1fr)); gap:2px; align-items:end; height:110px; margin:12px 0 4px; border-bottom:1px solid #b1c5d2; background:linear-gradient(to right,transparent calc(50% - .5px),#b1c5d2 calc(50% - .5px),#b1c5d2 calc(50% + .5px),transparent calc(50% + .5px)); }
+.atac-motif-local .motif-bars span { background:#447aa4; }
+.atac-motif-local .motif-bars span:nth-child(-n+12) { background:#8096a6; }
+.atac-motif-local .motif-axis { display:grid; grid-template-columns:1fr 1fr 1fr; font-size:13px; }
+.atac-motif-local .motif-axis span:nth-child(2) { text-align:center; }
+.atac-motif-local .motif-axis span:last-child { text-align:right; }
+.atac-motif-local .atac-controls select { min-width:130px; }

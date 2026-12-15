@@ -25,7 +25,8 @@
     const sectionGroups = downstream ? [
         ['Data exploration', nativeSections.filter(([id])=>!downstreamSectionIds.has(id))],
         ['Downstream analysis', nativeSections.filter(([id])=>downstreamSectionIds.has(id))],
-        ['Local analysis', [['coaccessibility','Cicero Comparison','regulatory-element']]]
+        ['Local analysis', [['coaccessibility','Cicero Comparison','regulatory-element'],
+            ['motif-deviations','chromVAR Deviations','differential-bars']]]
     ] : [['Analyses', nativeSections]];
     const sections = sectionGroups.flatMap(([,items])=>items);
     const api = '/api/inventory/atac/';
@@ -622,6 +623,391 @@
         signal.addEventListener('abort',reset,{once:true});
     }
 
+    // Local chromVAR scoring. Input contains counts and indices, never fitted scores.
+    async function readMotifLibrary(file, task, progress) {
+        if (file.size>256*1024*1024) throw Error('Use a TSV up to 256 MiB.');
+        const seen=new Set(), peaks=[];
+        let cells, motifs, hits, depths, total=0, draws=0, maxBackground=0, line=0, largest=0;
+        function names(fields, label, minimum, maximum) {
+            if (fields.shift()!==label || fields.length<minimum || fields.length>maximum ||
+                new Set(fields).size!==fields.length || fields.some(id=>!/^[a-zA-Z0-9][a-zA-Z0-9._:+-]{0,149}$/.test(id)))
+                throw Error('Check the '+label+' header and use unique identifiers.');
+            return fields;
+        }
+        function index(s, limit) {
+            const n=Number(s);
+            if (!/^[1-9][0-9]{0,9}$/.test(s) || n>limit) throw Error('Invalid index or count on line '+line+'.');
+            return n;
+        }
+        function add(row) {
+            const fields=row.split('\t');
+            line++;
+            if (line===1) {
+                cells=names(fields,'cells',2,20000);
+                depths=new Float64Array(cells.length);
+            } else if (line===2) {
+                motifs=names(fields,'motifs',1,5000);
+                hits=motifs.map(()=>[]);
+            } else if (line===3) {
+                if (row!=='index\tpeak\tmotifs\tbackground\tfragments') throw Error('Incorrect peak header.');
+            } else {
+                const [position,name,matched,indices,counts]=fields;
+                if (fields.length!==5 || peaks.length>=300000 || position!==String(peaks.length+1) ||
+                    !/^[a-zA-Z0-9][a-zA-Z0-9._:+-]{0,149}$/.test(name) || seen.has(name))
+                    throw Error('Check peak ID, row order and columns on line '+line+'.');
+                seen.add(name);
+                const order=indices.split(',');
+                if (!draws) draws=order.length;
+                if (draws<2 || draws>100 || draws!==order.length) throw Error('Use 2–100 background draws per peak and the same number throughout.');
+                const background=new Uint32Array(draws);
+                for (let i=0;i<draws;i++) {
+                    const n=index(order[i],300000);
+                    maxBackground=Math.max(maxBackground,n);
+                    background[i]=n-1;
+                }
+                if (matched!=='-') {
+                    for (const v of matched.split(',')) {
+                        const list=hits[index(v,motifs.length)-1];
+                        if (list[list.length-1]===peaks.length) throw Error('Duplicate motif on line '+line+'.');
+                        list.push(peaks.length);
+                    }
+                }
+                const entries=counts.split(',');
+                const sparse=new Uint32Array(entries.length*2);
+                let sum=0, last=0;
+                for (let j=0;j<entries.length;j++) {
+                    const pair=entries[j].split(':');
+                    if (pair.length!==2) throw Error('Invalid fragment entry on line '+line+'.');
+                    const id=index(pair[0],cells.length), count=index(pair[1],2147483647);
+                    if (id<=last) throw Error('Use increasing cell indices without duplicates on line '+line+'.');
+                    last=id;
+                    sparse[j*2]=id-1;
+                    sparse[j*2+1]=count;
+                    depths[id-1]+=count;
+                    sum+=count;
+                }
+                peaks.push({background,sparse,sum});
+                largest=Math.max(largest,sum);
+                total+=sum;
+            }
+        }
+        // Read bounded chunks so a full library can be parsed without a second copy of the table.
+        const chunk=512*1024;
+        const decoder=new TextDecoder('utf-8',{fatal:true});
+        let partial='';
+        for (let start=0;start<file.size;start+=chunk) {
+            task.throwIfAborted();
+            const block=await file.slice(start,start+chunk).arrayBuffer();
+            task.throwIfAborted();
+            const rows=(partial+decoder.decode(block,{stream:true})).split(/\r?\n/);
+            partial=rows.pop();
+            if (partial.length>4*1024*1024) throw Error('Line too long. Use the R helper to format the library.');
+            for (const row of rows) add(row);
+            progress(Math.min(file.size,start+chunk)/file.size);
+        }
+        partial+=decoder.decode();
+        if (partial) add(partial);
+        if (peaks.length<2 || maxBackground>peaks.length) throw Error('Missing peaks or a background index outside the peak table.');
+        if (depths.some(v=>v===0)) throw Error('Remove cells with no fragment assignments.');
+        if (hits.some(list=>list.length<2)) throw Error('Each motif needs at least two matching peaks.');
+        if (!Number.isSafeInteger(largest*peaks.length)) throw Error('Counts exceed the supported numerical range.');
+        return {cells,motifs,hits,peaks,depths,total,draws};
+    }
+
+    async function motifScores(library, motif, task, pause) {
+        const {peaks,hits,cells,draws,depths,total}=library;
+        const target=hits[motif], n=cells.length;
+        const observed=new Float64Array(n), mean=new Float64Array(n), m2=new Float64Array(n);
+        let expected, foreground, signal;
+        let tick=performance.now();
+        for (let d=0;d<=draws;d++) {
+            task.throwIfAborted();
+            observed.fill(0);
+            let pool=0;
+            for (let j=0;j<target.length;j++) {
+                // Repeated indices in a background draw must contribute with their multiplicity.
+                const hit=peaks[target[j]];
+                const p=d===0 ? hit : peaks[hit.background[d-1]];
+                pool+=p.sum;
+                const x=p.sparse;
+                for (let k=0;k<x.length;k+=2) observed[x[k]]+=x[k+1];
+                if (j%512===0 && performance.now()-tick>25) {
+                    await pause(d,draws);
+                    task.throwIfAborted();
+                    tick=performance.now();
+                }
+            }
+            if (d===0) {
+                expected=depths.map(depth=>depth*pool/total);
+                foreground=observed.slice();
+                signal=observed.map((v,i)=>v/expected[i]-1);
+            } else {
+                for (let i=0;i<n;i++) {
+                    const raw=observed[i]/(depths[i]*pool/total)-1;
+                    const delta=raw-mean[i];
+                    mean[i]+=delta/d;
+                    m2[i]+=delta*(raw-mean[i]);
+                }
+            }
+        }
+        return cells.map((cell,i)=>{
+            const deviation=expected[i]<1 ? null : signal[i]-mean[i];
+            const sd=Math.sqrt(m2[i]/(draws-1));
+            const z=deviation===null || !(sd>0) ? null : deviation/sd;
+            return {cell,depth:depths[i],observed:foreground[i],expected:expected[i],deviation,z,
+                reason:deviation===null?'Expected below 1':z===null?'No background variation':'Scored'};
+        });
+    }
+
+
+    function motifExample() {
+        // Fixed artificial counts, incidence and draws for learning the file format.
+        const cells=Array.from({length:36},(_,j)=>'Cell'+String(j+1).padStart(2,'0'));
+        const rows=['cells\t'+cells.join('\t'),'motifs\tDemo-A\tDemo-B\tDemo-C','index\tpeak\tmotifs\tbackground\tfragments'];
+        let seed=1771;
+        function draw(n) {
+            seed=(Math.imul(seed,1664525)+1013904223)>>>0;
+            return Math.floor(n*seed/4294967296);
+        }
+        for (let p=1;p<=64;p++) {
+            const fragments=[];
+            const hits=[p<=16?1:0,p>16&&p<=32?2:0,p%5===0?3:0].filter(Boolean);
+            for (let c=1;c<=36;c++) {
+                const n=c===36 ? Number(p===1) : draw(5)+(c<9&&p<=16?2:0)+(c>=18&&p>16&&p<=32?2:0);
+                if (n>0) fragments.push(c+':'+n);
+            }
+            const bg=Array.from({length:50},()=>draw(64)+1);
+            rows.push([p,'Peak'+p,hits.join(',')||'-',bg.join(','),fragments.join(',')].join('\t'));
+        }
+        return rows.join('\n')+'\n';
+    }
+
+    function motifWriter() {
+        return String.raw`# Run in R with Matrix installed. Use one QC-filtered library.
+# counts = peaks x cells, nonnegative fragment assignments
+# matches = peaks x motifs, logical or 0/1 incidence
+# background = peaks x draws from chromVAR::getBackgroundPeaks(counts)
+# All rows and background indices refer to the same ordered peak set.
+# Example: write_motif_input(counts, matches, background, "library.tsv")
+write_motif_input <- function(counts, matches, background, path) {
+  ids <- function(x) !is.null(x) && !anyNA(x) && !anyDuplicated(x) &&
+    all(grepl("^[a-zA-Z0-9][a-zA-Z0-9._:+-]{0,149}$", x))
+  n <- nrow(counts)
+  stopifnot(!file.exists(path), n >= 2, n <= 300000, ncol(counts) >= 2,
+            ncol(counts) <= 20000, ncol(matches) >= 1, ncol(matches) <= 5000,
+            ids(rownames(counts)), ids(colnames(counts)), ids(colnames(matches)),
+            identical(rownames(counts), rownames(matches)),
+            nrow(background) == n, ncol(background) >= 2, ncol(background) <= 100,
+            is.null(rownames(background)) || identical(rownames(counts), rownames(background)),
+            all(is.finite(background)), all(background == floor(background)),
+            all(background >= 1 & background <= n))
+  rows <- function(x) {
+    mat <- Matrix::Matrix(x, sparse = TRUE)
+    methods::as(Matrix::drop0(Matrix::t(mat) * 1.0), "dgCMatrix")
+  }
+  a <- rows(counts)
+  b <- rows(matches)
+  stopifnot(all(is.finite(a@x)), all(a@x == floor(a@x)), all(a@x > 0 & a@x <= 2147483647),
+            all(diff(a@p) > 0), all(Matrix::rowSums(a) > 0), all(b@x == 1),
+            all(Matrix::rowSums(b) >= 2), sum(a@x) <= 2^53 - 1)
+  f <- file(path, "wt")
+  on.exit(close(f))
+  emit <- function(...) writeLines(paste(..., sep = "\t"), f)
+  emit("cells", paste(colnames(counts), collapse = "\t"))
+  emit("motifs", paste(colnames(matches), collapse = "\t"))
+  emit("index", "peak", "motifs", "background", "fragments")
+  for (i in seq_len(n)) {
+    ix <- (a@p[i] + 1L):a@p[i+1L]
+    hits <- if (b@p[i] == b@p[i+1L]) "-" else
+      paste(b@i[(b@p[i]+1L):b@p[i+1L]] + 1L, collapse = ",")
+    emit(i, rownames(counts)[i], hits, paste(as.integer(background[i,]), collapse = ","),
+         paste(a@i[ix]+1L, as.integer(a@x[ix]), sep = ":", collapse = ","))
+  }
+  invisible(path)
+}
+`;
+    }
+
+    function motifCalculator(host) {
+        const card=node('article',null,'atac-card atac-cicero atac-motif-local');
+        const note=s=>node('p',s,'atac-note');
+        const controls=()=>node('div',null,'atac-controls');
+        const button=text=>{const b=node('button',text);b.type='button';return b;};
+        const field=(name,el)=>{const label=node('label',name);label.append(el);return label;};
+        const save=(name,content)=>{
+            const href=URL.createObjectURL(new Blob([content],{type:'text/plain;charset=utf-8'}));
+            const a=link('Download',href);a.download=name;a.click();
+            setTimeout(()=>URL.revokeObjectURL(href),30000);
+        };
+        const input=node('input');input.type='file';input.accept='.tsv,.txt';
+        const load=button('Calculate'),demo=button('Try synthetic example'),clear=button('Clear');
+        const template=button('Download example TSV'),writer=button('Download R helper');
+        const source=controls(),tools=controls(),help=node('details');
+        source.append(field('Fragment library',input),load,demo,clear);
+        tools.append(template,writer);
+        help.append(node('summary','Prepare a library in R'),
+            note('Use one quality-filtered library. Supply peak-by-cell fragment counts, a peak-by-motif match matrix and matched background peak indices from getBackgroundPeaks. Keep all three in the same peak order.'),
+            note('Run write_motif_input(counts, matches, background, "library.tsv") after sourcing the R helper. Use unique identifiers beginning with a letter or digit. Keep motifs with at least two matching peaks.'),
+            note('Use up to 20,000 cells, 300,000 peaks, 5,000 motifs and 2–100 draws. The TSV limit is 256 MiB. The calculator cannot check whether the supplied backgrounds match GC content and accessibility.'),tools);
+        template.onclick=()=>save('chromvar-example.tsv',motifExample());
+        writer.onclick=()=>save('write_motif_input.R',motifWriter());
+        const message=status(''), progress=node('progress');
+        progress.setAttribute('aria-label','Reading library');progress.max=1;progress.hidden=true;
+        const selection=controls(),motifs=node('select'),results=node('div');
+        selection.append(field('Motif',motifs));
+        selection.hidden=results.hidden=true;
+        const summary=note(''),plot=node('figure',null,'motif-distribution'),filters=controls();
+        const query=node('input');query.type='search';query.placeholder='Cell ID';query.maxLength=150;
+        const view=node('select');
+        for (const [v,t] of [['all','All cells'],['positive','Positive Z'],['negative','Negative Z'],['zero','Zero Z'],['na','Unscored']])
+            view.add(new Option(t,v));
+        const order=node('select');
+        for (const [v,t] of [['input','File order'],['high','Highest Z first'],['low','Lowest Z first']]) order.add(new Option(t,v));
+        const download=button('Export filtered TSV');
+        filters.append(field('Find cell',query),field('Scores',view),field('Sort by',order),download);
+        const grid=node('div',null,'atac-grid'),pager=controls(),prev=button('Previous'),next=button('Next'),tally=status('');
+        grid.tabIndex=0;grid.setAttribute('role','region');grid.setAttribute('aria-label','Cell deviations');
+        pager.append(prev,next,tally);
+        results.append(summary,plot,filters,grid,pager,
+            note('Deviation subtracts the average background deviation from the observed relative deviation. Z divides this difference by the background sample standard deviation. Expected counts below 1 or constant backgrounds leave Z unscored.'));
+        card.append(node('h3','Calculate motif deviations'),
+            note('Measure how accessible motif-bearing peaks are in each cell, relative to matched backgrounds. This measures accessibility and cannot establish transcription factor binding.'),
+            note('Your library stays on this device. No data from the displayed sample enter the calculation.'),
+            source,help,progress,message,selection,results);
+        host.append(card);
+
+        let task, library, rows=[], visible=[], offset=0, origin='', resultName='';
+        function reset() {
+            task?.abort();task=null;library=null;rows=[];visible=[];offset=0;origin='';resultName='';
+            progress.hidden=selection.hidden=results.hidden=true;
+            query.value='';view.value='all';order.value='input';
+            for (const el of [motifs,grid,plot,summary,message,tally]) el.replaceChildren();
+        }
+        function drawDistribution(values) {
+            plot.replaceChildren();
+            if (!values.length) return;
+            const bound=Math.max(1,Math.ceil(Math.max(...values.map(Math.abs))));
+            const counts=Array(24).fill(0);
+            for (const z of values) counts[Math.min(23,Math.floor((z+bound)/bound*12))]++;
+            const maximum=Math.max(...counts);
+            const title='Z-score distribution across all scored cells';
+            plot.append(node('figcaption',title+' · tallest bar '+maximum+(maximum===1?' cell':' cells')));
+            const chart=node('div',null,'motif-bars');
+            chart.setAttribute('role','img');
+            chart.setAttribute('aria-label',title+'. '+values.filter(x=>x<0).length+' negative, '+
+                values.filter(x=>x>0).length+' positive, '+values.filter(x=>x===0).length+' at zero.');
+            for (let i=0;i<counts.length;i++) {
+                const bar=node('span');
+                bar.style.height=100*counts[i]/maximum+'%';
+                const edge=j=>((j-12)*bound/12).toFixed(2);
+                bar.title=edge(i)+' to '+edge(i+1)+' · '+counts[i]+' cells';
+                chart.append(bar);
+            }
+            const axis=node('div',null,'motif-axis');
+            for (const text of ['−'+bound,'0','+'+bound]) axis.append(node('span',text));
+            plot.append(chart,axis);
+        }
+        const columns=['Cell','Z-score','Deviation','Observed','Expected','Depth','Status'];
+        const fields=row=>[row.cell,row.z,row.deviation,row.observed,row.expected,row.depth,row.reason];
+        function showPage() {
+            const table=node('table'),header=table.createTHead().insertRow(),body=table.createTBody();
+            for (const label of columns) {
+                const th=node('th',label);th.scope='col';header.append(th);
+            }
+            for (const row of visible.slice(offset,offset+20)) {
+                const tr=body.insertRow();
+                for (const val of fields(row)) tr.insertCell().textContent=val===null?'NA':
+                    typeof val==='number' && !Number.isInteger(val)?number.format(val):String(val);
+            }
+            grid.replaceChildren(table);grid.scrollTop=0;
+            prev.disabled=!offset;next.disabled=offset+20>=visible.length;download.disabled=!visible.length;
+            tally.textContent=visible.length?(offset+1)+'–'+Math.min(visible.length,offset+20)+' of '+visible.length+' cells':'No matching cells.';
+        }
+        function filter() {
+            offset=0;
+            const term=query.value.trim().toLowerCase();
+            visible=rows.filter(r=>r.cell.toLowerCase().includes(term) &&
+                (view.value==='all'||view.value===(r.z===null?'na':r.z>0?'positive':r.z<0?'negative':'zero')));
+            if (order.value!=='input') visible.sort((a,b)=>{
+                if (a.z===null || b.z===null) return Number(a.z===null)-Number(b.z===null);
+                return order.value==='high'?b.z-a.z:a.z-b.z;
+            });
+            showPage();
+        }
+        for (const control of [view,query,order]) control.oninput=filter;
+        prev.onclick=()=>{offset-=20;showPage();};
+        next.onclick=()=>{offset+=20;showPage();};
+        download.onclick=()=>{
+            if (!visible.length) return;
+            const finish=window.MultiSAIDLoading?.start('Preparing motif results…',{signal:task.signal});
+            const active=task.signal;
+            const selected=visible;
+            setTimeout(()=>{
+                try {
+                    if (active.aborted) return;
+                    const lines=['source\tmotif\tbackground_draws\tmatching_peaks\tcell\tz_score\tdeviation\tobserved\texpected\tdepth\tstatus'];
+                    for (const row of selected)
+                        lines.push([origin,resultName,library.draws,library.hits[motifs.selectedIndex].length,...fields(row)]
+                            .map(v=>v===null?'NA':v).join('\t'));
+                    save('chromvar-'+origin+'.tsv',lines.join('\n')+'\n');
+                } finally {finish?.();}
+            },0);
+        };
+        async function calculate(file, example=false) {
+            if (file) reset();
+            else if (!library) return;
+            task?.abort();
+            task=new AbortController();
+            const active=task.signal;
+            const finish=window.MultiSAIDLoading?.start('Calculating motif deviations…',{signal:active});
+            results.hidden=true;
+            const pause=()=>new Promise(resolve=>setTimeout(resolve,0));
+            try {
+                if (file) {
+                    origin=example?'synthetic':'local';
+                    progress.value=0;progress.hidden=false;
+                    message.textContent='Reading fragment counts and matched backgrounds…';
+                    library=await readMotifLibrary(file,active,f=>{progress.value=f;});
+                    active.throwIfAborted();
+                    progress.hidden=true;
+                    motifs.replaceChildren(...library.motifs.map((name,i)=>new Option(name,String(i))));
+                    selection.hidden=false;
+                }
+                const index=motifs.selectedIndex;
+                const label=(origin==='synthetic'?'Synthetic example':'Local library')+' · '+
+                    library.peaks.length.toLocaleString('en-US')+' peaks · '+library.cells.length.toLocaleString('en-US')+
+                    ' cells · '+library.motifs.length.toLocaleString('en-US')+' motifs · '+library.draws+' background draws';
+                message.textContent=label;
+                await pause();
+                active.throwIfAborted();
+                const calculated=await motifScores(library,index,active,pause);
+                active.throwIfAborted();
+                rows=calculated;
+                resultName=library.motifs[index];
+                const scored=rows.filter(r=>r.z!==null).map(r=>r.z);
+                summary.textContent=resultName+' · '+library.hits[index].length+' matching peaks · '+
+                    scored.length+' scored cells · '+(rows.length-scored.length)+' unscored';
+                drawDistribution(scored);
+                filter();
+                results.hidden=false;
+            } catch (error) {
+                if (!active.aborted) {
+                    progress.hidden=true;
+                    message.textContent='Calculation failed. '+error.message;
+                }
+            } finally {finish?.();}
+        }
+        input.onchange=reset;
+        load.onclick=()=>{
+            if (!input.files[0]) {reset();message.textContent='Choose a fragment library TSV first.';return;}
+            calculate(input.files[0]);
+        };
+        motifs.onchange=()=>calculate();
+        demo.onclick=()=>calculate(new Blob([motifExample()]),true);
+        clear.onclick=()=>{reset();input.value='';message.textContent='Library and results cleared.';};
+        signal.addEventListener('abort',reset,{once:true});
+    }
+
     function analysisPanels(content,visibleSections) {
         const panels={};
         for (const [key,title] of visibleSections.slice(1)) {
@@ -629,6 +1015,7 @@
             const heading=node('h2',title);heading.id=key+'-heading';
             section.setAttribute('aria-labelledby',heading.id);
             panels[key]=node('div');
+            if (key==='motif-deviations') motifCalculator(panels[key]);
             if (key==='coaccessibility') ciceroComparison(panels[key]);
             section.append(heading,panels[key]);content.append(section);
         }
