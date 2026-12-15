@@ -3,6 +3,8 @@ arguments <- commandArgs(trailingOnly = FALSE)
 script <- sub("^--file=", "", arguments[grepl("^--file=", arguments)])
 source(file.path(dirname(normalizePath(script)), "chromvar_offline.R"))
 
+source(file.path(dirname(normalizePath(script)), "chromvar_replay.R"))
+
 fixture_test <- function() {
   directory <- tempfile("chromvar-fixture-")
   dir.create(directory)
@@ -116,6 +118,23 @@ fixture_test <- function() {
   stopifnot(isTRUE(all.equal(pfm_to_pwm(integer_profile, test_background),
                             TFBSTools::toPWM(integer_profile, bg = test_background), tolerance = 1e-13)))
   result <- run_chromvar(prepared)
+  inputs <- SummarizedExperiment::assay(prepared$counts)
+  verify_chromvar_candidate(result, prepared, dirname(normalizePath(script)))
+  corrupted <- result
+  corrupted$z_scores[2L, 4L] <- corrupted$z_scores[2L, 4L] + 0.01
+  expect_error(verify_chromvar_scores(corrupted, inputs, dirname(normalizePath(script))), "Failed full score replay")
+  # Check low expectation separately. One retained count cannot support a
+  # deviation for either motif in this cell. Its missing value must survive.
+  shallow <- inputs
+  shallow[, 1L] <- 0
+  shallow[1L, 1L] <- 1
+  shallow <- Matrix::drop0(shallow)
+  reduced <- prepared
+  SummarizedExperiment::assay(reduced$counts) <- shallow
+  reduced$cells$native_peak_fragments[1L] <- reduced$cells$eligible_peak_fragments[1L] <- 1
+  limited <- run_chromvar(reduced)
+  stopifnot(all(is.na(limited$deviations[, 1L])), all(is.na(limited$z_scores[, 1L])))
+  verify_chromvar_candidate(limited, reduced, dirname(normalizePath(script)))
   repeated <- run_chromvar(prepared)
   stopifnot(identical(result$background_indices, repeated$background_indices),
             identical(result$z_scores, repeated$z_scores),

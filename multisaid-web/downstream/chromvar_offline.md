@@ -57,3 +57,24 @@ python ssc1_fragment_counts.py "$NATIVE_H5AD" "$OFFICIAL_FRAGMENT_GZIP" "$FRAGME
 ```
 
 The counter reads the native barcode order and disjoint BED0 peak axis, then counts each deduplicated record once per overlapping peak. A fragment can overlap multiple disjoint peaks, with each peak receiving one contribution. The fifth TSV column is duplicate read support and is recorded for QC rather than used as a count multiplier. Touching endpoints do not overlap. The builder checks the full source size and checksum, validates sort order and unique retained fragment records, checks sparse totals and all retained barcode identities, and independently re-reads three chr1 intervals for every cell. A truncated transfer cannot enter this stage. The completed input archive includes the R-ready H5AD, both sidecars and a checksum receipt for the offline pilot. Use these three files and the separately frozen indexed reference and PFM in the chromVAR receipt above.
+
+## Verify every matrix entry and score
+
+Use PyArrow, SciPy, NumPy and h5py for the second count pass. Run it against the original complete gzip, the independently recorded SHA-256, the pinned native V8 insertion matrix, and the archived fragment-count directory. Run from this directory.
+
+```sh
+python -B -m unittest -v test_ssc1_fragment_verify
+python -B ssc1_fragment_verify.py "$NATIVE_H5AD" "$OFFICIAL_FRAGMENT_GZIP" \
+  "$FRAGMENT_SHA256" "$ATTEMPT_DIR/ssc1-input" > "$ATTEMPT_DIR/recount.json"
+```
+
+The reader streams one batch at a time and accumulates one chromosome at a time. Two binary searches identify every peak crossed by each retained half-open fragment. For the separate Cell Ranger ARC 2.0.0 insertion check, each recorded boundary is tested as a point against half-open peaks. The check compares all cells and peaks in both matrices, including empty entries. Changing the source, dropping a chromosome, swapping cells or changing counts fails verification.
+
+Use native R with Rcpp and a C++ compiler for score replay. Record the candidate digest separately when archiving it. Only open a locally produced RDS whose checksum is already known.
+
+```sh
+/usr/local/bin/Rscript --vanilla chromvar_replay.R "$RECEIPT" "$RECEIPT_SHA256" \
+  "$ATTEMPT_DIR/chromvar-candidate.rds" "$CANDIDATE_SHA256"
+```
+
+The verifier checks the frozen inputs and ordered axes, repeats motif matching in reversed batches of up to 128 profiles and regenerates the entire background matrix from the original seed. A separate integer counter reconstructs each foreground and background total. It uses the pooled fragment fraction and online sample variance to check every deviation and Z-score. Missing values must agree exactly and the maximum absolute error for finite values must be at most 1e-8. The fixture checks missing scores below one expected count and deliberately corrupts a score to exercise rejection. A successful replay verifies implementation and reproducibility. The single-library candidate stays on scientific HOLD.
