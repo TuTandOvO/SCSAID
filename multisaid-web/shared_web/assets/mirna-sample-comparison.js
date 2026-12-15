@@ -56,6 +56,17 @@
         return ['study', 'species', 'reference'].every(field => first[field] && first[field] === second[field]);
     }
 
+    // Reject known mismatches without waiting for a second detail request.
+    // A missing entry or inconsistent primary record falls back to the live inventory.
+    function incompatiblePeer(record, id, profile = false) {
+        const samples = window.MultiSAIDMirnaMetadata?.samples;
+        const primary = samples?.[record.id], other = samples?.[id];
+        if (primary?.id !== record.id || other?.id !== id || !compatibleSamples(record, primary)) return false;
+        const fields = ['study', 'species', 'reference'];
+        if (profile && record.platform && primary.platform === record.platform) fields.push('platform');
+        return fields.some(k => other[k] && other[k] !== record[k]);
+    }
+
     function sharesArchivedCountMatrix(records) {
         const reference = 'miRBase 23.1 mature clusters';
         const referenceClusters = records[0].metrics?.['Reference clusters'];
@@ -390,6 +401,10 @@
                 status.textContent = 'Enter a different sample’s GSM accession.';
                 return;
             }
+            if (incompatiblePeer(record, id, true)) {
+                status.textContent = 'Choose a sample with the same study, species, platform and mature reference.';
+                return;
+            }
             const request = new AbortController();
             pending = request;
             cancel.hidden = false;
@@ -497,7 +512,7 @@
         signal.addEventListener('abort', reset, {once: true});
         form.addEventListener('input', reset);
         form.addEventListener('submit', async event => {
-            const finishLoading = window.MultiSAIDLoading?.start("Loading the microRNA comparison…");
+            let finishLoading;
             try {
                 event.preventDefault();
                 reset();
@@ -506,16 +521,19 @@
                 const query = feature.value.trim();
                 if (!/^GSM\d+$/.test(id) || id === record.id) {
                     notice.textContent = 'Enter a different sample’s GSM accession.';
-                    peer.focus();
                     return;
                 }
                 if (!query || query.length < 3) {
                     notice.textContent = 'Enter the complete mature name, MIMAT accession or cluster ID.';
-                    feature.focus();
+                    return;
+                }
+                if (incompatiblePeer(record, id)) {
+                    notice.textContent = 'Choose a second sample from the same study, species and mature reference.';
                     return;
                 }
                 const request = new AbortController();
                 active = request;
+                finishLoading = window.MultiSAIDLoading?.start('Loading the microRNA comparison…', {signal:request.signal});
                 notice.textContent = 'Loading sample expression…';
                 try {
                     const second = await inventory('detail', {dataset: id}, request.signal);
