@@ -268,20 +268,7 @@
         const nav=sectionNav();
         const m=record.metrics;
         const content=node('div',null,'mi-content');
-        const studyCard=node('section',null,'mi-study');
-        studyCard.setAttribute('aria-label','Study and publication');
-        const items=[['Study', study?.title || geo(record.study)]];
-        if (study?.design) items.push(['Overall design',study.design]);
-        if (study?.pmids?.length) {
-            const pub=node('span');
-            study.pmids.forEach((id,i)=>{if (i) pub.append(', ');pub.append(link(id,'https://pubmed.ncbi.nlm.nih.gov/'+encodeURIComponent(id)+'/'));});
-            items.push(['PubMed',pub]);
-        }
-        items.push(['GEO accession',geo(record.study)]);
-        for (const [key,val] of items) {
-            const row=node('div'), value=node('div',null,'mi-study-value');value.append(val);
-            row.append(node('span',key,'mi-study-label'),value);studyCard.append(row);
-        }
+        window.appendEpigenomicsStudy(content, {study, accession:record.study});
         const qc=node('section',null,'mi-qc');
         const accession = specimen?.gsm || record.sample.match(/GSM\d+/)?.[0];
         const meta=[['Sample',record.sample],['Submitted title',specimen?.title || record.label],['Source library',accession ? geo(accession) : null],
@@ -299,13 +286,13 @@
         if (window.paperReview?.relevant(record.study,[accession])) {
             qc.append(link('View paper comparison','#paper-comparison'));
         }
-        content.append(studyCard,qc);
+        content.append(qc);
         const panels=analysisPanels(content,sections);
         root.classList.add('atac-detail');
         const hero=window.makeEpigenomicsOverview({
             nav, id:specimen?.gsm || record.sample, species:record.species, accession:record.study, study,
             condition:specimen?.condition, tissue:specimen?.tissue, technology:record.platform,
-            sampleTitle:specimen?.title || record.label, brief:studyCard,
+            sampleTitle:specimen?.title || record.label,
             facts:[['Retained nuclei',m['Retained nuclei']?.toLocaleString('en-US')],
                 ['Native peaks',m['Native peaks']?.toLocaleString('en-US')],['Assembly',record.reference]],
         });
@@ -355,7 +342,9 @@
             title:'Archive-only library · HOLD', technology:'ATAC-seq',
             facts:[['Assembly',record.reference]],
         });
-        const content=node('div',null,'mi-content'),panels=analysisPanels(content,visibleSections);
+        const content=node('div',null,'mi-content');
+        window.appendEpigenomicsStudy(content, {study:studies?.[record.study], accession:record.study});
+        const panels=analysisPanels(content,visibleSections);
         root.classList.add('atac-detail');
         if (!location.hash) nav.querySelector('a[href="#overview"]').setAttribute('aria-current','location');
         root.replaceChildren(hero,nav,content);
@@ -380,7 +369,7 @@
             const specimen=meta?.samples?.[id];
             const {panels,nav}=summary(record,specimen,meta?.studies?.[record.study]);
             const analysisSections=record.study==='GSE312129' ? {...downstreamSections,paired:'genes'} : downstreamSections;
-            restoreAnalysisLink(analysisSections,root.querySelector('.mi-study'),'differential');
+            restoreAnalysisLink(analysisSections,root.querySelector('.study-supplement'),'differential');
             const gate=node('small','Archived visualization QC · '+(record.metrics['Public visualization'] || 'Not reported'),'atac-use');
             nav.append(gate);
             const nativeReady=window.renderAtacAnalysis({record,panels,evidenceIndex,embeddingIndex,signal,read,node,link,status,factList,

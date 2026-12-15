@@ -311,25 +311,10 @@
             const title = assayNames[experiment.assay] || record.platform;
             const content = el('div', null, 'mi-content');
             const study = publications?.archive === catalog.archive ? publications.studies[record.study] : null;
-            if (study) {
-                const pmids = el('span');
-                for (const pmid of study.pmids) {
-                    if (pmids.childNodes.length) pmids.append(', ');
-                    pmids.append(link(pmid, 'https://pubmed.ncbi.nlm.nih.gov/' + encodeURIComponent(pmid) + '/'));
-                }
-                const brief = el('section', null, 'mi-study');
-                brief.setAttribute('aria-label', 'Experimental design');
-                for (const [name, value] of [['Study', study.title], ['Overall design', study.design],
-                    ['PMID', pmids.childNodes.length ? pmids : 'Not supplied in the GEO series record'],
-                    ['GEO accession', geo(record.study)]]) {
-                    const row = el('div');
-                    const text = el('div', null, 'mi-study-value');
-                    text.append(value ?? 'Not reported');
-                    row.append(el('span', name, 'mi-study-label'), text);
-                    brief.append(row);
-                }
-                content.append(brief);
-            }
+            window.appendEpigenomicsStudy(content, {
+                study, accession: record.study,
+                summary: study && window.chipStudySummaries?.[record.study],
+            });
             const overview = el('section', null, 'mi-qc chip-overview');
             overview.append(el('h2', 'Metadata & QC'));
             const samples = el('span');
@@ -362,7 +347,7 @@
             const hero = window.makeEpigenomicsOverview({
                 nav, id: experiment.replicates.join(' · '), species: speciesName(record.species),
                 accession: record.study, study, title: experiment.target + ' — ' + title,
-                technology: title, sampleTitle: libraries[0]?.title || record.label, brief: content.querySelector('.mi-study'),
+                technology: title, sampleTitle: libraries[0]?.title || record.label,
                 facts: [['Archived peaks', number.format(experiment.peaks)],
                     ['Source libraries', experiment.replicates.length], ['Assembly', record.reference]],
             });

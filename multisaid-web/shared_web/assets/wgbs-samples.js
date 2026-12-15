@@ -132,20 +132,8 @@
             const s=meta?.samples?.[id], study=meta?.studies?.[r.study], m=r.metrics;
             const nav=node('aside',null,'mi-index'), links=node('nav');
             analysisNavigation(nav,links);
-            const content=node('div',null,'mi-content'), studyCard=node('section',null,'mi-study');
-            function studyRow(label,value) {
-                if (!value) return;
-                const div=node('div'), body=node('div',null,'mi-study-value');
-                body.append(value); div.append(node('span',label,'mi-study-label'),body); studyCard.append(div);
-            }
-            const geo=id=>link(id,'https://www.ncbi.nlm.nih.gov/geo/query/acc.cgi?acc='+encodeURIComponent(id));
-            studyRow('Study',study?.title); studyRow('Overall design',study?.design);
-            studyRow('GEO series',geo(r.study)); studyRow('GEO sample',geo(r.sample));
-            if(study?.pmids?.length) {
-                const papers=node('span');
-                study.pmids.forEach((p,i)=>{if(i) papers.append(' · '); papers.append(link(p,'https://pubmed.ncbi.nlm.nih.gov/'+p+'/'));});
-                studyRow('PubMed',papers);
-            }
+            const content=node('div',null,'mi-content');
+            window.appendEpigenomicsStudy(content, {study, accession:r.study, sample:r.sample});
             const qc=node('section',null,'mi-qc'); qc.append(node('h2','Metadata & QC'));
             qc.id='wg-library-qc';
             const entries=Object.entries(m).map(([key,v])=>[key,typeof v==='number' ? v.toLocaleString('en-US',{maximumFractionDigits:3}) : v]);
@@ -155,7 +143,7 @@
                 for (const t of s.characteristics) ul.append(node('li',t));
                 extra.append(node('summary','Submitted sample characteristics'),ul);qc.append(extra);
             }
-            content.append(studyCard,qc);
+            content.append(qc);
             const panels={};
             for (const [key,title] of sections.slice(1)) {
                 const panel=node('section',null,'wg-panel');panel.id=key; panel.append(node('h2',title));content.append(panel);panels[key]=panel;
@@ -163,7 +151,7 @@
             const hero=window.makeEpigenomicsOverview({
                 nav, id:r.sample, species:r.species, study, accession:r.study,
                 condition:s?.condition, tissue:s?.tissue, technology:'WGBS', sampleTitle:s?.title,
-                brief:studyCard, facts:[['CpGs ≥5× · original',m['CpGs ≥5×']?.toLocaleString('en-US')],
+                facts:[['CpGs ≥5× · original',m['CpGs ≥5×']?.toLocaleString('en-US')],
                     ['Tissue',s?.tissue],['Assembly',r.reference]],
             });
             // These are independent decisions. A technically passing library can be on hold.
@@ -198,7 +186,7 @@
             await window.renderWgbsAnalysis({r,panels,catalog,masks,signal,read,node,link,status,release});
             {
                 try {
-                    const internal = await import('/assets/wgbs-internal.js?v=20261214-query');
+                    const internal = await import('/assets/wgbs-internal.js?v=20261215-study');
                     await internal.mount({r,panels,signal,node});
                 } catch (error) {
                     if (!signal.aborted) qc.append(status('Corrected WGBS results are unavailable. Original QC panels remain usable.'));

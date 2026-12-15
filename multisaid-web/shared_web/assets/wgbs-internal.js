@@ -83,7 +83,7 @@ export async function mount({ r, panels, signal, node }) {
     const box = node('article', null, 'wg-card');
     box.id = 'wg-private-' + id;
     box.append(node('h3', title), note(r.sample + ' · ' + assembly + ' · Corrected counts · 2 Dec 2026'));
-    const overview = document.querySelector('.wg-detail .mi-study');
+    const overview = document.querySelector('.wg-detail .study-supplement') || document.querySelector('.wg-detail .mi-study');
     if (overview) {
       let links = overview.querySelector('.wg-quick-links');
       if (!links) {
