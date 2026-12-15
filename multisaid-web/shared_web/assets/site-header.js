@@ -30,7 +30,9 @@
                 ${assay('chromatin', 'Histone ChIP/CUT', 'tagged-nucleosome')}
             </div>
             ${assay('mirna', 'microRNA', 'rna-hairpin')}
-            <a href="/cross-omics/">Cross-omics</a>`)}
+            <a href="/cross-omics/">Cross-omics</a>
+            <a href="/releases/#omics-data">Data &amp; methods</a>
+            <a href="/#search-datasets" data-all-assays aria-haspopup="dialog">Search all assays</a>`)}
         ${menu('Navigate', `
             ${scrnaTool('/gene-search.jsp', nativeScRNA ? 'Search Marker' : 'Search markers')}
             ${scrnaTool('/deg-search.jsp', nativeScRNA ? 'Search DEG' : 'Search DEGs')}
@@ -168,7 +170,30 @@
         window.addEventListener('pagehide', () => observer.disconnect(), { once: true });
     }
 
-    const dialog = header.querySelector('#header-search-dialog');
+    // Keep each assay's existing quick search. The Multi-omics menu also
+    // provides the shared lookup without navigating away from an analysis.
+    const localSearch = spatialChapter || path.startsWith('/assays/') || path.startsWith('/review/');
+    const dialog = existingDialog || document.createElement('dialog');
+    if (!existingDialog) {
+        dialog.id = 'header-search-dialog';
+        dialog.className = 'header-search-dialog';
+        dialog.setAttribute('aria-labelledby', 'header-search-title');
+        dialog.innerHTML = `
+            <div class="header-search-heading">
+                <h2 id="header-search-title"></h2>
+                <button type="button" data-close-header-search>Close</button>
+            </div>
+            <form role="search">
+                <label for="header-search-input"></label>
+                <div class="header-search-controls">
+                    <input id="header-search-input" type="search" name="q" required>
+                    <button type="submit">Search</button>
+                </div>
+            </form>
+            <p class="header-search-status" role="status"></p>
+            <ul class="header-search-results"></ul>`;
+        header.append(dialog);
+    }
     const multiomics = header.classList.contains('inventory-topbar--multiomics');
     const drawer = multiomics ? header.querySelector('#inventory-menu-toggle') : null;
     const drawerNav = drawer?.querySelector('#multiomics-mobile-navigation');
@@ -249,9 +274,7 @@
         searchButton.removeAttribute('aria-haspopup');
         searchButton.title = 'Search this assay’s datasets';
         searchButton.addEventListener('click', () => location.assign(activePath + '#catalog-search'));
-        return;
     }
-    if (!dialog) return;
 
     const opener = header.querySelector('#inventory-find-dataset');
     const form = dialog.querySelector('form');
@@ -263,9 +286,58 @@
     browse.textContent = 'Browse scRNA-seq datasets';
     browse.hidden = true;
     status.after(browse);
-    dialog.querySelector('#header-search-title').textContent = 'Search scRNA-seq datasets';
-    opener.title = 'Search scRNA-seq datasets';
+    dialog.querySelector('#header-search-title').textContent = 'Search all assays';
+    dialog.querySelector('label').textContent = 'scRNA-seq accession or multi-omics ID';
+    input.maxLength = 360;
+    input.placeholder = 'SAID, GSM, GSE or dataset ID';
+    if (!localSearch) opener.title = 'Search all assays';
     const accession = /^(?:SAID[0-9]{1,3}|GSM[0-9]{1,12}|GSE[0-9]{1,12})$/i;
+    const identifier = /^[a-z0-9][a-z0-9._:%+-]{1,359}$/i;
+    const assays = new Map([
+        ['spatial','Spatial transcriptomics'], ['accessibility','ATAC-seq'],
+        ['extra','ATAC-seq'], ['chromatin','Histone ChIP/CUT'],
+        ['methylation','WGBS'], ['mirna','microRNA'], ['registry','microRNA'],
+    ]);
+    let catalog;
+    async function lookup(query, signal) {
+        if (/^SAID\d+$/i.test(query)) return [];
+        if (!catalog) {
+            const response = await fetch('/data/assay-supplement/20261215-v3/search.json', {signal});
+            if (!response.ok) throw Error('Catalog unavailable');
+            const data = await response.json();
+            if (data.version !== '20261215-v3' || !Array.isArray(data.records) ||
+                data.records.length !== 1971 || !data.records.every(r => assays.has(r.type) &&
+                    [r.study, r.id, r.title, r.description, ...(r.aliases ?? [])].every(v => typeof v === 'string'))) {
+                throw Error('Incomplete catalog');
+            }
+            catalog = data.records;
+        }
+        const value = query.toUpperCase();
+        return catalog.filter(r => [r.study,r.id,...(r.aliases ?? [])].some(id => id.toUpperCase() === value));
+    }
+
+    // Only use fixed destinations and escaped parameters. Accessions can be
+    // shared across assays or refer to more than one spatial field of view.
+    function recordLink(r) {
+        const params = new URLSearchParams({dataset:r.id});
+        if (r.type === 'spatial') return '/assays/spatial/details.html?' + params + '#sample-overview';
+        if (r.type === 'extra') return '/assays/accessibility/?' +
+            new URLSearchParams({study:r.study, archiveLibrary:r.id}) + '#overview';
+        if (r.type === 'registry') return '/assays/mirna/?' +
+            new URLSearchParams({tab:'studies',study:r.study,search:r.study}) + '#studies';
+        return '/assays/' + r.type + '/?' + params;
+    }
+
+    async function singleCell(query, signal) {
+        if (!accession.test(query)) return [];
+        const response = await fetch(`/site-search?${new URLSearchParams({q:query})}`, {
+            signal, headers:{Accept:'application/json'},
+        });
+        if (!response.ok) throw Error('Single-cell search unavailable');
+        const data = await response.json();
+        if (!Array.isArray(data)) throw Error('Invalid response');
+        return data;
+    }
     const sections = new Set([
         '', '#ExperimentInformation', '#CellProportion', '#CellClustering', '#DEGResults',
         '#GeneSetScoring', '#CellPhoneDBAnalysis', '#EnrichmentAnalysis', '#RegulatoryNetwork',
@@ -288,7 +360,7 @@
 
     function showInvalidAccession() {
         input.setAttribute('aria-invalid', 'true');
-        showStatus('Enter a SAID, GSM or GSE accession, such as SAID001.', true);
+        showStatus('Enter one accession or dataset ID, such as SAID002 or GSE312129.', true);
         input.focus();
     }
 
@@ -307,34 +379,77 @@
         return url.pathname + url.search + url.hash;
     }
 
-    function showMatches(matches) {
-        const links = [];
-        const seen = new Set();
-        for (const item of matches) {
-            const href = destination(item?.url);
-            if (!href || typeof item.title !== 'string' || seen.has(href)) continue;
-            seen.add(href);
+    const choices = document.createElement('div');
+    results.before(choices);
+    function showMatches([scrna, omics]) {
+        const unavailable = [];
+        if (scrna.status === 'rejected') unavailable.push('scRNA-seq');
+        if (omics.status === 'rejected') unavailable.push('Multi-omics');
+        const warning = unavailable.length ? ' ' + unavailable.join(' and ') +
+            ' search temporarily unavailable. Retry to check missing results.' : '';
+        const links = new Map();
+        function add(assay, href, title, detail) {
+            if (!href || typeof title !== 'string' || links.has(href)) return;
             const row = document.createElement('li');
             const link = document.createElement('a');
             link.href = href;
-            link.textContent = item.title;
-            if (typeof item.description === 'string' && item.description) {
-                const description = document.createElement('small');
-                description.textContent = item.description;
-                link.append(description);
-            }
+            link.textContent = title;
+            const description = document.createElement('small');
+            description.textContent = [assay, detail].filter(Boolean).join(' · ');
+            link.append(description);
             row.append(link);
-            links.push(row);
+            links.set(href, {assay, row});
         }
-        results.replaceChildren(...links);
-        showStatus(links.length
-            ? `${links.length} ${links.length === 1 ? 'result' : 'results'}`
-            : 'No scRNA-seq datasets match this accession.', !links.length);
+        for (const item of scrna.value ?? []) {
+            add('scRNA-seq', destination(item?.url), item?.title, item?.description);
+        }
+        for (const r of omics.value ?? []) {
+            add(assays.get(r.type), recordLink(r), r.title,
+                (r.title === r.study ? '' : r.study + ' · ') + r.description);
+        }
+        const items = [...links.values()];
+        const groups = [...new Set(items.map(i => i.assay))];
+        choices.replaceChildren();
+        if (groups.length > 1) {
+            const menu = document.createElement('select');
+            menu.setAttribute('aria-label', 'Filter search results by assay');
+            menu.add(new Option('All assays (' + items.length + ')',''));
+            for (const group of groups) {
+                const count = items.filter(item => item.assay === group).length;
+                menu.add(new Option(group + ' (' + count + ')', group));
+            }
+            menu.onchange = () => {
+                for (const {row,assay} of items) row.hidden = !!menu.value && assay !== menu.value;
+            };
+            choices.append(menu);
+        }
+        results.replaceChildren(...items.map(item => item.row));
+        const summary = items.length ? `${items.length} ${items.length === 1 ? 'result' : 'results'}` :
+            (warning ? '' : 'No matching public dataset. Check the full accession or ID.');
+        showStatus(summary + warning,!items.length);
     }
 
-    opener.addEventListener('click', () => {
+    function openSearch() {
         dialog.showModal();
         input.focus();
+    }
+    if (!localSearch) opener.addEventListener('click',openSearch);
+    for (const link of header.querySelectorAll('[data-all-assays]')) {
+        link.addEventListener('click',event => {
+            if (event.ctrlKey || event.metaKey || event.shiftKey || event.altKey) return;
+            event.preventDefault();
+            for (const group of header.querySelectorAll('details[open]')) dismiss(group);
+            openSearch();
+        });
+    }
+    if (path === '/' && location.hash === '#search-datasets') openSearch();
+    // Native search fields consume the first Escape to clear text. Close the
+    // modal consistently, leaving the query intact for the next visit.
+    dialog.addEventListener('keydown', event => {
+        if (event.key === 'Escape' && !event.isComposing) {
+            event.preventDefault();
+            dialog.close();
+        }
     });
     dialog.querySelector('[data-close-header-search]').addEventListener('click', () => {
         stopPendingSearch();
@@ -346,7 +461,9 @@
         opener.focus();
     });
     input.addEventListener('input', () => {
-        if (input.hasAttribute('aria-invalid')) showStatus('');
+        results.replaceChildren();
+        choices.replaceChildren();
+        showStatus('');
         input.removeAttribute('aria-invalid');
         stopPendingSearch();
     });
@@ -355,7 +472,8 @@
         stopPendingSearch();
         results.replaceChildren();
         const query = input.value.trim();
-        if (!accession.test(query)) {
+        choices.replaceChildren();
+        if (!identifier.test(query)) {
             showInvalidAccession();
             return;
         }
@@ -364,21 +482,13 @@
         active = request;
         input.removeAttribute('aria-invalid');
         results.setAttribute('aria-busy', 'true');
-        const label = 'Searching scRNA-seq datasets…';
+        const label = 'Searching datasets…';
         showStatus(label);
         const stop = window.MultiSAIDLoading?.start(label, {signal: request.signal, announce: false});
+        const signal = AbortSignal.any && AbortSignal.timeout
+            ? AbortSignal.any([request.signal, AbortSignal.timeout(15000)]) : request.signal;
         try {
-            const response = await fetch(`/site-search?${new URLSearchParams({q: query})}`, {
-                signal: request.signal, headers: {Accept: 'application/json'},
-            });
-            if (request.signal.aborted) return;
-            if (response.status === 400) {
-                showInvalidAccession();
-                return;
-            }
-            if (!response.ok) throw new Error();
-            const matches = await response.json();
-            if (!Array.isArray(matches)) throw new Error();
+            const matches = await Promise.allSettled([singleCell(query, signal), lookup(query, signal)]);
             if (!request.signal.aborted) showMatches(matches);
         } catch {
             if (!request.signal.aborted) showStatus('Dataset search is temporarily unavailable. Try searching again.', true);

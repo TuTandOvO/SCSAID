@@ -44,7 +44,7 @@
             if (target === reference || contrasts.has(study)) throw new Error("Select one distinct target and reference contrast per study.");
             if (!designs.has(studyDesign)) throw new Error(`${study} needs a paired or independent donor design.`);
             contrasts.set(study, {study, target, reference, design: studyDesign,
-                arms: new Map([[target, new Map()], [reference, new Map()]]), genes: new Map()});
+                specimens: new Map(), arms: new Map([[target, new Map()], [reference, new Map()]]), genes: new Map()});
         }
         if (genes !== undefined && !Array.isArray(genes)) throw new Error("Provide selected genes as a list.");
         return {mode, design, contrasts, features: new Set((genes ?? []).map(value => label(value, "gene"))),
@@ -70,6 +70,14 @@
                 (tissue && tissue !== rowTissue)) continue;
             const donor = label(row.donor, "donor"), gene = label(row.gene, "gene identifier");
             const specimen = row.specimen?.trim() || null;
+            if (missing.test(donor)) throw new Error("Provide a donor ID for every selected row.");
+            if (settings.mode === "rna-atac") {
+                if (missing.test(specimen ?? "")) throw new Error("Provide a specimen ID for each matched RNA–ATAC row.");
+                if (cohort.specimens.has(specimen) && cohort.specimens.get(specimen) !== donor) {
+                    throw new Error(`Specimen ${specimen} is assigned to multiple donors in ${cohort.study}.`);
+                }
+                cohort.specimens.set(specimen, donor);
+            }
             const donors = cohort.arms.get(arm);
             if (specimen && donors.get(donor) && donors.get(donor) !== specimen) {
                 throw new Error(`More than one specimen for ${cohort.study}, ${donor}, ${arm}. Aggregate technical records first.`);
@@ -79,12 +87,16 @@
 
             species.add(label(row.species, "species"));
             assemblies.add(label(row.assembly, "reference assembly"));
+            if ([row.species, row.assembly, row.rna_unit].some(v => missing.test(v?.trim() ?? "")) ||
+                (measure(row.atac, "ATAC value") !== null && missing.test(row.atac_unit?.trim() ?? ""))) {
+                throw new Error("Declare species, assembly and measurement units. A missing-value label is not a unit.");
+            }
             rnaUnits.add(label(row.rna_unit, "RNA measurement unit"));
             tissues.add(rowTissue);
             const rna = measure(row.rna, "RNA value"), atac = measure(row.atac, "ATAC value");
             const peak = row.peak?.trim() || null;
             if (atac !== null) {
-                if (!peak) throw new Error(`Provide an exact ATAC peak identifier for ${gene}.`);
+                if (missing.test(peak ?? "")) throw new Error(`Provide an exact ATAC peak identifier for ${gene}.`);
                 atacUnits.add(label(row.atac_unit, "ATAC measurement unit"));
             }
 
@@ -223,8 +235,14 @@
                 results.push({gene, peak, classification, atacClassification, cohorts: evidence});
             }
         }
-        return {mode, design, cellState, minDonors, rnaThreshold, atacThreshold, species, assembly, tissue, rnaUnit, atacUnit,
-            cohorts: cohorts.map(({study, target, reference, design}) => ({study, target, reference, design})), results};
+        const usedDesigns = new Set(cohorts.map(cohort => cohort.design));
+        const missingGenes = [...config.features].filter(gene => !candidatePeaks.has(gene));
+        return {mode, design: usedDesigns.size === 1 ? cohorts[0].design : "mixed", missingGenes,
+            cellState, minDonors, rnaThreshold, atacThreshold, species, assembly, tissue, rnaUnit, atacUnit,
+            cohorts: cohorts.map(({study, target, reference, design, arms}) => ({study, target, reference, design,
+                targetDonors: arms.get(target).size, referenceDonors: arms.get(reference).size,
+                sharedDonors: [...arms.get(target).keys()].filter(id => arms.get(reference).has(id)).length,
+            })), results};
     }
 
     // RNA effects in a shared-program analysis are the same across a gene's peak rows.

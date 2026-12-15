@@ -1518,15 +1518,16 @@ window.createMirnaSection = function ({tab, work, read, params, update, signal})
         '</div></details>')
       : '';
     let linkedViews = '';
-    if (!ref && item.species === 'human') {
+    if (!ref && ['human','mouse'].includes(item.species)) {
       const params = new URLSearchParams({
+        species: item.species,
         contrast: query.contrast,
         direction: query.direction,
         kind: query.evidence === 'computational_prediction' ? 'prediction' : 'reporter',
         cut: String(query.score),
       });
       if (query.gene) params.set('target',query.gene);
-      if (/^MIMAT[0-9]+$/.test(query.mirnas)) params.set('mature',query.mirnas);
+      if (/^MIMAT[0-9]+(?:,MIMAT[0-9]+){0,5}$/.test(query.mirnas)) params.set('mature',query.mirnas);
       const url = '/cross-omics/?' + esc(params.toString());
       linkedViews = tools(
         '<a href="' + url + '#regulatory">Regulatory Explorer ↗</a>',

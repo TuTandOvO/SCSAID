@@ -4,16 +4,18 @@
     <meta charset="utf-8">
     <meta name="viewport" content="width=device-width, initial-scale=1">
     
-    <title>Release status | MultiSAID</title>
+    <title>Data and releases | MultiSAID</title>
     <link rel="icon" type="image/svg+xml" sizes="any" href="/assets/multisaid-logo.svg">
     <link rel="stylesheet" href="/assets/site.css?v=20261208">
     <link rel="stylesheet" href="/assets/concept-icons.css">
     <link rel="stylesheet" href="/assets/multisaid-loading.css?v=20261203-ux">
     <script defer src="/assets/multisaid-loading.js?v=20261203-ux"></script>
     <script defer src="/assets/multisaid-loading-navigation.js?v=20261203-ux"></script>
-    <script defer src="/assets/site-header.js?v=20261208"></script>
+    <script defer src="/assets/site-header.js?v=20261215-integrated"></script>
     
     <link rel="stylesheet" href="/assets/downstream.css?v=cd9ccd65b6b2">
+    <link rel="stylesheet" href="/assets/release-access.css?v=20261215-integrated">
+    <script defer src="/assets/release-access.js?v=20261215-integrated"></script>
 </head>
 <body data-release="public-data">
     <a class="skip" href="#main">Skip to main content</a>
@@ -70,13 +72,57 @@
     <main id="main">
     <section class="wrap release-page">
         <p class="eyebrow">Scientific release</p>
-        <h1>Release status</h1>
+        <h1>Data and releases</h1>
         <p class="lead">Browse the public MultiSAID dataset catalog and run the analyses available for each assay.</p>
+        <section class="workflow" id="omics-data" aria-labelledby="omics-title">
+            <h2 id="omics-title">Data &amp; methods</h2>
+            <p>December 15, 2026 · Select an assay to review its units, coverage and limits. Open the original study and check the comparison design before interpreting an effect.</p>
+            <div class="release-notes">
+                <details><summary>Spatial transcriptomics · 406 objects</summary>
+                    <p>40 studies include 398 objects with coordinates and 8 collections of regions without spatial coordinates. Objects may be sections or capture areas from the same donor. Differential expression has linked comparisons for 240 objects. Another 17 have provisional groups and 149 lack an applicable object-level comparison.</p>
+                    <p>Abundance maps span 195 objects in this supplement. Author estimates, model estimates and relative RNA weights have different scales. Aggregated bins cannot resolve individual cells. <a href="/assays/spatial/">Browse spatial data</a></p>
+                </details>
+                <details><summary>ATAC-seq · 66 primary and 7 supplementary libraries</summary>
+                    <p>42 primary libraries contribute to tested models. Check donor replication, cell composition and depth sensitivity before interpreting differential accessibility. Open chromatin and motif enrichment alone do not establish transcription factor binding.</p>
+                    <p>Supplementary libraries in GSE227783 and GSE277165 lack replication or an appropriate control for group tests. Cell identities are tentative or unresolved. Use fragment accessions to identify the ATAC part of a Multiome experiment. <a href="/assays/accessibility/">Browse ATAC-seq</a></p>
+                </details>
+                <details><summary>Histone ChIP and CUT assays · 324 experiments</summary>
+                    <p>349 libraries from 45 studies support different marks, controls and protocols. Keep QC comparisons separate from exploratory contrasts. Check the fraction of reads in peaks and results after low-quality libraries are excluded.</p>
+                    <p>For GSE226425, use the corrected H3K27ac peak sets. Archived tracks and motif rankings may use older versions. Repeated top rankings for ZBED4 may reflect background selection. <a href="/assays/chromatin/">Browse histone data</a></p>
+                </details>
+                <details><summary>WGBS · 26 skin libraries</summary>
+                    <p>Check the assembly and coverage threshold before comparing loci. The cross-omics matrix pools methylated and total reads across corrected CpGs with at least five reads per site. Missing coverage has no methylation estimate. Legacy 10 kb bins have a different definition.</p>
+                    <p>Only GSE231658 supports the displayed group tests. Confirm the tissue and reference group, then compare primary and sensitivity results. <a href="/assays/methylation/">Browse methylation</a></p>
+                </details>
+                <details><summary>microRNA · 75 studies</summary>
+                    <p>49 studies have sample records. The other 26 are catalog entries only. Sample records and expression columns can differ when technical replicates are merged. Keep platforms and measurement scales separate and use mature accessions to track miRNAs.</p>
+                    <p>Of 84 preferred contrasts, 29 support limited inference and 55 are exploratory. A reporter assay may come from another tissue. Predictions are hypotheses. Read the direction, tested background and adjusted P values with each enrichment. <a href="/assays/mirna/">Browse microRNA</a></p>
+                </details>
+                <details><summary>Cross-omics · matching and interpretation</summary>
+                    <p>In the <a href="/cross-omics/#integration">human GRCh38 matrix</a>, compare values within each column. RNA and ATAC may share a specimen. Spatial, histone and methylation measurements can come from other biopsies or studies. Proximity alone does not establish regulation.</p>
+                    <p>The <a href="/cross-omics/research/?mode=rna-atac&amp;gene=KRT14">GSE312129 paired analysis</a> has a preselected panel of eight genes. Its adjusted P values account for the tested panel. Target ranks summarize evidence counts and are not probabilities of a biological effect.</p>
+                </details>
+            </div>
+            <h3>Reporting a result</h3>
+            <p>Cite the source publication and study accession. Record the sample IDs, assembly, assay, comparison and reference group, feature identifier, filters, data version and access date. Save the query link and exported table. A completed test with no discoveries differs from an unavailable or inapplicable analysis.</p>
+            <h3 id="release-files">Public supplement files</h3>
+            <p>The index covers the v1 and v2 assay supplements. These JSON files contain summaries, mappings and selected measurements. For additional tables use the assay exports and <a href="#programmatic-access">package downloads</a>. Source study terms still apply.</p>
+            <form id="release-filters" role="search" aria-label="Find supplement files">
+                <label>Assay<select id="release-assay"><option value="">All assays</option><option>ST</option><option>ATAC</option><option>Histone</option><option>WGBS</option><option>microRNA</option></select></label>
+                <label>Find files<input type="search" id="release-query" placeholder="Study, sample or file" maxlength="140"></label>
+                <button type="reset">Clear</button>
+                <button type="button" id="release-export" disabled>Export TSV</button>
+            </form>
+            <div class="release-line"><span id="release-status" role="status">Loading index…</span><a href="/data/assay-supplement/20261215-v3/manifest.json" download>Full index (JSON)</a></div>
+            <div id="release-list"></div>
+            <div class="release-line" id="release-pages" hidden><button id="release-prev" type="button">Previous</button><span id="release-range"></span><button id="release-next" type="button">Next</button></div>
+            <p class="release-help">Open a file’s details to inspect its version and SHA-256 digest. Verify the saved JSON before parsing it. The TSV includes all matches and their checksums.</p>
+        </section>
         <div class="workflow" id="scientific-evidence"><h2><svg class="concept-icon" width="20" height="20" aria-hidden="true" focusable="false"><use href="/assets/vellum-icons.svg#evidence-file"></use></svg>Scientific evidence</h2>
             <p>Dataset records include source and processing details. Archived QC decisions preserve the findings for the uses evaluated in the corresponding QC release.</p>
         </div>
         <div class="workflow" id="programmatic-access"><h2><svg class="concept-icon" width="20" height="20" aria-hidden="true" focusable="false"><use href="/assets/vellum-icons.svg#library-stack"></use></svg>Downloads</h2>
-            <p>Chromatin downloads include peaks, their indexes and counts-per-million (CPM) signal tracks. Use the manifest with the MultiSAID R or Python package. Both packages verify each file’s size and SHA-256 checksum.</p><p><a href="/data/20261125-chromatin-v1/release-manifest.json">Chromatin download manifest (JSON)</a></p><p><a href="/packages/multisaid-0.1.0-py3-none-any.whl">Python package (.whl)</a> · <a href="/packages/multisaid_0.1.1.tar.gz">R package (.tar.gz)</a></p><p>Spatial transcriptomics, WGBS and microRNA are available to browse and analyze. Their downloadable source files are being staged.</p>
+            <p>Chromatin downloads include peaks, their indexes and counts-per-million (CPM) signal tracks. Use the manifest with the MultiSAID R or Python package. Both packages verify each file’s size and SHA-256 checksum.</p><p><a href="/data/20261125-chromatin-v1/release-manifest.json">Chromatin download manifest (JSON)</a></p><p><a href="/packages/multisaid-0.1.0-py3-none-any.whl">Python package (.whl)</a> · <a href="/packages/multisaid_0.1.1.tar.gz">R package (.tar.gz)</a></p><p>For spatial transcriptomics, WGBS and microRNA, use in-page table exports and the <a href="#release-files">assay supplement index</a>.</p>
         </div>
         <section class="workflow" id="atac-result-tables" aria-labelledby="atac-tables-heading">
         <h2 id="atac-tables-heading">ATAC-seq result tables</h2>

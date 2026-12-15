@@ -39,17 +39,38 @@
 
     async function read(route, params, signal) {
         const query = params ? `?${new URLSearchParams(params)}` : "";
-        const response = await fetch(`${routes}${route}${query}`, {signal, headers: {Accept: "application/json"}});
-        if (response.status === 404 && route === "expression") return null;
-        if (!response.ok) throw new Error(`Spatial ${route} returned HTTP ${response.status}. Try again.`);
-        return response.json();
+        const controller = new AbortController();
+        const stop = () => controller.abort();
+        if (signal?.aborted) stop();
+        signal?.addEventListener("abort", stop, {once: true});
+        const timeout = setTimeout(stop, 30000);
+        try {
+            const response = await fetch(routes + route + query, {
+                signal: controller.signal, headers: {Accept: "application/json"},
+            });
+            if (response.status === 404 && route === "expression") return null;
+            if (!response.ok) throw new Error("Spatial " + route + " returned HTTP " + response.status + ". Try again.");
+            return await response.json();
+        } catch (error) {
+            if (controller.signal.aborted && !signal?.aborted) throw new Error("Spatial " + route + " timed out. Try again.");
+            throw error;
+        } finally {
+            clearTimeout(timeout);
+            signal?.removeEventListener("abort", stop);
+        }
     }
 
+    // Visium sample titles in the GSE312129 family record. Do not turn
+    // accession order into an inferred Multiome or donor assignment.
+    const visium = new Map([
+        ["GSM9338171", "SSC1"], ["GSM9338172", "SSC2"], ["GSM9338173", "SSC3"],
+        ["GSM9338174", "SSC4"], ["GSM9338175", "SSC5"], ["GSM9338176", "SSC6"],
+        ["GSM9338177", "SSC7"], ["GSM9338178", "SSC8"], ["GSM9338179", "SSC9"],
+        ["GSM9338180", "SSC10"],
+    ]);
     function donorFor(slide) {
-        // GSE312129 has ten matching biopsies, one Visium slide per SSc participant.
-        const index = Number(/^GSM(\d+)$/.exec(slide.geo_sample)?.[1]) - 9338170;
-        if (slide.study === "GSE312129" && slide.sample === `SSC${index}` && index >= 1 && index <= 10) {
-            return `GSE312129/SSc${index}`;
+        if (slide.study === "GSE312129" && visium.get(slide.geo_sample) === slide.sample && slide.sample) {
+            return "GSE312129/" + slide.sample.replace("SSC", "SSc");
         }
         return null;
     }
@@ -77,7 +98,7 @@
         return a[0] < b[2] && b[0] < a[2] && a[1] < b[3] && b[1] < a[3];
     }
 
-    function create(container, {onChange = () => {}} = {}) {
+    function create(container, {onChange = () => {}, onSlide = () => {}} = {}) {
         container.classList.add("live-spatial");
         const select = node("select");
         select.disabled = true;
@@ -86,6 +107,8 @@
         const status = node("p", "Loading registered Visium sections…");
         status.className = "live-spatial-status";
         status.setAttribute("role", "status");
+        const retry = button("Retry section", () => loadSlide(select.value));
+        retry.hidden = true;
         const canvas = node("canvas");
         canvas.hidden = true;
         canvas.setAttribute("role", "img");
@@ -117,8 +140,25 @@
         const saveButton = button("Save slide selection", save);
         saveButton.disabled = true;
         const savedList = node("ul");
-        container.append(control("Registered Visium section", select), source, status, map,
-            regionControls, anchorControls, saveButton, savedList);
+        const selection = node("div");
+        selection.className = "live-spatial-editor";
+        selection.append(regionControls, anchorControls, saveButton, savedList);
+        const layout = node("div");
+        layout.className = "live-spatial-layout";
+        layout.append(map, selection);
+        container.append(control("Registered Visium section", select), source, status, retry, layout);
+        const radius = document.getElementById("research-radius");
+        radius.addEventListener("input", () => repaint());
+        const measurementCache = new Map();
+        const unsaved = Object.fromEntries(modes.map(key => [key, new Set()]));
+        function changed() {
+            const sample = current.slide.sample;
+            saved[mode].delete(sample);
+            unsaved[mode].add(sample);
+            updateSaved();
+            onChange();
+            status.textContent = "Selection changed. Save this slide before running the comparison.";
+        }
 
         const drafts = new Map();
         const samples = new Map();
@@ -144,6 +184,17 @@
                 item.append(node("span", `${slide} · ${detail}`), remove);
                 return item;
             }));
+            for (const sample of unsaved[mode]) {
+                const item = node("li");
+                const discard = button("Exclude slide", () => {
+                    unsaved[mode].delete(sample);
+                    updateSaved();
+                    onChange();
+                    status.textContent = sample + " excluded from this workflow.";
+                });
+                item.append(node("span", sample + " · unsaved"), discard);
+                savedList.append(item);
+            }
         }
 
         function repaint() {
@@ -172,7 +223,13 @@
                 context.lineWidth = Math.max(5, width / 400);
                 for (const [x, y] of drafts.get(slide.sample).anchors) {
                     context.beginPath();
-                    context.arc(x, y, diameter * .85, 0, Math.PI * 2);
+                    context.moveTo(x + diameter * .25, y);
+                    context.arc(x, y, diameter * .25, 0, Math.PI * 2);
+                    const size = radius.valueAsNumber * diameter;
+                    if (size > 0 && size <= Math.hypot(width, height)) {
+                        context.moveTo(x + size, y);
+                        context.arc(x, y, size, 0, Math.PI * 2);
+                    }
                     context.stroke();
                 }
             }
@@ -183,6 +240,7 @@
                 const item = node("li");
                 const remove = button("Remove", () => {
                     drafts.get(current.slide.sample).anchors.splice(i, 1);
+                    changed();
                     updateAnchors();
                     repaint();
                 });
@@ -201,7 +259,7 @@
             if (anchors.some(([x, y]) => x === point[0] && y === point[1])) return;
             anchors.push(point);
             anchorFields.forEach((input, i) => { input.value = point[i]; });
-            status.textContent = "Anchor marked. Save the slide to include it in analysis.";
+            changed();
             updateAnchors();
             repaint();
         }
@@ -228,6 +286,7 @@
                 status.textContent = "Mark at least one anchor on this section.";
                 return;
             }
+            unsaved[mode].delete(sample);
             saved[mode].set(sample, {section: current, boxes, points, counts});
             status.textContent = `${sample} saved for this workflow.`;
             updateSaved();
@@ -269,12 +328,13 @@
             const bounds = [Math.min(x, point[0]), Math.min(y, point[1]), Math.max(x, point[0]), Math.max(y, point[1])];
             fields.forEach((input, i) => { input.value = bounds[i]; });
             drafts.get(current.slide.sample).boxes = regionFields.map(group => group.map(input => input.value));
-            status.textContent = "Rectangle updated. Save the slide to include it in analysis.";
+            changed();
             repaint();
         });
         regionFields.flat().forEach(input => input.addEventListener("input", () => {
             if (!current) return;
             drafts.get(current.slide.sample).boxes = regionFields.map(group => group.map(field => field.value));
+            changed();
             repaint();
         }));
 
@@ -290,6 +350,7 @@
                 saveButton.disabled = true;
                 canvas.hidden = true;
                 source.hidden = true;
+                retry.hidden = true;
                 status.textContent = `Loading ${sample}…`;
                 try {
                     if (!samples.has(sample)) samples.set(sample, await read("slide", {slide: sample}, signal));
@@ -323,25 +384,51 @@
                     image.src = `${routes}histology?${new URLSearchParams({slide: sample})}`;
                     updateAnchors();
                 } catch (error) {
-                    if (!signal.aborted) status.textContent = error.message;
+                    if (!signal.aborted) {
+                        samples.delete(sample);
+                        retry.hidden = false;
+                        status.textContent = error.message;
+                    }
                 }
             } finally {
                 finishLoading?.();
             }
         }
 
-        select.addEventListener("change", () => loadSlide(select.value));
+        select.addEventListener("change", () => {
+            onChange();
+            onSlide(select.value);
+            loadSlide(select.value);
+        });
         setMode(mode);
         const ready = read("catalog").then(catalog => {
+            if (catalog.normalization !== "log1p_umi_per_10000_panel_umi") throw new Error("Spatial measurement scale changed. Check the source release.");
             const available = catalog.slides.filter(donorFor);
             if (!available.length) throw new Error("No registered Visium sections with verified donor mappings are available.");
             select.replaceChildren(...available.map(slide => new Option(`${slide.sample} · ${slide.geo_sample}`, slide.sample)));
             select.disabled = false;
+            const params = new URLSearchParams(location.search);
+            const requested = params.get("slide");
+            const mismatch = params.has("assembly") && !["GRCh38", "hg38"].includes(params.get("assembly"));
+            if (requested || mismatch) {
+                const choice = !mismatch && available.find(row => [row.sample, row.geo_sample, "human:GSE312129:" + row.sample].includes(requested));
+                if (!choice) {
+                    select.prepend(new Option("Choose a GSE312129 slide", "", true, true));
+                    select.options[0].disabled = true;
+                    select.value = "";
+                    status.textContent = "The incoming section or assembly does not match this human Visium cohort. Choose a registered slide explicitly.";
+                    return;
+                }
+                select.value = choice.sample;
+            }
             return loadSlide(select.value);
         }).catch(error => { status.textContent = error.message; });
 
         async function prepare(value, modules, signal) {
             if (!modes.includes(value)) throw new Error("Unknown spatial workflow.");
+            if (unsaved[value].size) {
+                throw new Error("Save the edited selection or exclude the slide: " + [...unsaved[value]].join(", ") + ".");
+            }
             const selections = [...saved[value].values()];
             if (!selections.length) throw new Error("Save a selection for at least one registered slide first.");
             const genes = [...new Set(Object.values(modules).flat())];
@@ -350,19 +437,27 @@
             const normalization = "log1p(UMI per 10,000 panel UMIs)";
             let lastQuery = 0;
             async function query(route, params) {
+                const key = JSON.stringify([route, params]);
+                if (measurementCache.has(key)) return measurementCache.get(key);
                 const finishLoading = window.MultiSAIDLoading?.start("Loading spatial measurements…");
                 try {
                     const delay = Math.max(0, lastQuery + 190 - performance.now());
                     if (delay) await new Promise(resolve => setTimeout(resolve, delay));
                     signal?.throwIfAborted();
                     lastQuery = performance.now();
-                    return read(route, params, signal);
+                    const data = await read(route, params, signal);
+                    if (signal?.aborted) return null;
+                    if (data) {
+                        if (measurementCache.size >= 160) measurementCache.delete(measurementCache.keys().next().value);
+                        measurementCache.set(key, data);
+                    }
+                    return data;
                 } finally {
                     finishLoading?.();
                 }
             }
-            const resolved = new Map();
             for (const selection of selections) {
+                const resolved = new Map();
                 const {slide: info, spots} = selection.section;
                 const slide = info.sample;
                 const donor = donorFor(info);
@@ -389,7 +484,22 @@
                         if (expression && (expression.slide !== slide || expression.id !== id || expression.total_spots !== spots.length)) {
                             throw new Error(`${gene} expression does not align with the retained spots for ${slide}.`);
                         }
-                        values.set(gene, expression?.targeted ? new Map(expression.values.map(([index, , score]) => [index, score])) : null);
+                        if (expression?.targeted) {
+                            const scores = new Map();
+                            let total = 0;
+                            for (const [index, count, score] of expression.values) {
+                                if (!Number.isInteger(index) || !spots[index] || scores.has(index) ||
+                                    !Number.isFinite(score) || !Number.isSafeInteger(count) || count < 1) {
+                                    throw new Error("Invalid retained spot measurement in " + slide + " for " + gene + ".");
+                                }
+                                scores.set(index, score);
+                                total += count;
+                            }
+                            if (scores.size !== expression.detected_spots || total !== expression.umi) {
+                                throw new Error("Incomplete measurements in " + slide + " for " + gene + ".");
+                            }
+                            values.set(gene, scores);
+                        } else values.set(gene, null);
                     }
                     for (const [name, members] of Object.entries(modules)) {
                         const ids = members.map(gene => featureIDs.get(gene)).filter(Boolean);
@@ -411,7 +521,10 @@
                 if (value === "neighborhood") {
                     results.anchors.push(...points.map(([x, y]) => ({donor, slide, x: x / diameter, y: y / diameter})));
                 }
-                results.references.push({study: info.study, slide, source: info.geo_sample, specimen: donor.split("/")[1], normalization});
+                results.references.push({study: info.study, slide, source: info.geo_sample, specimen: donor.split("/")[1], normalization,
+                    panel: info.panel, retainedSpots: spots.length,
+                    features: genes.map(gene => ({gene, id: featureIDs.get(gene), measured: values.get(gene) !== null,
+                        detectedSpots: values.get(gene)?.size ?? null}))});
                 const geometry = value === "compartment" ? {reference: boxes[0], comparison: boxes[1]} : {anchors: points};
                 results.selections.push({donor, slide, coordinates: "registered image pixels", spotDiameter: diameter, ...geometry});
             }

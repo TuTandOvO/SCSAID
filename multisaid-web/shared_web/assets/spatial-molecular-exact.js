@@ -351,43 +351,56 @@
     for (const v of a) if (v != null) m.set(v, (m.get(v) || 0) + 1);
     return m;
   };
+  // Share the registered-slide requests with the legacy viewer. Only join
+  // coordinates by a complete, one-to-one barcode match for this exact sample.
+  async function registration(ctx, a) {
+    const live = window.MultiSAIDSpatialLive;
+    if (!live) return null;
+    const matches = (r) => [r.species, r.study, r.sample].join(':') === ctx.id;
+    const record = (await live.catalog()).slides.find(matches);
+    if (!record || ctx.signal.aborted) return null;
+    // On the cell distribution tab, give this slide's much smaller abundance
+    // data a head start over the image. Other tabs keep their lazy requests.
+    if (location.hash === '#cell-distribution' && ctx.supportsAbundance && !navigator.connection?.saveData)
+      ctx.abundance = readAbundance(ctx).catch(() => null);
+    const { slide, spots } = await live.slide(record.sample);
+    if (ctx.signal.aborted || !matches(slide) || spots.length !== a.ids.length ||
+        !Number.isFinite(slide.spot_diameter) || slide.spot_diameter <= 0) return null;
+    const m = new Map(spots.map((r) => [r.barcode, r]));
+    if (m.size !== a.ids.length || new Set(a.ids).size !== a.ids.length ||
+        !a.ids.every((k) => Number.isFinite(m.get(k)?.x) && Number.isFinite(m.get(k)?.y))) return null;
+    const axis = {
+      diameter: slide.spot_diameter,
+      x: a.ids.map((k) => m.get(k).x),
+      y: a.ids.map((k) => m.get(k).y),
+    };
+    // Fix the display transform before the first render. A slow H&E download
+    // must not block coordinates, change spot positions or reset pan/zoom.
+    const img = new Image();
+    const cancel = () => img.removeAttribute('src');
+    ctx.signal.addEventListener('abort', cancel, { once: true });
+    img.decoding = 'async';
+    img.fetchPriority = 'low';
+    img.src = '/api/review/spatial/histology?slide=' + encodeURIComponent(slide.sample);
+    axis.ready = img.decode().then(() => {
+      if (!ctx.signal.aborted && img.naturalWidth === slide.image_width && img.naturalHeight === slide.image_height)
+        axis.img = img;
+    }).catch(() => {
+      // A missing or unreadable image does not invalidate the coordinates.
+    }).finally(() => {
+      ctx.signal.removeEventListener('abort', cancel);
+      axis.done = true;
+    });
+    return axis;
+  }
   async function geometry(ctx) {
     if (ctx.geometry) return ctx.geometry;
     return (ctx.geometry = (async () => {
       const a = await ctx.read('overview-map');
       a.displayUnit = window.STMeasure.unit('',ctx.meta.features.find(r => r.feature === 'Spatial Expression')?.observation_unit);
       if (a.kind !== 'points') throw Error('This sample records areas without spatial coordinates.');
-      const base = '/api/review/spatial/',
-        sid = ctx.id.split(':').slice(2).join(':');
-      try {
-        const get = async (url) => {
-          for (let attempt = 0; attempt < 3; attempt++) {
-            const r = await fetch(base + url, { signal: ctx.signal });
-            if (r.ok) return r.json();
-            if (r.status !== 429) break;
-            await new Promise((resolve) => setTimeout(resolve, 700 * (attempt + 1)));
-          }
-          throw Error();
-        };
-        const catalog = await get('catalog');
-        if (catalog.slides.some((r) => [r.species, r.study, r.sample].join(':') === ctx.id)) {
-          const d = await get('slide?slide=' + encodeURIComponent(sid)),
-            m = new Map(d.spots.map((r) => [r.barcode, r]));
-          if (m.size === a.ids.length && a.ids.every((k) => m.has(k))) {
-            const img = new Image();
-            img.src = base + 'histology?slide=' + encodeURIComponent(sid);
-            await img.decode();
-            a.registered = {
-              img,
-              diameter: d.slide.spot_diameter,
-              x: a.ids.map((k) => m.get(k).x),
-              y: a.ids.map((k) => m.get(k).y),
-            };
-          }
-        }
-      } catch {
-        /* Native coordinates remain usable if the optional registered image is unavailable. */
-      }
+      a.registered = await registration(ctx, a).catch(() => null);
+      ctx.signal.throwIfAborted();
       return a;
     })());
   }
@@ -464,30 +477,45 @@
         ['yes', 'H&E overlay'],
         ['no', 'Coordinates'],
       ]);
-    if (background) background.onchange = reset;
     const canvas = el(p, 'canvas');
     canvas.setAttribute('aria-label', opts.title || 'Spatial map');
     canvas.tabIndex = 0;
     const g = canvas.getContext('2d'),
       legend = div(p, 'mx-legend'),
       read = div(p, 'mx-read');
-    const info = note(
-      p,
-      a.registered
-        ? 'Registered H&E and matched spot coordinates.'
-        : a.coordinates ? 'Model coordinates in ' + a.coordinates + '.'
-          : 'Native spatial coordinates. No registered tissue image for this sample.',
-    );
-    if (display)
-      display.onchange = () => {
-        mode = display.value;
-        info.textContent = {
-          spot: 'Measured values at original coordinates.',
-          hex: 'Hexagonal glyphs at original coordinates. No rebinning.',
-          smooth: 'Visual blur only. Select a point to inspect its recorded value.',
-        }[mode];
-        draw();
-      };
+    const info = note(p, '');
+    function describeMap() {
+      let status = a.coordinates ? 'Model coordinates in ' + a.coordinates + '.'
+        : 'Native spatial coordinates. No registered tissue image for this sample.';
+      if (a.registered) {
+        status = 'Registered spot coordinates.';
+        if (a.registered.done && !a.registered.img) {
+          background.value = 'no';
+          background.disabled = true;
+          status += ' H&E unavailable for this view.';
+        } else if (background.value === 'yes') {
+          status += a.registered.img ? ' H&E overlay shown.' : ' Loading the H&E overlay…';
+        }
+      }
+      if (mode === 'hex') status += ' Hexagonal glyphs only. No rebinning.';
+      if (mode === 'smooth') status += ' Visual blur only. Select a point to inspect its recorded value.';
+      info.textContent = status;
+    }
+    describeMap();
+    if (background) background.onchange = () => {
+      describeMap();
+      reset();
+    };
+    if (display) display.onchange = () => {
+      mode = display.value;
+      describeMap();
+      draw();
+    };
+    if (a.registered && !a.registered.done) a.registered.ready.then(() => {
+      if (opts.signal?.aborted || !canvas.isConnected) return;
+      describeMap();
+      if (background.value === 'yes') draw();
+    });
     function draw() {
       const W = canvas.clientWidth,
         H = canvas.clientHeight;
@@ -509,7 +537,8 @@
           ? (axis.diameter * span) / 2
           : Math.min(10, Math.sqrt((W * H) / (ids.length || 1)) * 0.29) * zoom,
       );
-      if (background?.value === 'yes') {
+      const overlay = background?.value === 'yes' && axis.img;
+      if (overlay) {
         g.globalAlpha = 0.52;
         g.drawImage(axis.img, ox, oy, axis.img.width * span, axis.img.height * span);
         g.globalAlpha = 1;
@@ -531,7 +560,7 @@
         const faded =
           (selected != null && !opts.domain && (opts.path ? domain[i] !== selected : v !== selected)) ||
           (focus != null && cell[i] !== focus);
-        g.globalAlpha = faded ? 0.19 : missing ? 0.32 : background?.value === 'yes' ? 0.83 : 1;
+        g.globalAlpha = faded ? 0.19 : missing ? 0.32 : overlay ? 0.83 : 1;
         const size = r * (opts.niche ? 0.73 : 1);
         g.beginPath();
         if (mode === 'hex') {
@@ -570,10 +599,8 @@
           a.ids[best] +
           ' · ' +
           (opts.continuous ? fmt(values[best]) : (values[best] ?? 'Unassigned')) +
-          ' · ' +
-          a.x[best] +
-          ', ' +
-          a.y[best];
+          ' · ' + (a.coordinates ? 'Model' : 'Native') + ' x, y ' + a.x[best] + ', ' + a.y[best] +
+          (a.registered ? ' · Image pixels ' + a.registered.x[best] + ', ' + a.registered.y[best] : '');
       return best;
     }
     canvas.onpointerdown = (e) => {
@@ -1880,20 +1907,28 @@
     methods(panel, ctx, 'Niche Discovery');
   }
   // A lineage may be supported on a different grid from the displayed cell labels.
-  async function abundance(host, ctx) {
+  async function readAbundance(ctx) {
     const base = '/data/assay-supplement/20261215-v1/';
     async function read(path) {
       const response = await fetch(base + path, { signal: ctx.signal });
       if (!response.ok) throw Error('Abundance data could not be loaded. Please retry.');
       return response.json();
     }
-    const status = note(host, 'Loading supported abundance estimates…');
     const index = await read('spatial.json');
     const key = index[ctx.id];
     if (!/^[a-f0-9]{20}$/.test(key)) throw Error('No verified abundance collection for this sample.');
     const data = await read('spatial/' + key + '.json');
     if (ctx.signal.aborted) return;
     if (data.dataset !== ctx.id || data.version !== '20261215-v1') throw Error('Abundance sample or version mismatch.');
+    return { data, key };
+  }
+  async function abundance(host, ctx) {
+    const status = note(host, 'Loading supported abundance estimates…');
+    const cached = await ctx.abundance;
+    if (ctx.signal.aborted) return;
+    const payload = cached || await readAbundance(ctx);
+    if (ctx.signal.aborted) return;
+    const { data, key } = payload;
     const catalog = new Map();
     for (const source of data.sources) {
       source.lineages.forEach((lineage, i) => catalog.set(lineage, { source, i }));
@@ -1957,6 +1992,7 @@
     const resource = ctx.meta.features.find(f => f.feature === 'Deconvolution');
     const supported = resource && ['author_5th_percentile','project_posterior_median',
       'supported_relative_RNA_at_spot_or_32um','supported_relative_RNA_only_in_adjacent_pools'].includes(resource.status);
+    ctx.supportsAbundance = supported;
     const tools = div(root, 'mx-tools');
     sample(tools, ctx, 'Sample');
     const view = select(
@@ -1993,6 +2029,11 @@
     let started = false;
     if (resource?.status === 'exploratory_fits_only')
       note(root, 'No lineage passed the reference and spatial support criteria. Exploratory fits are excluded from the abundance map.');
+    const labelled = values.filter(v => v != null).length;
+    const coverage = 'Percentages use all ' + a.ids.length.toLocaleString('en-US') + ' mapped observations. ' +
+      (a.ids.length - labelled).toLocaleString('en-US') + ' have no recorded label and appear in grey on the spatial map.' +
+      (n.has('Unknown') ? ' “Unknown” is a recorded category.' : '');
+    if (labelled < a.ids.length) note(right, coverage);
     const map = spatialMap(left, a, { signal: ctx.signal, pick });
     map.set(values);
     const bars = div(right, 'mx-scroll');
@@ -2041,6 +2082,7 @@
         return;
       }
       if (view.value === 'Composition') {
+        if (labelled < a.ids.length) note(other, coverage);
         const s = chart(other, 900, types.length * 42 + 24, 'Cell-type composition');
         types.forEach((k, i) => {
           const v = (100 * n.get(k)) / a.ids.length,

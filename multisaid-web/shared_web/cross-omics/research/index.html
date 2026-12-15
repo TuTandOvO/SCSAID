@@ -9,16 +9,16 @@
     <link rel="stylesheet" href="/assets/site.css?v=20261208">
     <link rel="stylesheet" href="/assets/concept-icons.css">
     <link rel="stylesheet" href="/assets/cross-omics.css?v=20261130-cross-omics-research-v1">
-    <link rel="stylesheet" href="/assets/cross-omics-live-spatial.css?v=20261130-cross-omics-research-v1">
-    <link rel="stylesheet" href="/assets/cross-omics-research.css?v=20261130-cross-omics-research-v1">
+    <link rel="stylesheet" href="/assets/cross-omics-live-spatial.css?v=20261215-research1">
+    <link rel="stylesheet" href="/assets/cross-omics-research.css?v=20261215-research1">
     <link rel="stylesheet" href="/assets/multisaid-loading.css?v=20261203-ux">
     <script defer src="/assets/multisaid-loading.js?v=20261203-ux"></script>
     <script defer src="/assets/multisaid-loading-navigation.js?v=20261203-ux"></script>
-    <script defer src="/assets/site-header.js?v=20261208"></script>
-    <script defer src="/assets/cross-omics-spatial-analysis.js?v=20261130-cross-omics-research-v1"></script>
-    <script defer src="/assets/cross-omics-paired-analysis.js?v=20261130-cross-omics-research-v1"></script>
-    <script defer src="/assets/cross-omics-live-spatial.js?v=20261203-ux"></script>
-    <script defer src="/assets/cross-omics-research.js?v=20261207-context"></script>
+    <script defer src="/assets/site-header.js?v=20261215-integrated"></script>
+    <script defer src="/assets/cross-omics-spatial-analysis.js?v=20261215-research1"></script>
+    <script defer src="/assets/cross-omics-paired-analysis.js?v=20261215-research1"></script>
+    <script defer src="/assets/cross-omics-live-spatial.js?v=20261215-research1"></script>
+    <script defer src="/assets/cross-omics-research.js?v=20261215-research1"></script>
 </head>
 <body data-release="public-data">
     <a class="skip" href="#main">Skip to main content</a>
@@ -77,7 +77,7 @@
     <div class="cross-width">
         <a class="research-return" href="/cross-omics/">← Cross-omics gene search</a>
         <h1 id="research-title">Cross-omics research</h1>
-        <p>Compare tissue regions, nearby spots, paired RNA and ATAC, or gene programs across cohorts.</p>
+        <p>Explore paired molecular measurements, compare spatial regions or examine gene programs across cohorts.</p>
     </div>
 </section>
 <div class="cross-width research-workspace" data-research-workspace>
@@ -88,6 +88,21 @@
         <button type="button" data-research-mode="shared-program" aria-pressed="false">Shared programs</button>
     </nav>
     <noscript><p>Enable JavaScript to run the comparisons.</p></noscript>
+    <div id="research-pair-controls" class="research-source" hidden>
+        <label>RNA–ATAC workflow<select id="research-pair-source">
+            <option value="archive">GSE312129 · Paired associations</option>
+            <option value="local">Donor contrasts · Local TSV</option>
+        </select></label>
+        <p class="research-note">The archive measures covariation across donors. Local contrasts compare two conditions.</p>
+    </div>
+    <section class="cross-panel" id="research-pairs" aria-labelledby="research-pairs-title" hidden>
+        <header class="cross-panel-heading"><h2 id="research-pairs-title">RNA–ATAC associations · GSE312129</h2></header>
+        <div class="cross-panel-body research-body">
+            <p class="research-description"><a href="https://www.ncbi.nlm.nih.gov/geo/query/acc.cgi?acc=GSE312129">Whole-skin Multiome</a> · Human · GRCh38 · Exploratory · Scientific review HOLD</p>
+            <p class="research-note">RNA and ATAC share the same nuclei within each donor. Visium sections are separate biopsies. Whole-skin composition can influence associations, which do not establish direct regulation.</p>
+            <div id="research-paired-catalog"></div>
+        </div>
+    </section>
     <form class="cross-panel" id="research-form" novalidate>
         <header class="cross-panel-heading"><h2 id="research-mode-title">Tissue regions</h2></header>
         <div class="cross-panel-body research-body">
@@ -95,14 +110,14 @@
             <div id="research-spatial-fields">
                 <div class="research-fields">
                     <label>Data source<select id="research-spatial-source">
-                        <option value="live">MultiSAID Visium slides</option>
+                        <option value="live">GSE312129 · Visium (10 sections)</option>
                         <option value="file">Open annotated spatial JSON</option>
                     </select></label>
                     <label>Minimum spots per group per slide<input id="research-min-spots" type="number" min="1" step="1" value="10"></label>
                 </div>
                 <div id="research-spatial-upload" hidden>
                     <label>Annotated spatial JSON<input id="research-spatial-file" type="file" accept=".json,application/json"></label>
-                    <p class="research-note">Provide a coordinate unit and spot records with donor, slide, spot, region, x, y and gene values. For neighborhoods, include anchor coordinates with donor and slide.</p>
+                    <p class="research-note">Provide a coordinate unit and spot records with donor, slide, spot, region, x, y and gene values. For neighborhoods, include anchor coordinates with donor and slide. Use one measurement scale throughout. File processing stays in this browser.</p>
                     <button class="secondary research-template" type="button" data-research-template="spatial">Get JSON template</button>
                 </div>
                 <label for="research-modules">Gene sets</label>
@@ -119,6 +134,7 @@
                 <div id="research-live-spatial"></div>
             </div>
             <div id="research-cohort-fields" hidden>
+                <p class="research-note">Files stay in this browser. Use de-identified IDs and one summary per donor, condition, gene and peak. Technical replicates must be combined before import. Specify the same species, assembly and measurement units throughout.</p>
                 <div class="research-fields">
                     <label>Donor-level measurements (TSV)<input id="research-cohort-file" type="file" accept=".tsv,.txt,text/tab-separated-values,text/plain"></label>
                     <label>Cell state<select id="research-cell-state" disabled><option value="">Open a TSV to choose</option></select></label>
@@ -129,12 +145,12 @@
                     <label class="research-wide">Genes (optional)<input id="research-genes" placeholder="All genes, or comma-separated IDs" maxlength="4000"></label>
                 </div>
                 <div class="research-note" id="research-tsv-format">
-                    <p>Use comparable normalized values in their declared units. Each cohort defines its own target and reference. A paired design uses participants measured in both conditions.</p>
+                    <p>Use comparable normalized values in their declared units. Each cohort defines its own target and reference. For paired donors, use the same donor ID in both conditions. Independent groups must have distinct donors. Verify that different studies do not reuse the same participants. Enter missing measurements as blank or NA. Effects are descriptive differences in the supplied units. Cutoffs do not test significance.</p>
                     <button class="secondary research-template" type="button" data-research-template="cohort">Get TSV header template</button>
                 </div>
                 <label id="research-match-field" class="research-check">
                     <input id="research-confirm-matching" type="checkbox">
-                    RNA and ATAC values are aligned to the same specimen and cell state within each submitted row.
+                    I verified alignment of RNA and ATAC within each row, including specimen, peak and measurement units. Each specimen ID refers to one donor and both assays use the same cell state.
                 </label>
                 <div id="research-program-field" hidden>
                     <label for="research-programs">Named gene programs (optional)</label>
@@ -146,6 +162,7 @@
             <div class="research-actions">
                 <button class="primary" id="research-run" type="submit">Run comparison</button>
                 <button class="secondary" id="research-export" type="button" hidden>Export results (JSON)</button>
+                <button class="secondary" id="research-tsv" type="button" hidden>Export results (TSV)</button>
                 <p id="research-status" class="research-status" role="status" aria-live="polite"></p>
             </div>
         </div>

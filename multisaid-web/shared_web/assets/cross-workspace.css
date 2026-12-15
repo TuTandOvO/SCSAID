@@ -62,3 +62,26 @@
 @media(max-width:680px){
  #co-network svg {min-width:0;font-size:12px}
 }
+
+/* Keep the active analysis and its share link together at all widths. */
+#co-share {display:flex;justify-content:flex-end;gap:10px;align-items:center;margin-left:auto;font-size:14px;color:#43647f}
+#co-share button {font:inherit;color:#206397;background:white;border:1px solid #b3c9da;border-radius:4px;cursor:pointer;padding:6px 11px}
+#co-share button:hover {background:#edf6fc}
+.co-view > .co-heading h1 {margin-right:auto}
+@media(max-width:680px){.co-view > .co-heading h1 {width:100%} #co-share {margin-left:0;flex-wrap:wrap}}
+#co-filter .co-wide {flex:1 1 300px}
+#co-filter select {text-overflow:ellipsis}
+#co-table td,#co-matrix td {font-variant-numeric:tabular-nums}
+.co-view .co-missing {color:#80511c;font-size:13px}
+.co-view .co-scroll:focus-visible {outline:2px solid #2876b2}
+#co-tracks svg {touch-action:auto}
+@media(max-width:680px) {
+  #co-filter .co-wide {flex-basis:100%}
+  #co-filter .co-primary {flex:1 1 auto}
+  #co-matrix th,#co-matrix td,#co-table th,#co-table td {padding:8px}
+  #co-matrix td:first-child,#co-matrix th:first-child {position:sticky;left:0;background:white;border-right:1px solid #d6e0e9}
+  #co-matrix th:first-child {background:#f2f6fa}
+  #co-matrix .co-active td:first-child {background:#ecf4fa}
+  #co-tracks svg {min-width:850px}
+  #co-filter {gap:10px}
+}

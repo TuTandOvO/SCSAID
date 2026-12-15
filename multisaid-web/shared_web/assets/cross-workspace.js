@@ -76,18 +76,52 @@
   const view = () => location.hash.slice(1);
   const path = '/api/review/';
   const mr = (params, signal) => api(path+'mirna/analysis',params,signal);
-  const initial = new URLSearchParams(location.search);
+  let initial = new URLSearchParams(location.search), renderedURL=location.href;
   for (const key of ['direction','kind']) {
     if ([...$(key).options].some(o=>o.value===initial.get(key))) $(key).value=initial.get(key);
   }
   if (/^(?:[0-9]{1,2}|100)$/.test(initial.get('cut'))) $('cut').value=initial.get('cut');
-  let firstNetwork=true;
+  const putQuery = params => {
+    const current=new URL(location.href);
+    for (const [key,val] of Object.entries(params)) {
+      if (val==null||val==='') current.searchParams.delete(key);
+      else current.searchParams.set(key,String(val));
+    }
+    if(current.href!==location.href) {
+      $('copied').textContent='';
+      history.replaceState(history.state,'',current);
+      renderedURL=location.href;
+    }
+  };
+  const compactSite = id => {
+    const a=window.atacSources.info(atacLibraries.find(x=>x.accession===id)||{accession:id});
+    return a.atac||id;
+  };
+  let firstNetwork=true, firstMatrix=true, atacLibraries=[], matrixConfig, sourceWarning='';
+  const visibleAssay=()=>!$('integration').hidden;
+  function remember(row=selected,r=region) {
+    if(!visibleAssay()||!matrixConfig)return;
+    $('copy').disabled=false;
+    const {ids,choice,flank}=matrixConfig;
+    putQuery({genes:ids.join(','),flank,library:choice.library,methylome:choice.dataset,experiment:choice.experiment,
+      assembly:'GRCh38',slide:source.slide,focus:row?.id,chrom:r?.chrom,start:r?.start,end:r?.end,
+      gene:row&&r&&row.r.chrom===r.chrom&&row.locus.left<r.end&&row.locus.right>r.start?row.symbol:null,
+      tracks:[...enabled].join(',')||'none'});
+  }
   const assay = () => ({library:get('atac'),dataset:get('wgbs'),experiment:get('chip')});
   let matrix = [], selected, region, activeMatrix, activeTracks, latestTracks, sourceReady;
   const trackNames = {atac:'ATAC insertions',wgbs:'CpG methylation β',depth:'CpG depth',chip:'Histone peaks'};
   const shortLabel = id => $(id).selectedOptions[0]?.textContent;
   async function fetchSources() {
     const [a,w,c] = await Promise.all([api(path+'atac/catalog'),api('/api/inventory/wgbs/datasets'),api(path+'chromatin/catalog')]);
+    while(w.next_offset!=null) {
+      if(w.next_offset!==w.rows.length||!w.rows.length)throw Error('Incomplete dataset list.');
+      const more=await api('/api/inventory/wgbs/datasets',{offset:w.next_offset});
+      if(!more.rows.length||more.total!==w.total)throw Error('Inconsistent dataset list.');
+      w.rows.push(...more.rows);w.next_offset=more.next_offset;
+    }
+    if(w.total!==w.rows.length)throw Error('Incomplete dataset list.');
+    atacLibraries=a.libraries;
     if (a.assembly!=='GRCh38') throw Error('The ATAC reference is incompatible.');
     for (const [id,list,def] of [
       ['atac',a.libraries.map(x=>[x.accession,x.study+' · '+window.atacSources.label(x)]),source.library],
@@ -98,7 +132,11 @@
       const chosen = initial.get({atac:'library',wgbs:'methylome',chip:'experiment'}[id]);
       const requested = id === 'atac' && chosen ? window.atacSources.resolve(a.libraries,chosen)?.accession : chosen;
       if (list.some(([v])=>v===requested)) $(id).value=requested;
-      else if (list.some(([v])=>v===def)) $(id).value=def;
+      else if(chosen){
+        $(id).add(new Option('Choose a compatible assay',''),0);
+        $(id).value='';$('sources').open=true;
+      } else if (list.some(([v])=>v===def)) $(id).value=def;
+      else throw Error('Missing reference assay.');
       $(id).onchange=loadMatrix;
     }
   }
@@ -115,11 +153,23 @@
     let offset=0;
     for (let i=0;i<12;i++) {
       const part=await api(url,{...params,offset},signal);
-      if ((part.assembly && part.assembly!=='GRCh38') || !Array.isArray(part.rows)) throw Error('Incompatible assay record.');
+      if ((part.assembly && !['GRCh38','hg38'].includes(part.assembly)) || !Array.isArray(part.rows) ||
+        (part.chrom && part.chrom!==r.chrom) || (part.offset!=null && part.offset!==offset) ||
+        (kind==='atac' && (part.libraries?.length!==1 || part.libraries[0].accession!==choice.library)) ||
+        (sites && (part.total<rows.length+part.rows.length || !Number.isInteger(part.total)))) throw Error('Incompatible assay record.');
+      if(sites){
+        let last=rows.at(-1)?.start0??-1;
+        for(const v of part.rows) {
+          if(v.chrom!==r.chrom||v.start0<r.start||v.start0>=r.end||v.start0<=last||
+            !Number.isInteger(v.m)||!Number.isInteger(v.u)||v.m<0||v.u<0||v.depth!==v.m+v.u||v.depth<5||
+            !Number.isFinite(v.beta)||Math.abs(v.m/v.depth-v.beta)>1e-6)throw Error('Invalid CpG call.');
+          last=v.start0;
+        }
+      }
       rows.push(...part.rows);
       const next=sites ? (rows.length<part.total?rows.length:null) : part.next_offset;
       if (next==null) return {rows};
-      if (next<=offset) throw Error('Incomplete interval.');
+      if (next<=offset || next!==rows.length) throw Error('Incomplete interval.');
       offset=next;
     }
     return {rows,partial:true};
@@ -127,7 +177,13 @@
   const settle = promise=>promise.catch(e=>{if(e.name==='AbortError')throw e;return null;});
   const countAtac = d=>d&&!d.partial ? d.rows.filter(x=>x.insertions[0]>0).length:null;
   const countChip = d=>d&&!d.partial ? d.rows.length:null;
-  const keys = ['Gene','RNA · nuclei %','ST · spots %','ATAC · active cCREs','WGBS · bin %','Histone · peaks'];
+  const keys = ['Gene','RNA · nuclei %','ST · spots %','ATAC · cCREs with signal','WGBS · corrected %','Histone · peaks'];
+  const statusOf = d=>!d?'Read failed':d.partial?'Partial interval':d.rows.length?'Complete':'No records';
+  function cpgStats(d) {
+    if(!d||d.partial||!d.rows.length)return {status:d&&!d.partial?'No CpGs at ≥5×':statusOf(d)};
+    const m=d.rows.reduce((n,v)=>n+v.m,0),u=d.rows.reduce((n,v)=>n+v.u,0);
+    return {m,u,count:d.rows.length,pct:100*m/(m+u),status:'Complete'};
+  }
   const values = row => [row.symbol,...(row.v||[null,null,null,null,null])];
   function paintMatrix() {
     const body=table('matrix',keys,matrix.map(row=>row.v ? [button(row.symbol,()=>openRow(row),true),...row.v.map(number)]:[row.symbol,row.message,'','','','']));
@@ -135,7 +191,11 @@
     matrix.forEach((r,i)=>{
       const tr=body.rows[i]; tr.classList.toggle('co-active',selected===r);
       r.v?.forEach((v,j)=>{
-        if(v==null)return;
+        if(v==null){
+          tr.cells[j+1].textContent=r.notes[j];
+          tr.cells[j+1].className='co-missing';return;
+        }
+        tr.cells[j+1].title=r.notes[j];
         tr.cells[j+1].className='co-cell';
         tr.cells[j+1].style.setProperty('--v',Math.min(100,100*v/scale[j])+'%');
       });
@@ -149,13 +209,21 @@
     const {chrom}=locus.region;
     const r={chrom,start:Math.max(0,locus.left-flank),end:Math.min(size(chrom),locus.right+flank)};
     if(r.end-r.start>500000){row.message='TSS range too wide';return;}
+    const cp=source.cpgWindow(locus);
     const [st,a,w,c]=await Promise.all([
       api(path+'spatial/expression',{gene:gene.id,slide:source.slide},signal),
-      ...['atac','wgbs','chip'].map(k=>intervals(k,r,choice,signal))
+      intervals('atac',r,choice,signal),
+      intervals('wgbs',cp,choice,signal,true),
+      intervals('chip',r,choice,signal)
     ].map(settle));
-    const bin=w?.rows.find(x=>x[1]<=locus.anchor&&x[2]>locus.anchor);
-    Object.assign(row,{symbol:gene.symbol,id:gene.id,r,locus,a,w,c,choice,
-      v:[100*gene.detected/index.nuclei,st?.targeted?100*st.detected_spots/st.total_spots:null,countAtac(a),bin?.[6]??null,countChip(c)]});
+    const methyl=cpgStats(w);
+    const spatial=st?.slide===source.slide&&st.id===gene.id&&st.targeted&&st.total_spots>0;
+    Object.assign(row,{symbol:gene.symbol,id:gene.id,r,locus,a,w,c,cp,methyl,choice,
+      rna:[gene.detected,index.nuclei],st:spatial?[st.detected_spots,st.total_spots]:[],
+      notes:[gene.detected+' / '+index.nuclei+' nuclei',spatial?st.detected_spots+' / '+st.total_spots+' spots':
+        st?.targeted===false?'Outside panel':'Read failed',statusOf(a),
+        methyl.count?methyl.count+' CpGs · '+methyl.m+' methylated of '+(methyl.u+methyl.m)+' reads':methyl.status,statusOf(c)],
+      v:[100*gene.detected/index.nuclei,spatial?100*st.detected_spots/st.total_spots:null,countAtac(a),methyl.pct??null,countChip(c)]});
   }
   function size(chrom) {
     return chrom==='chrX'?156040895:chrom==='chrY'?57227415:source.chromosomes[Number(chrom.slice(3))-1];
@@ -165,17 +233,25 @@
     for(const id of ['tracks','summary','links','reading','status'])$(id).replaceChildren();
     $('download').disabled=true;
   }
-  function openRow(row) {
-    selected=row;paintMatrix();openInterval(row.r);
+  function openRow(row,custom) {
+    selected=row;paintMatrix();openInterval(custom||row.r);
   }
-  async function loadMatrix(event) {
+  async function loadMatrix(event,fromTargets=false) {
     event?.preventDefault();
     const ids=[...new Set(get('genes').trim().toUpperCase().split(/[\s,;]+/).filter(Boolean))];
     activeMatrix?.abort();const ctrl=activeMatrix=new AbortController(), signal=ctrl.signal;
+    const restore=firstMatrix;
+    const focus=fromTargets?null:restore?initial.get('focus'):selected?.id;
+    firstMatrix=false;matrixConfig=null;
+    if(visibleAssay())$('copy').disabled=true;
     selected=null;region=null;matrix=[];clearTracks();$('range').value='';
-    $('export').disabled=true;$('matrix').replaceChildren();
+    $('export').disabled=true;$('matrix').replaceChildren();$('design').textContent='';
     if (!ids.length||ids.length>12||ids.some(x=>!/^[A-Z0-9][A-Z0-9_.-]{0,63}$/.test(x))) {
       $('load').textContent='Enter 1–12 different gene symbols or Ensembl IDs.';return;
+    }
+    if(restore && initial.has('assembly') && !['GRCh38','hg38'].includes(initial.get('assembly'))) {
+      $('load').textContent='This matrix requires human GRCh38. Check the genes and choose Compare genes to start a separate human query.';
+      return;
     }
     $('load').textContent='Opening the assay indexes…';
     try {
@@ -186,30 +262,57 @@
     }
     if(signal.aborted)return;
     const choice=assay(), flank=+get('flank');
-    $('design').textContent='GRCh38 · GSE312129 SSc1 RNA and SSC1 Visium from separate biopsies. '+(choice.library===source.library?'ATAC and RNA share the Multiome specimen. ':'ATAC is an independent selection. ')+'WGBS and histone signals are contextual tracks. No donor pairing is assumed.';
-    matrix=ids.map(symbol=>({symbol,message:'Loading…'}));paintMatrix();
+    if(!choice.library||!choice.dataset||!choice.experiment){
+      $('load').textContent='Requested assay is outside this GRCh38 index. Choose a compatible source above.';return;
+    }
+    const hasRegion=restore&&!fromTargets&&['chrom','start','end'].some(k=>initial.has(k));
+    const given=hasRegion?{chrom:initial.get('chrom')||'',start:Number(initial.get('start')),end:Number(initial.get('end'))}:null;
+    const custom=given&&['start','end'].every(k=>/^\d+$/.test(initial.get(k)))&&validate(given)?given:null;
+    sourceWarning=hasRegion&&!custom?'Invalid or oversized interval. Showing indexed TSS windows instead. ':'';
+    if(restore&&initial.has('slide')&&initial.get('slide')!==source.slide) sourceWarning+='The requested slide is not in the reference index. ST uses '+source.slide+'. ';
+    matrixConfig={ids,choice,flank};
+    $('design').textContent=sourceWarning+'GRCh38 · GSE312129 SSc1 RNA and SSC1 Visium from separate biopsies. '+(choice.library===source.library?'ATAC and RNA share the Multiome specimen. ':'ATAC is an independent selection. ')+'WGBS and histone signals are contextual tracks. No donor pairing is assumed.';
+    matrix=ids.map(symbol=>({symbol,input:symbol,message:'Loading…'}));paintMatrix();
     let loaded=0;
     for (const row of matrix) {
       if(signal.aborted)return;
       try {await resolveRow(row,choice,signal,flank);} catch {row.message='Read failed';}
       if(signal.aborted)return;
-      $('load').textContent=(++loaded)+' of '+ids.length+' loci checked. RNA and ST show detection. WGBS shows the 10 kb bin at the TSS midpoint. Counts use the selected flanks.';
-      if(!selected&&row.v)openRow(row);else paintMatrix();
+      $('load').textContent=(++loaded)+' of '+ids.length+' loci checked. RNA and ST report detection. WGBS pools methylated and total reads at CpGs with ≥5× depth within 1 kb of the TSS midpoint. ATAC and histone counts use the selected flanks.';
+      if(!selected&&!region&&row.v&&(!focus||focus===row.id))openRow(row,custom);else paintMatrix();
     }
-    $('export').disabled=!matrix.some(r=>r.v);
-    if(!selected)$('status').textContent='Select a gene with an indexed TSS or enter a GRCh38 interval.';
+    if(!selected&&!region){
+      const first=matrix.find(row=>row.v);
+      if(first)openRow(first,custom);
+      else if(custom)openInterval(custom);
+      else {
+        $('status').textContent='Select a gene with an indexed TSS or enter a GRCh38 interval.';
+        remember();
+      }
+    }
+    $('export').disabled=false;
   }
-  $('export').onclick=()=>save('GRCh38-evidence',[[...keys,'Ensembl ID','GRCh38 window','RNA','Visium','ATAC catalog key','WGBS','Histone experiment','Status'],...matrix.map(row=>[...values(row),row.id,row.r&&rangeText(row.r),source.library,source.slide,row.choice?.library,row.choice?.dataset,row.choice?.experiment,row.v?'measured where available':row.message])]);
+  $('export').onclick=()=>{
+    const {choice,flank}=matrixConfig;
+    const header=[...keys,'Input','Ensembl ID','GRCh38 window [start,end)','Flank bp','TSS midpoint 0-based','RNA catalog key','Visium slide',
+      'ATAC catalog key','ATAC fragment GSM','WGBS sample','Histone experiment','RNA detected','RNA nuclei','ST detected','ST spots',
+      'CpG window [start,end)','CpG count ≥5x','Methylated','Unmethylated','ATAC status','WGBS status','Histone status','ST status','Row status','Reproduce'];
+    save('GRCh38-evidence',[header,...matrix.map(row=>[...values(row),row.input,row.id,row.r&&rangeText(row.r),flank,row.locus?.anchor,
+      source.library,source.slide,choice.library,compactSite(choice.library),choice.dataset,choice.experiment,row.rna?.[0],row.rna?.[1],row.st?.[0],row.st?.[1],
+      row.cp&&rangeText(row.cp),row.methyl?.count,row.methyl?.m,row.methyl?.u,row.v&&statusOf(row.a),row.methyl?.status,
+      row.v&&statusOf(row.c),row.notes?.[1],row.v?(row.v.includes(null)?'Incomplete':'Complete'):row.message,location.href])]);
+  };
   $('query').onsubmit=loadMatrix;
   $('flank').onchange=loadMatrix;
-  const enabled=new Set(['atac','wgbs','chip']);
+  const preferred=initial.get('tracks')?.split(',');
+  const enabled=new Set(preferred?.every(k=>k==='none'||Object.hasOwn(trackNames,k))?preferred.filter(k=>k!=='none'):['atac','wgbs','chip']);
   for (const [id,title] of Object.entries(trackNames)) {
     const label=node('label'),check=node('input');check.type='checkbox';check.checked=enabled.has(id);
-    check.onchange=()=>{if(check.checked)enabled.add(id);else enabled.delete(id);if(latestTracks)drawTracks();};
+    check.onchange=()=>{if(check.checked)enabled.add(id);else enabled.delete(id);if(latestTracks)drawTracks();remember();};
     label.append(check,title);$('track-tools').append(label);
   }
   function validate(r) {
-    return r&&size(r.chrom)&&r.start>=0&&r.end<=size(r.chrom)&&r.end>r.start&&r.end-r.start<=500000;
+    return r&&/^chr(?:[1-9]|1\d|2[0-2]|X|Y)$/.test(r.chrom)&&Number.isInteger(r.start)&&Number.isInteger(r.end)&&size(r.chrom)&&r.start>=0&&r.end<=size(r.chrom)&&r.end>r.start&&r.end-r.start<=500000;
   }
   $('locus').onsubmit=e=>{
     e.preventDefault();
@@ -228,14 +331,14 @@
   document.querySelectorAll('#co-locus [data-scale]').forEach(b=>b.onclick=()=>move(+b.dataset.scale));
   $('reset').onclick=()=>selected&&openInterval(selected.r);
   async function openInterval(r) {
-    if(!validate(r)||!get('atac'))return;
+    if(!validate(r)||!get('atac')||!get('wgbs')||!get('chip')||!matrixConfig)return;
     clearTracks();
     const ctrl=activeTracks=new AbortController(), choice=assay();
-    region=r;$('range').value=rangeText(r);$('status').textContent='Reading tracks for '+rangeText(r)+'…';
-    const same=r===selected?.r;
+    region=r;remember();$('range').value=rangeText(r);$('status').textContent='Reading tracks for '+rangeText(r)+'…';
+    const same=selected&&rangeText(r)===rangeText(selected.r);
     const [a,w,c]=await Promise.all([
       same?selected.a:intervals('atac',r,choice,ctrl.signal),
-      intervals('wgbs',r,choice,ctrl.signal,true),
+      r.end-r.start>200000?null:intervals('wgbs',r,choice,ctrl.signal,true),
       same?selected.c:intervals('chip',r,choice,ctrl.signal)
     ].map(x=>Promise.resolve(x).catch(()=>null)));
     if(ctrl.signal.aborted)return;
@@ -250,12 +353,13 @@
     const q={assembly:'GRCh38',...r,library:choice.library,methylome:choice.dataset,
       experiment:choice.experiment,slide:source.slide,...(inGene?{gene:selected.symbol}:{})};
     const partial=[a,w,c].some(x=>x?.partial);
-    $('status').textContent=rangeText(r)+' · '+(inGene?'TSS range for '+selected.symbol:'Custom interval')+' · '+(partial?'First 12 pages shown. Narrow the interval for full coverage.':'CpGs require ≥5× depth.')+([a,w,c].some(x=>!x)?' Some assays could not be read. Try a shorter interval.':'');
+    const tooWide=r.end-r.start>200000;
+    $('status').textContent=rangeText(r)+' · '+(inGene?'TSS range for '+selected.symbol:'Custom interval')+' · '+(tooWide?'Zoom to ≤200 kb for CpGs. ':'')+(partial?'First 12 pages shown. Narrow the interval for full coverage.':'CpGs require ≥5× depth.')+([a,w,c].some(x=>!x)?' Some assays could not be read. Try a shorter interval.':'');
     $('links').replaceChildren(
       link('ATAC reviewer ↗','/review/atac/',{...q,dataset:choice.library}),
-      link('WGBS browser ↗','/assays/methylation/',{...q,dataset:choice.dataset,locus:rangeText(r)},'#genome'),
+      ...(!tooWide?[link('WGBS browser ↗','/assays/methylation/',{...q,dataset:choice.dataset,locus:rangeText(r)},'#genome')]:[]),
       link('Histone reviewer ↗','/review/chromatin/',{...q,dataset:choice.experiment,peak_set:'archive'}),
-      ...(inGene?[link('Reference gene evidence ↗','/cross-omics/',{gene:selected.symbol,assembly:'GRCh38',...r})]:[])
+      ...(inGene?[link('Reference gene evidence ↗','/cross-omics/',{gene:selected.id,assembly:'GRCh38',...r})]:[])
     );
     const summary=(d,label)=>!d?'Unavailable':number(d.rows.length)+(d.partial?' or more':'')+' '+label;
     table('summary',['Assay','Source','Results in view','Measurement'],[
@@ -263,12 +367,18 @@
       ['WGBS',shortLabel('wgbs'),summary(w,'CpGs'),'Single-site β and depth'],
       ['Histone',shortLabel('chip'),summary(c,'peaks'),'Native peak signal']
     ]);
+    if(inGene&&['COL1A1','COL1A2','KRT14','KRT5','KRT10','IVL','ACTA2','DCN'].includes(selected.symbol))
+      $('links').append(link('Paired donor panel ↗','/cross-omics/research/',{mode:'rna-atac',gene:selected.symbol}));
     $('download').disabled=!Object.values(rows).some(x=>x?.length);
-    $('download').onclick=()=>save('GRCh38-tracks',[['track','source','window','chrom','start0','end0','value','annotation','partial'],...Object.entries(rows).flatMap(([k,v])=>(v||[]).map(x=>[k,choice[{atac:'library',chip:'experiment'}[k]||'dataset'],rangeText(r),r.chrom,...x,partial]))]);
+    const states={atac:a,chip:c,wgbs:w,depth:w};
+    $('download').onclick=()=>save('GRCh38-tracks',[['track','source','window','chrom','start0','end0','value','annotation','partial','assembly','unit','visible','reproduce'],
+      ...Object.entries(rows).flatMap(([k,v])=>(v||[]).map(x=>[k,choice[{atac:'library',chip:'experiment'}[k]||'dataset'],rangeText(r),r.chrom,...x,!!states[k]?.partial,
+        'GRCh38',trackNames[k],enabled.has(k),location.href]))]);
     drawTracks();
   }
   function drawTracks() {
     const {r,rows}=latestTracks, left=165,width=890;
+    if(!enabled.size){$('tracks').replaceChildren();$('reading').textContent='Choose a track to display.';return;}
     const map=x=>Math.max(left,Math.min(left+width,left+(x-r.start)*width/(r.end-r.start)));
     const height=72+enabled.size*87;
     $('tracks').replaceChildren();
@@ -309,23 +419,41 @@
   }
 
   // Interactions come from one explicit human study contrast and direction.
-  let contrasts, loaded, activeNetwork, page=0, selectedTargets=new Set();
+  let contrasts, allContrasts, loaded, activeNetwork, page=0, selectedTargets=new Set();
   const pageSize=12;
   const reporter='experimental_reporter',prediction='computational_prediction';
   const family=r=>r.evidence===reporter?'Reporter assay':'miRDB prediction';
-  const papers=r=>String(r.pmids||'').split(/[,;|]/).filter(s=>/^\d+$/.test(s));
+  const papers=r=>[...new Set(String(r.pmids||'').split(/[,;|\s]+/).filter(s=>/^\d+$/.test(s)))];
   const geneName=r=>r.target_symbol||r.target_entrez;
   const priority=()=>view()==='priority';
   function invalidate() {
     activeNetwork?.abort();loaded=null;selectedTargets.clear();
+    if(!$('regulation').hidden)$('copy').disabled=true;
     $('network-work').hidden=true;$('save').disabled=true;
     $('model').replaceChildren();$('feedback').textContent='Choose Load evidence to apply your selection.';
     $('cut-label').hidden=get('kind')==='reporter';
+    $('cut').disabled=$('cut-label').hidden;
   }
   for(const k of ['study','direction','kind','cut'])$(k).oninput=invalidate;
+  function listStudies(species,requested) {
+    contrasts=allContrasts.filter(c=>c.species===species);
+    $('study').replaceChildren(...contrasts.map(c=>new Option(c.study+' · '+c.case.replaceAll('_',' ')+' vs '+c.reference.replaceAll('_',' ')+' · '+c.level,c.version)));
+    $('species').value=species;
+    if(requested&&!contrasts.some(c=>c.version===requested)){
+      $('study').add(new Option('Choose a comparison',''),0);
+      $('study').value='';return;
+    }
+    const hit=contrasts.find(c=>c.version===requested)||contrasts.find(c=>c.version===(species==='human'?'GSE129373_lesional_vs_healthy':'GSE121996_24hr_vs_unwounded'));
+    $('study').value=hit?.version||contrasts[0]?.version||'';
+  }
+  $('species').onchange=()=>{
+    firstNetwork=false;
+    invalidate();
+    if(allContrasts) listStudies(get('species'));
+  };
   function presentStudy(c) {
-    const text=[c.study, c.case.replaceAll('_',' ')+' vs '+c.reference.replaceAll('_',' '), 'n = '+c.n_case+' vs '+c.n_ref, c.level].join(' · ');
-    const study=node('p',text+' · '+number(c.BH05)+' miRNAs at BH ≤ 0.05. '+(c.note||''));
+    const text=[c.species==='human'?'Human':'Mouse', c.study, c.case.replaceAll('_',' ')+' vs '+c.reference.replaceAll('_',' '), 'n = '+c.n_case+' vs '+c.n_ref, c.level].join(' · ');
+    const study=node('p',text+' · '+number(c.BH05)+' of '+number(c.tested)+' miRNAs at the archived BH 0.05 threshold. '+(c.note||''));
     const query={tab:'differential',study:c.study,contrast:c.version};
     study.append(' ',link('Study results ↗','/assays/mirna/',query));
     $('model').replaceChildren(study);
@@ -334,54 +462,91 @@
     e?.preventDefault();invalidate();
     const ctrl=activeNetwork=new AbortController(), signal=ctrl.signal;
     $('feedback').textContent='Loading archived target evidence…';
+    $('cut-label').hidden=get('kind')==='reporter';
     try {
-      if(!contrasts) {
+      if(!allContrasts) {
+        $('species').disabled=true;
         const d=await mr({view:'catalog'},signal);
         if(signal.aborted)return;
-        contrasts=d.contrasts.filter(c=>c.species==='human');
-        $('study').replaceChildren(...contrasts.map(c=>new Option(c.study+' · '+c.case.replaceAll('_',' ')+' vs '+c.reference.replaceAll('_',' ')+' · '+c.level,c.version)));
+        allContrasts=d.contrasts.filter(c=>['human','mouse'].includes(c.species));
         const requested=initial.get('contrast');
-        $('study').value=contrasts.find(c=>c.version===requested)?.version||'GSE129373_lesional_vs_healthy';
+        const matching=allContrasts.find(c=>c.version===requested);
+        const species=initial.get('species')||matching?.species||'human';
+        listStudies(species==='mouse'?'mouse':'human',requested);
+        $('species').disabled=false;
+        if(!['human','mouse'].includes(species)) {
+          $('feedback').textContent='Unsupported species. Choose human or mouse and load evidence.';return;
+        }
       }
       const comparison=contrasts.find(c=>c.version===get('study'));
+      if(!comparison){
+        $('feedback').textContent='This comparison is not indexed for the selected species. Choose another comparison.';return;
+      }
       presentStudy(comparison);
       const kind=get('kind'), direction=get('direction'),contrast=comparison.version;
       const query={view:'network',contrast,direction,export:'all'};
+      const cutoff=get('cut')||'0';
       const all=await Promise.all([
         mr({view:'differential',contrast},signal),
         kind==='prediction'?null:mr({...query,evidence:reporter},signal),
-        kind==='reporter'?null:mr({...query,evidence:prediction,score:get('cut')||'0'},signal)
+        kind==='reporter'?null:mr({...query,evidence:prediction,score:cutoff},signal)
       ]);
       if(signal.aborted)return;
       const [de,...nets]=all;
       const effects=new Map();
+      const taxid=comparison.species==='human'?'9606':'10090';
+      if(+comparison.tested!==de.rows.length)throw Error('Incomplete comparison.');
       for(const r of de.rows){
-        for(const id of String(r.accession||'').split(/[;,|]/).filter(Boolean)){
+        for(const id of new Set(String(r.accession||'').split(/[;,|\s]+/).filter(Boolean))){
           if(effects.has(id))effects.set(id,null);else effects.set(id,r);
         }
       }
       const rows=nets.filter(Boolean).flatMap(n=>n.rows);
-      if(nets.some(n=>n&&n.total!==n.rows.length))throw Error('Incomplete target archive.');
-      loaded={rows,effects,kind,direction,contrast,comparison,score:get('cut')||'0',credits:nets.find(Boolean)?.credits?.targets||''};
+      for(const r of rows)if(effects.get(r.MIMAT)?.cluster!==r.cluster_id)effects.set(r.MIMAT,null);
+      if(nets.some((n,i)=>n&&(n.total!==n.rows.length||n.rows.some(r=>String(r.taxid)!==taxid||r.direction!==direction||
+          r.evidence!==(i===0?reporter:prediction)||!r.MIMAT||(i===1&&(!Number.isFinite(+r.score)||+r.score<+cutoff))))))throw Error('Incomplete target archive.');
+      loaded={rows,effects,kind,direction,contrast,comparison,score:cutoff,credits:nets.find(Boolean)?.credits?.targets||''};
       const names=new Map(rows.map(r=>[r.MIMAT,r.mature_name]));
       for(const opt of $('sort').options)opt.disabled=(kind==='prediction'&&['reporter','pubs'].includes(opt.value))||(kind==='reporter'&&opt.value==='score');
       if($('sort').selectedOptions[0].disabled)$('sort').value=kind==='prediction'?'score':'reporter';
       $('mature').replaceChildren(new Option('All mature miRNAs',''),...[...names].sort((a,b)=>a[1].localeCompare(b[1])).map(([v,name])=>new Option(name+' · '+v,v)));
       $('target').value=firstNetwork?(initial.get('target')||'').slice(0,80):'';
-      if(firstNetwork&&names.has(initial.get('mature'))) $('mature').value=initial.get('mature');
+      if(firstNetwork&&initial.get('mature')) {
+        const selected=initial.get('mature');
+        if(!names.has(selected)){
+          const ids=selected.split(',');
+          const multi=ids.length>1&&ids.length<=6&&ids.every(k=>/^MIMAT[0-9]+$/.test(k));
+          const label=multi?'Selected IDs · '+ids.join(', '):selected.slice(0,32)+' · no edges';
+          $('mature').add(new Option(label,selected),1);
+        }
+        $('mature').value=selected;
+      }
+      if(firstNetwork&&[...$('sort').options].some(o=>!o.disabled&&o.value===initial.get('sort'))) $('sort').value=initial.get('sort');
+      $('min').value=firstNetwork&&/^([1-9]\d{0,2}|1000)$/.test(initial.get('min'))?initial.get('min'):'1';
+      page=firstNetwork&&/^\d{1,5}$/.test(initial.get('page'))?Math.max(0,+initial.get('page')-1):0;
+      if(firstNetwork&&comparison.species==='human'&&initial.get('picked')){
+        const valid=new Set(rows.map(r=>r.target_symbol).filter(Boolean));
+        selectedTargets=new Set(initial.get('picked').split(',').filter(x=>valid.has(x)).slice(0,12));
+      }
       firstNetwork=false;
-      $('min').value='1';page=0;
-      $('network-work').hidden=false;$('credit').textContent=loaded.credits+' Predictions use the released score-filtered reference. The direction applies to the microRNA in the study. Database interactions do not establish repression of a target in that tissue.';
+      $('send').hidden=comparison.species!=='human';
+      $('network-work').hidden=false;$('credit').textContent=loaded.credits+' The prediction archive contains miRDB scores above 80. A lower cutoff cannot recover discarded predictions. The direction applies to the microRNA in the study. Database interactions do not establish repression of a target in that tissue.';
       paintNetwork();
     } catch(err) {
       if(signal.aborted)return;
-      $('feedback').textContent='Could not read the selected archive. Use Load evidence to retry.';
+      $('species').disabled=false;
+      $('feedback').textContent='Could not verify the selected archive. Use Load evidence to retry.';
+    } finally {
+      if(ctrl===activeNetwork) {
+        activeNetwork=null;
+        $('species').disabled=false;
+      }
     }
   }
   function detail(r) {
     const box=$('detail'),dl=node('dl'),d=loaded.effects.get(r.MIMAT),pubs=papers(r);
     box.replaceChildren(node('h3',r.mature_name+' → '+geneName(r)),dl);
-    const info=[['Mature ID',r.MIMAT],['Target Entrez',r.target_entrez],['Source',r.source],['Support',family(r)],
+    const info=[['Mature ID',r.MIMAT],['Study cluster',r.cluster_id],['Target Entrez',r.target_entrez],['Source',r.source],['Support',family(r)],
       ['miRNA effect',number(d?.effect)],['BH-adjusted P',d?.q===0?'0 (reported)':number(d?.q)],['Prediction score',number(r.score)]];
     for(const [title,value] of info)dl.append(node('dt',title),node('dd',value));
     if(!d)box.append(node('p','No unique mature-ID coefficient is available.'));
@@ -391,9 +556,10 @@
       pubs.forEach(id=>{const a=node('a',id);a.href='https://pubmed.ncbi.nlm.nih.gov/'+id+'/';p.append(a,' ');});
       box.append(p);
     }
-    box.append(link('Inspect study targets ↗','/assays/mirna/',{tab:'targets',study:loaded.comparison.study,contrast:loaded.contrast,direction:loaded.direction,evidence:r.evidence,mirnas:r.MIMAT,gene:geneName(r)}));
-    if(r.target_symbol)box.append(node('p'),button('Inspect '+r.target_symbol+' across assays',()=>send([r.target_symbol])));
+    box.append(link('Inspect study targets ↗','/assays/mirna/',{tab:'targets',study:loaded.comparison.study,contrast:loaded.contrast,direction:loaded.direction,evidence:r.evidence,mirnas:r.MIMAT,gene:geneName(r),...(r.evidence===prediction?{score:loaded.score}:{})}));
+    if(r.target_symbol&&loaded.comparison.species==='human')box.append(node('p'),button('Inspect '+r.target_symbol+' across assays',()=>send([r.target_symbol])));
   }
+  const pairKey = r=>r.MIMAT+'|'+(r.target_entrez||geneName(r));
   function graph(rows){
     $('network').replaceChildren();$('detail').replaceChildren();
     const m=[...new Set(rows.map(r=>r.MIMAT))],g=[...new Set(rows.map(geneName))];
@@ -405,6 +571,8 @@
     const s=svg($('network'),'svg',{viewBox:'0 0 '+width+' '+h,'aria-label':'Mature miRNAs and their target genes',role:'group'});
     const y=(keys,id)=>10+(keys.indexOf(id)+.5)*(h-20)/keys.length;
     const edges=[];
+    const paired=new Set(rows.filter(r=>r.evidence===reporter).map(pairKey));
+    const dual=new Set(rows.filter(r=>r.evidence===prediction&&paired.has(pairKey(r))).map(pairKey));
     function select(r){
       for(const [edge,item] of edges) {
         edge.setAttribute('stroke-width',item===r?3.5:1.6);
@@ -414,7 +582,8 @@
     }
     for(const r of rows) {
       const a=y(m,r.MIMAT),b=y(g,geneName(r));
-      const edge=svg(s,'path',{d:'M'+start+' '+a+' C'+(start+end)/2+' '+a+' '+(start+end)/2+' '+b+' '+end+' '+b,fill:'none',stroke:r.evidence===reporter?'#2675ab':'#bc641f','stroke-dasharray':r.evidence===reporter?'none':'6 4'});
+      const bend=dual.has(pairKey(r))?(r.evidence===reporter?-10:10):0;
+      const edge=svg(s,'path',{d:'M'+start+' '+a+' C'+(start+end)/2+' '+(a+bend)+' '+(start+end)/2+' '+(b+bend)+' '+end+' '+b,fill:'none',stroke:r.evidence===reporter?'#2675ab':'#bc641f','stroke-dasharray':r.evidence===reporter?'none':'6 4'});
       edges.push([edge,r]);
       pick(edge,r.mature_name+' to '+geneName(r)+' · '+family(r),()=>select(r));
     }
@@ -429,7 +598,7 @@
   }
   let transferred=false;
   function send(names) {
-    if(!names.length)return;
+    if(!names.length||loaded?.comparison.species!=='human')return;
     $('genes').value=names.join(', ');
     transferred=true;matrix=[];location.hash='integration';
     window.scrollTo({top:0,behavior:'instant'});
@@ -446,13 +615,21 @@
     }
     const sorted=[...groups.values()].filter(t=>t.all.size>=Math.max(1,+get('min')||1));
     sorted.sort((a,b)=>{
-      const name=a.name.localeCompare(b.name);
+      const name=a.name.localeCompare(b.name)||String(a.id).localeCompare(String(b.id));
       const first=get('sort')==='score'?(b.score||0)-(a.score||0):get('sort')==='pubs'?b.pubs.size-a.pubs.size:get('sort')==='name'?name:0;
       return first||b.reporter.size-a.reporter.size||b.prediction.size-a.prediction.size||(b.score||0)-(a.score||0)||name;
     });
     return sorted;
   }
+  function saveNetworkState() {
+    if(!loaded||$('regulation').hidden)return;
+    $('copy').disabled=false;
+    putQuery({contrast:loaded.contrast,species:loaded.comparison.species,direction:loaded.direction,kind:loaded.kind,
+      cut:loaded.kind==='reporter'?null:loaded.score,mature:get('mature'),target:get('target').trim(),sort:get('sort'),
+      min:get('min'),page:page+1,picked:[...selectedTargets].join(',')});
+  }
   function updateSelection(){
+    saveNetworkState();
     $('send').disabled=!selectedTargets.size;
     $('send').textContent='Compare selected genes ('+selectedTargets.size+'/12)';
   }
@@ -463,24 +640,39 @@
     $('edges').hidden=rank;$('rules').hidden=!rank;
     $('list-title').textContent=rank?'Candidate targets':'Regulatory interactions';
     if(!loaded)return;
-    const q=get('target').trim().toUpperCase(),m=get('mature');
-    if (!$('regulation').hidden) {
-      const current=new URL(location.href);
-      const params={contrast:loaded.contrast,direction:loaded.direction,kind:loaded.kind,
-        cut:loaded.kind==='reporter'?'':loaded.score,mature:m,target:q};
-      for(const [key,val] of Object.entries(params)) {
-        if(val)current.searchParams.set(key,val);else current.searchParams.delete(key);
-      }
-      history.replaceState(history.state,'',current);
+    if(rank&&!$('min').checkValidity()){
+      $('feedback').textContent='Enter an integer between 1 and 1,000 for minimum distinct miRNAs.';
+      $('table').replaceChildren();$('pages').replaceChildren();$('save').disabled=true;
+      $('send').disabled=true;
+      if(!$('regulation').hidden)$('copy').disabled=true;
+      return;
     }
+    const q=get('target').trim().toUpperCase(),m=get('mature');
+    const human=loaded.comparison.species==='human';
+    const c=loaded.comparison;
+    const ids=m&&/^MIMAT[0-9]+(?:,MIMAT[0-9]+){0,5}$/.test(m)?new Set(m.split(',')):new Set();
     const exact=q&&loaded.rows.some(r=>geneName(r).toUpperCase()===q||r.target_entrez===q);
-    const rows=loaded.rows.filter(r=>(!m||r.MIMAT===m)&&(!q||r.target_entrez===q||
+    const rows=loaded.rows.filter(r=>(!m||ids.has(r.MIMAT))&&(!q||r.target_entrez===q||
       (exact?geneName(r).toUpperCase()===q:geneName(r).toUpperCase().includes(q))));
     const data=rank?groupTargets(rows):rows;
+    if(selectedTargets.size){
+      const visible=new Set(data.map(r=>rank?r.name:geneName(r)));
+      for(const target of selectedTargets)if(!visible.has(target))selectedTargets.delete(target);
+    }
     page=Math.max(0,Math.min(page,Math.ceil(data.length/pageSize)-1));
     const lo=page*pageSize, batch=data.slice(lo,lo+pageSize);
-    const info=number(rows.length)+' interactions · '+number(new Set(rows.map(r=>r.target_entrez)).size)+' target genes';
+    const pairCount=new Set(rows.map(pairKey)).size;
+    const targets=new Set(rows.map(r=>r.target_entrez||geneName(r))).size;
+    const info=number(pairCount)+(pairCount===1?' interaction':' interactions')+' · '+
+      number(rows.length)+(rows.length===1?' evidence record':' evidence records')+' · '+
+      number(targets)+(targets===1?' target gene':' target genes');
     $('feedback').textContent=!loaded.rows.length?'No released edges meet this comparison, direction and evidence selection.':!data.length?'No matches for the current filters.':info+(rank?' · '+number(data.length)+' ranked candidates.':'. Select an edge to inspect its source or a node to filter.');
+    if(!loaded.rows.length) {
+      if(!+c.BH05) $('feedback').textContent='This comparison was tested. No miRNAs reached the archived BH threshold.';
+      else if(!+c[loaded.direction]) $('feedback').textContent='No significant miRNAs in this direction. Check the other direction.';
+      else if(loaded.kind!=='reporter') $('feedback').textContent='No released interactions pass the current evidence and score filters.';
+    }
+    if(!human)$('feedback').append(' Mouse targets are kept separate from the human GRCh38 matrix.');
     if(rank) {
       $('rules').firstElementChild.textContent = ({
         reporter:'Order by distinct reporter-supported mature IDs, then predicted IDs and maximum prediction score when available.',
@@ -504,10 +696,10 @@
     const values=r=>rank?[r.name,r.id,loaded.kind==='prediction'?null:r.reporter.size,loaded.kind==='reporter'?null:r.prediction.size,loaded.kind==='prediction'?null:r.pubs.size,r.score,r.all.size]:
       [r.mature_name,r.MIMAT,geneName(r),family(r),r.score,loaded.effects.get(r.MIMAT)?.effect,loaded.effects.get(r.MIMAT)?.q];
     const maxSupport=rank?data.reduce((max,r)=>Math.max(max,r.all.size),1):1;
-    table('table',['Select',...columns],batch.map((r,i)=>{
+    table('table',human?['Select',...columns]:columns,batch.map((r,i)=>{
       const name=rank?r.name:geneName(r), fields=values(r).map(x=>x==null||x===''?'—':typeof x==='number'?number(x):x);
       if(rank) {
-        fields[0]=button(name,()=>{$('target').value=name;location.hash='regulatory';},true);
+        fields[0]=button(name,()=>{selectedTargets.clear();$('target').value=name;location.hash='regulatory';},true);
         const bar=node('span',number(r.all.size));
         bar.className='co-support';
         bar.style.setProperty('--share',100*r.all.size/maxSupport+'%');
@@ -517,9 +709,9 @@
       } else {
         fields[0]=button(r.mature_name,()=>{detail(r);$('detail').scrollIntoView({block:'center'});},true);
         if (loaded.effects.get(r.MIMAT)?.q===0) fields[6]='0 (reported)';
-        if(r.target_symbol)fields[2]=link(name,'/cross-omics/',{gene:name});
+        if(human&&r.target_symbol)fields[2]=link(name,'/cross-omics/',{gene:name});
       }
-      return [checkbox(name),...fields];
+      return human?[rank||r.target_symbol?checkbox(name):'—',...fields]:fields;
     }));
     const pager=$('pages'),prev=button('Previous',()=>{page--;paintNetwork();}),next=button('Next',()=>{page++;paintNetwork();});
     prev.disabled=page===0;next.disabled=lo+pageSize>=data.length;
@@ -528,43 +720,95 @@
     pager.append(jump,button('Go',()=>{if(jump.checkValidity()){page=Math.max(0,Math.floor(+jump.value)-1);paintNetwork();}}));
     $('save').disabled=!data.length;
     $('save').onclick=()=>save(rank?'target-prioritization':'regulatory-evidence',[
-      [...columns,...(rank?['reporter_mature_ids','predicted_mature_ids','pmids']:['target_entrez','pmids','source','source_records']),'contrast','miRNA_direction','effect_unit','evidence_filter','prediction_cutoff','credits'],
-      ...data.map((r,i)=>[...(rank?[i+1]:[]),...values(r),...(rank?[[...r.reporter].join(','),[...r.prediction].join(','),[...r.pubs].join(',')]:[r.target_entrez,r.pmids,r.source,r.source_records]),loaded.contrast,loaded.direction,loaded.comparison.effect_unit,loaded.kind,loaded.kind==='reporter'?'':loaded.score,loaded.credits])
+      [...columns,...(rank?['reporter_mature_ids','predicted_mature_ids','pmids']:['target_entrez','pmids','source','source_records']),'contrast','miRNA_direction','effect_unit','evidence_filter','prediction_cutoff','credits','species','study','case','reference','n_case','n_ref','evidence_level','design_note','target_filter','mature_filter','min_distinct','order_by','reproduce'],
+      ...data.map((r,i)=>[...(rank?[i+1]:[]),...values(r),...(rank?[[...r.reporter].join(','),[...r.prediction].join(','),[...r.pubs].join(',')]:[r.target_entrez,r.pmids,r.source,r.source_records]),loaded.contrast,loaded.direction,loaded.comparison.effect_unit,loaded.kind,loaded.kind==='reporter'?'':loaded.score,loaded.credits,c.species,c.study,c.case,c.reference,c.n_case,c.n_ref,c.level,c.note,get('target'),get('mature'),rank?get('min'):'',rank?get('sort'):'',location.href])
     ]);
     updateSelection();
   }
   function filter(){page=0;selectedTargets.clear();paintNetwork();}
+  $('min').required=true;
   $('filter').onsubmit=loadNetwork;
   for(const id of ['target','mature','sort','min'])$(id).oninput=filter;
   $('switch').onclick=()=>{location.hash=priority()?'regulatory':'priority';};
   $('clear').onclick=()=>{$('mature').value='';$('target').value='';$('min').value=1;filter();};
   $('send').onclick=()=>send([...selectedTargets]);
+  $('copy').onclick=async()=>{
+    try {
+      await navigator.clipboard.writeText(location.href);
+      $('copied').textContent='Link copied';
+    } catch {
+      $('copied').textContent='Copy the address from your browser.';
+    }
+  };
   let priorGene;
   function route(){
     const tab=['integration','regulatory','priority'].includes(view())?view():'evidence';
     for(const a of document.querySelectorAll('[data-tool]')){
       if(a.dataset.tool===tab)a.setAttribute('aria-current','page');else a.removeAttribute('aria-current');
     }
+    $('copied').textContent='';
+    $('share').hidden=tab==='evidence';
+    $('copy').disabled=true;
+    if(tab!=='evidence') {
+      const download=tab==='integration'?$('export'):$('save');
+      download.before($('share'));
+    }
     $('evidence').hidden=tab!=='evidence';
     $('integration').hidden=tab!=='integration';
     $('regulation').hidden=!['priority','regulatory'].includes(tab);
     if(tab==='integration') {
       const q=new URLSearchParams(location.search).get('gene');
-      if(q&&q!==priorGene&&!transferred){
+      if(firstMatrix&&!transferred&&initial.get('genes')) $('genes').value=initial.get('genes');
+      if(firstMatrix&&[...$('flank').options].some(o=>o.value===initial.get('flank'))) $('flank').value=initial.get('flank');
+      if(q&&q!==priorGene&&!transferred&&!(firstMatrix&&initial.get('genes'))&&
+         !matrix.some(row=>row.id===q||row.symbol.toUpperCase()===q.toUpperCase())){
         const genes=get('genes').split(/[\s,;]+/).filter(Boolean);
         if(!genes.some(g=>g.toUpperCase()===q.toUpperCase())) {
           $('genes').value=[q,...genes].slice(0,12).join(', ');
           matrix=[];
         }
       }
-      priorGene=q;transferred=false;
-      if(!matrix.length)loadMatrix();
+      priorGene=q;
+      if(!matrix.length)loadMatrix(null,transferred);
+      else remember();
+      transferred=false;
     }
     if(!$('regulation').hidden) {
       page=0;paintNetwork();
-      if(!loaded&&!activeNetwork)loadNetwork();
+      if(!loaded&&!activeNetwork&&!allContrasts)loadNetwork();
     }
   }
-  window.addEventListener('hashchange',route);
+  // Restoring a history entry can change both the query and the active panel.
+  // Browser Back after a reload may emit only popstate.
+  function navigate() {
+    if(location.href===renderedURL)return;
+    const restore=new URL(renderedURL).search!==location.search;
+    renderedURL=location.href;
+    if(restore&&['integration','regulatory','priority'].includes(view())){
+      initial=new URLSearchParams(location.search);
+      if(view()==='integration'&&!transferred){
+        activeMatrix?.abort();activeTracks?.abort();
+        matrix=[];matrixConfig=null;firstMatrix=true;sourceReady=null;
+        const tracks=initial.get('tracks')?.split(',');
+        if(tracks){
+          enabled.clear();
+          Object.keys(trackNames).forEach((key,i)=>{
+            if(tracks.includes(key))enabled.add(key);
+            $('track-tools').querySelectorAll('input')[i].checked=enabled.has(key);
+          });
+        }
+      } else if(view()!=='integration'){
+        invalidate();activeNetwork=null;allContrasts=null;firstNetwork=true;
+        for(const key of ['direction','kind']){
+          const select=$(key);
+          select.value=[...select.options].some(opt=>opt.value===initial.get(key))?initial.get(key):select.options[0].value;
+        }
+        $('cut').value=/^(?:[0-9]{1,2}|100)$/.test(initial.get('cut'))?initial.get('cut'):'90';
+      }
+    }
+    route();
+  }
+  window.addEventListener('popstate',navigate);
+  window.addEventListener('hashchange',navigate);
   route();
 })();

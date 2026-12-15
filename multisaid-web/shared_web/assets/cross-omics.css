@@ -89,3 +89,33 @@
     .cross-search input { border-radius: 4px 4px 0 0; }
     .cross-search button { border-radius: 0 0 4px 4px; }
 }
+
+/* Gene evidence only. Other cross-omics workspaces share the outer navigation. */
+#co-evidence #cross-export,
+#co-evidence .cross-save {
+    background: white;
+    border: 1px solid #b6c9d9;
+    color: var(--cross-blue-dark);
+    padding: 6px 10px;
+    border-radius: 4px;
+    font: inherit;
+    font-size: 13px;
+    line-height: 1.4;
+    cursor: pointer;
+}
+#co-evidence :is(#cross-export, .cross-save):enabled:hover { background: var(--cross-tint); border-color: var(--cross-blue); }
+#co-evidence #cross-export:disabled { opacity: .65; cursor: wait; }
+#co-evidence .cross-result-header nav { align-items: center; }
+#co-evidence .cross-map canvas { cursor: crosshair; }
+#co-evidence #cross-point { display: block; min-height: 1.6em; font-size: .84rem; color: var(--cross-muted); overflow-wrap: anywhere; }
+#co-evidence .cross-files:empty { display: none; }
+#co-evidence .cross-epi-grid details { margin-block: 10px 5px; font-size: .84rem; overflow-wrap: anywhere; }
+#co-evidence .cross-epi-grid details summary { color: var(--cross-blue-dark); cursor: pointer; }
+#co-evidence .cross-epi-grid p:not([class]) { font-size: .84rem; margin: 8px 0; color: var(--cross-muted); line-height: 1.45; }
+#co-evidence .cross-track-facts dd { font-variant-numeric: tabular-nums; }
+#co-evidence :is(button,canvas,summary):focus-visible { outline: 2px solid var(--cross-blue); outline-offset: 2px; }
+@media (max-width: 480px) {
+    #co-evidence .cross-search-controls { gap: 6px; }
+    #co-evidence .cross-result-header nav { gap: 8px 14px; }
+    #co-evidence .cross-panel-body { padding-inline: 12px; }
+}

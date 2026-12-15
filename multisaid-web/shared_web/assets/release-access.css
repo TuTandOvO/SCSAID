@@ -1,0 +1,31 @@
+#omics-data {color:var(--ink);font-size:15px;line-height:1.65}
+#omics-data h3 {font-size:1.08rem;margin:24px 0 5px}
+#omics-data p {margin:6px 0;color:var(--dim)}
+#omics-data .release-notes {margin-top:16px;border-top:1px solid var(--line)}
+#omics-data .release-notes details {padding:11px 0;border-bottom:1px solid var(--line)}
+#omics-data summary {font-size:15px;font-weight:600;overflow-wrap:anywhere}
+#release-filters {display:grid;grid-template-columns:1fr 1.8fr auto auto;align-items:end;gap:10px;background:var(--surface);padding:14px;margin:16px 0}
+#release-filters label {font-size:13px;min-width:0}
+#release-filters :is(select,input),#omics-data button {height:36px;color:var(--ink);font-size:14px;background:#fff;border:1px solid var(--control-line);border-radius:var(--radius);padding:4px 10px}
+#release-filters :is(select,input) {display:block;width:100%;margin-top:4px}
+#omics-data button:enabled {cursor:pointer}
+#omics-data button:disabled {opacity:.53}
+#omics-data button:enabled:hover {background:var(--selected)}
+#omics-data #release-export {color:white;background:var(--primary);border-color:var(--primary)}
+#omics-data #release-export:enabled:hover {background:var(--primary-hover)}
+#omics-data .release-line {display:flex;gap:10px;justify-content:space-between;align-items:center;flex-wrap:wrap;font-size:14px;margin:12px 0;color:var(--dim)}
+#omics-data [hidden] {display:none}
+#release-list > div {display:grid;grid-template-columns:1fr auto auto;gap:14px;align-items:baseline;padding:10px 0;border-top:1px solid var(--line);font-size:14px}
+#release-list details {min-width:0;overflow-wrap:anywhere}
+#release-list details :is(div,code) {color:var(--dim);font-size:13px}
+#release-list span {font-variant-numeric:tabular-nums;color:var(--dim)}
+#omics-data .release-help {font-size:13px}
+.release-page .workflow pre {overflow:auto;max-width:100%}
+@media(max-width:650px){
+  #release-filters {grid-template-columns:1fr 1fr;gap:8px;padding:12px}
+  #release-filters label {grid-column:1/-1}
+  #release-list > div {grid-template-columns:1fr auto;gap:5px}
+  #release-list details {grid-column:1/-1}
+  #release-list a {padding:3px 0}
+  #omics-data {padding:15px}
+}

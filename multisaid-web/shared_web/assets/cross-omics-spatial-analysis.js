@@ -174,7 +174,7 @@
             const region = spot.region === undefined || spot.region === null ? null : label(spot.region, "Region");
             if (!object(spot.values)) throw new Error("Every spot needs gene values keyed by gene ID.");
             if (!bySlide.has(key)) bySlide.set(key, {
-                donor, seen: new Set(), modules: modules.map(() => [{n: 0, sum: 0}, {n: 0, sum: 0}]),
+                donor, slide: spot.slide.trim(), classified: [0, 0], seen: new Set(), modules: modules.map(() => [{n: 0, sum: 0}, {n: 0, sum: 0}]),
             });
             const slide = bySlide.get(key);
             if (slide.seen.has(spotID)) throw new Error(`Duplicate spot ID in the same donor and slide: ${spotID}.`);
@@ -185,6 +185,7 @@
                 continue;
             }
             classified[group]++;
+            slide.classified[group]++;
             modules.forEach(({genes}, index) => {
                 const value = score(spot.values, genes);
                 if (value === null) return;
@@ -211,7 +212,16 @@
             const medianDifference = values.length ? (values[middle] + values[Math.floor((values.length - 1) / 2)]) / 2 : null;
             return {module: name, donorCount: values.length, meanDifference: mean(values), medianDifference};
         });
-        return {mode, groups, modules, minSpots, ...distance, classified, excluded, donors, summary};
+        const slides = Array.from(bySlide.values(), slide => ({
+            donor: slide.donor, slide: slide.slide, classified: slide.classified,
+            modules: modules.map(({name}, index) => {
+                const measurements = slide.modules[index].map(({n, sum}) => ({n, mean: n ? sum / n : null}));
+                const included = measurements.every(({n}) => n >= minSpots);
+                return {name, measurements, included,
+                    difference: included ? measurements[1].mean - measurements[0].mean : null};
+            }),
+        }));
+        return {mode, groups, modules, minSpots, ...distance, classified, excluded, slides, donors, summary};
     }
 
     const api = Object.freeze({analyze});

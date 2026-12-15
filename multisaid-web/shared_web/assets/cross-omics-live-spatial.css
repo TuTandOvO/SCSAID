@@ -3,7 +3,6 @@
     grid-template-columns: minmax(0, 1fr);
     gap: 9px;
     min-width: 0;
-    max-width: 650px;
     margin-block: 12px;
 }
 .live-spatial, .live-spatial * { box-sizing: border-box; }
@@ -30,4 +29,15 @@
 .live-spatial [hidden] { display: none; }
 @media (max-width: 480px) {
     .live-spatial-coordinates { grid-template-columns: repeat(2,minmax(0,1fr)); }
+}
+
+.live-spatial > label { max-width: 28rem; }
+.live-spatial-layout { display: grid; gap: 16px; grid-template-columns: minmax(0, 1fr); }
+.live-spatial-editor { min-width: 0; }
+.live-spatial-editor fieldset { margin-inline: 0; }
+.live-spatial-editor > button { margin-block: 8px; }
+.live-spatial-editor > ul { border-top: 1px solid #ddd; }
+.live-spatial-editor > ul:empty { display: none; }
+@media (min-width: 900px) {
+    .live-spatial-layout { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 22px; }
 }
