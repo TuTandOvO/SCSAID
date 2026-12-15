@@ -1,12 +1,6 @@
 /* Scoped to the sample atlas, the study workspaces and the canonical reviewer. */
 .mr-atlas #main { --mr-ink:#263c4f; --mr-muted:#576d7f; --mr-line:#dae3ea; --mr-blue:#245e8c; --mr-wash:#edf5fb; }
-.mr-atlas #mirna-detail .mi-study,.mr-atlas #mirna-detail .mi-qc { padding:18px 22px; margin-bottom:16px; gap:13px; }
-.mr-atlas #mirna-detail .mi-study-value { font-size:14px; line-height:1.5; }
-.mr-atlas #mirna-detail .mi-study > div:first-child .mi-study-value { font-size:17px; font-weight:600; }
-.mr-atlas #mirna-detail .mi-study details { font-size:14px; }
-.mr-atlas #mirna-detail :is(.mi-study,.mi-qc) summary { cursor:pointer; color:var(--mr-blue); }
-.mr-atlas #mirna-detail .mi-index nav a { font-size:14px; }
-.mr-atlas #mirna-detail .mi-study .mi-links { display:flex; gap:12px 28px; flex-wrap:wrap; }
+.mr-atlas #mirna-detail .mi-qc summary { cursor:pointer; color:var(--mr-blue); }
 .mr-atlas .mp-dual { display:grid; grid-template-columns:minmax(0,1.3fr) minmax(0,1fr); gap:16px; }
 .mr-atlas .mp-dual .mp-box { margin:0; }
 .mr-atlas #mirna-detail .mp-box > h3 { margin:0 0 10px; }
@@ -59,31 +53,15 @@
 .mr-layout .mr-jump::before {content:"↳";color:#85929b;font-size:15px}
 .mr-atlas .mr-layout #mr-nav a:is([aria-current],:hover) {background:var(--mr-wash); color:var(--mr-blue)}
 .mr-atlas .mr-layout #mr-nav [aria-current] .concept-icon, .mr-atlas .mr-layout #mr-nav .mr-jump.is-section {color:var(--mr-blue);font-weight:600}
-.mr-atlas .mr-layout :is([data-mirna-catalog],#mr-work) {
+.mr-atlas .mr-layout #mr-work {
   width:100%; min-width:0; max-width:1460px; margin:0 auto; padding:29px var(--mr-gutter) 60px;
   color:var(--mr-ink); box-sizing:border-box; font-size:14px;
 }
-.mr-atlas .mr-layout :is(.page-hero,.browse-content) {margin:0 auto; padding:0; max-width:none; width:100%; text-align:left}
-.mr-atlas .mr-layout :is(.page-hero__inner,.page-hero__description) {margin:0;max-width:none;text-align:left}
-.mr-atlas .mr-layout .page-hero__description {font-size:14px;line-height:1.45; color:var(--mr-muted)}
-.mr-atlas #mr-work .mr-heading,.mr-atlas .mr-layout .page-hero {margin:0 0 20px; display:flex;align-items:center;justify-content:space-between}
-.mr-atlas .mr-layout .page-hero__eyebrow,.mr-atlas #mr-work .mr-kicker {
+.mr-atlas #mr-work .mr-heading {margin:0 0 20px; display:flex;align-items:center;justify-content:space-between}
+.mr-atlas #mr-work .mr-kicker {
   display:block; text-transform:uppercase; color:#1385af; font-size:11px; font-weight:600; letter-spacing:.16em; margin:0 0 6px;
 }
-.mr-atlas .mr-layout .page-hero__eyebrow::before,.mr-atlas .mr-layout .page-hero__eyebrow::after { display:none }
-.mr-atlas .mr-layout .page-hero h1,.mr-atlas #mr-work h1 {margin:0; font-size:29px;line-height:1.25; font-weight:500;letter-spacing:0;color:#333}
-.mr-atlas .mr-layout .page-hero h1 {margin-bottom:7px}
-.mr-atlas [data-mirna-catalog] .table-card {border:1px solid var(--mr-line); border-radius:5px;box-shadow:none}
-.mr-atlas [data-mirna-catalog] .table-card__header {padding:16px 20px}
-.mr-atlas [data-mirna-catalog] .table-card__title {font-size:19px}
-.mr-atlas [data-mirna-catalog] .mr-total {font-size:13px;color:var(--mr-muted);margin-left:10px}
-.mr-atlas [data-mirna-catalog] .filter-bar {display:grid;grid-template-columns:1.6fr repeat(5,1fr) auto;align-items:end;gap:12px;padding:15px 20px;background:#f7f9fa}
-.mr-atlas [data-mirna-catalog] .filter-bar :is(.filter-group,.filter-bar__actions) {min-width:0;padding:0;margin:0;max-width:none}
-.mr-atlas [data-mirna-catalog] .filter-bar .filter-group__label {font-size:12px;letter-spacing:0;text-transform:none;color:#444}
-.mr-atlas [data-mirna-catalog] .filter-bar :is(input,select,button) {width:100%;height:35px;min-height:35px;font-size:13px}
-.mr-atlas [data-mirna-catalog] .filter-bar input {padding-right:6px;background:#fff}
-.mr-atlas [data-mirna-catalog] .mr-study-link {color:var(--mr-blue);text-underline-offset:3px}
-.mr-atlas [data-mirna-catalog] .browse-table :is(th,td) {padding-block:13px;font-size:14px}
+.mr-atlas #mr-work h1 {margin:0; font-size:29px;line-height:1.25; font-weight:500;letter-spacing:0;color:#333}
 .mr-atlas #mr-work .mr-heading-actions,.mr-atlas #mr-work .mr-plot-head,.mr-atlas #mr-work .mr-feature,
 .mr-atlas #mr-work .mr-disclosures,.mr-atlas #mr-work .mr-context {display:flex;gap:10px 16px;align-items:center; flex-wrap:wrap}
 .mr-atlas #mr-work .mr-action {color:white;background:#337ab7;padding:8px 14px;border-radius:4px;text-decoration:none}
@@ -187,8 +165,6 @@
 .mr-c0 {color:#1f719c}.mr-c1 {color:#ba5946}.mr-c2 {color:#19846e}.mr-c3 {color:#7756ca}.mr-c4 {color:#aa7031}.mr-c5 {color:#397fc4}.mr-c6 {color:#bb568a}
 .mr-atlas #mr-work[aria-busy=true] {opacity:.68}
 @media(max-width:1350px) {
- .mr-atlas [data-mirna-catalog] .filter-bar {grid-template-columns:repeat(4,minmax(0,1fr))}
- .mr-atlas [data-mirna-catalog] .catalog-search {grid-column:span 2}
  .mr-atlas #mr-work .mr-overall > span {flex-direction:column;align-items:start;gap:0}
 }
 @media(max-width:1199px) {
@@ -207,12 +183,8 @@
 }
 @media(max-width:650px) {
  .mr-atlas #main.mr-layout {--mr-gutter:14px}
- .mr-atlas .mr-layout :is([data-mirna-catalog],#mr-work) {padding-block:18px 42px}
- .mr-atlas .mr-layout .page-hero h1,.mr-atlas #mr-work h1 {font-size:24px}
- .mr-atlas [data-mirna-catalog] .filter-bar {grid-template-columns:repeat(2,minmax(0,1fr));padding:13px;gap:9px}
- .mr-atlas [data-mirna-catalog] .table-card__header {padding:12px;gap:8px}
- .mr-atlas [data-mirna-catalog] .table-card__title {font-size:16px}
- .mr-atlas [data-mirna-catalog] .mr-total {display:block;margin:0;font-size:12px}
+ .mr-atlas .mr-layout #mr-work {padding-block:18px 42px}
+ .mr-atlas #mr-work h1 {font-size:24px}
  .mr-atlas #mr-work :is(.mr-scope,.mr-panel,.mr-overview .mr-panel) {padding:14px}
  .mr-atlas #mr-work .mr-overall {grid-template-columns:repeat(2,1fr);gap:10px 0}
  .mr-atlas #mr-work .mr-overall > span:nth-child(odd) {border:0;padding-left:0}
@@ -226,4 +198,25 @@
  .mr-atlas #mr-work .mr-plot-head .mr-tools {flex-wrap:wrap;gap:4px}
  .mr-atlas #mr-work .mr-plot-head button {padding:5px}
  .mr-atlas #mr-work .mr-disclosures .mr-tools {margin-left:0}
+}
+
+/* Browse uses the shared assay template. Only the count, study links and
+   analysis switcher are specific to microRNA. */
+[data-mirna-catalog] .mr-total {margin-left:12px;font-size:13px;color:#697781;white-space:nowrap}
+[data-mirna-catalog] .mr-study-link {color:#337ab7;text-underline-offset:3px}
+[data-mirna-catalog] .filter-bar .catalog-search input {padding-right:8px;cursor:text}
+[data-mirna-catalog] .mr-browser-menu {position:relative;margin:0 0 0 auto}
+[data-mirna-catalog] .mr-browser-menu summary {cursor:pointer;list-style:none;color:#286090;padding:7px 2px;font-size:14px}
+[data-mirna-catalog] .mr-browser-menu summary::-webkit-details-marker {display:none}
+[data-mirna-catalog] .mr-browser-menu summary::after {content:'';display:inline-block;margin:0 4px 3px 9px;width:6px;height:6px;border:solid currentColor;border-width:0 1.5px 1.5px 0;transform:rotate(45deg)}
+[data-mirna-catalog] .mr-browser-menu[open] summary::after {transform:rotate(225deg);margin-bottom:0}
+[data-mirna-catalog] .mr-browser-menu #mr-nav {
+  position:absolute;top:100%;right:0;z-index:4;width:232px;max-width:calc(100vw - 80px);
+  background:#fff;border:1px solid #ddd;border-radius:4px;padding:6px;box-shadow:0 5px 14px #2034471c;
+}
+[data-mirna-catalog] .mr-browser-menu #mr-nav a {display:flex;align-items:center;gap:10px;padding:10px;color:#36546a;border-radius:3px;font-size:14px;box-shadow:none}
+[data-mirna-catalog] .mr-browser-menu #mr-nav a:is(:hover,:focus) {color:#23527c;background:#eaf1f8}
+@media (max-width:768px) {
+  [data-mirna-catalog] .mr-browser-menu {margin:0}
+  [data-mirna-catalog] .mr-browser-menu #mr-nav {right:auto;left:0}
 }

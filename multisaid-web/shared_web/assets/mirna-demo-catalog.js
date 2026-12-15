@@ -259,7 +259,7 @@ function renderAssayCatalog({host, records, title, description, columns, facets,
         find('#next').disabled = page === pages;
         if (host.matches('[data-mirna-catalog]')) {
             const counter = find('#preview-title');
-            counter.textContent = 'Samples';
+            counter.textContent = 'Dataset Preview';
             counter.append(make('span', 'mr-total',matches.length.toLocaleString('en-US') + ' of ' + records.length.toLocaleString('en-US')));
             for (const item of document.querySelectorAll('#mr-nav a[data-tab]')) {
                 const target = new URL(item.href);
@@ -314,7 +314,7 @@ function renderAssayCatalog({host, records, title, description, columns, facets,
         host,
         records,
         title: 'Browse microRNA Datasets',
-        description: records.length.toLocaleString('en-US') + ' samples from ' + new Set(records.map(r => r.study)).size + ' studies of skin and appendage tissues',
+        description: 'Browse ' + records.length.toLocaleString('en-US') + ' microRNA samples from ' + new Set(records.map(r => r.study)).size + ' studies of skin and appendage tissues.',
         columns: {id: 'Sample', study: 'Study', species: 'Species',
             platform: 'Platform', condition: 'Condition', tissue: 'Tissue'},
         facets: {species: 'Species', condition: 'Conditions', tissue: 'Tissues', study: 'Studies', platform: 'Platforms'},
@@ -323,7 +323,9 @@ function renderAssayCatalog({host, records, title, description, columns, facets,
         unit: 'samples',
         searchText: record => [record.id, record.label, record.sample, record.study, record.condition, record.tissue].join(' '),
     });
-    host.querySelector('.page-hero__eyebrow').textContent = 'microRNA';
-    host.querySelector('.page-hero__title').textContent = 'Sample Browser';
-    host.querySelector('#inventory-search').placeholder = 'Search samples or studies';
+    const menu = document.querySelector('.mr-browser-menu');
+    if (menu) host.querySelector('#view-selected').before(menu);
+    const search = host.querySelector('#inventory-search');
+    search.placeholder = 'Sample or study';
+    host.querySelector('.filter-bar__actions').before(search.parentElement);
 })();

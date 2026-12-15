@@ -5,103 +5,16 @@
     --mi-blue: #286394;
     --mi-line: #dce3e9;
 }
-#mirna-detail .mi-index { box-sizing: border-box; background: white; }
-#mirna-detail .mi-index .mi-back { text-decoration: none; color: var(--mi-blue); border-bottom: 0; }
-#mirna-detail .mi-index > p { font-size: 11.5px; color: #2189ad; letter-spacing: .16em; }
-#mirna-detail .mi-index nav a { font-size: 14px; line-height: 1.42; }
-#mirna-detail .mi-index nav a svg { flex: none; }
-.mr-atlas #mirna-detail .mi-index nav a.mi-subsection {
-    padding-block: 6px;
-    padding-left: 54px;
-    font-size: 13px;
-    min-height: 32px;
-    position: relative;
+#mirna-detail :is(.mi-hero,.mi-study,.mi-qc,.mirna-data-panel) { scroll-margin-top:0; }
+#mirna-detail .mi-hero a { color:#9adffc; }
+#mirna-detail .mi-hero button { max-width:150px; }
+.mr-atlas #mirna-detail .mp-box {
+    border:1px solid var(--mi-line);
+    border-radius:4px;
+    padding:24px 28px;
+    box-shadow:0 1px 2px rgba(0,0,0,.04);
 }
-#mirna-detail .mi-subsection::before {
-    position: absolute;
-    left: 30px;
-    content: "↳";
-    font-size: 14px;
-    color: #64798c;
-}
-#mirna-detail .mi-index .mr-links summary { font-size: 14px; }
-#mirna-detail .mi-index .mr-links #mr-nav a { line-height: 1.42; color: #42566a; }
-#mirna-detail .mi-index .mr-links #mr-nav a:hover { color: var(--mi-blue); }
-#mirna-detail :is(.mi-hero, .mi-study, .mi-qc, .mirna-data-panel) { scroll-margin-top: 0; }
-#mirna-detail .mi-hero {
-    padding: 64px 0 48px;
-    margin: 0 0 28px;
-    color: white;
-    border-bottom: none;
-    background: radial-gradient(circle at 80% -20%,rgba(51,122,183,.18),transparent 55%),#333;
-}
-#mirna-detail .mi-hero .mi-inner {
-    display: grid;
-    grid-template-columns: minmax(0,1fr);
-    gap: 48px;
-}
-#mirna-detail .mi-hero .mi-eyebrow {
-    display: flex;
-    align-items: center;
-    gap: 8px;
-    color: var(--mi-cyan);
-    font-size: 11.52px;
-    letter-spacing: .18em;
-    margin-bottom: 16px;
-}
-#mirna-detail .mi-eyebrow code {
-    font-size: 12.5px;
-    line-height: 1.43;
-    color: var(--mi-cyan);
-    background: rgba(51,122,183,.12);
-    border-color: rgba(51,122,183,.35);
-}
-#mirna-detail .mi-hero h1 {
-    margin: 0 0 16px;
-    color: #fff;
-    font-size: clamp(32px,4.5vw,52px);
-    line-height: 1.1;
-    letter-spacing: -.015em;
-    text-wrap: balance;
-    --multisaid-role-weight: 400;
-}
-#mirna-detail .mi-hero .mi-subtitle {
-    max-width: 62ch;
-    margin: 0 0 32px;
-    color: rgba(255,255,255,.8);
-    line-height: 1.65;
-    font-size: 16px;
-}
-#mirna-detail .mi-hero .mi-hero-facts {
-    gap: 24px 32px;
-    padding: 24px 0 0;
-    border-top: 1px solid rgba(255,255,255,.15);
-    grid-template-columns: repeat(6,minmax(0,1fr));
-}
-#mirna-detail .mi-hero-facts dt { color: #b9c1c7; font-size: 11.2px; }
-#mirna-detail .mi-hero-facts dd { color: white; font-size: 15.2px; letter-spacing: .01em; line-height: 1.43; margin-top: 4px; }
-#mirna-detail .mi-hero-facts > :first-child dd { color: var(--mi-cyan); font-size: 28px; line-height: 1; --multisaid-role-weight: 400; }
-#mirna-detail .mi-hero a { color: #9adffc; }
-#mirna-detail .mi-hero button { max-width: 150px; }
-.mr-atlas #mirna-detail :is(.mi-study,.mi-qc,.mp-box) {
-    border: 1px solid var(--mi-line);
-    border-radius: 4px;
-    padding: 24px 28px;
-    box-shadow: 0 1px 2px rgba(0,0,0,.04);
-}
-.mr-atlas #mirna-detail :is(.mi-study,.mi-qc) { margin-bottom: 28px; }
-.mr-atlas #mirna-detail .mi-study { gap: 22px; }
-.mr-atlas #mirna-detail .mi-study-label { color: #1b809e; letter-spacing: .15em; font-size: 11.52px; }
-.mr-atlas #mirna-detail .mi-study-value { font-size: 14.72px; line-height: 1.7; }
-.mr-atlas #mirna-detail .mi-study > div:first-child .mi-study-value {
-    --multisaid-role-weight: 400;
-    font-size: 20px;
-    font-weight: 400;
-    line-height: 1.3;
-}
-#mirna-detail .mi-brief { display: -webkit-box; overflow: hidden; -webkit-box-orient: vertical; -webkit-line-clamp: 3; }
-#mirna-detail .mi-expand { font: inherit; color: var(--mi-blue); background: none; border: 0; font-size: 14px; cursor: pointer; padding: 4px 0; }
-#mirna-detail .mi-qc h2, #mirna-detail .mirna-data-panel h2 { margin: 0 0 18px; font-size: 24px; line-height: 1.35; --multisaid-role-weight: 500; }
+#mirna-detail .mirna-data-panel h2 { margin: 0 0 18px; font-size: 24px; line-height: 1.35; --multisaid-role-weight: 500; }
 #mirna-detail .mi-facts { gap: 16px 32px; }
 #mirna-detail :is(.mi-facts,.mi-qc-scroll,.mp-facts,.mp-bar-value) { font-variant-numeric: tabular-nums; }
 #mirna-detail .mi-facts dd { font-size: 15px; }
@@ -141,33 +54,12 @@
 #mirna-detail .mp-table-frame table { font-size: 14px; }
 #mirna-detail .mp-table-frame :is(th,td):nth-last-child(-n+2) { text-align: right; }
 #mirna-detail .mp-reference a { text-underline-offset: 3px; }
-@media (min-width:1200px) {
-    #mirna-detail .mi-index { width: 240px; }
-    #mirna-detail .mi-index .mr-links { padding: 16px; }
-    #mirna-detail .mr-links #mr-nav { margin-top: 8px; }
-    #mirna-detail .mi-index .mr-links #mr-nav a { font-size: 13px; padding: 8px 0 8px 18px; }
-    #mirna-detail .mi-hero .mi-hero-facts { grid-template-columns: minmax(135px,1.1fr) repeat(5,minmax(0,1fr)); }
-}
-@media(max-width:1199px) {
-    #mirna-detail :is(.mi-hero, .mi-study, .mi-qc, .mirna-data-panel) { scroll-margin-top: 50px; }
-    #mirna-detail .mi-hero .mi-hero-facts { grid-template-columns: repeat(3,minmax(0,1fr)); }
-    #mirna-detail .mi-hero .mi-inner { gap: 24px; }
-    #mirna-detail .mi-hero .mi-subtitle { margin-bottom: 12px; }
-    #mirna-detail .mi-inner, #mirna-detail .mi-content { max-width: 1060px; }
+@media (max-width:1199px) {
+    #mirna-detail :is(.mi-hero,.mi-study,.mi-qc,.mirna-data-panel) { scroll-margin-top:50px; }
 }
 @media (max-width:700px) {
-    #mirna-detail .mi-hero { padding: 32px 0 28px; margin-bottom: 20px; }
-    #mirna-detail .mi-hero .mi-inner { gap: 18px; }
-    #mirna-detail .mi-hero h1 { font-size: 32px; margin-bottom: 0; }
-    #mirna-detail .mi-hero .mi-eyebrow { margin-bottom: 4px; }
-    #mirna-detail .mi-hero .mi-subtitle { font-size: 15px; margin-bottom: 4px; }
-    #mirna-detail .mi-hero .mi-hero-facts { grid-template-columns: repeat(2,minmax(0,1fr)); gap: 16px 20px; padding-top: 18px; }
-    #mirna-detail .mi-hero-facts dd { font-size: 14px; }
-    .mr-atlas #mirna-detail :is(.mi-study,.mi-qc,.mp-box) { padding: 16px; }
-    .mr-atlas #mirna-detail :is(.mi-study,.mi-qc) { margin-bottom: 20px; }
-    .mr-atlas #mirna-detail .mi-study { gap: 14px; }
-    .mr-atlas #mirna-detail .mi-study > div:first-child .mi-study-value { font-size: 17px; }
-    #mirna-detail .mi-qc h2, #mirna-detail .mirna-data-panel h2 { font-size: 21px; }
+    .mr-atlas #mirna-detail .mp-box { padding:16px; }
+    #mirna-detail .mirna-data-panel h2 { font-size: 21px; }
     #mirna-detail .mp-table-frame table { font-size: 13px; }
     #mirna-detail .mp-toolbar .mp-search, #mirna-detail .mp-toolbar input { width: 100%; }
     #mirna-detail .mp-toolbar, #mirna-detail .mi-tools { gap: 8px; }

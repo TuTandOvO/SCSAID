@@ -3,8 +3,6 @@
   const $ = (id) => document.getElementById(id);
   $('mr-study-style').media = 'all';
   const main = $('main');
-  // The released sample tracker treats every .mi-index nav anchor as a
-  // scrolling section. Keep study links outside its anchor list.
   const nav = document.createElement('div');
   nav.setAttribute('role', 'navigation');
   nav.id = 'mr-nav';
@@ -58,34 +56,46 @@
     })
     .join('');
   if (sample || initial.has('dataset')) {
-    const side = document.querySelector('.mi-index');
-    if (side) {
+    const rail = document.querySelector('#mirna-detail .mi-index nav');
+    if (rail) {
       nav.firstElementChild.remove();
-      const group = document.createElement('details');
-      group.className = 'mr-links';
-      group.innerHTML = '<summary>Study analyses</summary>';
-      group.open = innerWidth >= 1200;
-      group.append(nav);
-      side.append(group);
-      matchMedia('(min-width:1200px)').addEventListener('change',event=>{group.open=event.matches;});
-      document.addEventListener('click',event=>{
-        if(innerWidth<1200&&!group.contains(event.target))group.open=false;
-      });
-      group.addEventListener('keydown',event=>{
-        if(event.key==='Escape'){group.open=false;group.querySelector('summary').focus();}
-      });
+      nav.setAttribute('role','group');
+      const heading = document.createElement('h3');
+      heading.textContent = 'Study analyses';
+      rail.append(heading, nav);
     }
     return;
   }
-  // The study index and sample browser share the same navigation as each analysis.
+  // Keep the shared assay catalog full width. Its header hosts the study links.
   const browser = tab === 'browser' || !Object.hasOwn(tabs,tab);
-  main.classList.add('mr-layout',browser ? 'mr-library' : 'mr-study');
+  if (!browser) main.classList.add('mr-layout','mr-study');
   const icon = name => '<svg class="concept-icon" width="16" height="16" aria-hidden="true"><use href="/assets/vellum-icons.svg#'+name+'"></use></svg>';
   const icons={browser:'specimen-card',studies:'library-stack',expression:'expression-bars',
     differential:'differential-bars',targets:'regulatory-network','cross-study':'integrated-embedding'};
   for (const a of nav.children) {
     a.insertAdjacentHTML('afterbegin',icon(icons[a.dataset.tab]));
-    if(browser && a.dataset.tab==='browser')a.setAttribute('aria-current','page');
+  }
+  if (browser) {
+    nav.querySelector('[data-tab=browser]').remove();
+    const menu = document.createElement('details');
+    menu.className = 'mr-browser-menu';
+    const trigger = document.createElement('summary');
+    trigger.textContent = 'Study analyses';
+    menu.append(trigger,nav);
+    main.prepend(menu);
+    document.addEventListener('click', event => {
+      if (!menu.contains(event.target) || event.target.closest('a')) menu.open=false;
+    });
+    document.addEventListener('focusin', event => {
+      if (!menu.contains(event.target)) menu.open=false;
+    });
+    document.addEventListener('keydown',event=>{
+      if (event.key==='Escape' && menu.open) {
+        menu.open=false;
+        trigger.focus({preventScroll:true});
+      }
+    });
+    return;
   }
   nav.querySelector('[data-tab=browser]').before(Object.assign(document.createElement('p'),{textContent:'Browse'}));
   nav.querySelector('[data-tab=expression]').before(Object.assign(document.createElement('p'),{textContent:'Analyses'}));
@@ -112,7 +122,6 @@
     if(!toggle.contains(e.target) && (!nav.contains(e.target) || e.target.closest('a')))closeNav();
   });
   main.prepend(toggle,nav,work);
-  if(browser)return;
   main.querySelector('[data-mirna-catalog]')?.remove();
   work.hidden = false;
   document.title = tabs[tab] + ' | microRNA | MultiSAID';

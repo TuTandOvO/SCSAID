@@ -28,13 +28,28 @@
     }
     const sampleNav = host.querySelector('.mi-index nav');
     const start = sampleNav.querySelector('[href="#overview"]');
-    start.lastChild.textContent = 'Sample Overview';
     const sublink = (id, title) => {
         const a = link(title, '#' + id);
         a.className = 'mi-subsection';
         return a;
     };
-    start.after(sublink('study-record','Study design'), sublink('sample-qc','Metadata & QC'));
+    function group(label, items) {
+        const list = node('div');
+        list.setAttribute('role', 'group');
+        list.setAttribute('aria-label', label);
+        list.append(...items);
+        return [node('h3', label), list];
+    }
+    start.after(
+        ...group('Data exploration', [
+            sublink('study-record','Study design'), sublink('sample-qc','Metadata & QC'),
+            sampleNav.querySelector('[href="#expression"]'),
+        ]),
+        ...group('Downstream analysis', [
+            sampleNav.querySelector('[href="#enrichment"]'), sampleNav.querySelector('[href="#network"]'),
+        ]),
+    );
+    window.arrangeSampleSidebar(host.querySelector('.mi-index'));
     async function addExactCanonicalLink(record, container) {
         const finishLoading = window.MultiSAIDLoading?.start("Loading sample evidence…");
         try {
@@ -74,45 +89,22 @@
     }
     function studyBrief(study, record) {
         const box = node('section', null, 'mi-study');
-        box.setAttribute('aria-label', 'Experimental design');
-        const citations = node('div');
-        for (const pmid of study?.pmids || []) {
-            if (!/^\d+$/.test(pmid)) continue;
-            if (citations.childNodes.length) citations.append(', ');
-            citations.append(link(pmid, 'https://pubmed.ncbi.nlm.nih.gov/' + pmid + '/'));
-        }
-        const geo = acc => link(acc, 'https://www.ncbi.nlm.nih.gov/geo/query/acc.cgi?acc=' + encodeURIComponent(acc));
-        const accessions = node('div');
-        accessions.append(geo(record.study), ' / ', geo(record.id));
-        for (const [label, value] of [['Study', study?.title], ['Summary', study?.summary],
-            ['Overall Design', study?.overall_design], ['PMID', citations.childNodes.length ? citations : null],
-            ['GEO Accession', accessions]]) {
-            const row = node('div'), content = node('div', null, 'mi-study-value');
-            content.append(value ?? 'Not reported');
-            row.append(node('span', label, 'mi-study-label'), content);
-            box.append(row);
-        }
-        const [title,summary,design,pmids,source] = box.children;
         box.id = 'study-record';
-        // Keep the study design visible, even for GEO records with long abstracts.
-        for (const field of [summary,design]) {
-            const value = field.querySelector('.mi-study-value');
-            if (value.textContent.length <= 520) continue;
-            const toggle = node('button','Read more','mi-expand');
-            toggle.type = 'button';
-            value.classList.add('mi-brief');
-            toggle.setAttribute('aria-expanded','false');
-            toggle.onclick = () => {
-                const closed = value.classList.toggle('mi-brief');
-                toggle.setAttribute('aria-expanded',String(!closed));
-                toggle.textContent = closed ? 'Read more' : 'Show less';
-            };
-            field.append(toggle);
-        }
-        const refs = node('div',null,'mi-links');
-        refs.append(pmids,source);
-        box.replaceChildren(title,refs,summary,design);
-        return box;
+        window.renderStudyOverview(box, {
+            title: study?.title,
+            summary: study?.summary,
+            design: study?.overall_design,
+            pmids: study?.pmids,
+        });
+        const sources = node('section', null, 'study-supplement');
+        sources.setAttribute('aria-label', 'Data source');
+        const geo = acc => link(acc, 'https://www.ncbi.nlm.nih.gov/geo/query/acc.cgi?acc=' + encodeURIComponent(acc));
+        const line = node('p');
+        line.append('GEO series ', geo(record.study), ' · GEO sample ', geo(record.id));
+        sources.append(line);
+        const group = document.createDocumentFragment();
+        group.append(box, sources);
+        return group;
     }
     function downloadQc(payload) {
         const button = node('button','Download run QC','mi-download');
@@ -150,14 +142,15 @@
         return wrap;
     }
     function trackSections() {
-        const links = Array.from(host.querySelectorAll('.mi-index nav a'));
+        const links = Array.from(host.querySelectorAll('.mi-index nav a[href^="#"]'));
         const sections = links.map(a => document.getElementById(a.hash.slice(1)));
         const nav = host.querySelector('.mi-index');
         let pinned = sections.find(section => '#' + section.id === location.hash);
         let updatePending = false;
         function update() {
             updatePending = false;
-            const line = (innerWidth < 1200 ? nav.getBoundingClientRect().bottom : 50) + 30;
+            const rect = nav.getBoundingClientRect();
+            const line = (innerWidth < 1200 && rect.top <= 51 ? rect.bottom : 50) + 30;
             let current = 0;
             for (const [i, section] of sections.entries()) {
                 if (section.getBoundingClientRect().top <= line) current = i;

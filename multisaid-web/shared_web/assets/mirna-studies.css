@@ -51,15 +51,6 @@
 #mr-work th button {padding:0;background:none;border:0;font-weight:600;color:inherit}
 #mr-work td button {border:0;background:none;text-decoration:underline;text-align:left;overflow-wrap:anywhere}
 #mr-work :focus-visible,#mr-nav :focus-visible {outline:2px solid #337ab7;outline-offset:2px}
-#mirna-detail .mr-links {border-top:1px solid #ddd;margin-top:14px;padding:8px 12px}
-#mirna-detail .mr-links summary {cursor:pointer;color:#337ab7;font-size:13px}
-#mirna-detail .mi-index:has(.mr-links) {overflow:auto}
-@media(max-width:1199px){
-  #mirna-detail .mi-index:has(.mr-links) {overflow:visible}
-  #mirna-detail .mi-index:has(.mr-links) .mi-back {padding-right:180px}
-  #mirna-detail .mr-links {position:absolute;top:0;right:0;z-index:5;margin:0;border:0;padding:3px 10px}
-  #mirna-detail .mr-links #mr-nav {position:absolute;top:100%;right:10px;width:min(245px,90vw);background:white;border:1px solid #ccc;padding:8px;border-radius:4px}
-}
 @media(max-width:700px){
   #mr-work .mr-tools label {flex:1 1 135px}
   #mr-work .mr-tools label:has(select:is([data-key=study],[data-key=contrast],[data-key=layer])) {flex-basis:100%}

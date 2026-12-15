@@ -7,22 +7,24 @@
     <title>Browse microRNA Datasets | MultiSAID</title>
     <link rel="icon" type="image/svg+xml" sizes="any" href="/assets/multisaid-logo.svg">
     <link rel="stylesheet" href="/assets/site.css?v=20261208">
-    <link rel="stylesheet" href="/assets/concept-icons.css"><link rel="stylesheet" href="/assets/mirna-demo-catalog.css?v=20261130-mirna-html-3"><link rel="stylesheet" href="/assets/mirna-samples.css?v=20261130-mirna-html-3"><link rel="stylesheet" href="/assets/mirna-demo-panels.css?v=20261215-mirna-pair">
+    <link rel="stylesheet" href="/assets/concept-icons.css"><link rel="stylesheet" href="/assets/mirna-demo-catalog.css?v=20261215-brief"><link rel="stylesheet" href="/assets/mirna-samples.css?v=20261130-mirna-html-3"><link rel="stylesheet" href="/assets/mirna-demo-panels.css?v=20261215-mirna-pair">
     <link rel="stylesheet" href="/assets/multisaid-loading.css?v=20261203-ux">
+    <script defer src="/assets/study-overview.js?v=20261215-brief"></script>
     <script defer src="/assets/multisaid-loading.js?v=20261203-ux"></script>
     <script defer src="/assets/multisaid-loading-navigation.js?v=20261203-ux"></script>
     <script defer src="/assets/site-header.js?v=20261208"></script>
     <script defer src="/assets/mirna-sample-metadata.js?v=20261130-mirna-html-3"></script>
-    <link id="mr-study-style" rel="stylesheet" media="not all" href="/assets/mirna-studies.css?v=20261214-ui2">
-    <script defer src="/assets/mirna-studies.js?v=20261214-ui2"></script>
-    <script defer src="/assets/mirna-demo-catalog.js?v=20261214-ui2"></script>
+    <link id="mr-study-style" rel="stylesheet" media="not all" href="/assets/mirna-studies.css?v=20261215-brief">
+    <script defer src="/assets/mirna-studies.js?v=20261215-brief"></script>
+    <script defer src="/assets/mirna-demo-catalog.js?v=20261215-brief"></script>
     <script defer src="/assets/mirna-sample-comparison.js?v=20261215-mirna-pair"></script>
     <script defer src="/assets/mirna-target-network.js?v=20261203-ux"></script>
     <script defer src="/assets/mirna-target-enrichment.js?v=20261203-ux"></script>
     <script defer src="/assets/mirna-demo-panels.js?v=20261215-mirna-pair"></script>
-    <script defer src="/assets/mirna-sample-detail.js?v=20261215-mirna-pair"></script>
-    <link rel="stylesheet" href="/assets/mirna-workspace.css?v=20261214-ui2">
-    <link rel="stylesheet" href="/assets/mirna-detail-layout.css?v=20261214-ui2">
+    <script defer src="/assets/mirna-sample-detail.js?v=20261215-brief"></script>
+    <link rel="stylesheet" href="/assets/mirna-workspace.css?v=20261215-brief">
+    <link rel="stylesheet" href="/assets/mirna-detail-layout.css?v=20261215-brief">
+    <link rel="stylesheet" href="/assets/study-overview.css?v=20261215-brief">
 </head>
 <body data-release="public-data" class="inventory-page mr-atlas">
     <a class="skip" href="#main">Skip to main content</a>
@@ -64,11 +66,11 @@
     <main id="main">
     <div data-mirna-catalog></div>
     <div id="mirna-detail" hidden>
+        <div id="overview" class="mi-hero"><div class="mi-inner" id="mi-hero-summary"></div></div>
         <aside class="mi-index" aria-label="Sample navigation">
             <a class="mi-back" href="/assays/mirna/">← &nbsp; Sample Browser</a>
             <p>Analyses</p><nav aria-label="Sample analyses"><a href="#overview"><svg class="concept-icon" width="16" height="16" aria-hidden="true" focusable="false"><use href="/assets/vellum-icons.svg#specimen-card"></use></svg>Overview</a><a href="#expression"><svg class="concept-icon" width="16" height="16" aria-hidden="true" focusable="false"><use href="/assets/vellum-icons.svg#expression-bars"></use></svg>Expression Results</a><a href="#enrichment"><svg class="concept-icon" width="16" height="16" aria-hidden="true" focusable="false"><use href="/assets/vellum-icons.svg#quality-check"></use></svg>Enrichment Analysis</a><a href="#network"><svg class="concept-icon" width="16" height="16" aria-hidden="true" focusable="false"><use href="/assets/vellum-icons.svg#peak-overlap"></use></svg>Regulatory Network</a></nav>
         </aside>
-        <div id="overview" class="mi-hero"><div class="mi-inner" id="mi-hero-summary"></div></div>
         <div class="mi-content">
             <div id="mi-overview-body"></div>
             <section id="expression" class="mirna-data-panel" data-mirna-targets data-mirna-enrichment></section>
