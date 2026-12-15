@@ -261,7 +261,7 @@
             await window.renderWgbsAnalysis({r,panels,catalog,masks,signal,read,node,link,status,release,state});
             {
                 try {
-                    const internal = await import('/assets/wgbs-internal.js?v=20261215-full-tsv');
+                    const internal = await import('/assets/wgbs-internal.js?v=20261215-paired-cpg');
                     await internal.mount({r,panels,signal,node,state});
                 } catch (error) {
                     if (!signal.aborted) {

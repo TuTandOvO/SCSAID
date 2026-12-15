@@ -9,6 +9,9 @@ export async function collectWgbsRows(query, visible, shownOffset, scope, read, 
   const seen = new Set(), all = [];
   const groupFields = ['contrast','feature','rule','direction','resource'];
   const site = query.view === 'sites' && /^([\w.-]+):(\d+)-(\d+)$/.exec(query.locus);
+  if (query.view === 'sites' && (!site || total > +site[3] - +site[2] ||
+      !Number.isSafeInteger(+query.depth) || +query.depth < 1)) throw invalid();
+  let lastAnchor = -1;
   for (let offset = 0; offset < total; offset += limit) {
     signal.throwIfAborted();
     const page = offset === shownOffset ? visible : await read({...query, offset}, signal);
@@ -30,8 +33,15 @@ export async function collectWgbsRows(query, visible, shownOffset, scope, read, 
       } else {
         if (!x.chrom || !Number.isSafeInteger(x.start0) || !Number.isSafeInteger(x.end0) ||
             x.start0 < 0 || x.start0 >= x.end0) throw invalid();
-        if (query.view === 'sites' && (!site || site[1] !== x.chrom || x.start0 < +site[2] ||
-            x.start0 >= +site[3] || !Number.isSafeInteger(x.depth) || x.depth < +query.depth)) throw invalid();
+        if (query.view === 'sites') {
+          if (site[1] !== x.chrom || x.start0 < +site[2] || x.start0 >= +site[3] ||
+              x.start0 <= lastAnchor || x.end0 !== x.start0 + 1 ||
+              !Number.isSafeInteger(x.depth) || x.depth < +query.depth ||
+              !Number.isSafeInteger(x.m) || !Number.isSafeInteger(x.u) || x.m < 0 || x.u < 0 ||
+              x.m + x.u !== x.depth || !Number.isFinite(x.beta) || x.beta < 0 || x.beta > 1 ||
+              Math.abs(x.beta - x.m / x.depth) > 1e-6) throw invalid();
+          lastAnchor = x.start0;
+        }
         id = [x.chrom,x.start0,x.end0].join(':');
       }
       if (typeof id !== 'string' || !id || seen.has(id)) throw invalid();
@@ -41,6 +51,43 @@ export async function collectWgbsRows(query, visible, shownOffset, scope, read, 
     progress(all.length);
   }
   return all;
+}
+
+// Verify every library independently before joining on its 0-based C anchors.
+export async function readCpGColumn(query, scope, read, signal) {
+  async function page(params) {
+    signal.throwIfAborted();
+    const result = await read(params, signal);
+    signal.throwIfAborted();
+    if ((result.sample != null && result.sample !== query.sample) ||
+        (result.assembly != null && result.assembly !== query.assembly) ||
+        result.scope !== scope || result.offset !== params.offset ||
+        !Number.isSafeInteger(result.limit) || result.limit < 1 || !Array.isArray(result.rows))
+      throw Error('Mismatched CpG page');
+    return result;
+  }
+  const first = await page({...query, offset:0});
+  if (first.total === 0 && first.state === 'no_covered_sites' && !first.rows.length) return new Map();
+  const calls = await collectWgbsRows(query, first, 0, scope, page, signal, () => {});
+  return new Map(calls.map(call => [call.start0, call]));
+}
+
+export function joinCpGColumns(ids, columns, chrom, minimum_depth) {
+  const positions = Array.from(new Set(columns.flatMap(c => [...c.keys()]))).sort((a,b) => a-b);
+  return positions.map(start0 => {
+    const row = {chrom, start0, end0:start0+1, minimum_depth};
+    const calls = columns.map(c => c.get(start0));
+    calls.forEach((call,i) => {
+      for (const k of ['m','u','depth','beta','source_page_offset'])
+        row[ids[i]+'_'+k] = call?.[k] ?? 'NA';
+    });
+    if (ids.length === 2) {
+      row.comparator = ids[1];
+      row.coverage = calls.every(Boolean) ? 'both' : calls[0] ? 'current_only' : 'comparator_only';
+      row.delta_beta_current_minus_comparator = row.coverage === 'both' ? calls[0].beta - calls[1].beta : 'NA';
+    }
+    return row;
+  });
 }
 
 // Use the same archived measurements on both sites.
@@ -606,9 +653,15 @@ export async function mount({ r, panels, signal, node, state }) {
     const run = button('Build matrix'); run.type='submit';
     form.append(run,button('Use CpG interval',() => { address.value=locus.value; threshold.value=depth.value; address.dispatchEvent(new Event('input',{bubbles:true})); }));
     box.append(note('Positions are 0-based C anchors. β is methylated reads divided by total depth. A dash indicates no qualifying call. Follow a position to inspect the current library. This view is descriptive.'),form,status);
-    let token=0;
+    let pending;
+    function cancel() {
+      pending?.abort();
+      pending=undefined;
+      run.textContent='Build matrix';
+    }
+    signal.addEventListener('abort',cancel,{once:true});
     async function build(initial) {
-      const current=++token;
+      cancel();
       const range=address.value.trim().replaceAll(',','');
       const match=/^([\w.-]+):(\d+)-(\d+)$/.exec(range);
       if (!match || !Object.hasOwn(data.sizes,match[1]) || +match[2]>=+match[3] ||
@@ -618,54 +671,82 @@ export async function mount({ r, panels, signal, node, state }) {
       }
       const ids=[r.sample], min=threshold.value;
       if (other.value) ids.push(other.value);
+      const task=pending=new AbortController();
+      const finish=window.MultiSAIDLoading?.start('Reading matching CpGs…',{signal:task.signal});
+      run.textContent='Cancel matrix';
       status.replaceChildren(note('Reading matching CpGs…'));
       try {
-        const columns=await Promise.all(ids.map(async sample => {
-          const calls=new Map();
-          for (let offset=0; ; ) {
-            if (signal.aborted || current!==token) return calls;
-            const res=await load({view:'sites',sample,locus:range,depth:min,offset});
-            if (!res.rows || res.offset!==offset) throw Error();
-            for (const item of res.rows) calls.set(item.start0,item);
-            offset+=res.rows.length;
-            if (offset===res.total && calls.size===offset) return calls;
-            if (!res.rows.length || offset>=res.total) throw Error();
-          }
-        }));
-        if (signal.aborted || current!==token) return;
-        if (!initial) state.update({'wg.pair.sample':ids[1] || null,'wg.pair.locus':range,'wg.pair.depth':min},box.id);
-        const positions=Array.from(new Set(columns.flatMap(c => [...c.keys()]))).sort((a,b) => a-b);
-        status.replaceChildren(note(range+' · depth ≥'+min+' · '+fmt(positions.length)+' positions'));
-        if (!positions.length) { status.append(note(messages.no_covered_sites)); return; }
-        const exported = positions.map(pos => {
-          const row={chrom:match[1],start0:pos,minimum_depth:min};
-          ids.forEach((id,i) => {
-            const call=columns[i].get(pos);
-            for (const k of ['m','u','depth','beta']) row[id+'_'+k]=call?.[k] ?? 'NA';
-          });
-          return row;
-        });
-        const pane=node('div'), step=150;
-        function show(start) {
-          const controls=row(), prev=button('Previous sites',()=>show(start-step)), next=button('More sites',()=>show(start+step));
-          prev.disabled=start===0; next.disabled=start+step>=positions.length;
-          controls.append(prev,node('span',(start+1)+'–'+Math.min(start+step,positions.length)),next,button('Export matrix TSV',()=>save('matched-cpg',exported)));
-          pane.replaceChildren(controls,table('Corrected single CpG matrix',[
-            ['C anchor',x => button(match[1]+':'+x,() => {
-              depth.value=min;
-              visit({chrom:match[1],start0:x,end0:x+1});
-            })],
-            ...ids.flatMap((id,i) => [[id+' β',x => heat(columns[i].get(x)?.beta ?? null)],['Depth',x=>fmt(columns[i].get(x)?.depth)]]),
-          ],positions.slice(start,start+step)));
+        const columns=await Promise.all(ids.map(sample=>readCpGColumn(
+          {view:'sites',sample,assembly,locus:range,depth:min},data.scope,load,task.signal)));
+        task.signal.throwIfAborted();
+        const paired=ids.length===2;
+        const coverage=select([['all','All covered sites'],['both','Covered in both libraries']],
+          query.get('wg.pair.coverage'));
+        function remember() {
+          state.update({'wg.pair.sample':ids[1] || null,'wg.pair.locus':range,'wg.pair.depth':min,
+            'wg.pair.coverage':paired && coverage.value==='both' ? 'both' : null},box.id);
         }
-        status.append(pane);
+        if (!initial) remember();
+        const rows=joinCpGColumns(ids,columns,match[1],min);
+        const shared=rows.filter(x=>x.coverage==='both');
+        status.replaceChildren(note(range+' · depth ≥'+min+' · '+fmt(rows.length)+' positions'+
+          (paired ? ' · '+fmt(shared.length)+' covered in both libraries' : '')));
+        if (!rows.length) { status.append(note(messages.no_covered_sites)); return; }
+        const pane=node('div'), step=150, controls=row(), count=node('span');
+        controls.classList.add('wg-pagination');
+        let start=0, selected;
+        const prev=button('Previous sites',()=>show(start-step)), next=button('More sites',()=>show(start+step));
+        const download=button('Export matrix TSV',()=>save('matched-cpg',selected,{filters:{
+          locus:range, minimum_depth:min, libraries:ids, coverage:paired ? coverage.value : 'all'
+        }}));
+        if (paired) {
+          status.append(note('Δβ = '+ids[0]+' minus '+ids[1]+'. Only sites meeting the depth threshold in both libraries have a difference.'));
+          coverage.onchange=()=>{ remember(); show(0); };
+          controls.append(field('Coverage',coverage));
+        }
+        controls.append(prev,count,next,download);
+        status.append(controls,pane);
+        function show(offset) {
+          start=offset;
+          selected=paired && coverage.value==='both' ? shared : rows;
+          prev.disabled=start===0;
+          next.disabled=start+step>=selected.length;
+          download.disabled=!selected.length;
+          count.textContent=selected.length ? fmt(start+1)+'–'+fmt(Math.min(start+step,selected.length))+' of '+fmt(selected.length) : '0 sites';
+          if (!selected.length) {
+            pane.replaceChildren(note('No CpGs meet the depth threshold in both libraries. Choose all covered sites to see individual calls.'));
+            return;
+          }
+          pane.replaceChildren(table('Corrected single CpG matrix',[
+            ['C anchor',x => button(match[1]+':'+x.start0,() => {
+              depth.value=min;
+              visit(x);
+            })],
+            ...ids.flatMap(id => [[id+' β',x=>heat(x[id+'_beta'])],[id+' depth',x=>fmt(x[id+'_depth'])]]),
+            ...(paired ? [['Δβ',x=>fmt(x.delta_beta_current_minus_comparator)]] : []),
+          ],selected.slice(start,start+step)));
+        }
         show(0);
       } catch {
-        if (!signal.aborted && current===token) status.replaceChildren(note('Could not verify all CpGs. Retry the query.'));
+        if (!task.signal.aborted) {
+          task.abort();
+          status.replaceChildren(note('Could not verify all CpGs. Retry the query.'));
+        }
+      } finally {
+        finish?.();
+        if (pending===task) {
+          pending=undefined;
+          run.textContent='Build matrix';
+        }
       }
     }
-    form.onsubmit=e=>{ e.preventDefault(); build(false); };
-    form.oninput=()=>{ token++; status.replaceChildren(note('Build the matrix to apply these settings.')); };
+    form.onsubmit=e=>{
+      e.preventDefault();
+      if (!pending) return build(false);
+      cancel();
+      status.replaceChildren(note('Matrix canceled.'));
+    };
+    form.oninput=()=>{ cancel(); status.replaceChildren(note('Build the matrix to apply these settings.')); };
     if (prior && other.value!==prior) status.replaceChildren(note('The linked comparator does not belong to this cohort. Select an available library to rebuild the matrix.'));
     else if (query.has('wg.pair.locus')) build(true);
     return box;
