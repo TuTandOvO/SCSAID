@@ -22,7 +22,8 @@
 .chip-detail .mi-qc-scroll { max-width: 100%; }
 .chip-detail .mi-qc-scroll table { min-width: 1200px; }
 .chip-detail .mi-qc-scroll :is(th, td) { vertical-align: top; }
-.chip-detail .mi-qc-scroll th { white-space: nowrap; }
+.chip-detail .chip-overview .mi-qc-scroll td { overflow-wrap: normal; word-break: normal; }
+.chip-detail .mi-qc-scroll :is(th, .chip-qc-number) { white-space: nowrap; }
 .chip-detail .chip-panel {
     margin: 0 0 40px;
     min-width: 0;

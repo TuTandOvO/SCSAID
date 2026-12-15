@@ -19,7 +19,7 @@ async function check(browser) {
     });
     page.on('requestfailed',r=>console.log('Failed',new URL(r.url()).pathname,r.failure().errorText));
     page.on('response',r=>{if (r.status()>=400) console.log(r.status(),new URL(r.url()).pathname);});
-    await page.goto(address,{waitUntil:'domcontentloaded'});
+    await page.goto(address.replace('#chromhmm','#overview'),{waitUntil:'domcontentloaded'});
     const panel=page.locator('#chromhmm');
     const btn=name=>panel.getByRole('button',{name,exact:true});
     const demo=btn('Try synthetic example'), run=btn('Segment chromosome');
@@ -43,6 +43,33 @@ async function check(browser) {
     console.log('Opening sample',await panel.count());
     await demo.waitFor();await wait();
     console.log('Loaded Histone panel');
+    const qc=page.getByRole('region',{name:'Source library metadata and QC'});
+    assert.deepEqual((await qc.locator('th').allTextContents()).slice(6,10),
+        ['Post-trim reads','Mapped after trimming','Filtered reads','Reads retained']);
+    const cells=await qc.locator('tbody tr').first().locator('td').allTextContents();
+    assert.equal(cells[0],'GSM9104763');
+    assert.deepEqual(cells.slice(6,10),['77,203,954','95.03%','59,404,616','76.95%']);
+    for (const width of [1440,390,320]) {
+        await page.setViewportSize({width,height:900});
+        await page.waitForLoadState('load');
+        assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth),width);
+        await wait();
+        await page.waitForFunction(()=>getComputedStyle(document.body).opacity==='1');
+        await page.evaluate(()=>document.fonts.ready);
+        await qc.focus();
+        assert(await qc.evaluate(el=>[...el.querySelectorAll('td')].slice(6,11).every(td=>getComputedStyle(td).whiteSpace==='nowrap')));
+        await qc.evaluate(el=>{
+            el.scrollIntoView({block:'center',behavior:'instant'});
+            el.scrollLeft=el.querySelector('th:nth-child(10)').offsetLeft-el.querySelector('th').offsetLeft-24;
+        });
+        await page.waitForTimeout(500);
+        await qc.locator('th').nth(9).scrollIntoViewIfNeeded();
+        assert(await qc.evaluate(el=>el===document.activeElement && el.getBoundingClientRect().top<innerHeight));
+        assert(await qc.evaluate(el=>el.checkVisibility({checkOpacity:true,checkVisibilityCSS:true})));
+        if(process.env.QA_DIR) await page.screenshot({animations:'disabled',path:path.join(process.env.QA_DIR,(stage?'stage':'live')+'QC'+width+'.png')});
+    }
+    await page.setViewportSize({width:1440,height:900});
+    console.log('Verified paired library counts, retention, focus and overflow');
     await page.locator('a[href="#chromhmm"]').first().click();
     assert.equal(await page.locator('a[href="/assays/chromatin/overlap/"]').count(),1);
     page.on('request',r=>{if(r.url().startsWith('http'))out.push(r.url());});

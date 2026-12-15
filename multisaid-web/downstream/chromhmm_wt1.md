@@ -179,3 +179,36 @@ native posterior output. For the internal full check, give
 the pinned `readback.json` and models, then the directory with native
 BinarizeBed outputs in `bin200/` and `bin400/`. It checks all bins and
 segment boundaries for the four fits independently of the synthetic test.
+
+## IgG control inventory
+
+[GSE302477](https://www.ncbi.nlm.nih.gov/geo/query/acc.cgi?acc=GSE302477)
+includes five IgG libraries outside the MultiSAID peak archive. Retrieve the
+[ENA project](https://www.ebi.ac.uk/ena/browser/view/PRJNA1291060) report
+and run the following commands from multisaid-web. Set SOURCE to the private
+directory of frozen inputs and WORK to a separate private directory.
+
+```sh
+curl -fsS 'https://www.ebi.ac.uk/ena/portal/api/filereport?accession=PRJNA1291060&result=read_run&fields=study_accession,sample_accession,secondary_sample_accession,experiment_accession,run_accession,scientific_name,library_layout,library_strategy,read_count,base_count,fastq_ftp,fastq_bytes,fastq_md5,submitted_ftp,submitted_bytes,submitted_md5,submitted_format&format=tsv' -o "$WORK/study.tsv"
+python3 -m downstream.chromhmm_controls "$SOURCE" "$WORK/study.tsv" "$WORK/receipt.json"
+```
+
+The report joins BioSample and SRA experiment accessions between archives.
+It checks 60 runs for 15 libraries and records both mates for each run.
+The normalized ENA digest permits row reordering. Changes to the contents
+require review. Counts from the initial post-trim BAM count mates separately
+and have a different denominator from ENA records.
+
+To check all four runs for GSM9104765, place its eight unmodified ENA FASTQ
+files in a private WT1 directory. Use a fresh output path for each run.
+
+```sh
+python3 -m downstream.chromhmm_controls "$SOURCE" "$WORK/study.tsv" "$WORK/verified.json" \
+    --control WT1 --fastq "$WORK/WT1"
+```
+
+This checks sizes, MD5, compressed streams, mate order, FASTQ record
+lengths, record counts and base totals. The output remains on HOLD even
+after all file checks pass. Matching names, treatments and mouse counts
+alone cannot establish that the samples came from the same tissue pool.
+The inventory leaves the fitted models and public controls unchanged.

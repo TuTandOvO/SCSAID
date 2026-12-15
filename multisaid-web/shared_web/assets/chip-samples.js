@@ -664,8 +664,9 @@
         const columns = [
             ['Library', 'gsm', geo], ['Submitted sample', 'title'],
             ['Source', 'source'], ['Tissue', 'tissue'], ['Condition', 'condition'], ['Layout', 'layout'],
-            ['Raw reads', 'rawReads', formatNumber], ['Reads mapped', 'rawMappingPercent', formatPercent],
-            ['Final reads', 'finalReads', formatNumber], ['FRiP', 'FRiP', x => formatPercent(x * 100)],
+            ['Post-trim reads', 'rawReads', formatNumber], ['Mapped after trimming', 'rawMappingPercent', formatPercent],
+            ['Filtered reads', 'finalReads', formatNumber], ['Reads retained', 'retainedPercent', formatPercent],
+            ['FRiP', 'FRiP', x => formatPercent(x * 100)],
             ['Processing warnings', 'warnings'],
         ];
         columns.forEach(([name]) => {
@@ -674,12 +675,18 @@
             header.append(th);
         });
         const body = table.createTBody();
-        for (const lib of libraries) {
+        for (const source of libraries) {
+            const {rawReads, finalReads} = source;
+            const retainedPercent = Number.isSafeInteger(rawReads) && rawReads > 0 &&
+                Number.isSafeInteger(finalReads) && finalReads >= 0 && finalReads <= rawReads
+                ? 100 * finalReads / rawReads : null;
+            const lib = {...source, retainedPercent};
             const row = body.insertRow();
             for (const [, key, format] of columns) {
                 const v = lib[key];
                 const missing = v == null || v === '' || (Array.isArray(v) && v.length === 0);
                 const cell = row.insertCell();
+                if (typeof v === 'number') cell.className = 'chip-qc-number';
                 if (missing) cell.textContent = key === 'warnings' ? 'None recorded' : 'Not reported';
                 else cell.append(format ? format(v) : Array.isArray(v) ? v.join(' · ') : String(v));
             }
@@ -738,8 +745,11 @@
             const identifier = el('details', null, 'chip-identifier');
             identifier.append(el('summary', 'Experiment ID'), el('code', record.id));
             overview.append(identifier);
-            if (libraries.length) overview.append(libraryTable(libraries));
-            else overview.append(el('p', 'The per-library QC measurements could not be loaded.', 'mi-field-source'));
+            if (libraries.length) {
+                overview.append(el('p', 'Post-trim reads include mapped and unmapped reads in the initial alignment. ' +
+                    'The retention percentage shows how many of those reads passed filtering. Each mate counts separately in paired libraries.',
+                    'mi-field-source'), libraryTable(libraries));
+            } else overview.append(el('p', 'The per-library QC measurements could not be loaded.', 'mi-field-source'));
             const focused = new URL('/review/chromatin/', location.origin);
             focused.searchParams.set('dataset', id);
             focused.searchParams.set('return', location.pathname + location.search);
