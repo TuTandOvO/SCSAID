@@ -9,22 +9,34 @@
   // must never be sent to the run-level inventory endpoints.
   const extra = '/data/assay-supplement/20261215-v1/mirna.json';
   let reviewed;
-  try {
-    const response = await fetch(extra, {signal:AbortSignal.timeout(12000)});
-    if (!response.ok) throw Error('Index unavailable');
-    const data = await response.json();
-    if (data.release !== 'final_review_20261202' ||
-        !Object.entries(data.samples).every(([gsm,r])=>/^GSM[0-9]+$/.test(gsm) &&
-          r.id === gsm && r.sample === gsm && r.matrixOnly && !records[gsm] &&
-          /^GSE[0-9]+$/.test(r.study))) throw Error('Unexpected sample index');
-    Object.assign(records,data.samples);
-    window.MultiSAIDMirnaReview = reviewed = data;
-  } catch {
-    const alert = document.createElement('p');
-    alert.className = 'mr-note';
-    alert.setAttribute('role','status');
-    alert.textContent = 'Additional study profiles and clustering are temporarily unavailable. Reload to retry.';
-    main.prepend(alert);
+  let indexPending = true;
+  const reviewReady = (async () => {
+    try {
+      const response = await fetch(extra, {signal:AbortSignal.timeout(45000)});
+      if (!response.ok) throw Error('Index unavailable');
+      const data = await response.json();
+      if (data.release !== 'final_review_20261202' ||
+          !Object.entries(data.samples).every(([gsm,r])=>/^GSM[0-9]+$/.test(gsm) &&
+            r.id === gsm && r.sample === gsm && r.matrixOnly && !records[gsm] &&
+            /^GSE[0-9]+$/.test(r.study))) throw Error('Unexpected sample index');
+      Object.assign(records,data.samples);
+      window.MultiSAIDMirnaReview = reviewed = data;
+    } catch {
+      const alert = document.createElement('p');
+      alert.className = 'mr-note';
+      alert.setAttribute('role','status');
+      alert.textContent = 'Additional study profiles and clustering are temporarily unavailable. Reload to retry.';
+      main.prepend(alert);
+    }
+  })().finally(() => { indexPending = false; });
+
+  // A pasted comparison partner may be a matrix-only accession.
+  window.MultiSAIDMirnaReviewReady = reviewReady;
+
+  async function waitForIndex(signal) {
+    if (!indexPending) return;
+    const finish = window.MultiSAIDLoading?.start('Loading microRNA study records…', {signal});
+    try { await reviewReady; } finally { finish?.(); }
   }
   const titles = {
     expression: 'Expression Explorer', differential: 'Differential Expression',
@@ -196,7 +208,7 @@
     }
     const tracker = navigation(host,signal);
     if (isSample) {
-      window.mountMirnaSample({host,signal,back,read,onReady:tracker.position});
+      window.mountMirnaSample({host,signal,back,read,reviewReady,onReady:tracker.position});
     }
     window.arrangeSampleSidebar(host.querySelector('.mi-index'));
     if (!isSample) nav.querySelector('[href="#overview"]').lastChild.textContent = 'Study Overview';
@@ -298,6 +310,12 @@
     }
     work.setAttribute('aria-busy','true');
     const ready = (async () => {
+      // An individual profile can render independently. Study controls need
+      // the complete sample list and pooled-lane aliases before choosing defaults.
+      if (indexPending) {
+        await waitForIndex(signal);
+        if (signal.aborted) return;
+      }
       let series = studyID;
       if (!series && !isSample) {
         try {
@@ -350,12 +368,18 @@
     };
   }
 
-  function show(url, previous) {
+  async function show(url, previous) {
     active?.controller.abort();
     find('mirna-detail')?.remove();
     const controller = new AbortController();
     const signal = controller.signal;
     active = {controller, url};
+    // A missing accession may be a matrix column. Never query run-level
+    // endpoints for that accession before resolving the study index.
+    if (indexPending && !Object.hasOwn(records, sampleID(url))) {
+      await waitForIndex(signal);
+      if (signal.aborted) return;
+    }
     catalog.hidden = detail(url);
     catalog.replaceChildren();
     window.scrollTo({top:0,behavior:'instant'});
@@ -387,15 +411,15 @@
     const raw = link.getAttribute('href');
     const target = new URL(raw, location.href);
     if (target.origin !== location.origin || ![path,path+'index.html'].includes(target.pathname)) return;
-    if (active.page && raw.startsWith('#')) {
+    if (active?.page && raw.startsWith('#')) {
       event.preventDefault();
       if (target.hash !== location.hash) history.pushState(history.state,'',target);
       active.page.jump(target.hash.slice(1));
       return;
     }
     event.preventDefault();
-    if (active.page && Object.hasOwn(titles,entry(target)) && !sampleID(target)) active.page.open(target);
-    else if (active.page && sampleID(target) && !entry(target) && !target.searchParams.has('profilePeer'))
+    if (active?.page && Object.hasOwn(titles,entry(target)) && !sampleID(target)) active.page.open(target);
+    else if (active?.page && sampleID(target) && !entry(target) && !target.searchParams.has('profilePeer'))
       openSample(sampleID(target));
     else visit(target);
   });
@@ -410,7 +434,7 @@
   },true);
   window.addEventListener('popstate', () => {
     const url = new URL(location.href);
-    if (active.page && detail(url) && sampleID(active.url) === sampleID(url) &&
+    if (active?.page && detail(url) && sampleID(active.url) === sampleID(url) &&
         entry(active.url) === entry(url) && active.url.searchParams.get('profilePeer') === url.searchParams.get('profilePeer')) {
       active.page.restore(url);
     } else show(url);
@@ -419,6 +443,10 @@
   // Old links from the study column identify both a GEO series and a GSM.
   // Keep their exact sample when a corresponding profile is available.
   const legacyID = url.searchParams.get('sample');
+  if (legacyID && !sampleID(url) && !Object.hasOwn(records, legacyID)) {
+    await waitForIndex();
+    if (url.href !== location.href) return;
+  }
   if (entry(url) === 'expression' && !sampleID(url) && records[legacyID]?.study === url.searchParams.get('study')) {
     const old = new URLSearchParams(url.search);
     url.search = '';

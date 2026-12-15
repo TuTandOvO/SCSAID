@@ -1,6 +1,6 @@
 'use strict';
 
-window.mountMirnaSample = function ({host, signal, back, onReady, read}) {
+window.mountMirnaSample = function ({host, signal, back, onReady, read, reviewReady}) {
     if (signal.aborted) return;
     const url = new URL(location.href);
     const id = url.searchParams.get('dataset');
@@ -119,6 +119,9 @@ window.mountMirnaSample = function ({host, signal, back, onReady, read}) {
         try {
             const ids = url.searchParams.getAll('dataset');
             if (ids.length !== 1 || !/^GSM\d+$/.test(id)) throw new Error('Select a valid GSM accession in the Sample Browser.');
+            if (!indexRow && !window.MultiSAIDMirnaReview) {
+                throw new Error('The study index is unavailable. Reload the page to look up this accession.');
+            }
             if (indexRow?.matrixOnly) {
                 const study = indexRow.study;
                 const [catalog, qc] = await Promise.all([read('catalog'),read('qc',{study})]);
@@ -195,8 +198,8 @@ window.mountMirnaSample = function ({host, signal, back, onReady, read}) {
             qcBody.append(qcResult, actions, studyLayer);
             // The sample archive and the preferred study matrix can differ.
             // Only join on the exact series and unique GEO accession.
-            read('qc', {study: record.study})
-                .then(result => {
+            Promise.all([read('qc', {study: record.study}), reviewReady])
+                .then(([result]) => {
                     const rows = result?.rows?.filter(r=>r.gsm===record.sample);
                     if (signal.aborted || rows?.length!==1) return;
                     const row=rows[0];

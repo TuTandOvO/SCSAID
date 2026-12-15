@@ -10,6 +10,14 @@
     }
 
     async function inventory(route, params, signal) {
+        if (route === 'detail') {
+            const samples = window.MultiSAIDMirnaMetadata?.samples;
+            if (!samples?.[params.dataset]) await window.MultiSAIDMirnaReviewReady;
+            signal.throwIfAborted();
+            if (samples?.[params.dataset]?.matrixOnly) {
+                throw new Error(params.dataset + ' is available only in the study matrix. Open Expression Explorer to view it.');
+            }
+        }
         const response = await fetch(`/api/inventory/mirna/${route}?${new URLSearchParams(params)}`, {
             headers: {Accept: 'application/json'}, signal,
         });
@@ -61,7 +69,7 @@
     function incompatiblePeer(record, id, profile = false) {
         const samples = window.MultiSAIDMirnaMetadata?.samples;
         const primary = samples?.[record.id], other = samples?.[id];
-        if (primary?.id !== record.id || other?.id !== id || !compatibleSamples(record, primary)) return false;
+        if (other?.matrixOnly || primary?.id !== record.id || other?.id !== id || !compatibleSamples(record, primary)) return false;
         const fields = ['study', 'species', 'reference'];
         if (profile && record.platform && primary.platform === record.platform) fields.push('platform');
         return fields.some(k => other[k] && other[k] !== record[k]);
@@ -102,9 +110,22 @@
         peer.setAttribute('aria-describedby', hint.id);
         let loaded = false;
         peer.addEventListener('focus', async () => {
-            const finishLoading = window.MultiSAIDLoading?.start("Loading samples to compare…");
+            if (loaded || signal.aborted) return;
+            // The page already carries the run inventory. Suggestions are
+            // hints only. Submission still checks the live sample and counts.
+            const samples = window.MultiSAIDMirnaMetadata?.samples;
+            const primary = samples?.[record.id];
+            if (primary?.id === record.id && compatibleSamples(record, primary)) {
+                const peers = Object.values(samples).filter(row => !row.matrixOnly && row.id !== record.id &&
+                    compatibleSamples(record, row) && (scope !== 'profiles' || row.platform === record.platform));
+                if (peers.length) {
+                    loaded = true;
+                    list.replaceChildren(...peers.map(row => new Option(row.id, row.id)));
+                    return;
+                }
+            }
+            const finishLoading = window.MultiSAIDLoading?.start('Loading samples to compare…', {signal});
             try {
-                if (loaded || signal.aborted) return;
                 loaded = true;
                 try {
                     let offset = 0;
