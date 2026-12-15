@@ -13,6 +13,14 @@ def check(browser, root, width):
     page.on("request", lambda r: documents.append(r.url)
             if r.is_navigation_request() and r.frame == page.main_frame else None)
     q = page.locator
+
+    def check_index():
+        expect(q("#mr-nav a[data-jump], #mr-nav a[data-parent]")).to_have_count(0)
+        expect(q('#mr-nav [role=group][aria-label="Study analyses"] a')).to_have_text([
+            "Expression Explorer", "Differential Expression", "Targets & Enrichment",
+            "Cross-study Evidence", "Study Index",
+        ])
+
     page.goto(root, wait_until="domcontentloaded")
     expect(q(".mr-total")).to_be_visible()
     documents.clear()
@@ -27,15 +35,20 @@ def check(browser, root, width):
     expect(q("#study-expression [data-key=sample]")).to_have_value("GSM7846774")
     expect(q("#differential [data-key=q]")).to_have_value("0.05")
     page.evaluate("window.originalIndex = document.querySelector('.mi-index')")
-    for section in ["expression", "study-expression", "heatmap", "differential", "targets",
-                    "functional", "cross-study", "studies", "overview"]:
+    check_index()
+    for section in ["expression", "study-expression", "differential", "targets",
+                    "cross-study", "studies", "overview"]:
         if width < 1200:
             q(".analysis-menu-toggle").click()
         q(f'.mi-index nav a[href="#{section}"]').click()
         expect(q("#" + section)).to_be_in_viewport()
-        if section == "heatmap":
+        if section == "study-expression":
+            q("#heatmap").scroll_into_view_if_needed()
             q("#heatmap [data-key=top]").select_option("10")
-        if section == "functional":
+        if section == "differential":
+            expect(q("#volcano svg").first).to_be_visible()
+        if section == "targets":
+            q("#functional").scroll_into_view_if_needed()
             q("#functional [data-key=collection]").select_option("KEGG")
         if section == "studies":
             q("#studies [data-key=search]").fill("GSE245676")
@@ -49,6 +62,7 @@ def check(browser, root, width):
     expect(q("#functional [data-key=collection]")).to_have_value("KEGG")
     assert page.evaluate("""() => [...document.querySelectorAll('.mi-index nav a')].every(
         a => a.hash && document.getElementById(a.hash.slice(1)))""")
+    check_index()
     q(".mi-back").click()
     expect(q("#inventory-search")).to_have_value("GSM7846774")
     expect(q("[data-mirna-catalog] tbody tr")).to_have_count(1)

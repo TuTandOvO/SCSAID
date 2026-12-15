@@ -77,7 +77,10 @@
       }
       if (scrollY > 0 && scrollY + innerHeight >= document.documentElement.scrollHeight - 2)
         selected = links.at(-1);
-      if (pinned) selected = links.find(a => a.hash === '#' + pinned) || selected;
+      if (pinned) {
+        const section = find(pinned)?.closest('.mr-section');
+        selected = links.find(a => a.hash === '#' + (section?.id || pinned)) || selected;
+      }
       for (const a of links) {
         if (a === selected) {
           if (!a.hasAttribute('aria-current')) {
@@ -157,7 +160,7 @@
       link.dataset.tab = key;
       link.href = '#' + container.id;
       group.append(link);
-      views.set(key,{container,link});
+      views.set(key,{container});
     }
     const tracker = navigation(host,signal);
     if (isSample) {
@@ -165,21 +168,6 @@
     }
     window.arrangeSampleSidebar(host.querySelector('.mi-index'));
     if (!isSample) nav.querySelector('[href="#overview"]').lastChild.textContent = 'Study Overview';
-    const arrow = group.querySelector('svg');
-    function register(key, shortcuts) {
-      const {link} = views.get(key);
-      for (const previous of group.querySelectorAll('[data-parent="' + key + '"]')) previous.remove();
-      let after = link;
-      for (const [id,title] of shortcuts) {
-        const a = element('a',title,'mi-subsection');
-        a.href = '#' + id;
-        a.dataset.parent = key;
-        a.dataset.jump = id;
-        if (arrow) a.prepend(arrow.cloneNode(true));
-        after.after(a);
-        after = a;
-      }
-    }
     function studyOverview(id) {
       if (isSample) return;
       const data = window.MultiSAIDMirnaMetadata?.studies[id];
@@ -299,7 +287,6 @@
           tab:key,work:view.container,signal,read,
           params:()=>({...state.get(key)}),
           update:(p,replace,reason)=>update(key,p,replace,reason),
-          register:shortcuts=>register(key,shortcuts),
         });
         paint(key);
       }

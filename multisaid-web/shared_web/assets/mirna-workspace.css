@@ -30,8 +30,6 @@
   --multisaid-parameter-font:var(--multisaid-font);
   min-width:0; color:var(--mr-ink); font-size:14px;
 }
-#main #mr-nav a[data-jump] {padding:4px 8px 4px 72px; min-height:28px}
-#main #mr-nav a[data-jump] svg {display:none}
 #mirna-detail .mr-sample-picker {display:grid; gap:6px; max-width:100%; margin:0 0 24px; font-size:14px}
 #mirna-detail .mr-sample-picker select {
   width:min(100%,540px); min-width:0; padding:7px 10px; border:1px solid #c9d3da; border-radius:4px;

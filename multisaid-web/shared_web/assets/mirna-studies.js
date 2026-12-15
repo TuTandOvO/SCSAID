@@ -1,7 +1,7 @@
 'use strict';
 // Each section owns its filters, table pagination, pending render and DOM queries.
 // The page supplies the shared request cache and the sample/study context.
-window.createMirnaSection = function ({tab, work, read, params, update, register, signal}) {
+window.createMirnaSection = function ({tab, work, read, params, update, signal}) {
   const $ = id => work.querySelector('#' + CSS.escape(id));
   const esc = (v) =>
     String(v ?? '').replace(
@@ -2029,11 +2029,9 @@ window.createMirnaSection = function ({tab, work, read, params, update, register
         }
       }
     }
-    const shortcuts = [];
-    function section(el,id,title) {
-      if (!el) return;
-      el.id = id;
-      shortcuts.push([id,title]);
+    // Preserve bookmarked chart and table locations within each study section.
+    function setAnchor(el,id) {
+      if (el) el.id = id;
     }
     if (tab==='expression') {
       const matrix = find('Expression matrix');
@@ -2059,26 +2057,25 @@ window.createMirnaSection = function ({tab, work, read, params, update, register
           if(explanation?.classList.contains('mr-note')) conditions.append(explanation);
           across.querySelector('h3').textContent = profile.querySelector('h3').textContent;
           group.after(conditions);
-          section(group,'profile','Profile & matrix');
-          section(conditions,'conditions','By condition');
-        } else section(matrix,'profile','Expression matrix');
+          setAnchor(group,'profile');
+          setAnchor(conditions,'conditions');
+        } else setAnchor(matrix,'profile');
       }
-      section(find('Expression heatmap'),'heatmap','Heatmap');
-      section(find('Expression distribution'),'distributions','Distribution');
-      section(find('PCA and sample clustering'),'clustering','PCA & clustering');
+      setAnchor(find('Expression heatmap'),'heatmap');
+      setAnchor(find('Expression distribution'),'distributions');
+      setAnchor(find('PCA and sample clustering'),'clustering');
     }
     if (tab==='differential') {
       const panel = find('Volcano plot');
       if (panel) {
-        section(panel,'volcano','Volcano plot');
-        section(find('Comparison samples'),'samples','Study groups');
+        setAnchor(panel,'volcano');
+        setAnchor(find('Comparison samples'),'samples');
         const chart = panel.querySelector(':scope > .mr-scroll');
         const table = $('mr-differential');
         const notes = [...panel.querySelectorAll(':scope > .mr-note')].slice(0,2);
         split(chart,table,'Selected miRNA');
         disclosure(panel.querySelector('.mr-inspection') || panel,'Plot and effect definitions',notes);
         table.before(node('h3','mr-table-label','Differential results'));
-        shortcuts.splice(1,0,['mr-differential','Results table']);
       }
     }
     if (tab==='targets') {
@@ -2091,13 +2088,12 @@ window.createMirnaSection = function ({tab, work, read, params, update, register
       }
       const network = find('Regulatory network');
       const enrichment = find('Functional enrichment');
-      section(network,'target-network','Network');
-      section(enrichment,'functional','GO & KEGG');
+      setAnchor(network,'target-network');
+      setAnchor(enrichment,'functional');
       if (network) {
         const chart = network.querySelector(':scope > .mr-scroll');
         const pagination = network.querySelector(':scope > #mr-edges')?.previousElementSibling;
         split(chart,pagination,'Selected gene');
-        if ($('mr-edges')) shortcuts.splice(1,0,['mr-edges','Target table']);
       }
       if (enrichment) {
         const notes = [...enrichment.querySelectorAll(':scope > .mr-note')];
@@ -2111,7 +2107,7 @@ window.createMirnaSection = function ({tab, work, read, params, update, register
       }
     }
     if (tab==='cross-study') {
-      section(panels[0],'comparison','Across studies');
+      setAnchor(panels[0],'comparison');
       const supplement = find('Cross-study analysis');
       if (supplement) {
         supplement.classList.add('mr-scope');
@@ -2119,14 +2115,13 @@ window.createMirnaSection = function ({tab, work, read, params, update, register
         const terms = $('mr-consensus-terms');
         const graphic = panels[1].querySelector(':scope > .mr-scroll');
         if (edges || terms) {
-          section(panels[1],edges?'consensus-network':'consensus-enrichment',edges?'Target network':'GO & KEGG');
+          setAnchor(panels[1],edges?'consensus-network':'consensus-enrichment');
           if (graphic) {
             if (terms) graphic.before(graphic.nextElementSibling);
             split(graphic,edges || terms,edges?'Selected gene':'Selected term');
           }
-          shortcuts.push([(edges||terms).id,'Results table']);
         }
-      } else section(panels[1],'joint','Paired miRNA–mRNA');
+      } else setAnchor(panels[1],'joint');
       if (!panels[1] || supplement) {
         const joint = node('a','mr-action','Paired miRNA–mRNA');
         joint.href=path+'?tab=cross-study&analysis=wounds#joint';
@@ -2142,8 +2137,6 @@ window.createMirnaSection = function ({tab, work, read, params, update, register
         }
       }
     }
-    if (tab === 'studies' && $('study-profiles')) shortcuts.push(['study-profiles','Sample profiles']);
-    register(shortcuts);
     polishWorkspace();
     for (const chart of work.querySelectorAll('svg[data-chart-scale]')) {
       const v = chart.viewBox.baseVal;
@@ -2212,7 +2205,6 @@ window.createMirnaSection = function ({tab, work, read, params, update, register
       }
     } catch (error) {
       if (signal.aborted || token !== revision) return;
-      register([]);
       const retry = node('button', '', 'Retry');
       retry.type = 'button';
       retry.onclick = render;
