@@ -43,3 +43,55 @@ python paired_links_expand.py validate "$PROJECT_DATA_ROOT" "$candidate" "${args
 The builder uses the original 14 donors and 39,493 RNA-QC-passing paired cells. It tests a shared cCRE separately against each eligible gene within 50 kb of its midpoint and applies BH over the entire eligible expanded family. The independent readback recomputes every eligibility decision, partial rank correlation, permutation P value, omission range and BH adjustment, and verifies all panel RNA counts and a cCRE per gene against one native donor in each condition arm. Archive the checksum, frozen panel and rationale, environment, commands and both logs with the candidate in an internal attempt directory outside the repository.
 
 The candidate has separate assay metadata, retains scientific HOLD and contains internal donor counts. The pinned three-gene endpoint continues to consume the separately validated pilot. The expanded run reuses the same cohort and has the same whole-skin composition limitation. Within-cell-type analysis or an independent cohort is required to assess whether the associations replicate.
+
+## Independent RNA and common cCRE readback
+
+The [eight-gene viewer](https://skin-multisaid.com/cross-omics/research/?mode=rna-atac)
+uses the [aggregate release](https://skin-multisaid.com/data/assay-supplement/20261214-v1/atac.json).
+It contains 637 tests. The public table has no individual donor counts. Its
+BH adjustment can be checked from the published P values. Verifying its input
+counts requires the original matrices.
+
+Use Python 3.11+, h5py, NumPy, SciPy and scikit-learn with
+`paired_rna_readback.py`. Keep all input matrices and the report outside the
+web root. Use the frozen pairing receipt at
+`$PROJECT_DATA_ROOT/cjh/ATAC/GSE312129_scsaid_paired_annotation_20261124_v1/paired_expression/summary.json`
+or its checksum-identical copy in
+`docs/scientific-validation-20261124/atac-GSE312129-paired-expression.json`.
+The receipt identifies the input SHA-256 values. Under `$INPUTS`, put the
+[release](https://skin-multisaid.com/data/20261204-atac-downstream-v1/release-manifest.json)
+ATAC matrices in `native/human/GSE312129/{GSM}.h5ad` and the original
+[GEO](https://www.ncbi.nlm.nih.gov/geo/query/acc.cgi?acc=GSE312129) filtered
+feature matrices in `geo/` using their exact deposited basenames.
+
+```sh
+python3 paired_rna_readback.py "$INPUTS" "$RECEIPT" --sample GSM9338155 --sample GSM9338165 --sample GSM9338167
+python3 paired_rna_readback.py "$INPUTS" "$RECEIPT" > "$ATTEMPT_DIR/rna-inputs.json"
+```
+
+The diagnostic command limits the check to explicitly named libraries.
+The full command requires 14 libraries and compares all retained peak counts
+by barcode against GEO. It reconstructs the RNA eligibility mask from the
+original expression features. The floors are 500 UMIs and 200 detected genes,
+with mitochondrial counts strictly below 15% of total UMIs. The receipt checks
+retained and passing counts and both RNA medians. A passing input check alone
+does not compare the candidate's pseudobulks.
+
+After running the expanded-panel statistical validation, use the internal
+candidate, pinned donor map and public aggregate to compare all 14 donors.
+The absolute common matrix paths in the donor map must be available.
+
+```sh
+python3 paired_rna_readback.py "$INPUTS" "$RECEIPT" --candidate "$candidate" \
+  --donor-map "$PROJECT_DATA_ROOT/cjh/ATAC/20261203_110156_CST_ATAC_GSE312129_DA_lypdmv/donors.tsv" \
+  --aggregate "$PUBLIC_ATAC_JSON" > "$ATTEMPT_DIR/paired-counts.json"
+```
+
+This mode checks all eight RNA totals and the whole-transcriptome denominator
+per donor. It uses the same independently reconstructed mask to sum each
+published common cCRE and the full common insertion denominator. It compares
+the coordinates, estimates, P values, FDR and omission ranges with the
+published table. The report contains counts of qualifying cells and hashes.
+Donor measurements stay internal. The fragment discrepancy in
+[HC3](cicero_offline.md#check-deposited-control-fragments-before-recounting-on-shared-peaks)
+remains a separate provenance question. The analysis retains scientific HOLD.
