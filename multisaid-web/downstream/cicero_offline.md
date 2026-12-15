@@ -349,3 +349,42 @@ synthetic reassignment that preserved all cell and element totals. Reconstructin
 these counts does not establish equality to every entry in the original internal
 matrix. The library, provisional RNA labels and all subsequent fits remain on
 scientific HOLD.
+
+## Prepare and check the shared-coordinate models
+
+Use the SHA-256 of `verified.json` reported by the independent checker. The
+catalog is a saved response from `/api/review/atac/catalog`. Use a fresh
+private output directory for each donor.
+
+```sh
+python3 cicero_shared_inputs.py "$OUTPUT" "$VERIFIED_PIN" "$INPUTS" "$CATALOG" "$FITS"
+```
+
+Check `support.json` before fitting. It records the provisional RNA population,
+depth restrictions, retained cells and element support for every sampling arm.
+Only passing arms have a receipt. For each such arm, use its recorded
+`receipt_sha256` and keep all output private.
+
+```sh
+arm="$FITS/full"
+Rscript --vanilla cicero_offline.R run "$arm/receipt.json" "$RECEIPT_PIN" "$arm/candidate.rds" --indexed
+shasum -a 256 "$arm/candidate.rds"
+Rscript --vanilla cicero_hc_verify.R "$arm/candidate.rds" "$CANDIDATE_PIN" --whole-genome
+```
+
+The last command rebuilds the aggregates and uses the upstream Cicero window
+implementation at the fitted distance penalty. It checks the complete set of
+unordered pairs, missingness and scores within 1e-12. Omit `--whole-genome` for
+the smaller test on chromosomes 1, 3 and 8.
+
+In SSc1, 1,125 of 1,301 provisional keratinocytes met the fixed requirements
+of 1,000 insertions and 100 detected elements. At full depth 4,271 elements
+occurred in at least 50 cells. The two fixed-depth runs retained 34 and 42
+such elements, leaving 245 and 181 cells without support. Both failed
+preflight. Keep those failures in the report. The full-depth candidate cannot
+establish robustness to depth or replication across donors.
+
+The SSc1 whole-genome check matched 2,058 successful upstream windows
+and all 6,714 unordered pairs, including 65 unscored pairs. The maximum
+absolute difference in the scored pairs was zero. This checks the indexed
+window implementation at the fitted penalty on this input only.

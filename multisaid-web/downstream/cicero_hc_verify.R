@@ -1,10 +1,12 @@
 # Rebuild aggregates from each original receipt, then compare indexed results
-# with the upstream implementation for the first 10 Mb of chr1, chr3 and chr8.
+# with the upstream implementation for the first 10 Mb of chr1, chr3 and chr8
+# or for the entire reference with --whole-genome.
 # The extra window covers both boundaries for every tested edge.
 script <- sub("^--file=", "", grep("^--file=", commandArgs(FALSE), value = TRUE))
 source(file.path(dirname(normalizePath(script)), "cicero_offline.R"))
 args <- commandArgs(trailingOnly = TRUE)
-stopifnot(length(args) == 2L)
+whole <- length(args) == 3L && identical(args[3], "--whole-genome")
+stopifnot(length(args) == 2L || whole)
 frozen_file(dirname(args[1]), list(path = basename(args[1]), sha256 = args[2]))
 fit <- readRDS(args[1])
 stopifnot(fit$schema == "multisaid-cicero-library-candidate-v1", fit$operation == "run",
@@ -25,16 +27,19 @@ stopifnot(ncol(aggregated) == d$aggregates)
 sel <- Matrix::rowSums(SummarizedExperiment::assay(aggregated)) > 0
 stopifnot(sum(sel) == d$peaks)
 cat("Replayed", d$library_id, ncol(aggregated), "aggregates from native counts\n")
-chroms <- c("chr1", "chr3", "chr8")
-limit <- 10000000L
+reference_genome <- if (whole) input$genome else
+  data.frame(chrom = c("chr1", "chr3", "chr8"), length = 10000000L)
+chroms <- reference_genome$chrom
+limit <- max(reference_genome$length)
 small <- aggregated[sel & p$chrom %in% chroms & p$start0 < limit + params$window_bp, ]
 rm(aggregated, cds, donor)
 invisible(gc())
 models <- cicero::generate_cicero_models(small, d$distance_penalty, window = params$window_bp,
-                                         genomic_coords = data.frame(chr = chroms, length = limit),
+                                         genomic_coords = reference_genome,
                                          max_elements = params$max_peaks_per_window)
 good <- vapply(models, function(m) is.list(m) && m$errflag == 0L, logical(1))
 stopifnot(sum(good) > 0)
+if (whole) stopifnot(sum(good) == d$windows_fit, sum(!good) == sum(d$windows_omitted))
 official <- cicero::assemble_connections(models[good], silent = TRUE)
 # Direct midpoint check, independent of the production boundary helper.
 i <- match(official$Peak1, p$cicero_id)
@@ -48,6 +53,7 @@ a <- match(d$edges$peak1, p$peak_id)
 b <- match(d$edges$peak2, p$peak_id)
 stopifnot(!anyNA(a), !anyNA(b))
 tested <- p$chrom[a] %in% chroms & p$end0[a] <= limit & p$end0[b] <= limit
+if (whole) stopifnot(all(tested), sum(in_scope & !inside) == d$omitted_boundary_pairs)
 observed <- paste(d$edges$peak1[tested], d$edges$peak2[tested])
 order <- match(observed, reference)
 stopifnot(length(reference) > 0L, length(observed) == length(reference), !anyDuplicated(order), !anyNA(order))
