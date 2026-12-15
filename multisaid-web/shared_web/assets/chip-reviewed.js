@@ -155,9 +155,13 @@ window.renderHistoneArchive = async function (ctx, jump, refs, ui) {
     return () => run(0);
   }
   const { landscape, differential, enrichment } = refs;
-  let catalog;
+  let catalog, review;
   try {
-    catalog = await read({ view: 'catalog' });
+    const supplement = fetch('/data/assay-supplement/20261215-v1/histone.json', {
+      signal: typeof AbortSignal.timeout === 'function' ? AbortSignal.timeout(10000) : signal,
+    }).then(r => r.ok ? r.json() : null).catch(() => null);
+    [catalog, review] = await Promise.all([read({ view: 'catalog' }), supplement]);
+    if (review?.version !== '20261215-v1') review = null;
     if (signal.aborted) return;
     if (
       catalog.study !== experiment.study || catalog.target !== experiment.target ||
@@ -207,6 +211,12 @@ window.renderHistoneArchive = async function (ctx, jump, refs, ui) {
       q: gene.value.trim(),
     }),
     (out, r, args) => {
+      const quality = review?.lowFrip[args.library.split('_')[0]];
+      if (quality) out.append(note(
+        'Low signal fraction. The original peak set contains ' + num(quality.frip * 100) +
+        '% of usable fragments in peaks (FRiP). Interpret quantitative differences cautiously.' +
+        (quality.canonical < 10 ? ' Only ' + quality.canonical + ' original peaks lie on canonical chromosomes.' : '')
+      ));
       if (catalog.study === 'GSE226425' && /^GSM70747(?:6[7-9]|7[01])_dedup$/.test(args.library)) {
         const id = args.library.split('_')[0];
         out.append(note('Corrected downloads match this profile. The original signal browser retains its historical track.'),
@@ -354,7 +364,9 @@ window.renderHistoneArchive = async function (ctx, jump, refs, ui) {
       root.replaceChildren(
         notice(),
         state(
-          'No applicable reviewed comparison was indexed for this study and mark. No differential or enrichment result can be inferred.',
+          'No applicable reviewed comparison for ' + catalog.study + ' · ' + catalog.target + '. ' +
+          (review?.reasons[catalog.study + '_' + catalog.target] || 'The archive lacks an eligible study design.') +
+          ' No differential regions or foreground-based enrichment can be inferred.',
         ),
       );
     return;
@@ -378,7 +390,23 @@ window.renderHistoneArchive = async function (ctx, jump, refs, ui) {
     terms,
   );
   let round = 0;
-  async function change(value) {
+  function selectedModel(model) {
+    const summary = review?.models[model.contrast];
+    if (summary?.tested !== Number(model.tested)) return null;
+    return summary;
+  }
+  function firstModel() {
+    const options = catalog.contrasts;
+    const preferred = options.filter(m => m.status === 'exploratory');
+    const matches = m => experiment.replicates.some(gsm => selectedModel(m)?.members[gsm]);
+    return (preferred.find(matches) || preferred[0] || options.find(matches) || options[0]).contrast;
+  }
+  async function change(value, updateAddress = false) {
+    if (updateAddress) {
+      const address = new URL(location.href);
+      address.searchParams.set('contrast', value);
+      history.replaceState(history.state, '', address);
+    }
     const token = ++round;
     choice.value = second.value = value;
     const model = catalog.contrasts.find((d) => d.contrast === value);
@@ -419,6 +447,26 @@ window.renderHistoneArchive = async function (ctx, jump, refs, ui) {
           r.samples.map((s) => [s.gsm, s.arm, s.condition, s.block]),
         ),
       );
+      const linked = selectedModel(model);
+      if (linked && r.samples.every(s => linked.members[s.gsm] === s.arm) &&
+          Object.keys(linked.members).length === r.samples.length) {
+        const labels = {UQ:'Upper-quartile normalization', alt:'Alternative blocking', dropLow:'Exclude low-FRiP libraries'};
+        const sensitivity = Object.entries(linked.checks).map(([key, s]) => [labels[key], num(s.rho), s.shared]);
+        if (sensitivity.length) {
+          const group = el('div');
+          group.append(
+          note('Rank correlation compares log fold changes against the primary fit. Shared regions pass BH < 0.05 with the same direction in both fits. These checks reuse the study cohort.'),
+          table('Sensitivity checks', ['Alternative', 'Spearman correlation', 'Shared BH hits'], sensitivity)
+          );
+          diff.append(details('Model sensitivity', group));
+        }
+        if (linked.checks.dropLow && Number(model.BH05) > 0) {
+          for (const panel of [diff, terms]) panel.append(note(
+            'After excluding low-FRiP libraries, ' + linked.checks.dropLow.shared + ' of ' +
+            model.BH05 + ' primary BH hits remain significant in the same direction. Enrichment uses the original foreground.'
+          ));
+        }
+      }
       if (model.status === 'diagnostic_only')
         diff.append(state('QC diagnostic only. Do not use this model for biological inference.'));
       if (Number(model.BH05) === 0) diff.append(state('The model was tested. No regions passed BH < 0.05.'));
@@ -544,7 +592,9 @@ window.renderHistoneArchive = async function (ctx, jump, refs, ui) {
         );
       }
       if (!r.sets.length) {
-        terms.append(state('No eligible enrichment was archived for this comparison.'));
+        terms.append(state(model.status === 'diagnostic_only'
+          ? 'QC diagnostic only. These libraries do not support biological enrichment.'
+          : 'No eligible enrichment was archived for this comparison.'));
         return;
       }
       const sets = select(r.sets.map((d) => [d.key, [d.collection, d.map, d.direction].join(' · ')]));
@@ -766,7 +816,14 @@ window.renderHistoneArchive = async function (ctx, jump, refs, ui) {
       }
     }
   }
-  choice.onchange = () => change(choice.value);
-  second.onchange = () => change(second.value);
-  change(choice.value);
+  choice.onchange = () => change(choice.value, true);
+  second.onchange = () => change(second.value, true);
+  const requested = launch.get('contrast');
+  if (requested && !catalog.contrasts.some(m => m.contrast === requested)) {
+    choice.selectedIndex = second.selectedIndex = -1;
+    for (const box of [diff, terms]) box.append(
+      state('The linked comparison is unavailable for this study and mark.'),
+      button('Show a matching study comparison', () => change(firstModel(), true)),
+    );
+  } else change(requested || firstModel());
 };
