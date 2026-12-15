@@ -84,6 +84,32 @@ with `X-MultiSAID-Public: 1` and verify the public Histone workflow before
 promoting the release. The service accepts reference-ID and GRCh38 locus
 queries up to 500 kb.
 
+### Compare E057 and E058
+
+[Open the comparison](https://skin-multisaid.com/assays/chromatin/?dataset=EXP__human__CHIP__H3K27ac__GSE68257__GSE68257_H3K27ac_NHEK_D__a5fa2ea0d7&chrom=chr1&start=825000&end=833000#state-comparison)
+or choose **Compare E057 and E058** under **Chromatin state reference**
+in the GRCh38 Histone genome browser. Each row covers the interval up to
+the next boundary of either track. A gap on either side takes precedence
+over an ambiguous mapping. Agreement is the number of bases with the
+same unique state divided by the number with a unique state on both
+sides. A window with no comparable bases has no agreement percentage.
+
+The bar and counts describe the full window. The interval filter changes
+the table and TSV export. The share link opens the full comparison.
+State assignments belong to the two external references, independently
+of the experiment selected in the genome browser.
+
+Run the following checks with playwright-core and CHROME_PATH. Place the
+original source files above under the short names E057.bed.gz and E058.bed.gz
+in ROADMAP_DIR. The checks pin the SHA-256 values, assign states to each
+individual base directly from BED and check the exported half-open intervals.
+
+```sh
+node multisaid-web/tools/test_histone_reference.cjs
+node multisaid-web/tools/check_histone_reference.cjs "$ROADMAP_DIR" "$STAGED_ROOT"
+node multisaid-web/tools/check_histone_reference.cjs "$ROADMAP_DIR"
+```
+
 ## Fit a candidate model on native histone marks
 
 See the [WT1 mouse epidermis workflow](chromhmm_wt1.md) for a source-pinned
