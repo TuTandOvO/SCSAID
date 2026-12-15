@@ -77,3 +77,14 @@
 }
 .atac-source-report button:hover { background:#f4f7f9; }
 .atac-source-report :is(summary,button):focus-visible { outline:2px solid #185978; outline-offset:3px; }
+
+#downstream-paired .ds-paired-detail { scroll-margin-top:150px; }
+#downstream-paired .ds-donor-omissions { scroll-margin-top:120px; margin:18px 0 28px; padding:16px 0; border-block:1px solid #ddd; }
+#downstream-paired .ds-donor-omissions h4 { font-size:17px; font-weight:300; margin:0; overflow-wrap:anywhere; }
+#downstream-paired .ds-donor-omissions figure > svg { min-width:0; height:auto; }
+#downstream-paired .ds-donor-omissions button { white-space:normal; font-weight:200; }
+#downstream-paired .ds-donor-omissions [role=status] { color:#233d51; }
+@media (max-width:600px) {
+    #downstream-paired .ds-donor-omissions figure { padding-bottom:8px; }
+    #downstream-paired .ds-donor-omissions figcaption { overflow-wrap:anywhere; }
+}

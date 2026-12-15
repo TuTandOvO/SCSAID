@@ -311,6 +311,134 @@
             svg('text',{transform:'translate(17 '+((top+bottom)/2)+') rotate(-90)','text-anchor':'middle'},yname));
         return {x,y};
     }
+    // Rerank both assays after each omission, then center ranks within condition.
+    function pairedInfluence(pair, response) {
+        const {metadata:m, rows, donor_values:samples} = response;
+        const match=rows?.[0];
+        const invalid=()=>{throw Error('The donor values and the selected paired analysis do not agree.');};
+        if (!m || m.study!=='GSE312129' || m.assembly!=='GRCh38' || m.region_count!==357 ||
+            m.donors!==14 || m.cells!==39493 || m.scientific_status!=='HOLD' || m.status!=='exploratory' ||
+            !['COL1A1','COL1A2','KRT14'].includes(pair.gene) || !/^EH38E\d+$/.test(pair.region) ||
+            response.total!==1 || rows?.length!==1 || !match || !Array.isArray(samples) ||
+            ['gene','region','chr','start','end','rho','loo_min','loo_max','donors'].some(k=>match[k]!==pair[k]) ||
+            ![pair.rho,pair.loo_min,pair.loo_max].every(Number.isFinite) || samples.length!==14 ||
+            pair.donors!==14 || new Set(samples.map(d=>d.donor)).size!==14) invalid();
+        for (const d of samples) {
+            if (!Number.isSafeInteger(d.cells) || d.cells<=0 ||
+                !(d.condition==='SSc' && /^SSc([1-9]|10)$/.test(d.donor) ||
+                  d.condition==='HC' && /^HC[1-4]$/.test(d.donor))) invalid();
+            for (const [value,depth,log] of [[d.rna_umi,d.rna_library,d.rna_log_cpm],
+                                             [d.atac_insertions,d.atac_library,d.atac_log_cpm]]) {
+                if (!Number.isSafeInteger(value) || !Number.isSafeInteger(depth) || depth<=0 ||
+                    value<0 || value>depth || !Number.isFinite(log) || Math.abs(Math.log1p(1e6*value/depth)-log)>1e-12) invalid();
+            }
+        }
+        if (samples.reduce((n,d)=>n+d.cells,0)!==m.cells) invalid();
+        function rho(group) {
+            function ranks(values) {
+                const sorted=[...values].sort((a,b)=>a-b);
+                const rank=values.map(v=>(sorted.indexOf(v)+sorted.lastIndexOf(v))/2);
+                for (const condition of ['SSc','HC']) {
+                    const ids=group.map((_,i)=>i).filter(i=>group[i].condition===condition);
+                    const mean=ids.reduce((sum,i)=>sum+rank[i],0)/ids.length;
+                    for (const i of ids) rank[i]-=mean;
+                }
+                return rank;
+            }
+            const x=ranks(group.map(d=>d.atac_insertions/d.atac_library));
+            const y=ranks(group.map(d=>d.rna_umi/d.rna_library));
+            const dot=(a,b)=>a.reduce((sum,v,i)=>sum+v*b[i],0);
+            const norm=Math.sqrt(dot(x,x)*dot(y,y));
+            if (!norm) invalid();
+            return dot(x,y)/norm;
+        }
+        const full=rho(samples);
+        const values=samples.map(d=>rho(samples.filter(other=>d!==other)));
+        if (match.loo_count!==values.length || Math.abs(full-pair.rho)>1e-12 ||
+            Math.abs(Math.min(...values)-pair.loo_min)>1e-12 ||
+            Math.abs(Math.max(...values)-pair.loo_max)>1e-12) invalid();
+        return samples.map((d,i)=>({...d,omitted:values[i],delta:values[i]-full}));
+    }
+
+    function donorPlot(pair,response) {
+        const samples=pairedInfluence(pair,response);
+        const title=pair.gene+' · '+pair.region+' donor association';
+        const s=figure(650,330,title);
+        s.setAttribute('font-family','"Inter Variable", Helvetica, Arial, system-ui, sans-serif');
+        s.setAttribute('font-weight','300');
+        let points=[],caption;
+        function draw(width) {
+            const w=Math.min(650,Math.max(240,Math.floor(width)));
+            const compact=w<430, h=compact?280:330;
+            s.setAttribute('viewBox','0 0 '+w+' '+h);
+            s.setAttribute('width',w);
+            s.setAttribute('height',h);
+            s.setAttribute('font-size',compact?10:12);
+            s.replaceChildren(svg('title',{},title),svg('rect',{width:w,height:h,fill:'white'}));
+            const {x,y}=axes(s,extents(samples.map(d=>d.atac_log_cpm)),extents(samples.map(d=>d.rna_log_cpm)),
+                compact?'ATAC · ln(1 + CPM)':'ATAC accessibility (ln[1 + CPM])',
+                compact?'RNA · ln(1 + CPM)':'RNA expression (ln[1 + CPM])',w,h,
+                v=>compact?Number(v.toPrecision(3)):num.format(v));
+            points=samples.map(d=>{
+                const dot=svg('circle',{cx:x(d.atac_log_cpm),cy:y(d.rna_log_cpm),r:5,
+                    fill:d.condition==='HC'?'#8b582b':'#237399',opacity:.85});
+                dot.append(svg('title',{},d.donor+' · '+d.condition+' · ATAC '+fmt(d.atac_log_cpm)+' · RNA '+fmt(d.rna_log_cpm)));
+                s.append(dot);
+                return dot;
+            });
+            caption=svg('text',{x:w/2,y:11,'text-anchor':'middle'});
+            s.append(caption);
+            update();
+        }
+        const ordered=[...samples].sort((a,b)=>Math.abs(b.delta)-Math.abs(a.delta));
+        const omit=choose([['','All 14 donors'],...ordered.map(d=>[d.donor,'Omit '+d.donor])]);
+        const status=feedback('');
+        const show=value=>Math.abs(value)<1e-12?'0.0000':value.toFixed(4);
+        const change=value=>(value>1e-12?'+':'')+show(value);
+        const fig=exported(s,title);
+        function update() {
+            const chosen=samples.find(d=>d.donor===omit.value);
+            points.forEach((dot,i)=>{
+                const selected=samples[i]===chosen;
+                dot.setAttribute('fill-opacity',selected?0:1);
+                dot.setAttribute('stroke',selected?'#26394a':'none');
+                dot.setAttribute('stroke-width',2);
+                dot.setAttribute('r',selected?7:5);
+            });
+            const label=chosen ? 'Without '+chosen.donor+' · ρ '+show(chosen.omitted)+' · change '+change(chosen.delta) :
+                'All 14 donors · ρ '+show(pair.rho);
+            caption.textContent=label;
+            s.setAttribute('aria-label',title+' · '+label);
+            status.textContent=chosen ? label+' from '+show(pair.rho)+'. The open circle marks the omitted donor.' :
+                label+'. The largest absolute change is '+show(Math.abs(ordered[0].delta))+' when omitting '+ordered[0].donor+'.';
+        }
+        omit.onchange=update;
+        draw(650);
+        if (typeof ResizeObserver==='function') {
+            const resize=new ResizeObserver(([entry])=>{
+                if (entry.contentRect.width>0) draw(entry.contentRect.width);
+            });
+            resize.observe(fig);
+        }
+        const save=action('Download all 14 omissions (TSV)',()=>{
+            const fields=['study','assembly','status','scientific_status','gene','region','omitted_donor','condition',
+                'remaining_donors','remaining_nuclei','full_rho','omission_rho','change_in_rho'];
+            const lines=ordered.map(d=>['GSE312129','GRCh38','exploratory','HOLD',pair.gene,pair.region,
+                d.donor,d.condition,13,response.metadata.cells-d.cells,pair.rho,d.omitted,d.delta]);
+            const text=[fields,...lines].map(row=>row.join('\t')).join('\n')+'\n';
+            downloadFile(new Blob([text],{type:'text/tab-separated-values;charset=utf-8'}),
+                'GSE312129-'+pair.gene+'-'+pair.region+'-omissions.tsv');
+        });
+        const block=el('section',null,'ds-donor-omissions');
+        block.append(el('h4',pair.gene+' · '+pair.region+' · Donor sensitivity'),
+            controls(control('Donors in the fit',omit),save),status,fig,
+            note('Blue points show systemic sclerosis and brown points show controls. Each fit reranks both assays and adjusts for condition. The original P value and FDR apply only to the full cohort. Exploratory analysis · Scientific review HOLD.'),
+            grid([['donor','Donor'],['omitted','ρ without donor'],['delta','Change in ρ'],['condition','Condition'],
+                ['cells','Nuclei'],['rna_umi','RNA UMI'],['atac_insertions','ATAC insertions'],['rna_log_cpm','RNA log CPM'],
+                ['atac_log_cpm','ATAC log CPM']],ordered,{omitted:d=>show(d.omitted),delta:d=>change(d.delta)}));
+        return block;
+    }
+
     function scatter(data,mode) {
         const ma=mode==='MA';
         const source=(data.points||[]).filter(p=>Number.isFinite(p.logFC) &&
@@ -1205,28 +1333,23 @@
                 const result=await read('paired-links',params,sign);
                 const nav=resultNav('paired-links',params,offset,result.rows.length,result.total,v=>{offset=v;refresh();});
                 if(!result.rows.length) return [nav,feedback('No measured gene–region pair passes the selected filters.')];
-                const detail=el('div');let current;
+                const detail=el('div',null,'ds-paired-detail');
+                let current;
                 const selectedPair=renderer(detail,async active=>{
-                    const v=await read('paired-links',{gene:current.gene,region:current.region,limit:1},active);
-                    const samples=v.donor_values||[];
-                    const pts=samples.filter(d=>Number.isFinite(d.atac_log_cpm)&&Number.isFinite(d.rna_log_cpm));
-                    if(!pts.length) return [feedback('Paired per-donor measurements are unavailable for this result.')];
-                    const title=current.gene+' · '+current.region+' donor association';
-                    const s=figure(650,330,title),{x,y}=axes(s,extents(pts.map(d=>d.atac_log_cpm)),extents(pts.map(d=>d.rna_log_cpm)),
-                        'ATAC accessibility (ln[1 + CPM])','RNA expression (ln[1 + CPM])');
-                    for(const d of pts) {
-                        const dot=svg('circle',{cx:x(d.atac_log_cpm),cy:y(d.rna_log_cpm),r:5,fill:'#337b96',opacity:.8});
-                        dot.append(svg('title',{},d.donor+' · '+d.condition+' · ATAC '+fmt(d.atac_log_cpm)+' · RNA '+fmt(d.rna_log_cpm)));
-                        s.append(dot);
-                    }
-                    return [note('Each point shows a donor’s observed RNA and ATAC values. The reported rank correlation adjusts for case or control status.'),exported(s,title),grid([['donor','Donor'],['condition','Condition'],['cells','Nuclei'],['rna_umi','RNA UMI'],
-                        ['atac_insertions','ATAC insertions'],['rna_log_cpm','RNA log CPM'],['atac_log_cpm','ATAC log CPM']],samples)];
+                    const pair=current;
+                    const v=await read('paired-links',{gene:pair.gene,region:pair.region,limit:1},active);
+                    if (!v.donor_values?.length) return [feedback('Paired per-donor measurements are unavailable for this result.')];
+                    return [donorPlot(pair,v)];
                 },sign);
                 const columns=[['gene','Gene'],['region','cCRE ID'],['chr','Chromosome'],['start','Start'],['end','End'],['distance_tss','Distance to TSS (bp)'],
                     ['donors','Donors'],['rho','Condition-adjusted ρ'],['p','P value'],['fdr','FDR'],['loo_min','Leave-one-donor-out min ρ'],['loo_max','Max ρ'],['direction','Direction']];
                 if (publicAggregate()) return [nav,grid(columns,result.rows)];
-                columns.push(['plot','Donor data']);
-                return [nav,grid(columns,result.rows,{plot:r=>action('View donor plot',()=>{current=r;selectedPair();detail.scrollIntoView({block:'nearest'});})}),detail];
+                columns.splice(2,0,['plot','Donor data']);
+                return [nav,detail,grid(columns,result.rows,{plot:r=>action('View donor plot',()=>{
+                    current=r;
+                    selectedPair();
+                    detail.scrollIntoView({block:'start'});
+                })})];
             },signal);
             form.onsubmit=e=>{e.preventDefault();offset=0;refresh();};refresh();
         };

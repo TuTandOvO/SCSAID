@@ -115,3 +115,25 @@ permutations and adjusts the 357 pilot tests together. Shared raw statistics
 must match the larger panel. The two panels use distinct adjustment families.
 The output reports aggregate discrepancies. This check starts from archived
 donor summaries and leaves the source count and scientific reviews open.
+
+## Inspect one donor omission
+
+In the detailed GSE312129 sample view, open **Paired RNA and ATAC** and
+choose **View donor plot** for a three-gene pilot result. **Donors in the
+fit** switches between the full cohort and an estimate excluding one donor.
+An open circle marks the omitted measurement, which remains visible for
+context. The TSV includes all 14 omissions with the number of remaining
+nuclei, the full estimate, the refitted estimate and their signed difference.
+The chart exports preserve the current selection.
+
+The browser reconstructs ranks from the count fractions and centers them
+within condition after each omission. It checks the identities, denominators,
+normalization, full estimate and omission range before rendering. Each row
+is a sensitivity check on the same cohort. The original permutation P value
+and FDR apply only to the full fit. Aggregate-only deployments retain their
+existing summary view.
+
+From `multisaid-web`, run `node tools/check_atac_donor_fit.cjs` with
+`playwright-core` and `CHROME_PATH` to verify the production example against
+the published log values. Pass a staging web root as the first argument to
+include delayed requests, cancellation, an invalid denominator and retry.
