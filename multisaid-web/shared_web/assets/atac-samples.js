@@ -2652,7 +2652,10 @@ write_motif_input <- function(counts, matches, background, path) {
                 throw Error('Use whole coordinates with start ≥ 30 and a length of 51 to '+limit.toLocaleString('en-US')+' bases.');
             return {assembly:assembly.value,chrom:chrom.value.trim(),start:a,end:b};
         };
-        return {box,region,clear:()=>{assembly.value=chrom.value=start.value=end.value='';}};
+        return {box,region,assembly,sites:on=>{
+            for (const el of [chrom,start,end]) el.parentNode.hidden=on;
+            box.lastElementChild.hidden=on;
+        },clear:()=>{assembly.value=chrom.value=start.value=end.value='';}};
     }
 
     async function readCorrectedTrack(file,region,active) {
@@ -2694,7 +2697,7 @@ write_motif_input <- function(counts, matches, background, path) {
         design(false);
         box.append(guide,arms,selected,region.box);
         box.hidden=true;region.box.hidden=false;
-        async function read(signal,progress,paired=false) {
+        function collect(paired) {
             const groups=inputs.map(i=>i.name.value.trim()),donors=[],ids=new Set();
             const valid=/^[a-zA-Z0-9][a-zA-Z0-9_.-]{0,63}$/;
             if (!groups.every(g=>valid.test(g))||groups[0].toLowerCase()===groups[1].toLowerCase())
@@ -2719,6 +2722,10 @@ write_motif_input <- function(counts, matches, background, path) {
                     throw Error('These filenames look paired. Choose Matched pairs or use distinct independent donor IDs.');
                 donors.sort((a,b)=>a.id<b.id?-1:1);
             }
+            return {groups:groups.sort(),donors,paired};
+        }
+        async function read(signal,progress,paired=false) {
+            const {groups,donors}=collect(paired);
             const span=region.region();
             const prepared=[];
             for (const {id,group,file} of donors) {
@@ -2737,7 +2744,7 @@ write_motif_input <- function(counts, matches, background, path) {
             for (const {name,files,letter} of inputs) {name.value='Group-'+letter;files.value='';}
             selected.textContent='';region.clear();
         }
-        return {box,read,clear,design};
+        return {box,read,clear,design,collect,sites:region.sites,assembly:region.assembly};
     }
 
     function footprintCalculator(host) {
@@ -3056,6 +3063,69 @@ write_motif_input <- function(counts, matches, background, path) {
     }
 
 
+    // Average oriented sites within each donor before permuting group labels.
+    // Flatten all motifs so a single assignment gives one maximum over the entire BED panel.
+    async function compareMotifFootprints(input,sites,radius,assembly,active,pause,progress,example=false) {
+        if (!assembly) throw Error('Choose the assembly for all tracks and sites.');
+        if (!Number.isInteger(radius)||radius<10||radius>200) throw Error('Use a flank of 10–200 whole bases.');
+        const {groups,donors,paired}=input,width=radius*2+1;
+        const counts=new Map(),lengths=new Map(),profiles=[];
+        for (const s of sites) counts.set(s.motif,(counts.get(s.motif)||0)+1);
+        const motifs=Array.from(counts,([name,count])=>({name,count}));
+        const size=motifs.length*width;
+        if (size>4096||sites.length*donors.length>16000)
+            throw Error('Use at most 4,096 motif offsets and 16,000 site and track combinations. Reduce the flank or site list.');
+        for (const [i,{id,group,file}] of donors.entries()) {
+            active.throwIfAborted();
+            const cache=example?null:motifFileCache(file);
+            const read=async(site,region,span)=>{
+                if (example) {
+                    const values=syntheticSiteValues(site,span);
+                    const effect=group===groups[1]&&site.motif==='Motif-A'?1.6:1;
+                    return values.map((v,j)=>v*effect*(1+.12*Math.sin(i+2))+.15*Math.sin(j+i*31));
+                }
+                const item=await readCorrectedTrack(cache,region,active);
+                if (lengths.has(site.chrom)&&lengths.get(site.chrom)!==item.length)
+                    throw Error('Chromosome lengths differ across tracks for '+site.chrom+'. Check the assembly.');
+                lengths.set(site.chrom,item.length);
+                return item.values;
+            };
+            try {
+                const result=await motifProfiles(sites,radius,read,active,pause,
+                    j=>progress('Profiling sites',i*sites.length+j-1,sites.length*donors.length),false);
+                const scores=new Float64Array(size),signal=new Float64Array(size);
+                result.groups.forEach((g,k)=>{
+                    if (g.motif!==motifs[k].name||g.sites.length!==motifs[k].count) throw Error('Inconsistent motif sites.');
+                    scores.set(g.scores,k*width);signal.set(g.signal,k*width);
+                });
+                profiles.push({id,group,assembly,start:-radius,scores,signal});
+            } catch(error) {
+                active.throwIfAborted();
+                throw Error(id+' · '+group+' · '+error.message);
+            }
+        }
+        return compareProfiles({groups,donors:profiles,paired,motifs,radius,width,sites},active,pause,
+            (i,n)=>progress('Testing assignments',i,n));
+    }
+
+    function exampleMotifCohort(paired) {
+        const groups=['A','B'];
+        const donors=Array.from({length:12},(_,i)=>({
+            id:'D'+(paired?Math.floor(i/2)+1:i+1),group:groups[i%2]
+        }));
+        return {groups,donors,paired};
+    }
+
+    function viewMotifContrast(data,k) {
+        const start=k*data.width;
+        const cut=v=>v.subarray(start,start+data.width);
+        const difference=cut(data.difference);
+        let peak=0;
+        for (let i=1;i<difference.length;i++) if (Math.abs(difference[i])>Math.abs(difference[peak])) peak=i;
+        return {...data,motif:data.motifs[k],peak,difference,p:cut(data.p),adjusted:cut(data.adjusted),
+            means:data.means.map(cut),donors:data.donors.map(d=>({...d,scores:cut(d.scores)}))};
+    }
+
     function differentialFootprints(host) {
         const card=node('article',null,'atac-card atac-cicero atac-motif-local atac-footprints fp-groups');
         const note=s=>node('p',s,'atac-note');
@@ -3069,6 +3139,21 @@ write_motif_input <- function(counts, matches, background, path) {
         const format=node('select'),choice=node('label','Input format'),tracks=cohortTracks(reset);
         format.add(new Option('One TSV for all donors','tsv'));
         format.add(new Option('BigWig per donor','bw'));
+        format.add(new Option('BigWigs at motif sites','motifs'));
+        const motifMode=()=>format.value==='motifs';
+        const bed=node('input'),flank=node('input'),motifBox=node('div',null,'fp-track'),motifFields=controls();
+        motifFields.classList.add('fp-region');
+        bed.type='file';bed.accept='.bed,.tsv,.txt';
+        flank.type='number';flank.min='10';flank.max='200';flank.value='60';
+        bed.onchange=flank.oninput=reset;
+        const bedLabel=node('label','Shared motif sites (BED6)'),flankLabel=node('label','Flank (bp)');
+        bedLabel.append(bed);flankLabel.append(flank);
+        motifFields.append(bedLabel,flankLabel);
+        motifBox.append(motifFields,note('Supply one BED6 for both groups. Each donor must have signal across the flank plus 110 bp on each side of every site. We average sites of the same motif within each donor before comparing groups.'),
+            note('An adjusted P value accounts for all offsets and motifs in this run. Choose the sites before testing. The exports include every motif.'));
+        motifBox.hidden=true;
+        const motifSelect=node('select'),motifField=node('label','Inspect motif');
+        motifField.append(motifSelect);motifField.hidden=true;
         choice.append(format);
         const design=node('select'),designField=node('label','Study design'),hint=note('');
         design.add(new Option('Independent donors','independent'));
@@ -3084,15 +3169,20 @@ write_motif_input <- function(counts, matches, background, path) {
         }
         describeDesign();
         design.onchange=()=>{reset();describeDesign();};
-        source.append(designField,choice,label,tracks.box,run,demo,clear);
+        source.append(designField,choice,label,tracks.box,motifBox,run,demo,clear);
         format.onchange=()=>{
             reset();
-            tracks.box.hidden=format.value!=='bw';
+            tracks.box.hidden=format.value==='tsv';
             label.hidden=!tracks.box.hidden;
+            tracks.sites(motifMode());motifBox.hidden=!motifMode();
+            hint.hidden=format.value!=='tsv';
+            example.textContent=motifMode()?'Download example BED6':'Download cohort template';
         };
         template.append(example);
         help.append(node('summary','Cohort format and test'),
-            note('Start with the corrected signal used in Footprint Scores. Add donor and group as the first two columns. Use letters or digits for the first character of each ID. Dots, underscores and hyphens are also allowed after that. Use up to 64 characters.'),
+            note('For motifs use a tab-separated BED6 with chromosome, start (0-based), exclusive end, motif name, score and strand. Use up to 2,000 sites, 100 motif names and 2 MiB. Use a 10–200 bp flank. Total limits are 4,096 offsets across all motifs and 16,000 site and track combinations.'),
+            note('For each site we score in genomic order, then reverse minus strands. Offset zero is the central base, choosing the 5′ one for even lengths. All donors contribute the same sites. Permutations keep all motifs and offsets together within each profile.'),
+            note('For a single interval start with the corrected signal used in Footprint Scores. Add donor and group as the first two columns. Use letters or digits for the first character of each ID. Dots, underscores and hyphens are also allowed after that. Use up to 64 characters.'),
             note('Use up to 64 profiles in total. Each profile needs the same 111–2,060 consecutive positions in ascending order, including 30 context bases at both ends. Use a TSV up to 16 MiB. Include measured zeros and omit intervals with missing coverage.'),
             note('Use one assembly across all rows. Supported values are GRCh38, GRCm38, GRCm39 and Synthetic. Positions start at zero. Use comparable depth, normalization and bias correction. Do not treat technical replicates as separate donors. Neither design adjusts for batch or other covariates.'),
             note('Each profile contributes one TOBIAS-style score per interior base. Independent groups require exchangeable donor profiles under the null. Labels are permuted at fixed group sizes.'),
@@ -3103,7 +3193,7 @@ write_motif_input <- function(counts, matches, background, path) {
         progress.setAttribute('aria-label','Cohort analysis progress');
         const output=node('div'),direction=controls(),contrast=node('select'),field=node('label','Difference');
         const largest=button('Largest absolute difference'),save=button('Export comparison TSV'),individual=button('Export donor scores TSV');
-        field.append(contrast);direction.append(field,largest);
+        field.append(contrast);direction.append(motifField,field,largest);
         const chart=node('canvas'),plot=node('figure'),title=node('figcaption'),axis=node('div',null,'fp-axis');
         chart.width=1600;chart.height=310;chart.setAttribute('role','img');
         const inspect=node('label','Inspect base (0-based)'),slider=node('input');
@@ -3116,13 +3206,14 @@ write_motif_input <- function(counts, matches, background, path) {
         actions.append(save,individual,changes);
         output.append(direction,plot,readout,donorView,actions);output.hidden=true;
         card.append(node('h3','Compare two donor groups'),
-            note('Compare footprint scores at the same positions using comparable ATAC processing. Files stay on this device.'+(standalone?'':' The displayed sample is separate from this analysis.')),
+            note('Compare the same interval or align shared motif sites across donors. Use comparable ATAC processing. Files stay on this device.'+(standalone?'':' The displayed sample is separate from this analysis.')),
             hint,source,help,progress,message,output);
         host.append(card);
-        let task,result;
+        let task,result,panel;
         const pause=()=>new Promise(resolve=>setTimeout(resolve,0));
         function reset() {
-            task?.abort();task=result=null;
+            task?.abort();task=result=panel=null;
+            motifSelect.replaceChildren();motifField.hidden=true;run.textContent='Compare groups';
             progress.hidden=output.hidden=true;
             message.textContent=title.textContent='';
             donorView.open=false;
@@ -3138,8 +3229,8 @@ write_motif_input <- function(counts, matches, background, path) {
             const ref=Number(contrast.value),test=1-ref,sign=ref?-1:1;
             const delta=sign*difference[idx];
             const label=groups[test]+' − '+groups[ref];
-            const values=[['Position',pos],[groups[ref]+' mean',fmt(means[ref][idx])],
-                [groups[test]+' mean',fmt(means[test][idx])],[label,fmt(delta)],['Raw P',fmt(p[idx])],['Interval-adjusted P',fmt(adjusted[idx])]];
+            const values=[[result.motif?'Offset (bp)':'Position',pos],[groups[ref]+' mean',fmt(means[ref][idx])],
+                [groups[test]+' mean',fmt(means[test][idx])],[label,fmt(delta)],['Raw P',fmt(p[idx])],[result.motif?'Panel-adjusted P':'Interval-adjusted P',fmt(adjusted[idx])]];
             slider.setAttribute('aria-valuetext',values.map(v=>v.join(' ')).join(', '));
             readout.replaceChildren(...values.map(([key,value])=>{
                 const cell=node('div',key);cell.append(node('span',value));return cell;
@@ -3162,11 +3253,16 @@ write_motif_input <- function(counts, matches, background, path) {
                 if(adjusted[j]<=0.05) {ctx.fillStyle='#283c4c';ctx.fillRect(j*w/n,0,Math.max(1,w/n),5);}
             }
             ctx.fillStyle='#243c4c';ctx.fillRect(Math.min(w-3,(idx+0.5)*w/n),0,3,h);
-            title.textContent=label+' · Blue above zero, orange below. Top marks indicate interval-adjusted P ≤ 0.05.';
-            chart.setAttribute('aria-label',label+' by position. Largest absolute difference '+fmt(Math.abs(difference[peak]))+
+            title.textContent=(result.motif?result.motif.name+' · '+result.motif.count+' sites · ':'')+
+                label+' · Blue above zero, orange below. Top marks indicate '+(result.motif?'panel':'interval')+'-adjusted P ≤ 0.05.';
+            chart.setAttribute('aria-label',(result.motif?result.motif.name+' · ':'')+label+' by position. Largest absolute difference '+fmt(Math.abs(difference[peak]))+
                 ' at '+(donors[0].start+peak)+'. Use the slider for individual values.');
         }
         function jump(i) {slider.value=String(i);draw();}
+        motifSelect.onchange=()=>{
+            result=viewMotifContrast(panel,+motifSelect.value);
+            jump(result.peak);
+        };
         slider.oninput=contrast.onchange=draw;
         largest.onclick=()=>jump(result.peak);
         chart.onclick=event=>{
@@ -3176,42 +3272,63 @@ write_motif_input <- function(counts, matches, background, path) {
         async function calculate(synthetic) {
             reset();
             const input=file.files[0];
-            const bw=!synthetic&&format.value==='bw',paired=isPaired();
+            const motifs=motifMode(),bw=!synthetic&&format.value!=='tsv',paired=isPaired();
             if (!synthetic && !bw && !input) {message.textContent='Choose a donor signals TSV first.';return;}
             task=new AbortController();
             const active=task.signal;
             const finish=window.MultiSAIDLoading?.start('Comparing footprint scores…',{signal:active});
             try {
                 if (!synthetic && !bw && input.size>16*1024**2) throw Error('Use a file up to 16 MiB.');
+                if (motifs) run.textContent='Cancel comparison';
                 message.textContent='Reading donor profiles…';
                 await pause();active.throwIfAborted();
-                const cohort=synthetic?cohortExample(paired):bw?await tracks.read(active,(i,n)=>{
-                    progress.hidden=false;progress.max=n;progress.value=i;
-                    message.textContent='Reading donor track '+(i+1)+' of '+n+'…';
-                },paired):await input.text();
-                active.throwIfAborted();
-                const data=await differentialScores(cohort,active,pause,(stage,i,n)=>{
+                const update=(stage,i,n)=>{
                     progress.hidden=false;progress.max=n;progress.value=i;
                     if (!i) message.textContent=stage+'…';
-                },paired);
+                };
+                let data;
+                if (motifs) {
+                    const locations=bed.files[0],radius=flank.valueAsNumber;
+                    if (!synthetic&&(!locations||locations.size>2*1024**2)) throw Error('Choose a shared BED6 file up to 2 MiB.');
+                    const sites=parseMotifSites(synthetic?exampleSites():await locations.text());
+                    active.throwIfAborted();
+                    const cohort=synthetic?exampleMotifCohort(paired):tracks.collect(paired);
+                    data=await compareMotifFootprints(cohort,sites,radius,synthetic?'Synthetic':tracks.assembly.value,active,pause,update,synthetic);
+                } else {
+                    const cohort=synthetic?cohortExample(paired):bw?await tracks.read(active,(i,n)=>{
+                        progress.hidden=false;progress.max=n;progress.value=i;
+                        message.textContent='Reading donor track '+(i+1)+' of '+n+'…';
+                    },paired):await input.text();
+                    active.throwIfAborted();
+                    data=await differentialScores(cohort,active,pause,update,paired);
+                }
                 active.throwIfAborted();
                 const {donors,groups,sizes,draws,exact,adjusted,difference,peak}=data;
                 const {assembly,chrom,start}=donors[0];
                 const origin=synthetic?'Synthetic example':bw?'Local BigWigs':'Local file';
                 result={...data,origin};
+                if (motifs) {
+                    panel=result;
+                    const selected=Math.floor(peak/data.width);
+                    data.motifs.forEach((m,k)=>motifSelect.add(new Option(m.name,String(k))));
+                    motifSelect.value=String(selected);motifField.hidden=false;
+                    result=viewMotifContrast(panel,selected);
+                }
+                inspect.firstChild.textContent=motifs?'Inspect offset (bp)':'Inspect base (0-based)';
+                donorView.firstChild.textContent=motifs?'Individual donor means at this offset':'Individual donor scores at this base';
                 changes.hidden=!paired;
-                message.textContent=origin+' · '+assembly+' · '+chrom+' · '+groups.map((g,i)=>g+' (n = '+sizes[i]+')').join(' vs ')+
+                message.textContent=origin+' · '+assembly+' · '+(motifs?data.sites.length+' sites · '+data.motifs.length+' motifs':chrom)+' · '+groups.map((g,i)=>g+' (n = '+sizes[i]+')').join(' vs ')+
                     (paired?' · '+sizes[0]+' matched pairs':'')+' · '+number.format(draws)+(exact?' exact assignments':' random assignments')+' · '+
-                    adjusted.filter(v=>v<=0.05).length+' of '+difference.length+' bases with interval-adjusted P ≤ 0.05.';
+                    adjusted.filter(v=>v<=0.05).length+' of '+difference.length+(motifs?' offsets with panel-adjusted P ≤ 0.05.':' bases with interval-adjusted P ≤ 0.05.');
                 contrast.replaceChildren(new Option(groups[1]+' − '+groups[0],'0'),new Option(groups[0]+' − '+groups[1],'1'));
-                axis.append(node('span',start),node('span',start+difference.length-1));
-                slider.max=String(difference.length-1);
+                axis.append(node('span',start),node('span',start+result.difference.length-1));
+                slider.max=String(result.difference.length-1);
                 output.hidden=false;
-                jump(peak);
+                jump(result.peak);
             } catch(error) {
                 if (!active.aborted) {output.hidden=true;message.textContent=error.message;}
             } finally {
-                if (!active.aborted) progress.hidden=true;
+                if (!active.aborted) {progress.hidden=true;run.textContent='Compare groups';}
                 finish?.();
             }
         }
@@ -3220,11 +3337,39 @@ write_motif_input <- function(counts, matches, background, path) {
             const anchor=link('Download',href);anchor.download=name;anchor.click();
             setTimeout(()=>URL.revokeObjectURL(href),30000);
         }
+        async function exportMotifs(data,ref,perDonor,pairedChanges,active) {
+            const {origin,donors,groups,sizes,draws,exact,means,difference,p,adjusted,paired,motifs,width,radius}=data;
+            const test=1-ref,assembly=donors[0].assembly;
+            const parts=[],fields=pairedChanges?['donor','reference','comparison','score_reference','score_comparison','paired_change']:
+                perDonor?['donor','group','mean_corrected','mean_score']:
+                ['reference','comparison','n_reference','n_comparison','mean_reference','mean_comparison','difference','p','maxT_p','method','assignments','seed'];
+            const line=row=>row.join('\t')+'\n';
+            parts.push(line(['source','assembly','design','motif','sites','offset_bp',...fields]));
+            let chunk=[];
+            for (let j=0;j<difference.length;j++) {
+                if (j%64===0) {await pause();active.throwIfAborted();}
+                const m=motifs[Math.floor(j/width)];
+                const common=[origin,assembly,paired?'paired':'independent',m.name,m.count,j%width-radius];
+                if (pairedChanges) {
+                    for (let i=0;i<donors.length;i+=2) {
+                        const a=donors[i+ref],b=donors[i+test];
+                        chunk.push(line([...common,a.id,a.group,b.group,a.scores[j],b.scores[j],b.scores[j]-a.scores[j]]));
+                    }
+                } else if (perDonor) {
+                    for (const d of donors) chunk.push(line([...common,d.id,d.group,d.signal[j],d.scores[j]]));
+                } else chunk.push(line([...common,groups[ref],groups[test],sizes[ref],sizes[test],means[ref][j],means[test][j],
+                    ref?-difference[j]:difference[j],p[j],adjusted[j],exact?'exact':'Monte Carlo',draws,exact?'NA':20261216]));
+                if (chunk.length>=4000) {parts.push(chunk.join(''));chunk=[];}
+            }
+            parts.push(chunk.join(''));
+            download('motif-footprints-'+(pairedChanges?'changes':perDonor?'donors':'comparison')+'.tsv',new Blob(parts));
+        }
         async function exportTable(perDonor,pairedChanges=false) {
             const active=task.signal,ref=Number(contrast.value),test=1-ref;
             const finish=window.MultiSAIDLoading?.start('Preparing footprint export…',{signal:active});
             try {
                 await pause();active.throwIfAborted();
+                if (panel) return await exportMotifs(panel,ref,perDonor,pairedChanges,active);
                 const {origin,donors,groups,sizes,draws,exact,means,difference,p,adjusted,paired}=result;
                 const {assembly,chrom,start}=donors[0];
                 if (pairedChanges) {
@@ -3258,14 +3403,20 @@ write_motif_input <- function(counts, matches, background, path) {
             } catch (error) {if (!active.aborted) message.textContent='Export failed. Try a smaller cohort.';}
             finally {finish?.();}
         }
-        example.onclick=()=>download(isPaired()?'synthetic-pairs.tsv':'synthetic-donors.tsv',cohortExample(isPaired()));
+        example.onclick=()=>motifMode()?download('example-sites.bed',exampleSites()):download(isPaired()?'synthetic-pairs.tsv':'synthetic-donors.tsv',cohortExample(isPaired()));
         changes.onclick=()=>exportTable(false,true);
         save.onclick=()=>exportTable(false);
         individual.onclick=()=>exportTable(true);
         demo.onclick=()=>calculate(true);
-        run.onclick=()=>calculate(false);
+        run.onclick=()=>{
+            if (run.textContent==='Cancel comparison') {reset();message.textContent='Comparison cancelled.';return;}
+            calculate(false);
+        };
         file.onchange=reset;
-        clear.onclick=()=>{reset();tracks.clear();file.value='';message.textContent='Cohort and results cleared.';};
+        clear.onclick=()=>{reset();tracks.clear();file.value=bed.value='';flank.value='60';message.textContent='Cohort and results cleared.';};
+        if (url.searchParams.get('footprint')==='motifs') {
+            format.value='motifs';format.onchange();
+        }
         signal.addEventListener('abort',reset,{once:true});
     }
 

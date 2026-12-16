@@ -266,3 +266,36 @@ means at three flank sizes. A second fixture runs ATACorrect and ScoreBigwig
 on synthetic paired reads. Eight strand-oriented windows check the whole
 path from native corrected signal to exported scores. Neither fixture
 contains study data.
+
+## Compare groups at motif sites
+
+Open [Differential Footprints](https://skin-multisaid.com/assays/accessibility/?analysis=local&footprint=motifs#differential-footprints)
+and choose **Try synthetic cohort** or supply one shared BED6 and one
+corrected BigWig per donor and condition. The independent and paired
+designs use the same naming rules as the interval comparison.
+Choose the motif panel and flank before examining group differences.
+
+Every track must cover every site and its context. We reject gaps and
+inconsistent chromosome lengths. Each donor contributes one mean score
+per motif and offset, computed by scoring in genomic order, orienting the
+site and then averaging the scores. Corrected signal means are descriptive.
+The test permutes entire donor profiles across groups or swaps paired
+profiles within donors. The maximum statistic covers all motif names
+and offsets together, even when only one motif is displayed. The global
+null and exchangeability assumptions of the interval test apply.
+Overlapping sites can share signal. These tests cannot establish binding.
+
+Use at most 2,000 sites, 100 motif names, 16,000 combinations of sites
+and tracks and 4,096 offsets (motif count × (2 × flank + 1)).
+The BED6 limit is 2 MiB. The exports cover all motifs. Inspect motif
+changes the chart only. The selected difference controls the direction
+of both the group contrast and the paired changes.
+
+Generate synthetic tracks and compare the exports with native TOBIAS
+and an independent enumeration of group assignments and paired swaps.
+
+```sh
+export MOTIF_COHORT="$(mktemp -d)"
+"$FOOTPRINT_PYTHON" -B tools/motif_cohort_fixture.py "$MOTIF_COHORT"
+node tools/check_motif_cohort.cjs
+```
