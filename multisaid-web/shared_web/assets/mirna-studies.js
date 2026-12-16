@@ -219,7 +219,6 @@ window.createMirnaSection = function ({tab, work, read, params, update, signal})
       cutoff: 'start edge',
       needle: 'start edge',
       reference: 'gene mirnas score picked term offset',
-      study: 'layer sample scale contrast mirna condition direction mirnas offset gene picked term ordination',
       layer: 'sample scale mirna condition ordination',
       condition: 'sample ordination',
       search: 'mirna',
@@ -242,7 +241,7 @@ window.createMirnaSection = function ({tab, work, read, params, update, signal})
       delete p.condition;
     if (value === '' || key === 'reset') delete p[key];
     else p[key] = value;
-    if (key === 'contrast' && !p.study) p.study = work.querySelector('[data-key=study]')?.value || '';
+
     if (!['mirna', 'picked', 'term', 'focus', 'zoom', 'termZoom'].includes(key)) tableState.clear();
     update(p, replace, key);
   }
@@ -516,16 +515,6 @@ window.createMirnaSection = function ({tab, work, read, params, update, signal})
     records.some((x) => x.id === r.gsm)
       ? '<a href="' + link({ dataset: r.gsm }) + '">' + esc(r.gsm) + '</a>'
       : esc(r.gsm);
-  const studyMenu = (list, key) =>
-    menu(
-      'study',
-      'Study',
-      list.map((s) => [
-        s.study,
-        s.study + ' · ' + pretty(s.domain) + ' · ' + (s.species || 'Study screening'),
-      ]),
-      key,
-    );
   function studies(c, p) {
     const families = [...new Set(c.studies.map(r=>r.domain))].sort();
     const rows = c.studies.map(r=>({
@@ -573,14 +562,13 @@ window.createMirnaSection = function ({tab, work, read, params, update, signal})
   async function expression(c, p) {
     const id = p.study || c.studies[0].study,
       study = c.studies.find((s) => s.study === id);
-    if (!study) throw Error('Unknown study. Reset Expression Explorer to select an indexed study.');
+    if (!study) throw Error('Unknown study. Choose an indexed study in the analysis menu.');
     const layers = c.layers.filter((l) => l.study === id);
     const layer = p.layer
       ? layers.find((l) => l.id === p.layer)
       : layers.find((l) => l.samples?.includes(p.sample)) || layers[0];
     const qc = await read('qc', { study: id });
     const controls = tools(
-      studyMenu(c.studies, id),
       layers.length
         ? menu(
             'layer',
@@ -593,9 +581,7 @@ window.createMirnaSection = function ({tab, work, read, params, update, signal})
     let html = panel(
       'Study and sample coverage',
       controls +
-        '<p>' +
-        esc(study.study_title) +
-        '</p>' +
+        '<p>' + esc(study.study_title) + '</p>' +
         note(
           esc(study.GSM) +
             ' catalog records · ' +
@@ -674,7 +660,7 @@ window.createMirnaSection = function ({tab, work, read, params, update, signal})
         ),
         menu(
           'sample',
-          'Library',
+          'Matrix column',
           [...(!focus ? [['', 'Select a library']] : []),
            ...samples.map((s) => [s.gsm, s.gsm + ' · ' + s.title])],
           focus?.gsm,
@@ -957,20 +943,6 @@ window.createMirnaSection = function ({tab, work, read, params, update, signal})
       return [r.version,same.length>1?name+' · '+r.version:name];
     });
     const controls = tools(
-      menu(
-        'study',
-        'Study',
-        c.studies.map((s) => [
-          s.study,
-          s.study +
-            ' · ' +
-            pretty(s.domain) +
-            ' · ' +
-            c.contrasts.filter((r) => r.study === s.study).length +
-            ' comparisons',
-        ]),
-        id,
-      ),
       choices.length ? menu('contrast', 'Reviewed comparison', choices, item?.version) : '',
     );
     let html = controls;
@@ -979,7 +951,7 @@ window.createMirnaSection = function ({tab, work, read, params, update, signal})
         html: panel(
           'Study design',
           controls +
-            empty(esc(!list.length && unavailable(id) || 'No matching preferred comparison. Select an indexed study and design.')) +
+            empty(esc(!list.length && unavailable(id) || 'No matching comparison is indexed. Check the study design and available contrasts.')) +
             (list.length ? action('contrast', list[0].version, 'Open the first available comparison') : ''),
         ),
       };
@@ -2064,9 +2036,10 @@ window.createMirnaSection = function ({tab, work, read, params, update, signal})
     const find = (label) => panels.find(panel => panel.firstElementChild.textContent === label);
     const source = find('Study design') || find('Species reference') || find('Study and sample coverage');
     const header = work.querySelector('.mr-heading-actions');
-    const study = work.querySelector('[data-key=study]')?.value;
+    const study = ['expression','differential','targets'].includes(tab) && !p.reference && p.study;
     const counts = c.contrasts.filter(r=>r.study===study).length;
     if (study) {
+      header.before(node('span','mr-scope-id',study));
       const sampleLink = node('a','mr-inline-link',study+' samples');
       sampleLink.href = path+'?'+new URLSearchParams({tab:'studies',profiles:study})+'#study-profiles';
       if(records.some(r=>r.study===study))header.append(sampleLink);

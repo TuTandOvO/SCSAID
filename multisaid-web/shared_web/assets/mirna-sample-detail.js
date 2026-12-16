@@ -21,36 +21,7 @@ window.mountMirnaSample = function ({host, signal, back, onReady, read, reviewRe
         a.href = href;
         return a;
     }
-    const sampleNav = host.querySelector('.mi-index nav');
-    const start = sampleNav.querySelector('[href="#overview"]');
-    const sublink = (id, title) => {
-        const a = link(title, '#' + id);
-        a.className = 'mi-subsection';
-        return a;
-    };
-    function group(label, items) {
-        const list = node('div');
-        list.setAttribute('role', 'group');
-        list.setAttribute('aria-label', label);
-        list.append(...items);
-        return [node('h3', label), list];
-    }
     const indexRow = window.MultiSAIDMirnaMetadata?.samples[id];
-    if (indexRow?.matrixOnly) {
-        for (const key of ['expression','enrichment','network']) {
-            sampleNav.querySelector('[href="#'+key+'"]').remove();
-            host.querySelector('#'+key).remove();
-        }
-        start.after(...group('Data exploration', [sublink('study-record','Study design'), sublink('sample-qc','Metadata & QC')]));
-    } else start.after(
-        ...group('Data exploration', [
-            sublink('study-record','Study design'), sublink('sample-qc','Metadata & QC'),
-            sampleNav.querySelector('[href="#expression"]'),
-        ]),
-        ...group('Downstream analysis', [
-            sampleNav.querySelector('[href="#enrichment"]'), sampleNav.querySelector('[href="#network"]'),
-        ]),
-    );
     function listFacts(entries, className) {
         const list = node('dl', null, className);
         for (const [key, value] of entries) {
@@ -59,25 +30,6 @@ window.mountMirnaSample = function ({host, signal, back, onReady, read, reviewRe
             list.append(pair);
         }
         return list;
-    }
-    function studyBrief(study, record) {
-        const box = node('section', null, 'mi-study');
-        box.id = 'study-record';
-        window.renderStudyOverview(box, {
-            title: study?.title,
-            summary: study?.summary,
-            design: study?.overall_design,
-            pmids: study?.pmids,
-        });
-        const sources = node('section', null, 'study-supplement');
-        sources.setAttribute('aria-label', 'Data source');
-        const geo = acc => link(acc, 'https://www.ncbi.nlm.nih.gov/geo/query/acc.cgi?acc=' + encodeURIComponent(acc));
-        const line = node('p');
-        line.append('GEO series ', geo(record.study), ' · GEO sample ', geo(record.id));
-        sources.append(line);
-        const group = document.createDocumentFragment();
-        group.append(box, sources);
-        return group;
     }
     function downloadQc(payload) {
         const button = node('button','Download run QC','mi-download');
@@ -153,7 +105,7 @@ window.mountMirnaSample = function ({host, signal, back, onReady, read, reviewRe
                 quality.append(node('h2','Metadata & QC'),listFacts([['GEO sample',row.title],['Source',layer.layer.replaceAll('_',' ')],
                     ['Core runs',row.core_qc_runs],['Passed',row.core_pass_runs],['Failed',row.core_fail_runs]],'mi-facts'),body);
                 const meta = window.MultiSAIDMirnaMetadata.studies[study] || {title:entry.study_title};
-                overview.replaceChildren(studyBrief(meta,indexRow),quality);
+                overview.replaceChildren(window.mirnaStudyBrief(meta,indexRow),quality);
                 onReady();
                 return;
             }
@@ -192,7 +144,7 @@ window.mountMirnaSample = function ({host, signal, back, onReady, read, reviewRe
             const qcResult = node('div', 'Loading run QC…');
             qcResult.setAttribute('role', 'status');
             const actions = node('div', null, 'mi-tools');
-            actions.append(link('View Expression Results', '#expression'));
+            actions.append(link('Sample expression', '#expression'));
             const studyLayer = node('div',null,'mi-layer');
             studyLayer.hidden=true;
             qcBody.append(qcResult, actions, studyLayer);
@@ -226,7 +178,7 @@ window.mountMirnaSample = function ({host, signal, back, onReady, read, reviewRe
                 }).catch(()=>{ /* The inventory remains usable without the study index. */ });
 
             quality.append(node('h2', 'Metadata & QC'), qcBody);
-            overview.replaceChildren(studyBrief(study, record), quality);
+            overview.replaceChildren(window.mirnaStudyBrief(study, record), quality);
             window.renderMirnaPanels({record, expression: host.querySelector('#expression'), enrichment: host.querySelector('#enrichment'),
                 network: host.querySelector('#network'), signal});
             onReady();

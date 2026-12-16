@@ -46,7 +46,9 @@ function renderAssayCatalog({host, records, title, description, columns, facets,
         intro.append(make('br', 'mr-intro-break'), ' by species, condition and tissue.');
         const index = make('a', 'mr-study-entry', 'Study index');
         index.href = '/assays/mirna/?tab=studies';
-        find('.table-card__footer').append(index);
+        const actions = make('div', 'mr-browser-actions');
+        find('.table-card__header').append(actions);
+        actions.append(index,find('#view-selected'));
     }
     if (!records.length) {
         find('.filter-bar').hidden = true;
@@ -277,7 +279,9 @@ function renderAssayCatalog({host, records, title, description, columns, facets,
                     labelFor(key, record.species)));
                 else if (key === 'study' && isMirna) {
                     const studyLink = make('a', 'mr-study-link', record.study);
-                    studyLink.href = hrefFor(record.id) + '#study-expression';
+                    const args = new URLSearchParams({tab:'expression',study:record.study,
+                        browse:new URLSearchParams(location.search).toString()});
+                    studyLink.href = '/assays/mirna/?' + args + '#study-expression';
                     studyLink.title = 'Open study expression and quality control';
                     td.append(studyLink);
                 } else {
@@ -313,7 +317,8 @@ function renderAssayCatalog({host, records, title, description, columns, facets,
         if (isMirna) {
             find('.mr-total').textContent = matches.length.toLocaleString('en-US') + ' of ' + records.length.toLocaleString('en-US');
             const studyLink = new URL('/assays/mirna/?tab=studies', location.origin);
-            if (filters.study.value) studyLink.searchParams.set('study', filters.study.value);
+            studyLink.searchParams.set('browse', new URLSearchParams(location.search).toString());
+            if (filters.study.value) studyLink.searchParams.set('search', filters.study.value);
             find('.mr-study-entry').href = studyLink;
         }
         status.classList.add('visually-hidden');

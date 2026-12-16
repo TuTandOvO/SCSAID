@@ -588,11 +588,21 @@
                 });
             }
         }
-        picker.onchange=evidence.onchange=refresh;
+        const args = new URLSearchParams(location.search);
+        if (args.get('refEvidence') === 'computational_prediction') evidence.value = args.get('refEvidence');
+        picker.onchange = evidence.onchange = () => {
+            const url = new URL(location.href);
+            url.searchParams.set('refAccession',picker.value);
+            url.searchParams.set('refEvidence',evidence.value);
+            history.replaceState(history.state,'',url);
+            refresh();
+        };
         return item => {
             if (!item) return;
             const ids=[...new Set(item.accessions.split(/[,;] */).filter(v=>/^MIMAT\d+$/.test(v)))];
             picker.replaceChildren(...ids.map(id=>new Option(id,id)));
+            const selected = new URLSearchParams(location.search).get('refAccession');
+            if (ids.includes(selected)) picker.value = selected;
             controls.hidden=!ids.length||!supported;
             refresh();
         };
@@ -671,7 +681,12 @@
             facts.replaceChildren();
             for (const [name, value] of Object.entries(values)) facts.append(node('dt', name), node('dd', value));
             actions.replaceChildren(anchor('Enrichment', '#enrichment'),anchor('Regulatory network', '#network'));
-            actions.append(anchor('Study expression', '/assays/mirna/?' + new URLSearchParams({tab:'expression',study:record.study,sample:record.id,mirna:selected.cluster})));
+            // Never assign an ambiguous sequence cluster to its first mature strand.
+            const accession = selected.accessions.trim();
+            const feature = /^MIMAT\d+$/.test(accession) ? accession : selected.cluster;
+            actions.append(anchor('Study expression', '/assays/mirna/?' + new URLSearchParams({
+                tab:'expression', study:record.study, sample:record.id, mirna:feature,
+            })));
             if (window.createMirnaSampleComparison) actions.append(button('Compare samples', compare));
             for (const raw of selected.accessions.split(',')) {
                 const accession = raw.trim();
@@ -699,6 +714,7 @@
             }
             const url = new URL(location.href);
             url.searchParams.set('mirna', selected.cluster);
+            url.searchParams.delete('refAccession');
             history.replaceState(history.state, '', url);
             drawDetails();
         }
@@ -723,6 +739,10 @@
         matchedCount.setAttribute('role','status');
         search.placeholder='miRNA, MIMAT or cluster';
         search.addEventListener('input', () => {
+            const url = new URL(location.href);
+            if (search.value) url.searchParams.set('profileSearch',search.value);
+            else url.searchParams.delete('profileSearch');
+            history.replaceState(history.state,'',url);
             const q = search.value.trim().toLowerCase();
             let visible = 0;
             for (const row of rows.values()) {
@@ -752,7 +772,9 @@
         const toolbar=node('div',undefined,'mp-toolbar');
         field.before(toolbar);
         toolbar.append(field,matchedCount,save);
-        root.replaceChildren(node('h2', 'Expression Results'), both, canonical, results);
+        search.value = new URLSearchParams(location.search).get('profileSearch') || '';
+        if (search.value) search.dispatchEvent(new Event('input'));
+        root.replaceChildren(node('h2', 'Sample expression · ' + record.id), both, canonical, results);
         if (window.createMirnaProfilePair) {
             const loadRanked = async (sample, token) => rank(await fromArchive(sample, token), sample);
             results.before(window.createMirnaProfilePair(record, ranked, loadRanked, signal));
@@ -775,7 +797,7 @@
             : referenceEvidence(record, [enrichment, network], signal);
         const status = node('p', 'Loading the archived sample profile…', 'mp-state');
         status.setAttribute('role', 'status');
-        expression.replaceChildren(node('h2', 'Expression Results'), status);
+        expression.replaceChildren(node('h2', 'Sample expression · ' + record.id), status);
         const load = async () => {
             if (signal.aborted) return;
             const finishLoading = window.MultiSAIDLoading?.start("Loading microRNA data…", {signal});

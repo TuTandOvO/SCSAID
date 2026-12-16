@@ -68,14 +68,36 @@
     if (className) node.className = className;
     return node;
   }
+  // A browser filter named study, q or condition is independent of the
+  // current analysis. Carry only allow-listed catalogue filters across scopes.
   function catalogURL(url) {
     const dest = new URL(path, location.origin);
-    // Keep list filters when returning from a sample, never copy a DE q-value.
-    const keys = !sampleID(url) && entry(url) ? ['study'] :
+    const from = url.searchParams.get('browse');
+    const source = from !== null ? new URLSearchParams(from) : url.searchParams;
+    const keys = from === null && !sampleID(url) && entry(url) ? ['study'] :
       ['species','condition','tissue','study','platform','q','page','sort','order','offset'];
-    for (const key of keys) if (url.searchParams.has(key)) dest.searchParams.set(key,url.searchParams.get(key));
+    for (const key of keys) if (source.has(key)) dest.searchParams.set(key,source.get(key));
     return dest;
   }
+  window.mirnaStudyBrief = (study, record) => {
+    const box = element('section', null, 'mi-study');
+    box.id = 'study-record';
+    window.renderStudyOverview(box, { title:study?.title, summary:study?.summary,
+      design:study?.overall_design, pmids:study?.pmids });
+    const sources = element('section', null, 'study-supplement');
+    sources.setAttribute('aria-label','Data source');
+    const line = element('p');
+    for (const [label,id] of [['GEO series',record.study],['GEO sample',record.id]]) {
+      if (!id) continue;
+      const link = element('a',id);
+      link.href = 'https://www.ncbi.nlm.nih.gov/geo/query/acc.cgi?acc=' + encodeURIComponent(id);
+      line.append((line.childNodes.length ? ' · ' : '') + label + ' ',link);
+    }
+    sources.append(line);
+    const group = document.createDocumentFragment();
+    group.append(box,sources);
+    return group;
+  };
   function requestCache(signal) {
     const cache = new Map();
     return function read(view, params = {}) {
@@ -125,7 +147,7 @@
         selected = links.at(-1);
       if (pinned) {
         const section = find(pinned)?.closest('.mr-section');
-        selected = links.find(a => a.hash === '#' + (section?.id || pinned)) || selected;
+        selected = links.find(a => a.hash === '#' + (section?.id || (pinned === 'network' ? 'enrichment' : pinned))) || selected;
       }
       for (const a of links) {
         if (a === selected) {
@@ -170,30 +192,57 @@
     const tab = entry(url);
     const input = url.searchParams;
     const views = new Map();
-    const group = element('div');
-    group.setAttribute('role','group');
-    group.setAttribute('aria-label','Study analyses');
-    nav.append(element('h3','Study analyses'),group);
     const overview = host.querySelector('#mi-overview-body');
     const isSample = input.has('dataset');
-    const studyID = sample?.study || input.get('study') || input.get('cohort');
+    const valid = !isSample || (sample && input.getAll('dataset').length === 1);
+    const studyID = isSample ? sample?.study : input.get('mr.expression.study') ||
+      input.get('study') || input.get('cohort');
     const start = url.hash.slice(1) || (Object.hasOwn(titles,tab) ? anchor(tab) : 'overview');
-    if (!isSample) {
-      host.classList.add('mr-study-only');
-      host.querySelector('.mi-back').href = back.pathname + back.search;
-      for (const name of ['expression','network','enrichment']) {
-        nav.querySelector('[href="#' + name + '"]').remove();
-        find(name).remove();
-      }
-      const label = element('label','Sample profile ', 'mr-sample-picker');
-      const selector = element('select');
-      label.append(selector);
-      overview.append(label);
-      selector.onchange = () => {
-        if (selector.value) openSample(selector.value);
-      };
+    const profile = Boolean(sample && !sample.matrixOnly && valid);
+    const directory = !isSample && !studyID && !input.has('contrast') &&
+      (tab === 'studies' || tab === 'cross-study');
+    const sections = valid ? Object.keys(titles).filter(key => !directory || !studyTabs.includes(key)) : [];
+    const scope = element('div', null, 'mr-context');
+    function selector(title,id) {
+      const label = element('label',title);
+      const select = element('select');
+      select.id = id;
+      select.disabled = true;
+      select.add(new Option('Loading…',''));
+      label.append(select);
+      scope.append(label);
+      return select;
     }
-    const sections = Object.keys(titles);
+    const studies = selector('Study','mr-study-choice');
+    const profiles = selector('Sample','mr-sample-choice');
+    function group(label,icon) {
+      const heading = element('h3',icon);
+      const list = element('div');
+      list.setAttribute('role','group');
+      list.setAttribute('aria-label',label);
+      nav.append(heading,list);
+      return list;
+    }
+    host.querySelector('.mi-back').href = back.pathname + back.search;
+    if (!profile) {
+      for (const name of ['expression','network','enrichment']) find(name).remove();
+    }
+    if (isSample) window.mountMirnaSample({host,signal,back,read,reviewReady,onReady:()=>tracker.position()});
+    if (valid && !directory) {
+      const list = group('Study and sample','Data exploration');
+      const add = (key,label) => {
+        const link = element('a',label,'mi-subsection');
+        link.href = '#' + key;
+        list.append(link);
+      };
+      add('study-record','Study design');
+      if (sample) add('sample-qc','Metadata & QC');
+      if (profile) {
+        add('expression','Sample expression');
+        add('enrichment','Reference evidence');
+      }
+    }
+    let list;
     for (const key of sections) {
       const container = element('section',null,'mr-section');
       container.id = anchor(key);
@@ -205,29 +254,66 @@
       const link = element('a',titles[key]);
       link.dataset.tab = key;
       link.href = '#' + container.id;
-      group.append(link);
+      if (key === 'expression') list = group('Study analyses','Study analyses');
+      if (key === 'cross-study') list = group('Across studies','Workspace');
+      list.append(link);
       views.set(key,{container});
     }
     const tracker = navigation(host,signal);
-    if (isSample) {
-      window.mountMirnaSample({host,signal,back,read,reviewReady,onReady:tracker.position});
-    }
     window.arrangeSampleSidebar(host.querySelector('.mi-index'));
-    if (!isSample) nav.querySelector('[href="#overview"]').lastChild.textContent = 'Study Overview';
-    function studyOverview(id) {
+    for (const heading of nav.querySelectorAll('h3')) {
+      heading.lastChild.textContent = heading.nextElementSibling.getAttribute('aria-label');
+    }
+    nav.querySelector('[href="#overview"]').lastChild.textContent = 'Overview';
+    nav.prepend(scope);
+    if (!valid) {
+      work.hidden = true;
+      scope.hidden = true;
+      return {jump:tracker.jump, restore:()=>tracker.jump('overview')};
+    }
+    let series = studyID;
+    function context(c) {
+      const rows = c?.studies || [...new Set(Object.values(records).map(r => r.study))].map(study=>({study}));
+      const row = rows.find(r=>r.study===series);
+      const matches = Object.values(records).filter(r => r.study === series);
+      studies.replaceChildren(new Option('Select a study',''));
+      for (const r of rows) {
+        const option = new Option([r.study,r.domain?.replaceAll('_',' ')].filter(Boolean).join(' · '),r.study);
+        option.title = r.study_title || r.study;
+        studies.add(option);
+      }
+      studies.value = row ? series : '';
+      studies.disabled = !rows.length;
+      studies.onchange = () => {
+        const current = nav.querySelector('[aria-current]')?.dataset.tab;
+        changeScope(studies.value,'',studyTabs.includes(current) ? current : 'expression');
+      };
+      profiles.replaceChildren(new Option(matches.length ? 'Study only' : 'No sample profiles',''));
+      for (const r of matches) profiles.add(new Option([r.id,r.condition,r.tissue].filter(Boolean).join(' · '),r.id));
+      profiles.disabled = !matches.length;
+      profiles.value = sample?.id || '';
+      profiles.parentElement.hidden = !series;
+      profiles.onchange = () => changeScope(series,profiles.value,'overview');
       if (isSample) return;
-      const data = window.MultiSAIDMirnaMetadata?.studies[id];
+      const data = window.MultiSAIDMirnaMetadata?.studies[series];
       const hero = find('mi-hero-summary');
-      const eyebrow = element('div','microRNA','mi-eyebrow');
-      hero.replaceChildren(eyebrow,element('h1',id || 'Study analyses'));
-      const studyTitle = data?.title || reviewed?.titles[id];
-      if (typeof studyTitle === 'string') hero.append(element('p',studyTitle,'mi-subtitle'));
-      document.title = (id || 'Study analyses') + ' · microRNA | MultiSAID';
-      const selector = overview.querySelector('select');
-      const matches = Object.values(records).filter(r => r.study === id);
-      selector.replaceChildren(new Option(matches.length ? 'Select a sample' : 'No sample profiles available',''));
-      selector.disabled = !matches.length;
-      for (const r of matches) selector.add(new Option([r.id,r.condition,r.tissue].filter(Boolean).join(' · '),r.id));
+      const title = series || 'Study Index';
+      hero.replaceChildren(element('div','microRNA','mi-eyebrow'),element('h1',title));
+      const studyTitle = data?.title || row?.study_title || reviewed?.titles[series];
+      const note = directory ? 'Select a study to explore its expression data, comparisons and sample profiles.'
+        : studyTitle || 'Select an indexed study in the analysis menu.';
+      hero.append(element('p',note,'mi-subtitle'));
+      document.title = title + ' · microRNA | MultiSAID';
+      if (!row && !directory) {
+        nav.querySelector('[href="#study-record"]')?.remove();
+      }
+      if (row) {
+        overview.replaceChildren(window.mirnaStudyBrief({...data,title:studyTitle},{study:series}));
+        const info = element('p',matches.length ?
+          'Study-level results. Choose a sample in the analysis menu to inspect its individual profile and QC.'
+          : 'No individual sample profiles are indexed for this study. See the study coverage and exclusions.','mi-layer');
+        overview.append(info);
+      }
     }
     // Store each workspace's controls under its own prefix. Catalog search, DE
     // thresholds and sample cluster keys can coexist even in a bookmarked URL.
@@ -237,11 +323,52 @@
       if (!studyTabs.includes(key)) return {};
       return {study, ...(key === 'expression' && sample?.study === study ? {sample:reviewed?.aliases[sample.sample] || sample.sample} : {})};
     }
+    function changeScope(id, gsm, key, source) {
+      const dest = new URL(path,location.origin);
+      const query = dest.searchParams;
+      query.set('browse',back.searchParams.toString());
+      if (gsm) query.set('dataset',gsm);
+      else {
+        query.set('tab',id ? key === 'overview' ? 'expression' : key : 'studies');
+        if (id) query.set('study',id);
+      }
+      if (id && !gsm && source) {
+        for (const [k,v] of source.searchParams) if (k !== 'tab') query.set(k,v);
+      }
+      for (const [name,value] of state) {
+        if (studyTabs.includes(name) && id !== series) continue;
+        const next = {...value};
+        if (name === 'expression' && sample?.id !== gsm && id === series) {
+          const target = reviewed?.aliases[gsm] || gsm;
+          delete next.sample;
+          if (target) {
+            next.sample = target;
+            delete next.condition;
+            const layer = catalogData?.layers.find(r=>r.id===next.layer);
+            if (!layer?.samples.includes(target)) {
+              delete next.layer;
+              delete next.scale;
+              delete next.ordination;
+            }
+          }
+        }
+        for (const [k,v] of Object.entries(next)) if (v != null) query.set('mr.'+name+'.'+k,v);
+      }
+      if (gsm && source) {
+        for (const k of ['mirna','profilePeer','profileSearch']) if (source.searchParams.has(k)) query.set(k,source.searchParams.get(k));
+      }
+      dest.hash = source?.hash || (id ? anchor(key) : 'studies');
+      visit(dest);
+    }
     function restore(current) {
       for (const key of sections) {
         const prefix = 'mr.' + key + '.';
         const own = [...current.searchParams].filter(([k]) => k.startsWith(prefix));
-        state.set(key,own.length ? Object.fromEntries(own.map(([k,v])=>[k.slice(prefix.length),v])) : {...initial.get(key)});
+        const saved = Object.fromEntries(own.map(([k,v])=>[k.slice(prefix.length),v]));
+        const scoped = studyTabs.includes(key);
+        // Reject stale state from legacy links that mixed different cohorts.
+        state.set(key,own.length && !(scoped && saved.study && saved.study !== series)
+          ? {...(scoped ? {study:series} : {}),...saved} : {...initial.get(key)});
       }
     }
     function save(key, dest) {
@@ -269,14 +396,6 @@
       const affected = new Set([key]);
       const old = state.get(key);
       if (reason === 'reset-section') next = defaults(key,old.study);
-      if (studyTabs.includes(key) && next.study && next.study !== old.study) {
-        for (const name of studyTabs) {
-          affected.add(name);
-          state.set(name,defaults(name,next.study));
-        }
-        studyOverview(next.study);
-        if (reason === 'study') next = defaults(key,next.study);
-      }
       if (key === 'targets' || key === 'differential') {
         const other = key === 'targets' ? 'differential' : 'targets';
         const linked = state.get(other);
@@ -286,7 +405,14 @@
           next.contrast = linked.contrast;
         if (reason === 'contrast' || reason === 'reset-section' ||
             (reason === 'link' && next.contrast !== linked.contrast)) {
-          state.set(other,{study:next.study,contrast:next.contrast});
+          // Keep compatible thresholds and display choices, never a row ID
+          // or a direction-dependent target selection from another contrast.
+          const related = {...linked,study:next.study,contrast:next.contrast};
+          if (other === 'differential') delete related.mirna;
+          else if (!related.reference) {
+            for (const k of ['direction','mirnas','picked','gene','term','offset']) delete related[k];
+          }
+          state.set(other,related);
           affected.add(other);
         }
       }
@@ -302,15 +428,23 @@
       const query = Object.fromEntries(target.searchParams);
       delete query.tab;
       const old = state.get(key);
+      const study = query.study || series;
+      if (studyTabs.includes(key) && (study !== series || !old)) {
+        changeScope(study,'',key,target);
+        return;
+      }
       if (!old) return;
-      const study = query.study || old.study;
-      const next = key === 'studies' || (key === 'differential' && study === old.study && !query.contrast)
-        ? {...old,...query} : {...defaults(key,study),...query};
-      if (key === 'expression' && study === old.study && !query.sample && old.sample)
-        Object.assign(next,{sample:old.sample,layer:old.layer});
+      const next = {...old,...query};
+      if (key === 'expression' && query.mirna && !query.search) delete next.search;
+      if (key === 'targets') {
+        for (const k of ['reference','direction','mirnas','gene','term','picked','offset','termSearch'])
+          if (!Object.hasOwn(query,k)) delete next[k];
+        if (query.term && !query.collection) next.collection = 'GO';
+      }
       update(key,next,false,'link',target.hash.slice(1) || anchor(key));
     }
     work.setAttribute('aria-busy','true');
+    let catalogData;
     const ready = (async () => {
       // An individual profile can render independently. Study controls need
       // the complete sample list and pooled-lane aliases before choosing defaults.
@@ -318,27 +452,21 @@
         await waitForIndex(signal);
         if (signal.aborted) return;
       }
-      let series = studyID;
-      if (!series && !isSample) {
-        try {
-          const c = await read('catalog');
-          series = c.contrasts.find(row=>row.version===input.get('contrast'))?.study ||
-            c.studies.find(r=>r.study==='GSE245676')?.study || c.studies[0]?.study;
-        } catch { /* Each section has its own retry control. */ }
-      }
+      try {
+        catalogData = await read('catalog');
+        if (!series && !directory) {
+          series = catalogData.contrasts.find(row=>row.version===input.get('contrast'))?.study ||
+            catalogData.studies.find(r=>r.study==='GSE245676')?.study || catalogData.studies[0]?.study;
+        }
+      } catch { /* Sample data and retry controls are independent of this request. */ }
       if (signal.aborted) return;
-      if (isSample && (!sample || input.getAll('dataset').length !== 1)) {
-        work.hidden = true;
-        group.previousElementSibling.remove();
-        group.remove();
-        return;
-      }
+      context(catalogData);
       for (const key of sections) {
         const values = defaults(key,series);
         if (key === tab) {
           for (const [name,value] of input) {
             if (isSample && !sampleTabParams[key].includes(name)) continue;
-            if (!name.startsWith('mr.') && !['tab','dataset','v'].includes(name)) values[name] = value;
+            if (!name.startsWith('mr.') && !['tab','dataset','browse','v'].includes(name)) values[name] = value;
           }
         }
         if (['targets','differential'].includes(key) && input.has('contrast') &&
@@ -346,7 +474,6 @@
         initial.set(key,values);
       }
       restore(url);
-      studyOverview(state.get('expression').study);
       for (const [key,view] of views) {
         view.render = window.createMirnaSection({
           tab:key,work:view.container,signal,read,
@@ -359,13 +486,17 @@
     tracker.jump(start);
     return {
       jump:tracker.jump,
+      sample:target=>ready.then(()=>{
+        if (signal.aborted) return;
+        const gsm = sampleID(target);
+        changeScope(records[gsm]?.study,gsm,'overview',target);
+      }),
       open:target=>ready.then(()=>{ if (!signal.aborted) openStudyLink(target); }),
       restore:target=>ready.then(()=>{
         if (signal.aborted) return;
         restore(target);
-        studyOverview(state.get('expression').study);
         for (const [key,view] of views) if (view.render && JSON.stringify(state.get(key)) !== view.snapshot) paint(key);
-        tracker.jump(target.hash.slice(1) || 'overview');
+        tracker.jump(target.hash.slice(1) || start);
       }),
     };
   }
@@ -399,11 +530,6 @@
     history.pushState(null,'',target);
     show(target,previous);
   }
-  function openSample(id) {
-    const target = catalogURL(new URL(location.href));
-    target.searchParams.set('dataset',id);
-    visit(target);
-  }
   // Handle internal destinations only. Downloads, external resources and
   // explicit open-in-new-tab gestures retain the browser's native behavior.
   main.addEventListener('click', event => {
@@ -420,9 +546,8 @@
       return;
     }
     event.preventDefault();
-    if (active?.page && Object.hasOwn(titles,entry(target)) && !sampleID(target)) active.page.open(target);
-    else if (active?.page && sampleID(target) && !entry(target) && !target.searchParams.has('profilePeer'))
-      openSample(sampleID(target));
+    if (active?.page?.open && Object.hasOwn(titles,entry(target)) && !sampleID(target)) active.page.open(target);
+    else if (active?.page?.sample && sampleID(target) && !entry(target)) active.page.sample(target);
     else visit(target);
   });
   const search = find('inventory-find-dataset');
@@ -437,7 +562,8 @@
   window.addEventListener('popstate', () => {
     const url = new URL(location.href);
     if (active?.page && detail(url) && sampleID(active.url) === sampleID(url) &&
-        entry(active.url) === entry(url) && active.url.searchParams.get('profilePeer') === url.searchParams.get('profilePeer')) {
+        entry(active.url) === entry(url) &&
+        ['study','profilePeer','mirna','browse','cohort'].every(k=>active.url.searchParams.get(k)===url.searchParams.get(k))) {
       active.page.restore(url);
     } else show(url);
   });
