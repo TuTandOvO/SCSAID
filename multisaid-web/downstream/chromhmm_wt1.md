@@ -236,6 +236,44 @@ Pass the verified BED and sizes directory as a third argument to regenerate
 each input from the two peak files. The test checks input hashes, compares
 every generated table byte with native output and decodes the regenerated bins.
 
+## Compare local segmentations
+
+Open [ChromHMM Comparison](https://skin-multisaid.com/assays/chromatin/?analysis=local#state-agreement)
+and choose **Try comparison example**. To compare actual fits, select one
+or more uncompressed or gzipped BED files for each model, enter the two
+bin widths and select the shared assembly. The **Export chromosome BED**
+output from the segmentation panel works directly. Confirm the sample
+and assembly independently. BED files alone cannot establish their identity.
+
+The first four tab-separated columns must contain chromosome, zero-based
+start, exclusive end and state label. Each chromosome must start at zero
+and cover complete bins in order without gaps or overlaps. Use the same
+chromosomes for both models. Widths must be equal or one an integer
+multiple of the other. Each wider label contributes once per narrower
+bin over the shared span. Only incomplete terminal bins can be excluded.
+The report lists how many finer bins were excluded per chromosome.
+
+Optional peak BED or narrowPeak files form one union. One overlapping
+base marks a shared bin, even when multiple peaks overlap it. Each file
+must intersect the compared chromosomes. Without peaks, only the overall
+comparison is available. Compare the marked subset separately since
+unmarked regions can dominate whole-genome agreement.
+
+The adjusted Rand index compares bin partitions without assuming that
+state numbers match. Pair counts use integer arithmetic before the final
+division. A zero denominator is reported as NA. Pooled agreement uses the
+combined contingency table across chromosomes. The two TSVs include every
+scope and subset, independently of display filters. The second TSV includes
+each cell count, row and column totals and conditional proportions. A zero
+marginal total gives an undefined proportion. Agreement measures consistency
+and cannot establish a biological state or validate a study.
+
+Run `node --test tools/test_state_agreement.cjs` from multisaid-web to
+check exact enumeration, file validation, peak handling and cancellation.
+With CHROME_PATH and playwright-core, use `node tools/check_state_agreement.cjs`
+for production or append a staged site root. STATE_REFERENCE may point
+to the private verification directory only with offline staging.
+
 ## IgG control inventory
 
 [GSE302477](https://www.ncbi.nlm.nih.gov/geo/query/acc.cgi?acc=GSE302477)

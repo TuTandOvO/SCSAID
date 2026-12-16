@@ -28,6 +28,7 @@
         ['genes', 'Gene-associated Histone Signals', 'regulatory-element'],
         ['enrichment', 'Functional Enrichment', 'pathway-enrichment'],
         ['chromhmm', 'ChromHMM Segmentation', 'peak-track'],
+        ['state-agreement', 'ChromHMM Comparison', 'cell-signals'],
     ];
     const number = new Intl.NumberFormat('en-US');
     const percent = new Intl.NumberFormat('en-US', {maximumFractionDigits: 2});
@@ -681,6 +682,330 @@
         return {model:model.join('\n')+'\n',observations:bins.join('\n')+'\n'};
     }
 
+    // Compare partitions by their bin memberships. State names are local to each model.
+    function stateAgreement(counts,m,n) {
+        const rows=Array(m).fill(0),cols=Array(n).fill(0);
+        let total=0;
+        counts.forEach((v,i)=>{rows[Math.floor(i/n)]+=v;cols[i%n]+=v;total+=v;});
+        // The cross-products of pair counts exceed the safe integer range for whole genomes.
+        const pairs=list=>list.reduce((sum,c)=>sum+BigInt(c)*BigInt(c-1)/2n,0n);
+        const size=pairs([total]),a=pairs(rows),b=pairs(cols),den=(a+b)*size-2n*a*b;
+        const ari=den===0n?null:Number(2n*(pairs(counts)*size-a*b))/Number(den);
+        return {counts,rows,cols,total,ari};
+    }
+
+    async function stateBedLines(file,task,visit) {
+        if (!file.size||file.size>128*1024**2) throw Error('Use nonempty BED files up to 128 MiB each.');
+        const signature=new Uint8Array(await file.slice(0,2).arrayBuffer());
+        task.throwIfAborted();
+        let stream=file.stream();
+        if (signature[0]===31&&signature[1]===139) {
+            if (typeof DecompressionStream==='undefined') throw Error('Unzip the BED files first.');
+            stream=stream.pipeThrough(new DecompressionStream('gzip'));
+        }
+        const reader=stream.getReader(),decoder=new TextDecoder('utf-8',{fatal:true});
+        const cancel=()=>reader.cancel().catch(()=>{});
+        task.addEventListener('abort',cancel,{once:true});
+        let tail='',bytes=0,i=0,rows=0,next=0;
+        function consume(s) {
+            i++;
+            if (s.length>65536) throw Error('BED line too long.');
+            if (!s.trim()||/^(?:#|(?:track|browser) )/.test(s)) return;
+            const [chrom,a,b,label]=s.split('\t',4);
+            if (!/^[A-Za-z0-9][A-Za-z0-9_.:-]{0,99}$/.test(chrom)||!/^\d+$/.test(a)||!/^\d+$/.test(b)||
+                +a>=+b||+b>2147483647) throw Error('Check BED coordinates at line '+i+'.');
+            visit(chrom,+a,+b,label,i);rows++;
+        }
+        try {
+            while (true) {
+                task.throwIfAborted();
+                const {done,value}=await reader.read();
+                task.throwIfAborted();
+                if (done) break;
+                bytes+=value.length;
+                if (bytes>128*1024**2) throw Error('Uncompressed BED exceeds 128 MiB.');
+                const lines=(tail+decoder.decode(value,{stream:true})).split(/\r?\n/);
+                tail=lines.pop();
+                if (tail.length>65536) throw Error('BED line too long.');
+                for (const s of lines) consume(s);
+                if (bytes>=next) {
+                    await new Promise(resolve=>setTimeout(resolve,0));
+                    next=bytes+256*1024;
+                }
+            }
+            consume(tail+decoder.decode());
+            if (!rows) throw Error('No BED records in a selected file.');
+        } finally {task.removeEventListener('abort',cancel);cancel();}
+    }
+
+    async function stateAxis(files,width,name,task) {
+        const tracks=new Map(),states=new Set();
+        let segments=0;
+        for (const file of files) {
+            await stateBedLines(file,task,(chrom,start,end,state,line)=>{
+                if (!/^[A-Za-z0-9][A-Za-z0-9_.:+-]{0,79}$/.test(state||''))
+                    throw Error('Check the fourth BED column in '+name+' at line '+line+'.');
+                if (start%width||end%width)
+                    throw Error(name+' has a segment off the '+width+' bp grid at line '+line+'.');
+                if (!tracks.has(chrom)) tracks.set(chrom,{ends:[],labels:[],end:0});
+                const t=tracks.get(chrom);
+                if (start!==t.end) throw Error(name+' needs continuous, ordered segments from zero on '+chrom+' at line '+line+'.');
+                states.add(state);
+                if (++segments>1000000||tracks.size>64||states.size>40)
+                    throw Error('Each model supports up to 1 million segments, 64 chromosomes and 40 states.');
+                t.end=end;t.ends.push(end);t.labels.push(state);
+            });
+        }
+        const labels=[...states].sort((a,b)=>a.localeCompare(b,'en',{numeric:true})||(a<b?-1:1));
+        return {tracks,labels,index:new Map(labels.map((s,i)=>[s,i]))};
+    }
+
+    async function compareStateMaps({first,second,peaks,a,b,build,example=false},task,update) {
+        if (!build||!first.length||!second.length) throw Error('Choose both segmentations and their shared assembly.');
+        if (![a,b].every(x=>Number.isInteger(x)&&x>=1&&x<=1000000)||Math.max(a,b)%Math.min(a,b))
+            throw Error('Use bin widths from 1 to 1,000,000 bp. The larger must be a multiple of the smaller.');
+        if ([first,second,peaks].some(f=>f.length>64)||[...first,...second,...peaks].reduce((t,f)=>t+f.size,0)>256*1024**2)
+            throw Error('Choose up to 64 files per input and 256 MiB combined.');
+        const step=Math.min(a,b),wide=Math.max(a,b);
+        update('Reading model A…');
+        const left=await stateAxis(first,a,'Model A',task);
+        update('Reading model B…');
+        const right=await stateAxis(second,b,'Model B',task);
+        const m=left.labels.length,n=right.labels.length;
+        const tracks=new Map();
+        let total=0,skipped=0,outside=0;
+        if (left.tracks.size!==right.tracks.size) throw Error('Both models need the same chromosomes.');
+        for (const [chrom,t] of left.tracks) {
+            const u=right.tracks.get(chrom);
+            if (!u) throw Error('Model B is missing '+chrom+'.');
+            const full=Math.max(t.end,u.end),end=Math.min(t.end,u.end);
+            if (Math.floor(full/wide)*wide!==end)
+                throw Error('Model spans disagree on '+chrom+'. Use full chromosomes from the same assembly.');
+            const size=end/step;
+            total+=size;skipped+=(full-end)/step;
+            if (total>32000000) throw Error('Choose up to 32 million shared bins.');
+            tracks.set(chrom,{end,size,gap:(full-end)/step,mask:peaks.length?new Int32Array(size+1):null});
+        }
+        if (peaks.length) {
+            update('Checking peak coverage…');
+            let seen=0;
+            for (const file of peaks) {
+                let hits=0;
+                await stateBedLines(file,task,(chrom,start,end)=>{
+                    if (++seen>5000000) throw Error('Choose up to 5 million peak intervals.');
+                    const t=tracks.get(chrom);
+                    if (!t||start>=t.end) {outside++;return;}
+                    t.mask[Math.floor(start/step)]++;
+                    t.mask[Math.min(t.size,Math.ceil(end/step))]--;
+                    hits++;
+                });
+                if (!hits) throw Error('One peak file has no overlap with the compared chromosomes. Check the assembly and names.');
+            }
+        }
+        const scopes=[],sum=Array(m*n).fill(0),marked=Array(m*n).fill(0);
+        function finish(chrom,gap,counts,hit) {
+            const group={chrom,gap,all:stateAgreement(counts,m,n)};
+            if (peaks.length) {
+                group.peak=stateAgreement(hit,m,n);
+                group.other=stateAgreement(counts.map((x,k)=>x-hit[k]),m,n);
+            }
+            return group;
+        }
+        for (const [chrom,t] of tracks) {
+            update('Comparing '+chrom+'…');
+            const x=left.tracks.get(chrom),y=right.tracks.get(chrom);
+            const counts=Array(m*n).fill(0),hit=Array(m*n).fill(0);
+            let i=0,j=0,k=0,depth=0,next=0;
+            while (k<t.size) {
+                if (k>=next) {
+                    await new Promise(resolve=>setTimeout(resolve,0));
+                    task.throwIfAborted();next=k+100000;
+                }
+                const stop=Math.min(x.ends[i],y.ends[j])/step;
+                const id=left.index.get(x.labels[i])*n+right.index.get(y.labels[j]);
+                counts[id]+=stop-k;
+                if (t.mask) {
+                    for (;k<stop;k++) {
+                        depth+=t.mask[k];
+                        if (depth>0) hit[id]++;
+                    }
+                } else k=stop;
+                if (x.ends[i]===stop*step) i++;
+                if (y.ends[j]===stop*step) j++;
+            }
+            t.mask=null;
+            for (let p=0;p<m*n;p++) {sum[p]+=counts[p];marked[p]+=hit[p];}
+            scopes.push(finish(chrom,t.gap,counts,hit));
+        }
+        scopes.unshift(finish(null,skipped,sum,marked));
+        return {a,b,step,build,source:example?'synthetic':'local',outside,scopes,left:left.labels,right:right.labels};
+    }
+
+    function stateMapExample() {
+        const bed=s=>new Blob([s.trim().replaceAll(' ','\t')+'\n']);
+        return {a:200,b:400,build:'Synthetic',example:true,first:[bed(
+            'chr1 0 2400 E1\nchr1 2400 3000 E2\nchr1 3000 3600 E3\nchr1 3600 4200 E1\n'+
+            'chr2 0 2000 E1\nchr2 2000 2400 E3\nchr2 2400 2800 E2\nchr2 2800 4000 E1')],
+            second:[bed('chr1 0 2400 E3\nchr1 2400 3200 E1\nchr1 3200 3600 E2\nchr1 3600 4000 E3\n'+
+                'chr2 0 2000 E3\nchr2 2000 2800 E1\nchr2 2800 4000 E3')],
+            peaks:[bed('chr1 2401 3510\nchr1 2600 2800\nchr2 2000 2800')]};
+    }
+
+    async function exportStateAgreement(data,cells,task) {
+        const header=['source','assembly','model_a_bp','model_b_bp','unit_bp','scope','chromosome','excluded_end_bins',
+            'subset','bins','adjusted_rand'];
+        if (cells) header.push('state_a','state_b','shared_bins','row_bins','fraction_of_a','column_bins','fraction_of_b');
+        const parts=[header.join('\t')+'\n'];
+        for (const s of data.scopes) {
+            await new Promise(resolve=>setTimeout(resolve,0));
+            task.throwIfAborted();
+            const lines=[];
+            for (const subset of ['all','peak','other']) {
+                const t=s[subset];
+                if (!t) continue;
+                const prefix=[data.source,data.build,data.a,data.b,data.step,s.chrom?'chromosome':'combined',s.chrom??'NA',
+                    s.gap,subset,t.total,t.ari??'NA'];
+                if (!cells) lines.push(prefix.join('\t'));
+                else t.counts.forEach((count,k)=>{
+                    const i=Math.floor(k/data.right.length),j=k%data.right.length;
+                    const a=t.rows[i],b=t.cols[j];
+                    lines.push([...prefix,data.left[i],data.right[j],count,a,a?count/a:'NA',b,b?count/b:'NA'].join('\t'));
+                });
+            }
+            parts.push(lines.join('\n')+'\n');
+        }
+        return new Blob(parts,{type:'text/tab-separated-values;charset=utf-8'});
+    }
+
+    function renderStateAgreement(host) {
+        const card=el('article',null,'chip-card chip-local-states chip-agreement');
+        const text=s=>el('p',s,'chip-note'),controls=()=>el('div',null,'chip-controls');
+        const button=(s,primary)=>{const b=el('button',s,'chip-button'+(primary?' chip-primary':''));b.type='button';return b;};
+        const field=(s,input)=>{const l=el('label',s,'chip-field');l.append(input);return l;};
+        const files=()=>{
+            const input=el('input');input.type='file';input.multiple=true;input.accept='.bed,.gz,.txt,.tsv,.narrowPeak';return input;
+        };
+        const width=()=>{
+            const input=el('input');input.type='number';input.min=1;input.max=1000000;input.placeholder='e.g. 200';return input;
+        };
+        const inputs=controls(),first=files(),second=files(),peaks=files(),a=width(),b=width(),assembly=el('select');
+        assembly.add(new Option('Select assembly',''));
+        for (const s of ['GRCh38','GRCh37','GRCm38','GRCm39','Synthetic']) assembly.add(new Option(s,s));
+        inputs.classList.add('chip-state-inputs');
+        inputs.append(field('Model A segments (BED)',first),field('Model B segments (BED)',second),
+            field('Model A bin size (bp)',a),field('Model B bin size (bp)',b),
+            field('Peak files (optional)',peaks),field('Shared assembly',assembly));
+        const run=button('Compare segmentations',true),demo=button('Try comparison example'),clear=button('Clear comparison');
+        const actions=controls(),help=el('details',null,'chip-details'),status=el('p','','chip-note');
+        status.setAttribute('role','status');
+        actions.append(run,demo,clear);
+        help.append(el('summary','File requirements and interpretation'),
+            text('Use Export chromosome BED in ChromHMM Segmentation or supply ChromHMM segments.bed files. Select all files for each model together. Use tab-separated chromosome, start, end and state. Starts are zero-based and ends are exclusive. Gzip is supported.'),
+            text('Verify the same sample, assembly and chromosome names. Segments must cover each chromosome from zero in order, without gaps or overlaps. The wider bin must be a multiple of the narrower bin. Incomplete terminal bins are excluded from both models.'),
+            text('Optional BED or narrowPeak files define one combined set. Any overlap of at least one base marks a bin. Overlapping peaks count once. Each file must intersect the shared span. Regions outside it are ignored.'),
+            text('The adjusted Rand index compares how bins group together, regardless of state names. A value of 1 means identical groupings, 0 indicates chance-level agreement and negative values indicate lower agreement. NA means the index is undefined. Agreement alone cannot identify biological states.'),
+            text('Use up to 64 files per input, 128 MiB per file and 256 MiB total. Each model may have 40 states, 64 chromosomes and 1 million segments. The comparison supports 32 million shared bins and 5 million peak intervals.'),
+            link('Open ChromHMM Segmentation','#chromhmm'));
+        const output=el('div'),settings=controls(),chrom=el('select'),subset=el('select'),counts=el('div',null,'agreement-totals');
+        const key=text(''),note=text(''),matrix=el('div',null,'chip-table-wrap'),downloads=controls();
+        const summary=button('Export agreement TSV'),pairs=button('Export state counts TSV');
+        matrix.setAttribute('role','region');matrix.setAttribute('aria-label','Shared bins by state');matrix.tabIndex=0;
+        settings.append(field('Chromosome scope',chrom),field('Bin subset',subset));
+        downloads.append(summary,pairs);
+        output.append(settings,counts,key,matrix,note,downloads,text('Both exports contain all chromosomes and available subsets. Filenames stay in this tab.'));
+        output.hidden=true;
+        card.append(el('h3','Compare two chromatin state maps'),
+            text('Check whether changing the number of states or the bin size changes the result. Add peaks to compare marked regions separately. Files stay on this device.'),
+            inputs,actions,help,status,output);
+        host.append(card);
+        let job,data;
+        const labels={all:'All shared bins',peak:'With a peak',other:'Without a peak'};
+        const fmt=x=>number.format(x);
+        function draw() {
+            const scope=data.scopes[chrom.selectedIndex],t=scope[subset.value];
+            counts.replaceChildren();
+            for (const [k,name] of Object.entries(labels)) {
+                const s=scope[k];
+                if (!s) continue;
+                const item=el('div',name),score=el('span',s.ari===null?'NA':s.ari.toFixed(4));
+                item.append(score,el('small',fmt(s.total)+' bins'));counts.append(item);
+            }
+            key.textContent='Adjusted Rand index by subset. The table shows '+fmt(t.total)+' bins of '+fmt(data.step)+
+                ' bp. Rows are model A and columns are model B. Darker cells indicate a larger share of the row.';
+            const table=el('table'),head=table.createTHead().insertRow(),body=table.createTBody();
+            for (const s of ['A / B',...data.right,'Total']) {
+                const th=el('th',s);th.scope='col';head.append(th);
+            }
+            data.left.forEach((name,i)=>{
+                const row=body.insertRow(),th=el('th',name);th.scope='row';row.append(th);
+                data.right.forEach((_,j)=>{
+                    const cell=row.insertCell(),n=t.counts[i*data.right.length+j];
+                    cell.textContent=fmt(n);
+                    if (n) cell.style.backgroundColor='rgba(51,122,183,'+(0.05+0.29*n/t.rows[i])+')';
+                    cell.append(el('small',t.rows[i]?percent.format(100*n/t.rows[i])+'%':'NA'));
+                });
+                row.insertCell().textContent=fmt(t.rows[i]);
+            });
+            const foot=body.insertRow(),total=el('th','Total');total.scope='row';foot.append(total);
+            for (const n of [...t.cols,t.total]) foot.insertCell().textContent=fmt(n);
+            matrix.replaceChildren(table);matrix.scrollTop=matrix.scrollLeft=0;
+            note.textContent=fmt(scope.gap)+(scope.gap===1?' terminal bin':' terminal bins')+' excluded from this scope. '+
+                (scope.peak?fmt(data.outside)+(data.outside===1?' peak record':' peak records')+' outside all shared spans. ':'')+
+                (t.ari===null?'Agreement is undefined for this subset. ':'')+
+                'State numbers can refer to different patterns in each model.';
+        }
+        function reset() {
+            job?.abort();job=null;data=null;run.textContent='Compare segmentations';status.textContent='';
+            output.hidden=true;
+            for (const e of [chrom,subset,counts,matrix,key,note]) e.replaceChildren();
+        }
+        async function work(label,action) {
+            const task=(job=new AbortController()).signal;
+            const finish=window.MultiSAIDLoading?.start(label,{signal:task});
+            run.textContent='Cancel comparison';
+            try {
+                await new Promise(resolve=>setTimeout(resolve,0));task.throwIfAborted();
+                await action(task);
+            } catch (e) {
+                if (!task.aborted) status.textContent=e.message;
+            } finally {
+                if (job?.signal===task) {job=null;run.textContent='Compare segmentations';}
+                finish?.();
+            }
+        }
+        function compare(example) {
+            reset();
+            const config=example?stateMapExample():{a:a.valueAsNumber,b:b.valueAsNumber,build:assembly.value,
+                first:[...first.files],second:[...second.files],peaks:[...peaks.files]};
+            work('Comparing chromatin states…',async task=>{
+                const result=await compareStateMaps(config,task,s=>{status.textContent=s;});
+                task.throwIfAborted();data=result;
+                data.scopes.forEach((s,i)=>chrom.add(new Option(s.chrom||'All chromosomes',String(i))));
+                for (const [k,v] of Object.entries(labels)) if (data.scopes[0][k]) subset.add(new Option(v,k));
+                status.textContent=(example?'Synthetic example':'Local comparison')+' · '+data.build+
+                    ' · Model A '+fmt(data.a)+' bp · Model B '+fmt(data.b)+' bp · '+(data.scopes.length-1)+(data.scopes.length===2?' chromosome':' chromosomes');
+                draw();output.hidden=false;
+            });
+        }
+        function save(cells) {
+            if (!data||job) return;
+            work('Preparing agreement export…',async task=>{
+                const blob=await exportStateAgreement(data,cells,task);
+                task.throwIfAborted();
+                const href=URL.createObjectURL(blob),anchor=link('Download',href);
+                anchor.download='chromhmm-'+data.source+'-'+(cells?'counts':'agreement')+'.tsv';anchor.click();
+                setTimeout(()=>URL.revokeObjectURL(href),30000);
+            });
+        }
+        summary.onclick=()=>save(false);pairs.onclick=()=>save(true);
+        run.onclick=()=>{if (job) {reset();status.textContent='Comparison cancelled.';} else compare(false);};
+        demo.onclick=()=>compare(true);chrom.onchange=subset.onchange=draw;
+        for (const input of [first,second,peaks,assembly]) input.onchange=reset;
+        a.oninput=b.oninput=reset;
+        clear.onclick=()=>{reset();for (const input of [first,second,peaks,a,b,assembly]) input.value='';status.textContent='Comparison cleared.';};
+        signal.addEventListener('abort',reset,{once:true});
+    }
+
     function renderSegmentation(host) {
         const card=el('article',null,'chip-card chip-local-states');
         const text=value=>el('p',value,'chip-note');
@@ -802,7 +1127,7 @@
         pager.append(prev,next,tally);
         output.append(summary,region,chart,
             text('The table and TSV include complete segments that overlap the window. Each bin takes the state with the highest posterior probability. Mean posterior averages that probability over the segment.'),
-            downloads,grid,pager);
+            downloads,grid,pager,link('Compare state maps from BED files','#state-agreement'));
         card.append(el('h3','Segment a chromosome'),
             text('Fit a local model from binary tables or apply an existing ChromHMM model to matched marks. Files stay on this device.' + (standalone ? '' : ' The displayed experiment and reference tracks are independent of this calculation.')),
             modes,panel,fitHint,fitSettings,peakPanel,actions,help,message,training,output);
@@ -1174,6 +1499,7 @@
             const body = el('div');
             sections[key] = body;
             if (key === 'chromhmm') renderSegmentation(body);
+            if (key === 'state-agreement') renderStateAgreement(body);
             section.append(heading, body);
             observed.push(section);
             content.append(section);
@@ -1293,7 +1619,7 @@
     }
 
     const standalone = !ids.length && (url.searchParams.get('analysis') === 'local' ||
-        (!url.search && url.hash === '#chromhmm'));
+        (!url.search && ['#chromhmm','#state-agreement'].includes(url.hash)));
     let shortcut;
     if (standalone) {
         document.title = 'Local ChromHMM segmentation | MultiSAID';
@@ -1301,16 +1627,17 @@
         const hero = el('header', null, 'mi-hero');
         const inner = el('div', null, 'mi-inner'), intro = el('div');
         intro.append(el('div', 'Histone ChIP/CUT', 'mi-eyebrow'), el('h1', 'Local analysis'),
-            el('p', 'Identify chromatin states along a chromosome. Train on binary tables or use an existing model with peaks or binary data. All calculations stay in this tab.', 'mi-subtitle'));
+            el('p', 'Identify chromatin states along a chromosome. Train a model, segment chromosomes or compare two state maps. All calculations stay in this tab.', 'mi-subtitle'));
         inner.append(intro);
         hero.append(inner);
         const content = el('div', null, 'mi-content');
         const nav = el('nav', null, 'chip-local-links');
         nav.setAttribute('aria-label', 'Histone tools');
         nav.append(link('← Sample Browser', backUrl()));
+        nav.append(link('Segment chromosomes','#chromhmm'),link('Compare state maps','#state-agreement'));
         placeOverlap(nav);
         content.append(nav);
-        appendPanels(content, sectionsInfo.filter(([key]) => key === 'chromhmm'));
+        appendPanels(content, sectionsInfo.filter(([key]) => key === 'chromhmm' || key === 'state-agreement'));
         root.replaceChildren(hero, content);
         document.querySelector('#inventory-find-dataset')?.addEventListener('click', () => {
             location.assign(backUrl() + '#catalog-search');

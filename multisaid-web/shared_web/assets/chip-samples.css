@@ -133,3 +133,22 @@
 .chip-training th { background:#f4f7f8; color:#274c63; }
 .chip-training thead th { position:sticky; top:0; z-index:1; }
 .chip-training tbody th { position:sticky; left:0; }
+
+.chip-agreement .agreement-totals { display:grid; grid-template-columns:repeat(auto-fit,minmax(min(160px,100%),1fr)); gap:14px; padding:14px 16px; margin:16px 0; background:#f7fafb; color:#435260; font-size:14px; }
+.chip-agreement .agreement-totals span { display:block; color:#274c63; font-size:22px; margin:2px 0; }
+.chip-agreement .chip-table-wrap { max-width:100%; max-height:410px; overflow:auto; margin:14px 0; }
+.chip-agreement table { border-collapse:separate; border-spacing:1px; width:100%; color:#26333e; }
+.chip-agreement :is(table,.agreement-totals) { font-variant-numeric:tabular-nums; }
+.chip-agreement :is(td,th) { text-align:center; font-weight:300; font-size:14px; padding:8px 10px; white-space:nowrap; }
+.chip-agreement th,.chip-agreement td:last-child,.chip-agreement tbody tr:last-child td { background:#f4f7f8; color:#274c63; }
+.chip-agreement th { position:sticky; z-index:1; max-width:130px; overflow-wrap:anywhere; white-space:normal; }
+.chip-agreement thead th { top:0; }
+.chip-agreement tbody th { left:0; }
+.chip-agreement small { display:block; font-size:13px; }
+.chip-agreement .chip-note { overflow-wrap:anywhere; }
+@media (max-width:600px) {
+    .chip-agreement .agreement-totals { grid-template-columns:1fr; }
+    .chip-agreement .agreement-totals div { display:flex; align-items:center; justify-content:space-between; flex-wrap:wrap; gap:4px 8px; }
+    .chip-agreement .agreement-totals span { font-size:17px; }
+    .chip-agreement :is(td,th) { padding:6px; }
+}
