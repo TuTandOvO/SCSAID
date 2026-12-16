@@ -349,3 +349,25 @@ for the pinned reference. Run `node tools/check_joint_states.cjs "$STAGED_ROOT"`
 to compare the six segmentations against native MakeSegmentation using the
 exported shared model. This checks decoding under the fitted parameters.
 Initialization and training can differ from native LearnModel.
+
+### Fit a joint model directly from peak files
+
+Open [Joint fitting from peak files](https://skin-multisaid.com/assays/chromatin/?analysis=local&fit=joint-peaks#chromhmm)
+or select **Fit from peak files** and **Add sample**. Enter a unique name for
+each sample. Use one assembly, bin width and chromosome sizes file for all samples.
+Name the marks in the first sample and supply one BED or narrowPeak per mark for
+every sample. Plain and gzip files can be mixed. Verify each file assignment and
+use comparable peak calls. The example uses three simulated samples.
+
+Each complete bin is marked present if it overlaps a peak by at least one base.
+The last partial bin of each chromosome is omitted. A missing file stops the fit.
+Only confirm absence on a chromosome when the mark was measured and produced no
+peaks there. If a measurement is missing, switch to binary tables with code 2.
+Each supplied file must have a peak overlapping a complete bin on at least one
+chromosome. All samples together must fit the same limits as the binary input.
+For example, three samples with 19 chromosomes each use 57 of 64 tables.
+
+Run `JOINT_PEAKS=1 node tools/check_joint_states.cjs "$STAGED_ROOT"` to check
+interval overlaps, per-sample exports and all six native segmentations. The test
+refits the exported tables in reverse order and requires identical model output.
+Omit the staging path to check the public example. Only synthetic data are used.

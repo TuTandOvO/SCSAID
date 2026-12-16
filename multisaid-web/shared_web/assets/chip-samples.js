@@ -618,7 +618,7 @@
     }
 
     // Read each mark once. Keep chromosome boundaries separate throughout binning and fitting.
-    async function peakTrainingTables({sample,sizes,names,files,allowAbsent},width,n,iterations,task,report) {
+    async function peakTrainingTables({sample,sizes,names,files,allowAbsent},width,n,iterations,task,report,sampleCount=1) {
         task.throwIfAborted();
         if (!stateIdentifier.test(sample)) throw Error('Enter a sample name without spaces.');
         if (!sizes?.size||sizes.size>65536) throw Error('Choose a chromosome sizes file up to 64 KiB.');
@@ -639,9 +639,10 @@
             if (chromosomes.has(chrom)) throw Error('Duplicate chromosome in sizes file. Check '+chrom+'.');
             const count=Math.floor(size/width);
             total+=count;
-            if (chromosomes.size>=64||count>stateLimit({n})||total>16000000||total*stride>128*1024**2||
-                total*n*n*(iterations+1)>6000000000)
-                throw Error('Training limit exceeded. Use fewer chromosomes, states or iterations, or larger bins.');
+            const bins=total*sampleCount;
+            if ((chromosomes.size+1)*sampleCount>64||count>stateLimit({n})||bins>16000000||bins*stride>128*1024**2||
+                bins*n*n*(iterations+1)>6000000000)
+                throw Error('Training limit exceeded. Use at most 64 sample and chromosome combinations. Try larger bins, fewer states or fewer iterations.');
             chromosomes.set(chrom,{size,count,remainder:size%width,summary:[]});
         }
         if (!total) throw Error('No chromosomes in the sizes file.');
@@ -693,6 +694,49 @@
             delete entry.rows;
         }
         return chromosomes;
+    }
+
+    // All samples share one chromosome axis and mark order. Keep each BED in its assigned slot.
+    async function preparePeakSamples({samples,names,sizes,allowAbsent},width,n,iterations,task,report) {
+        task.throwIfAborted();
+        if (!samples.length||samples.length>64) throw Error('Use 1–64 samples.');
+        const ids=new Set();
+        for (const [i,{sample,files}] of samples.entries()) {
+            if (!stateIdentifier.test(sample)||ids.has(sample))
+                throw Error('Enter a unique sample name without spaces for sample '+(i+1)+'.');
+            ids.add(sample);
+            if (files.length!==names.length||files.some(f=>!f))
+                throw Error(sample+' needs one peak file for each mark.');
+        }
+        // A chromosome name alone is ambiguous in a joint model. Group by sample first.
+        const generated=new Map();
+        for (const {sample,files} of samples) {
+            task.throwIfAborted();
+            try {
+                const entries=await peakTrainingTables({sample,sizes,names,files,allowAbsent},width,n,iterations,
+                    task,name=>report(sample+' · '+name),samples.length);
+                generated.set(sample,entries);
+            } catch (error) {
+                task.throwIfAborted();
+                throw Error(sample+' · '+error.message);
+            }
+        }
+        return generated;
+    }
+
+    function jointPeakExample() {
+        const samples=['SampleA','SampleB','SampleC'].map((sample,i)=>{
+            const files=[0,1].map(k=>{
+                const rows=[];
+                for (const [j,chrom] of ['chrExample','chrSecond'].entries()) {
+                    const offset=200*(i*12+j*23+k*8);
+                    rows.push([chrom,offset+1,offset+3975],[chrom,25750+offset,28200+offset]);
+                }
+                return new Blob([rows.map(row=>row.join('\t')).join('\n')+'\n']);
+            });
+            return {sample,files};
+        });
+        return {samples,names:['MarkA','MarkB'],sizes:new Blob(['chrExample\t48015\nchrSecond\t48000\n'])};
     }
 
     // Each sample/chromosome is an independent sequence with shared model parameters.
@@ -1248,20 +1292,62 @@
         const absenceField=choice(absence,'I confirm that marks with no peaks in complete bins on a chromosome can be treated as absent there');
         absenceField.className='chip-state-confirm';
         fitPeaks.hidden=sizeField.hidden=true;
+        const additional=el('div'),sampleActions=controls(),addSample=button('Add sample'),removeSample=button('Remove last sample');
+        const sampleHint=text('Add samples to fit one model across the same marks. Use comparable peak calls and the same assembly for every sample.');
+        const groups=[];
+        sampleActions.append(addSample,removeSample);
+        function syncSamples() {
+            sampleField.firstChild.textContent=groups.length?'Sample 1':'Sample';
+            removeSample.hidden=!groups.length;
+            addSample.disabled=groups.length>=63;
+            const marks=Array.from(markRows.querySelectorAll('input[type=text]'),e=>e.value.trim());
+            for (const {index,grid} of groups) {
+                while (grid.childElementCount>marks.length) grid.lastElementChild.remove();
+                marks.forEach((mark,i)=>{
+                    let item=grid.children[i];
+                    if (!item) {
+                        const file=box('file');
+                        file.accept=markRows.querySelector('input[type=file]').accept;
+                        file.onchange=resetPeaks;
+                        item=field('Peak file',file);
+                        grid.append(item);
+                    }
+                    item.firstChild.textContent='Sample '+index+' · '+(mark||'Mark '+(i+1));
+                });
+            }
+        }
+        function appendSample() {
+            const index=groups.length+2,input=box('text'),block=el('div',null,'chip-joint');
+            const grid=controls();
+            grid.classList.add('chip-state-inputs');
+            input.placeholder='e.g. Sample'+index;
+            input.oninput=resetPeaks;
+            block.append(field('Sample '+index,input),grid);
+            groups.push({index,input,block,grid});
+            additional.append(block);
+            syncSamples();
+        }
+        addSample.onclick=()=>{resetPeaks();appendSample();};
+        removeSample.onclick=()=>{
+            resetPeaks();groups.pop().block.remove();syncSamples();
+            if (!groups.length) addSample.focus({preventScroll:true});
+        };
         markActions.append(addMark,removeMark);
         fitPeaks.append(text('Choose a tab-separated sizes file with one chromosome and its length in bp per line, without a header. Include every chromosome in the peak files.'),
-            text('Name each mark and choose its BED or narrowPeak file from the same sample and assembly. Gzip is supported. Only complete bins are used.'),
-            markRows,markActions,absenceField);
+            text('Name each mark and choose its BED or narrowPeak file for the first sample. Gzip is supported. Only complete bins are used.'),
+            markRows,markActions,sampleHint,additional,sampleActions,absenceField);
         function updateMarks() {
             addMark.disabled=markRows.childElementCount>=24;
             removeMark.disabled=markRows.childElementCount<=1;
+            syncSamples();
         }
         function appendMark() {
             const row=controls(),name=box('text'),file=box('file'),i=markRows.childElementCount+1;
             row.classList.add('chip-state-inputs');
             name.placeholder=i===1?'e.g. H3K4me2':i===2?'e.g. H3K4me3':'Mark name';
             file.accept='.bed,.narrowPeak,.broadPeak,.gz,.tsv,.txt';
-            name.oninput=file.onchange=resetPeaks;
+            file.onchange=resetPeaks;
+            name.oninput=()=>{resetPeaks();syncSamples();};
             row.append(field('Mark '+i,name),field('Peak file '+i,file));
             markRows.append(row);updateMarks();
         }
@@ -1270,14 +1356,18 @@
         removeMark.onclick=()=>{resetPeaks();markRows.lastElementChild.remove();updateMarks();};
         sizes.onchange=resetPeaks;absence.onchange=reset;
         function trainingPeaks(example) {
+            if (example&&groups.length) return jointPeakExample();
             if (example) return {
-                sample:'Demo',names:['MarkA','MarkB'],sizes:new Blob(['chrExample\t48015\nchrSecond\t48000\n']),
-                files:[new Blob(['chrExample\t2000\t6000\nchrExample\t20000\t24000\nchrSecond\t0\t1801\n']),
-                    new Blob(['chrExample\t4000\t8000\nchrExample\t20000\t22000\nchrSecond\t1600\t8000\n'])]
+                names:['MarkA','MarkB'],sizes:new Blob(['chrExample\t48015\nchrSecond\t48000\n']),
+                samples:[{sample:'Demo',files:[new Blob(['chrExample\t2000\t6000\nchrExample\t20000\t24000\nchrSecond\t0\t1801\n']),
+                    new Blob(['chrExample\t4000\t8000\nchrExample\t20000\t22000\nchrSecond\t1600\t8000\n'])]}]
             };
-            return {sample:specimen.value.trim(),sizes:sizes.files[0],allowAbsent:absence.checked,
+            const files=block=>Array.from(block.querySelectorAll('input[type=file]'),e=>e.files[0]);
+            return {sizes:sizes.files[0],allowAbsent:absence.checked,
                 names:Array.from(markRows.querySelectorAll('input[type=text]'),e=>e.value.trim()),
-                files:Array.from(markRows.querySelectorAll('input[type=file]'),e=>e.files[0])};
+                samples:[{sample:specimen.value.trim(),files:files(markRows)},
+                    ...groups.map(({input,grid})=>({sample:input.value.trim(),files:files(grid)}))]};
+
         }
         const stateCount=box('number'),iterations=box('number');
         stateCount.min='2';stateCount.max='12';stateCount.value='3';
@@ -1364,7 +1454,7 @@
         samples.append(extra);
         help.append(el('summary','Input format and assumptions'),
             text('Choose Fit from peak files to build chromosome tables from BED intervals. Each complete bin with at least one overlapping base is marked present. Switch chromosomes to export each table. For existing tables, choose Fit from binary tables. For single-sample fits use a single assembly and bin size. Each chromosome starts at zero.'),
-            text('Choose Fit samples jointly for a shared state definition. Supply one binary table per sample and chromosome, up to 64 tables in total. Use distinct sample names in the first column of line 1. Switch the displayed chromosome to export each example table. You can also export these tables from individual peak fits. Verify the assembly and bin width yourself.'),
+            text('Choose Fit samples jointly for a shared state definition. Supply one binary table per sample and chromosome, up to 64 tables in total. Use distinct sample names in the first column of line 1. Switch the displayed chromosome to export each example table. For BED input choose Fit from peak files, then Add sample. Name the marks once and supply one file per mark for each sample. Check specimen identities before fitting. The joint peak example uses three samples regardless of the number of rows. Verify the assembly and bin width yourself.'),
             text('The fit uses the available marks in each bin. Missing values do not count as absence. State comparisons exclude bins with any missing mark. Joint examples use three simulated samples with two chromosomes of 240 bins each.'),
             text('Fitting supports 2–12 states, 1–24 marks and up to 64 chromosomes or 128 MiB combined. Start with fewer states for sparse data. The model starts from frequent patterns and stops when the log likelihood gain per bin falls below 0.0000001 or the iteration limit is reached. A fit may be locally optimal. Check results across model sizes before interpreting states.'),
             text('Choose an uncompressed model_N.txt from ChromHMM LearnModel. For binary input, add one uncompressed chromosome_binary.txt. The first data header gives the sample and chromosome. The second lists marks in model order. Each tab-separated row is one bin starting at the first base of the chromosome.'),
@@ -1578,7 +1668,7 @@
                 pair=compared;
                 renderPair(bins.chrom);
             }
-            showResult(result,bins,model,bin,build,source,fitted.generated?.get(bins.chrom));
+            showResult(result,bins,model,bin,build,source,fitted.generated?.get(bins.sample).get(bins.chrom));
         }
         other.onchange=selectedChrom.onchange=async()=>{
             request?.abort();
@@ -1615,22 +1705,24 @@
             if (!build||!Number.isInteger(bin)||bin<1||bin>1000000) {
                 message.textContent='Choose the assembly and a bin size from 1 to 1,000,000 bp.';return;
             }
-            let files,generated;
+            let files,generated,shared=joint.checked;
             const active=(request=new AbortController()).signal;
             const finish=window.MultiSAIDLoading?.start('Fitting chromatin states…',{signal:active});
             try {
                 segment.textContent='Cancel training';
                 if (peakFit.checked) {
                     message.textContent='Checking peak files…';
-                    generated=await peakTrainingTables(trainingPeaks(example),bin,stateCount.valueAsNumber,iterations.valueAsNumber,active,
+                    const input=trainingPeaks(example);
+                    shared=input.samples.length>1;
+                    generated=await preparePeakSamples(input,bin,stateCount.valueAsNumber,iterations.valueAsNumber,active,
                         name=>{message.textContent='Binning peaks for '+name+'…';});
-                    files=Array.from(generated.values(),entry=>entry.table);
+                    files=Array.from(generated.values()).flatMap(entries=>Array.from(entries.values(),entry=>entry.table));
                 } else if (example) {
                     files=(joint.checked?jointExample():[stateExample().observations,secondExample()]).map(text=>new Blob([text]));
                 } else files=Array.from(observationFile.files);
                 message.textContent='Checking chromosome tables…';
                 const fit=await fitStateModel(files,stateCount.valueAsNumber,iterations.valueAsNumber,bin,active,wait,
-                    (step,max)=>{message.textContent='Fitting model · '+step+' of '+max+' updates';},joint.checked);
+                    (step,max)=>{message.textContent='Fitting model · '+step+' of '+max+' updates';},shared);
                 active.throwIfAborted();
                 fitted={...fit,generated,bin,build,source:example?'synthetic':'local'};
                 segment.textContent='Fit and segment';
@@ -1656,7 +1748,8 @@
             modelField.hidden=isFit();
             fitHint.hidden=fitSettings.hidden=!isFit();
             absence.checked=false;
-            fitHint.textContent=joint.checked?jointHint:singleHint;
+            fitHint.textContent=joint.checked?jointHint:peakFit.checked?
+                'Each sample and chromosome starts a separate sequence. A joint fit shares state definitions across samples. Verify the assembly and bin width before comparing results.':singleHint;
             if (observationFile.multiple!==multi()) {
                 observationFile.value='';observationFile.multiple=multi();
             }
@@ -1744,12 +1837,15 @@
         clear.onclick=()=>{
             reset();
             for (const e of [modelFile,observationFile,width,assembly,specimen,chromosome,length,sizes]) e.value='';
+            groups.length=0;additional.replaceChildren();
             markRows.replaceChildren();appendMark();appendMark();
             stateCount.value='3';iterations.value='20';
             showMarks();
             message.textContent='Files and results cleared.';
         };
-        if (standalone&&url.searchParams.get('fit')==='joint') {
+        if (standalone&&url.searchParams.get('fit')==='joint-peaks') {
+            binary.checked=false;peakFit.checked=true;appendSample();showMarks();
+        } else if (standalone&&url.searchParams.get('fit')==='joint') {
             binary.checked=false;joint.checked=true;showMarks();
         }
         signal.addEventListener('abort',()=>{mapping?.abort();reset();},{once:true});

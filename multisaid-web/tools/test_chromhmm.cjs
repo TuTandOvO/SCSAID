@@ -235,3 +235,38 @@ test('joint counts exclude incomplete observations, keep zeros, respect orientat
     assert.equal(x.totals.measured,0);
     assert.equal(x.totals.omitted,2);
 });
+
+const {preparePeakSamples,jointPeakExample}=Function(source+';return {preparePeakSamples,jointPeakExample};')();
+test('joint peak binning preserves sample identity, fractions and ordering',async()=>{
+    const input=jointPeakExample();
+    const generated=await preparePeakSamples(input,200,3,5,signal,()=>{});
+    const tables=[];
+    for(const [sample,entries] of generated) {
+        const single=await peakTrainingTables({...input,...input.samples.find(s=>s.sample===sample)},200,3,5,signal,()=>{});
+        for(const [chrom,entry] of entries){
+            tables.push(entry.table);
+            assert.deepEqual(entry.summary,single.get(chrom).summary);
+            assert.equal(await entry.table.text(),await single.get(chrom).table.text());
+            assert.equal(entry.remainder,chrom==='chrExample'?15:0);
+        }
+    }
+    const fit=await sharedFit(tables,3,5),again=await sharedFit(tables.reverse(),3,5);
+    assert.equal(fit.size,1440);
+    assert.equal(stateModelText(fit.model,fit.trace),stateModelText(again.model,again.trace));
+});
+test('joint peak validation checks pooled limits and never infers missing marks',async()=>{
+    const input=jointPeakExample();
+    const prepare=options=>preparePeakSamples({...input,...options},200,3,5,signal,()=>{});
+    const [a,b]=input.samples;
+    for(const [options,re] of [
+        [{samples:[a,a]},/unique sample/],
+        [{samples:[a,{...b,files:[b.files[0],undefined]}]},/SampleB needs/],
+        [{samples:[a,{...b,files:[blob('chrExample\t0\t5'),b.files[1]]}]},/SampleB .*MarkA .*chrSecond/],
+        [{sizes:blob('chr1\t400000000\nchr2\t400000000\nchr3\t400000000')},/limit exceeded/],
+        [{sizes:blob(Array.from({length:22},(_,i)=>'chr'+i+'\t500').join('\n'))},/limit exceeded/],
+    ])await assert.rejects(prepare(options),re);
+    const ac=new AbortController();
+    await assert.rejects(preparePeakSamples(input,200,3,5,ac.signal,name=>{
+        if(name.startsWith('SampleB'))ac.abort();
+    }),{name:'AbortError'});
+});
