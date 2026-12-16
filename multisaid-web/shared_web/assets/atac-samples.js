@@ -1844,20 +1844,121 @@ write_motif_input <- function(counts, matches, background, path) {
         return scores;
     }
 
+    function bigWigRegion(limit,reset) {
+        const box=node('div',null,'fp-track');
+        const fields=node('div',null,'atac-controls fp-region');
+        const assembly=node('select'),chrom=node('input'),start=node('input'),end=node('input');
+        assembly.add(new Option('Choose assembly',''));
+        for (const name of ['GRCh38','GRCm38','GRCm39','Synthetic']) assembly.add(new Option(name,name));
+        chrom.placeholder='chr1';chrom.maxLength=80;
+        for (const input of [start,end]) {input.inputMode='numeric';input.maxLength=10;}
+        for (const [title,input] of [['Assembly',assembly],['Chromosome',chrom],['Start (0-based)',start],['End (exclusive)',end]]) {
+            const label=node('label',title);
+            input.oninput=reset;
+            label.append(input);fields.append(label);
+        }
+        box.append(fields,node('p','Select 51 to '+limit.toLocaleString('en-US')+' bases. We read 30 extra bases on each side. Use bias-corrected BigWigs with complete coverage. Confirm the assembly from your source.','atac-note'));
+        box.hidden=true;
+        const region=()=>{
+            const a=Number(start.value),b=Number(end.value);
+            if (!assembly.value) throw Error('Choose the assembly used to create the track.');
+            if (!/^[A-Za-z0-9][A-Za-z0-9_.-]{0,79}$/.test(chrom.value.trim()))
+                throw Error('Enter a chromosome name as recorded in the BigWig.');
+            if (![start,end].every(el=>/^\d{1,10}$/.test(el.value))||a<30||b-a<51||b-a>limit||b>2147483617)
+                throw Error('Use whole coordinates with start ≥ 30 and a length of 51 to '+limit.toLocaleString('en-US')+' bases.');
+            return {assembly:assembly.value,chrom:chrom.value.trim(),start:a,end:b};
+        };
+        return {box,region,clear:()=>{assembly.value=chrom.value=start.value=end.value='';}};
+    }
+
+    async function readCorrectedTrack(file,region,active) {
+        if (!window.readATACSignal) throw Error('The BigWig reader did not load. Reload the page and try again.');
+        try {
+            const result=await window.readATACSignal(file,region,active);
+            active.throwIfAborted();
+            return {...region,...result};
+        } catch (error) {
+            active.throwIfAborted();
+            throw Error('Cannot read corrected track. '+error.message);
+        }
+    }
+
+    function cohortTracks(reset) {
+        const box=node('div',null,'fp-track'),arms=node('div',null,'atac-controls fp-arms');
+        const region=bigWigRegion(2000,reset);
+        const selected=node('p',null,'atac-note');
+        const inputs=['A','B'].map(letter=>{
+            const name=node('input'),files=node('input');
+            name.value='Group-'+letter;name.maxLength=64;name.oninput=reset;
+            files.type='file';files.multiple=true;files.accept='.bw,.bigwig';
+            files.onchange=()=>{
+                reset();
+                selected.textContent=inputs.filter(arm=>arm.files.files.length).map(arm=>
+                    'Group '+arm.letter+' · '+Array.from(arm.files.files,f=>f.name.replace(/\.(bw|bigwig)$/i,'')).join(', ')).join(' / ');
+            };
+            for (const [label,control] of [['Group '+letter+' name',name],['Group '+letter+' BigWigs',files]]) {
+                const field=node('label',label);field.append(control);arms.append(field);
+            }
+            return {name,files,letter};
+        });
+        box.append(node('p','Choose one corrected BigWig per independent donor, at least two per group. Each filename without its extension becomes the donor ID in exports. Use unique pseudonyms and comparable processing.','atac-note'),arms,selected,region.box);
+        box.hidden=true;region.box.hidden=false;
+        async function read(signal,progress) {
+            const groups=inputs.map(i=>i.name.value.trim()),donors=[],ids=new Set();
+            const valid=/^[a-zA-Z0-9][a-zA-Z0-9_.-]{0,63}$/;
+            if (!groups.every(g=>valid.test(g))||groups[0].toLowerCase()===groups[1].toLowerCase())
+                throw Error('Use two distinct group names of 1–64 letters, numbers, dots, hyphens or underscores. Start with a letter or number.');
+            for(const [idx,arm] of inputs.entries()) {
+                if (arm.files.files.length<2) throw Error('Select at least two independent donor tracks for each group.');
+                for(const file of arm.files.files) {
+                    const id=file.name.replace(/\.(bw|bigwig)$/i,'');
+                    if (!valid.test(id)||id===file.name) throw Error('Use .bw or .bigWig files named with 1–64 letters, numbers, dots, hyphens or underscores. Start with a letter or number.');
+                    if (ids.has(id.toLowerCase())) throw Error('Each donor ID must be unique across both groups.');
+                    ids.add(id.toLowerCase());
+                    donors.push({id,group:groups[idx],file});
+                    if (donors.length>64) throw Error('Use up to 64 donors in total.');
+                }
+            }
+            // Match TSV ordering so that the same seed yields the same assignments.
+            donors.sort((a,b)=>a.id<b.id?-1:1);
+            const span=region.region();
+            const prepared=[];
+            for (const {id,group,file} of donors) {
+                signal.throwIfAborted();
+                progress(prepared.length,donors.length);
+                let item;
+                try {item=await readCorrectedTrack(file,span,signal);}
+                catch(error) {signal.throwIfAborted();throw Error(id+' · '+error.message);}
+                if (prepared.length&&prepared[0].length!==item.length)
+                    throw Error('Chromosome lengths differ across the selected donor tracks. Check the assembly.');
+                prepared.push({id,group,...item});
+            }
+            return {groups:groups.sort(),donors:prepared};
+        }
+        function clear() {
+            for (const {name,files,letter} of inputs) {name.value='Group-'+letter;files.value='';}
+            selected.textContent='';region.clear();
+        }
+        return {box,read,clear};
+    }
+
     function footprintCalculator(host) {
         const card=node('article',null,'atac-card atac-cicero atac-motif-local atac-footprints');
         const note=s=>node('p',s,'atac-note');
         const controls=()=>node('div',null,'atac-controls');
         const button=text=>{const b=node('button',text);b.type='button';return b;};
         const source=controls(), help=node('details'), message=status('');
-        const file=node('input');file.type='file';file.accept='.tsv,.txt';
-        const label=node('label','Corrected signal TSV');label.append(file);
+        const file=node('input');file.type='file';file.accept='.tsv,.txt,.bw,.bigwig';
+        const bw=bigWigRegion(20000,reset);
+        const bigwig=()=>/\.(bw|bigwig)$/i.test(file.files[0]?.name||'');
+        const label=node('label','Corrected signal TSV or BigWig');label.append(file);
         const run=button('Score region'),demo=button('Try synthetic example'),clear=button('Clear');
         const example=button('Download example TSV'), templates=controls();
-        source.append(label,run,demo,clear);
+        source.append(label,bw.box,run,demo,clear);
         templates.append(example);
         help.append(node('summary','Input format and scoring'),
-            note('Use one row per base with tab-separated columns assembly, chrom, position0 and corrected. Supply a single contiguous interval with 30 extra bases on each side. Include measured zeros. Leave out regions with unknown coverage.'),
+            note('For a .bw or .bigWig file, enter only the interval you want to score. Both flanks must also be present. Use the corrected signal from ATACorrect, before footprint scoring. The file format cannot establish whether bias correction was applied.'),
+            note('For TSV input, use one row per base with tab-separated columns assembly, chrom, position0 and corrected. Supply a single contiguous interval with 30 extra bases on each side. Include measured zeros. Leave out regions with unknown coverage.'),
             note('Use GRCh38, GRCm38, GRCm39 or Synthetic. Positions start at zero. Include 111 to 20,060 rows in a plain text file up to 4 MiB.'),
             note('Scores follow TOBIAS 0.17.5 ScoreBigwig with default footprint widths of 20–50 bp, flanks of 10–30 bp and no region extension. Fewer windows cover the ends. A score of zero can reflect a boundary.'),
             link('TOBIAS scoring documentation','https://github.com/loosolab/TOBIAS/wiki/ScoreBigwig'),templates);
@@ -1922,21 +2023,22 @@ write_motif_input <- function(counts, matches, background, path) {
         const yieldFrame=()=>new Promise(resolve=>setTimeout(resolve,0));
         async function calculate(synthetic) {
             reset();
-            if (!synthetic && !file.files[0]) {message.textContent='Choose a corrected signal TSV first.';return;}
+            if (!synthetic && !file.files[0]) {message.textContent='Choose a corrected signal TSV or BigWig first.';return;}
             task=new AbortController();
             const active=task.signal;
             const finish=window.MultiSAIDLoading?.start('Scoring the ATAC region…',{signal:active});
             try {
                 message.textContent='Scoring the region…';
                 const input=file.files[0];
-                if (!synthetic && input.size>4194304) throw Error('Use a file up to 4 MiB.');
-                const text=synthetic?footprintExample():await input.text();
+                const track=!synthetic&&bigwig();
+                if (!synthetic && !track && input.size>4194304) throw Error('Use a TSV up to 4 MiB.');
+                const item=track?await readCorrectedTrack(input,bw.region(),active):
+                    parseFootprint(synthetic?footprintExample():await input.text());
                 active.throwIfAborted();
-                const item=parseFootprint(text);
                 const scores=await scoreFootprint(item.values,active,yieldFrame);
                 active.throwIfAborted();
                 const peak=scores.indexOf(Math.max(...scores));
-                const origin=synthetic?'Example':'Local file';
+                const origin=synthetic?'Example':track?'Local BigWig':'Local file';
                 const span=Math.max(...item.values.subarray(30,-30).map(Math.abs));
                 data={...item,scores,peak,span,origin};
                 const last=item.start+scores.length-1;
@@ -1964,10 +2066,10 @@ write_motif_input <- function(counts, matches, background, path) {
             } finally {finish?.();}
         };
         example.onclick=()=>download('synthetic-corrected.tsv',footprintExample());
-        demo.onclick=()=>calculate(true);
+        demo.onclick=()=>{file.value='';bw.box.hidden=true;calculate(true);};
         run.onclick=()=>calculate(false);
-        file.onchange=reset;
-        clear.onclick=()=>{reset();file.value='';message.textContent='Signal and results cleared.';};
+        file.onchange=()=>{reset();bw.box.hidden=!bigwig();};
+        clear.onclick=()=>{reset();file.value='';bw.clear();bw.box.hidden=true;message.textContent='Signal and results cleared.';};
         signal.addEventListener('abort',reset,{once:true});
     }
 
@@ -2117,8 +2219,8 @@ write_motif_input <- function(counts, matches, background, path) {
         return {...cohort,sizes,means,difference,p,adjusted,peak,exact,draws};
     }
 
-    async function differentialScores(text,active,pause,progress) {
-        const cohort=parseCohort(text);
+    async function differentialScores(input,active,pause,progress) {
+        const cohort=typeof input==='string'?parseCohort(input):input;
         for (const [i,d] of cohort.donors.entries()) {
             active.throwIfAborted();
             progress('Scoring donors',i,cohort.donors.length);
@@ -2138,7 +2240,16 @@ write_motif_input <- function(counts, matches, background, path) {
         const label=node('label','Donor signals TSV');label.append(file);
         const run=button('Compare groups'),demo=button('Try synthetic cohort'),clear=button('Clear cohort');
         const example=button('Download cohort template');
-        source.append(label,run,demo,clear);
+        const format=node('select'),choice=node('label','Input format'),tracks=cohortTracks(reset);
+        format.add(new Option('One TSV for all donors','tsv'));
+        format.add(new Option('BigWig per donor','bw'));
+        choice.append(format);
+        source.append(choice,label,tracks.box,run,demo,clear);
+        format.onchange=()=>{
+            reset();
+            tracks.box.hidden=format.value!=='bw';
+            label.hidden=!tracks.box.hidden;
+        };
         template.append(example);
         help.append(node('summary','Cohort format and test'),
             note('Start with the corrected signal used in Footprint Scores. Add donor and group as the first two columns. Use letters or digits for the first character of each ID. Dots, underscores and hyphens are also allowed after that. Use up to 64 characters.'),
@@ -2217,24 +2328,28 @@ write_motif_input <- function(counts, matches, background, path) {
         async function calculate(synthetic) {
             reset();
             const input=file.files[0];
-            if (!synthetic && !input) {message.textContent='Choose a donor signals TSV first.';return;}
+            const bw=!synthetic&&format.value==='bw';
+            if (!synthetic && !bw && !input) {message.textContent='Choose a donor signals TSV first.';return;}
             task=new AbortController();
             const active=task.signal;
             const finish=window.MultiSAIDLoading?.start('Comparing footprint scores…',{signal:active});
             try {
-                if (!synthetic && input.size>16*1024**2) throw Error('Use a file up to 16 MiB.');
+                if (!synthetic && !bw && input.size>16*1024**2) throw Error('Use a file up to 16 MiB.');
                 message.textContent='Reading donor profiles…';
                 await pause();active.throwIfAborted();
-                const text=synthetic?cohortExample():await input.text();
+                const cohort=synthetic?cohortExample():bw?await tracks.read(active,(i,n)=>{
+                    progress.hidden=false;progress.max=n;progress.value=i;
+                    message.textContent='Reading donor track '+(i+1)+' of '+n+'…';
+                }):await input.text();
                 active.throwIfAborted();
-                const data=await differentialScores(text,active,pause,(stage,i,n)=>{
+                const data=await differentialScores(cohort,active,pause,(stage,i,n)=>{
                     progress.hidden=false;progress.max=n;progress.value=i;
                     if (!i) message.textContent=stage+'…';
                 });
                 active.throwIfAborted();
                 const {donors,groups,sizes,draws,exact,adjusted,difference,peak}=data;
                 const {assembly,chrom,start}=donors[0];
-                const origin=synthetic?'Synthetic example':'Local file';
+                const origin=synthetic?'Synthetic example':bw?'Local BigWigs':'Local file';
                 result={...data,origin};
                 message.textContent=origin+' · '+assembly+' · '+chrom+' · '+groups.map((g,i)=>g+' (n = '+sizes[i]+')').join(' vs ')+
                     ' · '+number.format(draws)+(exact?' exact assignments':' random assignments')+' · '+
@@ -2284,7 +2399,7 @@ write_motif_input <- function(counts, matches, background, path) {
         demo.onclick=()=>calculate(true);
         run.onclick=()=>calculate(false);
         file.onchange=reset;
-        clear.onclick=()=>{reset();file.value='';message.textContent='Cohort and results cleared.';};
+        clear.onclick=()=>{reset();tracks.clear();file.value='';message.textContent='Cohort and results cleared.';};
         signal.addEventListener('abort',reset,{once:true});
     }
 

@@ -151,3 +151,57 @@ node tools/test_differential_footprints.cjs
 node tools/check_differential_footprints.cjs "$STAGED_ROOT"
 node tools/check_differential_footprints.cjs
 ```
+
+## Read local corrected BigWigs
+
+[Footprint Scores](https://skin-multisaid.com/assays/accessibility/?analysis=local#footprints)
+accepts a local .bw or .bigWig file containing the bias-corrected signal
+from ATACorrect. Choose the assembly and use the exact chromosome name.
+Enter the interval to score using a zero-based start and exclusive end.
+For example, start 6000 and end 6600 score 600 bases. The reader includes
+30 flanking bases at each end automatically. It reads only local file slices.
+The browser cannot confirm that the file was corrected or infer the assembly
+from the signal. Verify both against the original processing record.
+
+[Differential Footprints](https://skin-multisaid.com/assays/accessibility/?analysis=local#differential-footprints)
+accepts **BigWig per donor** under **Input format**. Select at least two
+independent donors in each group, up to 64 in total. Use a different file
+for each donor. The filename without the extension becomes the donor ID in
+the export, so use unique pseudonyms. Names must begin with a letter or
+digit and contain up to 64 letters, digits, dots, underscores or hyphens.
+The two-group design and permutation assumptions described above still apply.
+Group names determine the initial alphabetical order of the contrast.
+Use **Difference** to reverse it.
+
+Single-library intervals support 51 to 20,000 bases. Two-group intervals
+support 51 to 2,000. The reader requires full-resolution values throughout
+the interval and both flanks. Each position must be covered exactly once.
+Measured zeros are retained. Missing or nonfinite signal, overlapping
+records and inconsistent chromosome lengths across donors stop the analysis.
+A sparse track with omitted zero entries requires an independently verified
+complete signal before it can be scored here.
+
+### Build and verify
+
+From multisaid-web, rebuild the separate ATAC bundle with the existing
+locked track-reader dependencies. The ordinary build continues to target
+the Histone reader.
+
+```sh
+(cd chromatin/track-reader && pnpm install --frozen-lockfile && node build.mjs --atac)
+node tools/check_bigwig_footprints.cjs
+```
+
+Set FOOTPRINT_PYTHON, TOBIAS and CHROME_PATH as for the native synthetic
+checks. Install playwright-core for the browser checks. Pass a staged site
+directory to the test script to exercise a local build. With no argument
+it opens the public calculator and disconnects the network before analysis.
+
+The test uses four synthetic ATACorrect intervals and checks all 2,826 native
+ScoreBigwig values. A separate five-donor synthetic test reads bedGraph,
+variable-step and fixed-step records, including measured zeros. It verifies
+3,000 donor scores and 600 signed differences with raw and interval-adjusted
+P values in each direction. The test also covers a 20,000-base query across
+compressed blocks, missing coverage, cancellation and invalid files.
+These checks establish numerical compatibility on synthetic data. Study
+tracks still require the native input and scientific review described above.

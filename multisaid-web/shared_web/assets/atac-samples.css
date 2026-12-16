@@ -231,3 +231,22 @@
     .motif-pair .motif-comparison-row { padding-inline:0; font-size:14px; }
     .motif-comparison-row > div { gap:5px; grid-template-columns:5em minmax(0,1fr) 5.2em; }
 }
+
+.atac-footprints .fp-track { flex:1 0 100%; max-width:100%; min-width:0; }
+.atac-footprints .fp-track .atac-controls {
+    display:grid;
+    grid-template-columns:repeat(4,minmax(0,1fr));
+    margin:4px 0 10px;
+}
+.atac-footprints .fp-track .fp-arms { grid-template-columns:minmax(108px,1fr) minmax(0,2fr); }
+.atac-footprints .fp-track .atac-controls label { min-width:0; }
+.atac-footprints .fp-track .atac-controls :is(input,select) { min-width:0; width:100%; max-width:none; }
+@media(max-width:1000px) {
+    .atac-footprints .fp-track .fp-region { grid-template-columns:repeat(2,minmax(0,1fr)); }
+}
+@media(max-width:640px) {
+    .atac-footprints .fp-track .fp-arms { grid-template-columns:minmax(0,1fr); }
+}
+@media(max-width:480px) {
+    .atac-footprints .fp-track .fp-region { grid-template-columns:minmax(0,1fr); }
+}
