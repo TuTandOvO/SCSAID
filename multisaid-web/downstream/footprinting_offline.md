@@ -221,3 +221,48 @@ The test also covers a 20,000-base query across
 compressed blocks, missing coverage, cancellation and invalid files.
 These checks establish numerical compatibility on synthetic data. Study
 tracks still require the native input and scientific review described above.
+
+## Motif-centered profiles
+
+Open [Motif Footprints](https://skin-multisaid.com/assays/accessibility/?analysis=local#motif-footprints).
+Try the synthetic example, or choose a local corrected BigWig and a BED6
+of motif matches on the same assembly. Provide the chromosome, zero-based
+start, exclusive end, motif group, integer score from 0 to 1000 (or a dot)
+and strand (+ or -). The BED score has no weight in the calculation. Each
+motif group can use a given chromosome and center once. Use up to 2,000
+sites and 100 motif groups in a plain text BED up to 2 MiB.
+
+Choose 10–200 bp on each side. The anchor is the middle base or the
+5′ central base for an even length. The browser requests 110 extra bases
+on each side, scores in genomic order, trims the scoring context and
+reverses minus-strand arrays. Both the corrected signal and score then run
+from 5′ to 3′. The mean gives equal weight to each included site. The
+displayed difference subtracts the second profile from the first.
+Switch sites or use the heatmap and offset slider to inspect individual
+values. Export all profiles and site values as TSV.
+
+The default stops on missing coverage. If you opt into skipping incomplete
+sites, inspect the exclusion TSV for possible selection bias. A missing
+chromosome, malformed track or duplicated center still stops the run.
+Zeros count as measured signal. Nearby sites can share signal. These
+descriptive profiles do not establish binding or a difference between
+independent biological replicates.
+
+### Check against native TOBIAS
+
+Use the same environment as the BigWig tests. Pass the staged public root
+to the browser test for local verification, or omit it for the deployed page.
+
+```sh
+export MOTIF_FIXTURES="$(mktemp -d)"
+"$FOOTPRINT_PYTHON" -B tools/motif_footprint_fixture.py "$MOTIF_FIXTURES" "$TOBIAS"
+node tools/check_motif_footprints.cjs
+node tools/check_atac_local_browser.cjs
+```
+
+The first fixture scores two complete synthetic chromosomes independently
+of the browser. The test compares each exported position and both group
+means at three flank sizes. A second fixture runs ATACorrect and ScoreBigwig
+on synthetic paired reads. Eight strand-oriented windows check the whole
+path from native corrected signal to exported scores. Neither fixture
+contains study data.

@@ -26,6 +26,7 @@
             ['coaccessibility','Cicero Comparison','regulatory-element'],
             ['motif-deviations','chromVAR Deviations','differential-bars'],
             ['footprints','Footprint Scores','accessibility-track'],
+            ['motif-footprints','Motif Footprints','accessibility-track'],
             ['differential-footprints','Differential Footprints','differential-bars'],
             ['label-transfer','Cell Label Comparison','cell-signals']];
     const sectionGroups = downstream ? [
@@ -3343,6 +3344,324 @@ write_motif_input <- function(counts, matches, background, path) {
         reset();
     }
 
+    function parseMotifSites(text) {
+        const rows=[],names=new Set(),seen=new Set();
+        const id=/^[a-zA-Z0-9][a-zA-Z0-9_.:+-]{0,79}$/;
+        for (const [i,line] of text.split(/\r?\n/).entries()) {
+            if (!line.trim()||line.startsWith('#')) continue;
+            const fields=line.split('\t'),[chrom,a,b,motif,score,strand]=fields;
+            const start=Number(a),end=Number(b);
+            if (fields.length!==6||!id.test(chrom)||!id.test(motif)||![a,b].every(v=>/^\d{1,10}$/.test(v))||
+                start>=end||end>2147483647||!['+','-'].includes(strand)||
+                !(score==='.'||(/^\d{1,4}$/.test(score)&&Number(score)<=1000)))
+                throw Error('Invalid BED6 at line '+(i+1)+'. Check coordinates, motif, score and strand.');
+            const direction=strand==='+'?1:-1;
+            // Pick the 5′ central base for an even width, including on the minus strand.
+            const half=Math.floor((end-start-1)/2),anchor=direction===1?start+half:end-1-half;
+            const key=[chrom,anchor,motif].join('\t');
+            if (seen.has(key)) throw Error('Repeated center for '+motif+' at line '+(i+1)+'. Keep one strand per site.');
+            seen.add(key);names.add(motif);
+            rows.push({chrom,start,end,motif,strand,direction,anchor,line:i+1});
+            if (rows.length>2000||names.size>100) throw Error('Use up to 2,000 sites and 100 motif names.');
+        }
+        if (!rows.length) throw Error('The BED6 file contains no sites.');
+        return rows;
+    }
+
+    function exampleSites() {
+        return Array.from({length:48},(_,i)=>{
+            const start=1000+1000*i;
+            return ['chrExample',start,start+(i%3?11:12),i<24?'Motif-A':'Motif-B',0,i%2?'-':'+'].join('\t')+'\n';
+        }).join('');
+    }
+
+    function syntheticSiteValues(site,span) {
+        return Float32Array.from({length:2*span+1},(_,i)=>{
+            const d=(i-span)*site.direction,scale=site.motif==='Motif-A'?1:0.48;
+            const peak=(x,s)=>Math.exp(-(((d-x)/s)**2));
+            return (1.8*peak(-23,9)+1.25*peak(25,8)-1.4*peak(0,8))*scale*(1+0.24*Math.sin(site.line))+
+                0.25*Math.sin(i*9+site.line*1.2)+0.12*Math.cos(d/3+site.line);
+        });
+    }
+
+    // The local BigWig reader rereads index blocks on every query. Reuse at most 32 MiB per fit.
+    function motifFileCache(file) {
+        const blocks=new Map();
+        let used=0;
+        return {size:file.size,slice(start,end) {
+            const key=start+':'+end;
+            if (blocks.has(key)) return blocks.get(key);
+            const part=file.slice(start,end);
+            if (part.size>2**20) return part;
+            let buffer;
+            const cached={arrayBuffer:async()=>buffer??(buffer=await part.arrayBuffer())};
+            while (used+part.size>32*2**20) {
+                const oldest=blocks.keys().next().value;
+                used-=blocks.get(oldest).size;
+                blocks.delete(oldest);
+            }
+            used+=part.size;cached.size=part.size;blocks.set(key,cached);
+            return cached;
+        }};
+    }
+
+    async function motifProfiles(sites,radius,readSite,active,pause,progress,skipGaps) {
+        if (!Number.isInteger(radius)||radius<10||radius>200) throw Error('Use a flank of 10–200 whole bases.');
+        const groups=new Map(),excluded=[],width=radius*2+1;
+        // Score in genomic orientation, extending by 80 bp in addition to the reader's 30 bp.
+        // Every displayed base then has the full set of possible scoring windows.
+        const margin=110,span=radius+margin;
+        let last=performance.now();
+        const cooperate=async()=>{
+            if (performance.now()-last>24) {await pause();last=performance.now();}
+            active.throwIfAborted();
+        };
+        for (const [i,site] of sites.entries()) {
+            active.throwIfAborted();
+            if (i%10===0) progress(i+1,sites.length);
+            const {anchor,chrom,motif,direction}=site;
+            let values;
+            try {
+                if (anchor<span||anchor+span>=2147483647) throw Error('Insufficient chromosome context.');
+                values=await readSite(site,{chrom,start:anchor-radius-80,end:anchor+radius+81},span);
+            } catch(error) {
+                active.throwIfAborted();
+                if (skipGaps&&/^(?:Insufficient chromosome context\.|Cannot read corrected track\. (?:Missing BigWig signal at |The interval and 30 bases on each side must fit))/.test(error.message)) {
+                    excluded.push({...site,reason:error.message});
+                    await cooperate();continue;
+                }
+                throw Error('BED line '+site.line+' · '+error.message);
+            }
+            if (values.length!==2*span+1||!values.every(Number.isFinite)) throw Error('Incomplete signal on line '+site.line+'.');
+            const scored=await scoreFootprint(values,active,cooperate);
+            const signal=values.slice(margin,-margin),scores=scored.slice(80,-80);
+            if (direction===-1) {signal.reverse();scores.reverse();}
+            if (!groups.has(motif)) groups.set(motif,{motif,sites:[],signal:new Float64Array(width),scores:new Float64Array(width)});
+            const group=groups.get(motif);
+            group.sites.push({...site,signal,scores});
+            for (let j=0;j<width;j++) {group.signal[j]+=signal[j];group.scores[j]+=scores[j];}
+            await cooperate();
+        }
+        if (!groups.size) throw Error('No complete sites remain. Check coverage and the assembly.');
+        for (const group of groups.values()) {
+            for (const series of [group.signal,group.scores]) for (let j=0;j<width;j++) series[j]/=group.sites.length;
+        }
+        return {groups:[...groups.values()],excluded,radius};
+    }
+
+    function motifFootprints(host) {
+        const card=node('article',null,'atac-card atac-cicero atac-motif-local atac-footprints fp-sites');
+        const note=s=>node('p',s,'atac-note'),controls=()=>node('div',null,'atac-controls');
+        const label=(title,input)=>{const l=node('label',title);l.append(input);return l;};
+        const button=text=>{const b=node('button',text);b.type='button';return b;};
+        const file=accept=>{const f=node('input');f.type='file';f.accept=accept;return f;};
+        const track=file('.bw,.bigwig'),bed=file('.bed,.tsv,.txt'),assembly=node('select'),flank=node('input');
+        assembly.add(new Option('Choose assembly',''));
+        for (const name of ['GRCh38','GRCm38','GRCm39','Synthetic']) assembly.add(new Option(name,name));
+        flank.type='number';flank.min='10';flank.max='200';flank.value='60';
+        const fields=controls(),actions=controls(),help=node('details'),msg=status('');
+        const skip=node('input');skip.type='checkbox';
+        fields.append(label('Corrected BigWig',track),label('Motif sites (BED6)',bed),label('Assembly',assembly),label('Flank (bp)',flank));
+        const run=button('Profile sites'),demo=button('Try synthetic example'),clear=button('Clear');
+        actions.append(run,demo,clear);
+        const template=button('Download example BED6'),exampleActions=controls();
+        exampleActions.append(template);
+        help.append(node('summary','Input format and scoring'),
+            note('Use a Tn5 bias-corrected BigWig and a tab-separated BED6 from the same assembly. The selected assembly is your declaration. The file cannot confirm correction or assembly.'),
+            note('Each BED row needs chromosome, start, end, motif name, score (0–1000 or .) and strand (+ or -). Use zero-based starts and exclusive ends. Names start with a letter or digit. Use up to 2,000 sites, 100 names and 2 MiB.'),
+            note('Offset zero is the middle base, choosing the 5′ one for even lengths. Each site needs the chosen flank plus 110 bp of measured context on each side. We score in genomic order with TOBIAS 0.17.5 defaults and reverse minus-strand profiles.'),
+            note('Each complete site contributes equally. BED scores are ignored. Overlapping windows can share signal. Skipping incomplete sites can bias averages. Excluded sites are listed separately.'),exampleActions);
+        card.append(node('h3','Compare motif sites'),note('Align corrected signal and footprint scores from one ATAC library, oriented 5′ to 3′. A profile alone cannot establish factor binding.'),
+            note('Files stay on this device.'+(standalone?'':' This tool uses files you choose separately from the displayed sample.')),
+            fields,label('Skip sites with incomplete coverage',skip),actions,help,msg);
+        const output=node('div'),options=controls(),primary=node('select'),peer=node('select'),metric=node('select');
+        metric.add(new Option('Footprint score','scores'));metric.add(new Option('Corrected signal','signal'));
+        options.append(label('Motif',primary),label('Compare with',peer),label('Measure',metric));
+        const fig=node('figure'),legend=node('figcaption'),chart=node('canvas'),axis=node('div',null,'fp-axis');
+        const slider=node('input'),stats=node('div',null,'cicero-counts'),summary=note(''),heatKey=note('');
+        slider.type='range';slider.step='1';
+        chart.width=1440;chart.height=340;chart.setAttribute('role','img');
+        fig.append(legend,chart,axis,label('Offset from center (bp)',slider));
+        const siteFields=controls(),site=node('select'),siteInfo=note(''),heat=node('canvas');
+        heat.setAttribute('role','img');heat.className='fp-heat';
+        siteFields.append(label('Inspect site',site));
+        const exports=controls(),save=button('Export profiles TSV'),rows=button('Export site values TSV'),omitted=button('Export exclusions TSV');
+        exports.append(save,rows,omitted);
+        output.append(options,summary,fig,stats,siteFields,heatKey,heat,siteInfo,exports);
+        output.hidden=true;card.append(output);host.append(card);
+        let job,data;
+        const pause=()=>new Promise(resolve=>setTimeout(resolve,0));
+        const group=()=>data.groups[+primary.value];
+        const other=()=>peer.value===''?null:data.groups[+peer.value];
+        const signed=n=>n>0?'+'+n:String(n);
+        function reset() {
+            job?.abort();job=data=null;msg.textContent='';run.textContent='Profile sites';output.hidden=true;
+            for (const el of [site,primary,peer,legend,stats,summary,heatKey,siteInfo]) el.replaceChildren();
+            heat.width=1;chart.getContext('2d').clearRect(0,0,chart.width,chart.height);
+        }
+        function inspect() {
+            const a=group(),b=other(),row=a.sites[+site.value],key=metric.value;
+            const d=+slider.value,j=d+data.radius;
+            slider.setAttribute('aria-valuetext',signed(d)+' bp');
+            stats.replaceChildren();
+            for (const [title,value] of [['Offset',signed(d)+' bp'],[a.motif,number.format(a[key][j])],
+                ...(b?[[b.motif,number.format(b[key][j])],['Difference',number.format(a[key][j]-b[key][j])]]:[])]) {
+                const cell=node('div',title);cell.append(node('span',value));stats.append(cell);
+            }
+            siteInfo.textContent='BED line '+row.line+' · '+row.chrom+' · position '+(row.anchor+row.direction*d)+
+                ' (0-based) · '+number.format(row[key][j])+' at '+signed(d)+' bp';
+            const ctx=chart.getContext('2d'),w=chart.width,h=chart.height;
+            const lines=[a,b].filter(Boolean).map(g=>g[key]);
+            const lo=Math.min(0,...lines.flatMap(x=>[...x])),hi=Math.max(0,...lines.flatMap(x=>[...x]));
+            const x=i=>i*(w-2)/(2*data.radius)+1,y=v=>h-12-(v-lo)*(h-24)/(hi-lo||1);
+            ctx.clearRect(0,0,w,h);
+            ctx.fillStyle='#afbac4';ctx.fillRect(0,y(0),w,2);ctx.fillRect(x(data.radius),0,2,h);
+            lines.forEach((line,k)=>{
+                ctx.beginPath();ctx.lineWidth=4;ctx.strokeStyle=k?'#b85824':'#337ab7';
+                line.forEach((v,i)=>ctx.lineTo(x(i),y(v)));ctx.stroke();
+            });
+            ctx.fillStyle='#243c4c';ctx.fillRect(Math.min(w-3,x(j)-1),0,3,h);
+            chart.setAttribute('aria-label',legend.textContent+' · '+signed(d)+' bp · '+stats.innerText);
+            const begin=Math.floor(+site.value/40)*40,subset=a.sites.slice(begin,begin+40);
+            heat.width=2*data.radius+1;heat.height=subset.length*8;
+            const c=heat.getContext('2d'),scale=a.max[key]||1;
+            subset.forEach((s,k)=>{
+                s[key].forEach((v,i)=>{
+                    c.fillStyle=v<0?'rgba(184,88,36,'+(-v/scale)+')':'rgba(51,122,183,'+(v/scale)+')';
+                    c.fillRect(i,8*k,1,7);
+                });
+            });
+            c.strokeStyle='#223c50';c.strokeRect(.5,(+site.value-begin)*8+.5,heat.width-1,6);
+            heat.setAttribute('aria-label',a.motif+' sites '+(begin+1)+'–'+(begin+subset.length)+'. '+siteInfo.textContent);
+            summary.textContent='Mean '+metric.selectedOptions[0].text.toLowerCase()+' · '+number.format(lo)+' to '+number.format(hi)+' · 5′ to 3′';
+            heatKey.textContent=a.motif+' sites '+(begin+1)+'–'+(begin+subset.length)+' of '+a.sites.length+
+                '. Darker blue indicates higher values.'+(key==='signal'?' Orange indicates negative signal.':'');
+        }
+        function redraw() {
+            const a=group(),b=other();
+            legend.replaceChildren();
+            for (const g of [a,b].filter(Boolean)) legend.append(node('span',g.motif+' · '+g.sites.length+(g.sites.length===1?' site':' sites')));
+            inspect();
+        }
+        function selectGroup() {
+            const prev=peer.value,a=group();
+            peer.replaceChildren(new Option('None',''));
+            data.groups.forEach((g,i)=>{if (g!==a) peer.add(new Option(g.motif,String(i)));});
+            if (prev!==''&&prev!==primary.value) peer.value=prev;
+            else if (prev!==''&&peer.options.length>1) peer.selectedIndex=1;
+            site.replaceChildren(...a.sites.map((s,i)=>new Option((i+1)+' · '+s.chrom+':'+s.start+'–'+s.end+' ('+s.strand+')',String(i))));
+            redraw();
+        }
+        primary.onchange=selectGroup;
+        peer.onchange=metric.onchange=redraw;
+        site.onchange=slider.oninput=inspect;
+        function fraction(e,axis) {
+            const rect=e.currentTarget.getBoundingClientRect();
+            return Math.max(0,Math.min(1,axis==='x'?(e.clientX-rect.left)/rect.width:(e.clientY-rect.top)/rect.height));
+        }
+        chart.onclick=heat.onclick=e=>{
+            if (!data) return;
+            if (e.currentTarget===heat) {
+                const begin=Math.floor(+site.value/40)*40,n=heat.height/8;
+                site.selectedIndex=begin+Math.min(n-1,Math.floor(fraction(e,'y')*n));
+            }
+            slider.value=String(Math.round(fraction(e,'x')*data.radius*2)-data.radius);inspect();
+        };
+        function download(file,parts) {
+            const href=URL.createObjectURL(new Blob(parts,{type:'text/tab-separated-values;charset=utf-8'}));
+            const a=link('Download',href);a.download=file;a.click();
+            setTimeout(()=>URL.revokeObjectURL(href),30000);
+        }
+        async function execute(label,work) {
+            if (job) return;
+            const active=(job=new AbortController()).signal;
+            const finish=window.MultiSAIDLoading?.start(label,{signal:active});
+            run.textContent='Cancel';
+            try {await pause();active.throwIfAborted();await work(active);}
+            catch (error) {if (!active.aborted) msg.textContent=error.message;}
+            finally {
+                if (job?.signal===active) {job=null;run.textContent='Profile sites';}
+                finish?.();
+            }
+        }
+        function calculate(example) {
+            reset();
+            const file=track.files[0],locations=bed.files[0],radius=flank.valueAsNumber,build=example?'Synthetic':assembly.value;
+            const skipGaps=skip.checked;
+            if (!example&&(!file||!locations||!build)) {msg.textContent='Choose a corrected BigWig, a BED6 file and an assembly.';return;}
+            if (!example&&locations.size>2*1024*1024) {msg.textContent='Use a BED6 file up to 2 MiB.';return;}
+            execute('Profiling motif sites…',async active=>{
+                const sites=parseMotifSites(example?exampleSites():await locations.text());
+                active.throwIfAborted();
+                const cache=example?null:motifFileCache(file);
+                const readSite=async(site,region,span)=>example?syntheticSiteValues(site,span):
+                    (await readCorrectedTrack(cache,region,active)).values;
+                const result=await motifProfiles(sites,radius,readSite,active,pause,(i,n)=>{
+                    msg.textContent='Reading site '+i+' of '+n+'…';
+                },skipGaps);
+                active.throwIfAborted();
+                data={...result,source:example?'synthetic':'local',assembly:build};
+                data.groups.forEach((g,i)=>{
+                    g.max={};
+                    for (const key of ['signal','scores']) {
+                        let max=0;
+                        for (const row of g.sites) for (const v of row[key]) max=Math.max(max,Math.abs(v));
+                        g.max[key]=max;
+                    }
+                    primary.add(new Option(g.motif,String(i)));
+                });
+                slider.min=String(-radius);slider.max=String(radius);slider.value='0';
+                axis.replaceChildren(...[-radius,0,radius].map(d=>node('span',signed(d)+' bp')));
+                metric.value='scores';
+                omitted.hidden=!data.excluded.length;
+                msg.textContent=(example?'Synthetic example':'Local files')+' · '+build+' · '+
+                    (sites.length-data.excluded.length)+' of '+sites.length+' sites · '+data.groups.length+' motif groups · '+
+                    data.excluded.length+' excluded';
+                output.hidden=false;selectGroup();
+                if (data.groups.length>1) {peer.selectedIndex=1;redraw();}
+            });
+        }
+        function exportData(kind) {
+            if (!data) return;
+            execute('Preparing motif export…',async active=>{
+                const {source,assembly,groups,radius,excluded}=data;
+                const header=['source','assembly','flank_bp','motif'];
+                const details=['bed_line','chrom','start0','end_exclusive','strand','anchor0'];
+                const fields=r=>[r.line,r.chrom,r.start,r.end,r.strand,r.anchor];
+                const parts=[];
+                const line=row=>row.join('\t')+'\n';
+                if (kind==='exclusions') {
+                    parts.push(line([...header,...details,'reason']));
+                    for (const r of excluded) parts.push(line([source,assembly,radius,r.motif,...fields(r),r.reason]));
+                } else {
+                    const all=kind==='sites';
+                    parts.push(line([...header,...(all?[...details,'position0']:['sites']),'offset_bp',
+                        ...(all?['corrected','footprint_score']:['mean_corrected','mean_footprint_score'])]));
+                    let count=0;
+                    for (const g of groups) for (const r of all?g.sites:[g]) {
+                        const prefix=[source,assembly,radius,g.motif,...(all?fields(r):[g.sites.length])];
+                        const block=[];
+                        for (let j=0;j<r.signal.length;j++) {
+                            const d=j-radius;
+                            block.push(line([...prefix,...(all?[r.anchor+r.direction*d]:[]),d,r.signal[j],r.scores[j]]));
+                        }
+                        parts.push(new Blob(block));
+                        if (++count%12===0) {await pause();active.throwIfAborted();}
+                    }
+                }
+                active.throwIfAborted();
+                download('motif-'+kind+'.tsv',parts);
+            });
+        }
+        template.onclick=()=>execute('Preparing example sites…',()=>download('example-sites.bed',[exampleSites()]));
+        save.onclick=()=>exportData('profiles');rows.onclick=()=>exportData('sites');omitted.onclick=()=>exportData('exclusions');
+        track.onchange=bed.onchange=assembly.onchange=skip.onchange=flank.oninput=reset;
+        run.onclick=()=>{if (job) {reset();msg.textContent='Cancelled.';} else calculate(false);};
+        demo.onclick=()=>calculate(true);
+        clear.onclick=()=>{reset();track.value=bed.value=assembly.value='';flank.value='60';skip.checked=false;msg.textContent='Files and results cleared.';};
+        signal.addEventListener('abort',reset,{once:true});
+    }
+
     function analysisPanels(content,visibleSections) {
         const panels={};
         for (const [key,title] of visibleSections) {
@@ -3353,6 +3672,7 @@ write_motif_input <- function(counts, matches, background, path) {
             panels[key]=node('div');
             if (key==='motif-deviations') motifCalculator(panels[key]);
             if (key==='label-transfer') labelTransfer(panels[key]);
+            if (key==='motif-footprints') motifFootprints(panels[key]);
             if (key==='footprints') footprintCalculator(panels[key]);
             if (key==='differential-footprints') differentialFootprints(panels[key]);
             section.append(heading,panels[key]);content.append(section);
@@ -3468,7 +3788,7 @@ write_motif_input <- function(counts, matches, background, path) {
         root.classList.add('atac-detail','atac-local');
         const hero=node('header',null,'mi-hero'), inner=node('div',null,'mi-inner'), intro=node('div');
         intro.append(node('div','ATAC-seq','mi-eyebrow'),node('h1','Local analysis'),
-            node('p','Fit or compare peak pairs, calculate motif deviations, score footprints or compare cell labels. Try a synthetic example or open your own files. All calculations stay in this tab.','mi-subtitle'));
+            node('p','Fit or compare peak pairs, calculate motif deviations, profile motif sites, score footprints or compare cell labels. Try a synthetic example or open your own files. All calculations stay in this tab.','mi-subtitle'));
         inner.append(intro);hero.append(inner);
         const nav=sectionNav(localSections), content=node('div',null,'mi-content');
         nav.setAttribute('aria-label','ATAC navigation');
