@@ -6,11 +6,12 @@ import tempfile
 import unittest
 from unittest.mock import patch
 
+import h5py
 import numpy as np
 from scipy import sparse
 
 from ssc1_fragment_counts import FRAGMENT_SHA, LIBRARIES, SOURCE_REFERENCE, axes, digest, verify_fragments
-from ssc1_fragment_verify import replay
+from ssc1_fragment_verify import FragmentBlocks, build_verified, replay
 
 
 class FragmentReplayTest(unittest.TestCase):
@@ -71,6 +72,70 @@ class FragmentReplayTest(unittest.TestCase):
                         verify_fragments(self.path, actual, key)
                 with self.assertRaisesRegex(ValueError, spec.accession):
                     axes(self.path, key)
+
+    def test_deferred_chromosome_checks(self):
+        expected = self.fragment
+        blocks = FragmentBlocks(expected.shape)
+        self.fragment = blocks
+        self.run_replay()
+        blocks.compare(expected)
+        with self.assertRaisesRegex(ValueError, "Cell-by-peak"):
+            blocks.compare(expected[[1, 0], :])
+        with self.assertRaisesRegex(ValueError, "Incomplete"):
+            blocks.compare(expected[:, 1:])
+        blocks.blocks.pop()
+        with self.assertRaisesRegex(ValueError, "Incomplete"):
+            blocks.compare(expected)
+
+    def test_concurrent_failure_keeps_output_absent(self):
+        out = self.path.parent / 'new-counts'
+        with (patch('ssc1_fragment_verify.axes', return_value=(self.cells, self.cells, [], self.intervals)),
+              patch('ssc1_fragment_verify.matrix', return_value=self.insertion),
+              patch('ssc1_fragment_verify.verify_fragments'),
+              patch('ssc1_fragment_verify.replay', side_effect=ValueError('Rejected replay')),
+              patch('ssc1_fragment_verify.archive') as counter):
+            with self.assertRaisesRegex(ValueError, 'Rejected replay'):
+                build_verified(self.path, self.path, 'digest', out, 'ssc1', None)
+            self.assertFalse(out.exists())
+            self.assertFalse(counter.call_args.args[4].exists())
+            out.mkdir()
+            with self.assertRaises(FileExistsError):
+                build_verified(self.path, self.path, 'digest', out, 'ssc1', None)
+            self.assertEqual(counter.call_count, 1)
+
+    def test_eligible_libraries_and_per_cell_qc(self):
+        self.assertEqual(set(LIBRARIES), {f'ssc{i}' for i in range(1, 11)} | {'hc1', 'hc2', 'hc4'})
+        self.assertEqual({k for k, spec in LIBRARIES.items() if spec.per_cell_qc}, {'hc2', 'ssc10'})
+        spec = LIBRARIES['ssc10']
+        native = self.path.with_suffix('.h5ad')
+        with h5py.File(native, 'w') as h:
+            h['obs/_index'] = [spec.accession+'::'+bc for bc in self.cells]
+            h['obs/source_barcode'] = self.cells
+            h['var/_index'] = ['chr1:10-20']
+            h['var/start'], h['var/end'] = [10], [20]
+            h['obs/qc_doublet_call/categories'] = ['singlet', 'doublet']
+            h['obs/qc_doublet_call/codes'] = [0, 0]
+            h['obs/qc_TSS_101bp_over_distal_200bp'] = [4., 5.]
+            h['obs/qc_nuclear_records'] = [1000, 1001]
+            r = h.create_group('uns/multisaid_atac_release')
+            r['assembly'] = 'hg38'
+            r['release_policy'] = 'existing ATAC depth/TSS rules and source-matched doublet calls'
+
+        def read():
+            local = replace(spec, native_sha=digest(native), shape=(2, 1))
+            with patch.dict(LIBRARIES, ssc10=local):
+                return axes(native, 'ssc10')
+        self.assertEqual(list(read()[1]), self.cells)
+        for key, invalid in [('qc_TSS_101bp_over_distal_200bp', 3.99),
+                             ('qc_TSS_101bp_over_distal_200bp', np.nan),
+                             ('qc_nuclear_records', 999), ('qc_doublet_call/codes', 1)]:
+            with h5py.File(native, 'r+') as h:
+                previous = h['obs/'+key][0]
+                h['obs/'+key][0] = invalid
+            with self.subTest(key=key), self.assertRaisesRegex(ValueError, 'native library QC'):
+                read()
+            with h5py.File(native, 'r+') as h:
+                h['obs/'+key][0] = previous
 
     def test_totals(self):
         expected = dict(source_fragment_rows=8, retained_fragment_rows=7, retained_rows_with_multiple_read_support=2,

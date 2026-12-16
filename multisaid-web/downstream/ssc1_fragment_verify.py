@@ -2,8 +2,11 @@
 
 import argparse
 from collections import defaultdict
+from concurrent.futures import ThreadPoolExecutor
 import gzip
+import hashlib
 import json
+import tempfile
 from pathlib import Path
 
 import h5py
@@ -13,7 +16,7 @@ import pyarrow.compute as pc
 import pyarrow.csv as csv
 from scipy import sparse
 
-from ssc1_fragment_counts import LIBRARIES, axes, digest, verify_fragments
+from ssc1_fragment_counts import LIBRARIES, archive, axes, digest, verify_fragments
 
 
 def batches(path, barcodes, block_size=8 << 20):
@@ -86,6 +89,29 @@ def matrix(path, ids, peaks):
         return result.tocsc()
 
 
+class FragmentBlocks:
+    """Hold one digest per chromosome until the independent sparse matrix is ready."""
+
+    def __init__(self, shape):
+        self.shape = shape
+        self.blocks = []
+
+    @staticmethod
+    def checksum(values):
+        return hashlib.sha256(np.ascontiguousarray(values, dtype="<i8")).digest()
+
+    def record(self, cols, values):
+        self.blocks.append((cols.copy(), self.checksum(values)))
+
+    def compare(self, fragments):
+        if (fragments.shape != self.shape or not self.blocks or
+                not np.array_equal(np.sort(np.concatenate([c for c, _ in self.blocks])), np.arange(self.shape[1]))):
+            raise ValueError("Incomplete fragment comparison axes")
+        for cols, expected in self.blocks:
+            if self.checksum(fragments[:, cols].toarray()) != expected:
+                raise ValueError("Cell-by-peak fragment differences")
+
+
 def replay(source, barcodes, intervals, fragments, insertions, block_size=8 << 20):
     by_chrom = defaultdict(list)
     for chrom, start, end, index in intervals:
@@ -106,7 +132,10 @@ def replay(source, barcodes, intervals, fragments, insertions, block_size=8 << 2
         closed.add(current)
         if current in by_chrom:
             for kind, calculated, reference in (("fragment", frag, fragments), ("insertion", ins, insertions)):
-                differences[kind] += int(np.count_nonzero(calculated != reference[:, cols].toarray()))
+                if kind == "fragment" and isinstance(reference, FragmentBlocks):
+                    reference.record(cols, calculated)
+                else:
+                    differences[kind] += int(np.count_nonzero(calculated != reference[:, cols].toarray()))
 
     for chrom, count, cells, left, right, support in batches(source, barcodes, block_size):
         if current != chrom:
@@ -140,28 +169,66 @@ def replay(source, barcodes, intervals, fragments, insertions, block_size=8 << 2
 
 
 def verify(native, source, pin, counts, library="ssc1"):
-    spec = LIBRARIES[library]
     verify_fragments(source, pin, library)
     ids, barcodes, peaks, intervals = axes(native, library)
+    fragments, receipt = read_counts(native, counts, library, pin, ids, peaks)
+    insertions = matrix(native, ids, peaks)
+    totals = replay(source, barcodes, intervals, fragments, insertions)
+    return check_totals(receipt, library, totals, fragments, insertions)
+
+
+def read_counts(native, counts, library, pin, ids, peaks):
+    spec = LIBRARIES[library]
     receipt = json.loads((counts / "fragment-counts-receipt.json").read_text())
     path = counts / f"{library}-fragment-counts.h5ad"
+    files = [path, counts / f"{library}-cells.tsv", counts / f"{library}-peaks.tsv"]
     if (receipt["schema"] != f"multisaid-{library}-fragment-counts-v1"
             or receipt["dataset"] != spec.dataset or receipt["fragment_source"] != spec.url
             or receipt["fragment_bytes"] != spec.size or receipt["matrix_shape"] != list(spec.shape)
-            or receipt["fragment_sha256"] != pin or receipt["files"][path.name] != digest(path)
+            or receipt["fragment_sha256"] != pin or pin != spec.fragment_sha
+            or receipt["files"] != {file.name: digest(file) for file in files}
             or receipt["scientific_status"] != "HOLD" or receipt["candidate_only"] is not True
             or receipt["count_unit"] != "fragments" or receipt["original_native_matrix_sha256"] != digest(native)):
         raise ValueError("Invalid library fragment receipt")
-    fragments, insertions = matrix(path, ids, peaks), matrix(native, ids, peaks)
-    totals = replay(source, barcodes, intervals, fragments, insertions)
-    if (totals != receipt["counts"] or totals["retained_fragment_barcodes_seen"] != len(ids)
+    return matrix(path, ids, peaks), receipt
+
+
+def check_totals(receipt, library, totals, fragments, insertions):
+    spec = LIBRARIES[library]
+    pin = spec.fragment_sha
+    matrix_pin = receipt["files"][f"{library}-fragment-counts.h5ad"]
+    cells, n_peaks = spec.shape
+    if (totals != receipt["counts"] or totals["retained_fragment_barcodes_seen"] != cells
             or totals["peak_fragment_assignments"] != fragments.sum() or fragments.nnz != receipt["output_nonzeros"]
             or insertions.nnz != spec.insertion_nnz or insertions.sum() != spec.insertions):
         raise ValueError("Count summaries disagree with the frozen inputs")
     return dict(dataset=spec.dataset, scientific_status="HOLD", release_eligible=False,
-                fragment_sha256=pin, fragment_matrix_sha256=digest(path), totals=totals,
-                cells=len(ids), peaks=len(peaks), entries_per_matrix=len(ids)*len(peaks),
+                fragment_sha256=pin, fragment_matrix_sha256=matrix_pin, totals=totals,
+                cells=cells, peaks=n_peaks, entries_per_matrix=cells*n_peaks,
                 insertions=int(insertions.sum()), fragment_nonzero=fragments.nnz, insertion_nonzero=insertions.nnz)
+
+
+def build_verified(native, source, pin, counts, library, counter):
+    """Build and independently replay the same full input during its temporary lifetime."""
+    if counts.exists() or counts.is_symlink():
+        raise FileExistsError(counts)
+    ids, barcodes, peaks, intervals = axes(native, library)
+    insertions = matrix(native, ids, peaks)
+    blocks = FragmentBlocks(insertions.shape)
+    with tempfile.TemporaryDirectory(dir=counts.parent) as tmp:
+        staging = Path(tmp) / "counts"
+        with ThreadPoolExecutor(max_workers=1) as pool:
+            build = pool.submit(archive, native, source, pin, counter, staging, library)
+            verify_fragments(source, pin, library)
+            totals = replay(source, barcodes, intervals, blocks, insertions)
+            build.result()
+        fragments, receipt = read_counts(native, staging, library, pin, ids, peaks)
+        blocks.compare(fragments)
+        result = check_totals(receipt, library, totals, fragments, insertions)
+        if counts.exists() or counts.is_symlink():
+            raise FileExistsError(counts)
+        staging.rename(counts)
+    return result
 
 
 if __name__ == "__main__":
@@ -171,5 +238,8 @@ if __name__ == "__main__":
     parser.add_argument("fragment_sha256")
     parser.add_argument("counts_directory", type=Path)
     parser.add_argument("--library", choices=LIBRARIES, default="ssc1")
+    parser.add_argument("--build-with-counter", type=Path, help="Create a new verified output using this counter")
     args = parser.parse_args()
-    print(json.dumps(verify(args.native, args.fragments, args.fragment_sha256, args.counts_directory, args.library), indent=2))
+    inputs = args.native, args.fragments, args.fragment_sha256, args.counts_directory, args.library
+    result = build_verified(*inputs, args.build_with_counter) if args.build_with_counter else verify(*inputs)
+    print(json.dumps(result, indent=2))

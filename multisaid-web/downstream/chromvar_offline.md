@@ -70,8 +70,10 @@ python -B ssc1_fragment_verify.py "$NATIVE_H5AD" "$OFFICIAL_FRAGMENT_GZIP" \
 
 ### Additional frozen libraries
 
-Both count commands accept `--library ssc1` (default), `--library ssc2`
-or `--library ssc3`. Select the same library for construction and verification.
+Both count commands accept `--library` with `ssc1` through `ssc10`, `hc1`, `hc2`
+or `hc4`. The default is `ssc1`. HC3 remains excluded pending [fragment
+reconciliation](cicero_offline.md#check-deposited-control-fragments-before-recounting-on-shared-peaks).
+Select the same library for construction and verification.
 Each entry in `ssc1_fragment_counts.py` binds the two accessions to the exact
 native and fragment SHA-256 digests, pipeline version, archive size, matrix
 dimensions and native insertion totals. Use an empty output path per library.
@@ -82,12 +84,55 @@ The output filenames use the selected library prefix.
 | SSc1 | GSM9338143 | GSM9338144 | 5,299 | 62,956 | 20,155,869 |
 | SSc2 | GSM9338145 | GSM9338146 | 3,608 | 67,804 | 15,722,683 |
 | SSc3 | GSM9338147 | GSM9338148 | 2,054 | 37,162 | 6,360,492 |
+| SSc10 | GSM9338161 | GSM9338162 | 5,365 | 78,210 | 49,034,314 |
 
-All three count replays matched their original insertion matrices. The
-chromVAR inputs use fragment assignments. Keep these study outputs private
+These four count replays matched their original insertion matrices. The
+other input definitions have verified native axes and insertion totals.
+Full fragment agreement must be checked separately in each library. The
+chromVAR inputs use fragment assignments. Keep all study outputs private
 until scientific review.
 
+SSc10 and HC2 use the archived per-cell QC fields. Require at least 1,000
+nuclear records and a TSS score of at least 4 in each cell. Other libraries
+record the before-filter count and number of removed doublets. All libraries
+require a singlet call for every retained barcode.
+
 The reader streams one batch at a time and accumulates one chromosome at a time. Two binary searches identify every peak crossed by each retained half-open fragment. For the separate Cell Ranger ARC insertion check, each recorded boundary is tested as a point against half-open peaks. The check compares all cells and peaks in both matrices, including empty entries. Changing the source, dropping a chromosome, swapping cells or changing counts fails verification.
+
+### Build and verify concurrently
+
+For short-lived archives, run the C++ counter and independent Arrow replay
+during the same transfer window. Use an empty private attempt directory
+with the pinned GRCh38 2020-A FASTA, its index and JASPAR file under
+`inputs/genome.fa`, `inputs/genome.fa.fai` and `inputs/motifs.pfm`. Keep
+the complete verified gzip available throughout the count command.
+
+```sh
+python3 -B ssc1_fragment_verify.py "$NATIVE_H5AD" "$OFFICIAL_FRAGMENT_GZIP" \
+  "$FRAGMENT_SHA256" "$ATTEMPT_DIR/counts" --library "$LIBRARY" \
+  --build-with-counter "$COUNTER" > "$ATTEMPT_DIR/recount.json"
+shasum -a 256 "$ATTEMPT_DIR/recount.json"
+```
+
+The replay compares every insertion and records a SHA-256 digest of each
+chromosome's fragment counts in row-major little-endian int64 order. It
+requires every peak column exactly once. Only after matching the independent
+matrix, both axes, counts and sidecar checksums does it move the count
+directory into place. Without `--build-with-counter`, the same command
+checks a previously prepared directory directly.
+
+Use the recorded digest for `RECOUNT_SHA256`. The following command checks
+the native matrix, replay totals, ordered cell and peak annotations and the
+reference files. It writes a new `receipt.json` using the original pilot
+thresholds and prints the digest for the R check. It refuses to overwrite
+an existing receipt.
+
+```sh
+python3 -B chromvar_freeze.py "$ATTEMPT_DIR" "$NATIVE_H5AD" "$LIBRARY" \
+  "$ATTEMPT_DIR/recount.json" "$RECOUNT_SHA256"
+```
+
+### Verify the native candidate
 
 Use native R with Rcpp and a C++ compiler for score replay. Record the candidate digest separately when archiving it. Only open a locally produced RDS whose checksum is already known.
 

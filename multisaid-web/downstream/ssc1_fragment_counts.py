@@ -30,6 +30,7 @@ class Library:
     shape: tuple
     insertion_nnz: int
     insertions: int
+    per_cell_qc: bool = False
 
     @property
     def dataset(self):
@@ -42,6 +43,7 @@ class Library:
                 f"suppl/{self.source}_atac_fragments.tsv.gz")
 
 
+# HC3 remains excluded until the fragment and deposited insertion counts reconcile.
 LIBRARIES = {
     "ssc1": Library(
         "GSM9338143", "GSM9338144_SSC1", "cellranger-arc-2.0.0",
@@ -60,6 +62,66 @@ LIBRARIES = {
         "09ac58d1c8e3ab4b1771ffeb3259acd73d588d8d05087172b9c72ba7b697e783",
         "e8fb31c23a9bf6e53bf385dd89a013022c7c0787db06d11cb6681e6e810350e1",
         1_743_428_580, (2_054, 37_162), 2_918_607, 6_360_492,
+    ),
+    "ssc4": Library(
+        "GSM9338149", "GSM9338150_SSC4", "cellranger-arc-2.0.1",
+        "3ef6efb4cb5b8608c75fdd567616f8744ea3bc8b0089143b8ef80c61fc97bd9b",
+        "11df9484db8594b2a145415b36580ce0a9d6270bd239e345d5cfb72ed25ed9c6",
+        1_720_493_143, (3_720, 39_883), 3_731_947, 7_643_163,
+    ),
+    "ssc5": Library(
+        "GSM9338151", "GSM9338152_SSC5", "cellranger-arc-2.0.2",
+        "1fb192d086181f6f4f634ec3617e69526501005036b4370ecfc13c989e5421bc",
+        "2694603562c07352332bae3b59ed531077eaeb1b48670b8de9373aaccdc10238",
+        5_255_024_719, (5_147, 43_196), 9_062_847, 19_067_960,
+    ),
+    "ssc6": Library(
+        "GSM9338153", "GSM9338154_SSC6", "cellranger-arc-2.0.2",
+        "8014399cb0ef1f292b3ea5991adf6564c9ca34dbdbeb753a1ed03cb7277e99fe",
+        "448c8f7b414a11beef571f7128c84825a32f5fb057ad3e2700dcb830ec808239",
+        1_922_886_307, (1_697, 87_525), 6_723_192, 16_280_801,
+    ),
+    "ssc7": Library(
+        "GSM9338155", "GSM9338156_SSC7", "cellranger-arc-2.0.2",
+        "ef6cb1103480bbe33cde15fcf82689ef7460bef9b3c5c890339090578d3e10ce",
+        "bfc1c4de32b667918c11da3ae6024328ed4672e3ea8893a4f3f2947c6fb7bc32",
+        7_407_332_946, (283, 53_915), 639_581, 1_338_932,
+    ),
+    "ssc8": Library(
+        "GSM9338157", "GSM9338158_SSC8", "cellranger-arc-2.0.2",
+        "8e0459cf573dd8d6e71f7c6546e312f8b1ef98701ba65f9f17c96bfe9bf0f4bf",
+        "fcfb8a07249a5fdd187fcbdce3558b8c3e9213fb27c1604084b70fa46b9a4d64",
+        3_486_296_133, (3_048, 57_176), 10_309_447, 23_711_816,
+    ),
+    "ssc9": Library(
+        "GSM9338159", "GSM9338160_SSC9", "cellranger-arc-2.0.2",
+        "7b88bf5923df1046ab83fb8b2342fb1de0893cbab460f32d26160114b2722a14",
+        "902bb806e38fa9d682ed00f278f195cbcfcecf18cfe5bf2cb5e62fb425023e22",
+        6_733_773_307, (5_810, 54_796), 8_610_983, 17_256_942,
+    ),
+    "ssc10": Library(
+        "GSM9338161", "GSM9338162_SSC10", "cellranger-arc-2.0.2",
+        "8c0c3d831f9f07b78556339addc99e74a81c666e30e69c0db3bdc29126d5433d",
+        "da1e0f1b21cc42219bdec8f594b12af01e6b37e37970e541f96b75336eeaf060",
+        3_299_282_023, (5_365, 78_210), 21_377_457, 49_034_314, per_cell_qc=True,
+    ),
+    "hc1": Library(
+        "GSM9338163", "GSM9338164_HC1", "cellranger-arc-2.0.1",
+        "a18477538baef7ae50905a50c2e836f6e9c55ac31c85d58b92caeb0b881d11fd",
+        "351bce1f26fe560c68bfcd3d8cebbfbe74887205a4ce3a29f6b1b73f2072e1ce",
+        4_689_991_440, (5_440, 64_858), 11_136_173, 23_595_133,
+    ),
+    "hc2": Library(
+        "GSM9338165", "GSM9338166_HC2", "cellranger-arc-2.0.1",
+        "e20acc872d5c9e5c524573522fe053a0d1b8337f9349a8e081443ce318db6e82",
+        "4675fffe8503aae8a1ce5f33ec395f891ca4d762ff6c81e4a4264514bfe39d50",
+        6_098_308_917, (3_944, 92_404), 9_658_233, 19_785_473, per_cell_qc=True,
+    ),
+    "hc4": Library(
+        "GSM9338169", "GSM9338170_HC4", "cellranger-arc-2.0.1",
+        "d7cf1a296cda1300b72f5c600079e810d5666e7e37ffacce3c5ef78ea06366dd",
+        "904c6efd9949305af2007ca1990c7d439606ab54d09d1d76829d58377a8fdef7",
+        3_872_179_912, (6_041, 63_890), 9_276_324, 19_139_272,
     ),
 }
 
@@ -88,8 +150,21 @@ def axes(native, library="ssc1"):
         barcodes = handle["obs/source_barcode"].asstr()[:]
         peaks = handle["var/_index"].asstr()[:]
         release = handle["uns/multisaid_atac_release"]
-        cells_before = release["cells_before_doublet_filter"][()]
-        removed = release["predicted_doublets_removed"][()]
+        if spec.per_cell_qc:
+            # This source records per-cell depth and TSS QC instead of the two removal totals.
+            policy = release["release_policy"].asstr()[()]
+            depth = handle["obs/qc_nuclear_records"][:]
+            tss = handle["obs/qc_TSS_101bp_over_distal_200bp"][:]
+            valid_qc = (
+                policy == "existing ATAC depth/TSS rules and source-matched doublet calls"
+                and depth.shape == tss.shape == ids.shape
+                and np.all(np.isfinite(tss) & (tss >= 4))
+                and np.all(np.isfinite(depth) & (depth >= 1000))
+            )
+        else:
+            cells_before = release["cells_before_doublet_filter"][()]
+            removed = release["predicted_doublets_removed"][()]
+            valid_qc = int(cells_before) - int(removed) == len(ids)
         group = handle["obs/qc_doublet_call"]
         categories = group["categories"].asstr()[:]
         codes = group["codes"][:]
@@ -104,7 +179,7 @@ def axes(native, library="ssc1"):
             or any(cell != spec.accession + "::" + barcode for cell, barcode in zip(ids, barcodes))
             or any(call != "singlet" for call in calls)
             or release["assembly"].asstr()[()] != "hg38"
-            or int(cells_before - removed) != len(ids)
+            or not valid_qc
         ):
             raise ValueError("Unexpected native library QC or matrix axis")
         intervals = []
@@ -170,7 +245,7 @@ def tally(counter, fragments, barcodes, intervals, temporary):
     return counts, summary
 
 
-def direct_readback(fragments, barcodes, intervals, matrix):
+def count_probes(fragments, barcodes, intervals):
     # Count every retained barcode independently for three complete chr1 peaks.
     probes = sorted((start, end, index) for chrom, start, end, index in intervals if chrom == "chr1")[:3]
     if len(probes) != 3:
@@ -198,7 +273,15 @@ def direct_readback(fragments, barcodes, intervals, matrix):
             for column, (lo, hi, _index) in enumerate(probes):
                 if start < hi and end > lo:
                     recomputed[cell, column] += 1
-    indices = [index for _, _, index in probes]
+    return [index for _, _, index in probes], recomputed
+
+
+def direct_readback(fragments, barcodes, intervals, matrix):
+    return compare_probes(count_probes(fragments, barcodes, intervals), matrix)
+
+
+def compare_probes(probes, matrix):
+    indices, recomputed = probes
     if not np.array_equal(recomputed, matrix[:, indices].toarray()) or not np.all(recomputed.sum(axis=0)):
         raise ValueError("Independent raw fragment count readback disagrees")
     return [{"peak_row": index, "fragments": int(total)} for index, total in zip(indices, recomputed.sum(axis=0))]
@@ -211,8 +294,10 @@ def archive(native, fragments, expected, counter, output, library="ssc1"):
     output.mkdir()
     temporary = Path(tempfile.mkdtemp(prefix=".prepare-", dir=output))
     try:
+        # Read the prefix first so temporary sources need not be reopened after the full pass.
+        probes = count_probes(fragments, barcodes, intervals)
         matrix, summary = tally(counter, fragments, barcodes, intervals, temporary)
-        readback = direct_readback(fragments, barcodes, intervals, matrix)
+        readback = compare_probes(probes, matrix)
         h5ad = temporary / f"{library}-fragment-counts.h5ad"
         string = h5py.string_dtype("utf-8")
         with h5py.File(h5ad, "x") as handle:
