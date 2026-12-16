@@ -488,3 +488,21 @@ The two private full-depth runs used 2,058 and 935 fitted windows.
 All 6,714 and 1,388 pairs matched the native outputs within 1e-8, including
 65 missing scores and 3,151 measured zeros. These are numerical checks.
 The biological results remain on HOLD.
+
+### Compare complete fits in one tab
+
+Open [Cicero Fitting](https://skin-multisaid.com/assays/accessibility/?analysis=local#cicero-fit).
+Fit one library and select **Use as first run**. Fit another library,
+select **Use as second run**, then **Compare two runs** and **Compare runs**.
+For a demonstration, use **Try synthetic example** and **Try second example**.
+The comparison retains complete runs when the fitting table is filtered or
+cleared. Clear the comparison to release both runs. A TSV can replace either
+run. Confirm the assembly and origin yourself for unlabelled files.
+
+Run `node tools/check_cicero_handoff.cjs` with Playwright and `CHROME_PATH`.
+For private validation, pass a staging root and point `CICERO_NATIVE` at
+the directory containing the two aggregate and reference pairs with
+prefixes `s1` and `s2`. The test disables networking before loading the
+private files. The two runs yielded 6,876 distinct peak pairs. Each pair's
+category and available scores matched the native references at the
+default 0.1 threshold. This check leaves the scientific hold in place.

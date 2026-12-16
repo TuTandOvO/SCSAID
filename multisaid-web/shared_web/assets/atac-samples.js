@@ -612,9 +612,8 @@
         return {assembly,count,width,cap,penalty,windows,skipped,excluded,peaks:peaks.length,rows};
     }
 
-    function ciceroExample() {
+    function ciceroExample(seed=1567) {
         const rows=['cicero-v1\tGRCh38\t32\t500000\t200\t0.42','peak\taggregates'];
-        let seed=1567;
         const draw=n=>{
             seed=(Math.imul(1664525,seed)+1013904223)>>>0;
             return Math.floor(seed*n/4294967296);
@@ -662,7 +661,7 @@ write_cicero_aggregates <- function(cds, penalty, assembly, path, window=500000L
 `;
     }
 
-    function ciceroFitting(host) {
+    function ciceroFitting(host, assignRun) {
         const card=node('article',null,'atac-card atac-cicero atac-motif-local');
         const note=s=>node('p',s,'atac-note'),controls=()=>node('div',null,'atac-controls');
         const field=(title,input)=>{const l=node('label',title);l.append(input);return l;};
@@ -675,7 +674,9 @@ write_cicero_aggregates <- function(cds, penalty, assembly, path, window=500000L
         const file=node('input');file.type='file';file.accept='.tsv,.txt';
         const run=button('Fit library'),demo=button('Try synthetic example'),clear=button('Clear');
         const actions=controls(),tools=controls(),help=node('details');
-        actions.append(field('Cicero aggregates',file),run,demo,clear);
+        const secondExample=button('Try second example');
+        secondExample.hidden=true;
+        actions.append(field('Cicero aggregates',file),run,demo,secondExample,clear);
         const sample=button('Download example TSV'),helper=button('Download R helper');
         tools.append(sample,helper);
         sample.onclick=()=>save('cicero-aggregates-example.tsv',ciceroExample());
@@ -698,9 +699,18 @@ write_cicero_aggregates <- function(cds, penalty, assembly, path, window=500000L
         pager.append(prev,next,tally);
         const grid=node('div',null,'atac-grid');
         grid.tabIndex=0;grid.setAttribute('role','region');grid.setAttribute('aria-label','Fitted co-accessibility scores');
-        output.append(counts,note('Pairs are ordered by absolute score. Opposite signs across windows leave the pair unscored. A zero is a measured value. Positive and negative scores describe co-accessibility within this library.'),
-            filters,grid,pager,note('Export both libraries separately with all filters cleared. In Cicero Comparison, choose the shared assembly and 1-based peak format.'),
-            link('Compare two runs','#coaccessibility'));
+        const handoff=controls(), feedback=status('');
+        for (const [i,name] of ['first','second'].entries()) {
+            const use=button('Use as '+name+' run');
+            use.onclick=()=>{feedback.textContent=assignRun(i,result);};
+            handoff.append(use);
+        }
+        handoff.append(link('Compare two runs','#coaccessibility'));
+        output.append(counts,
+            note('Send all peak pairs to Cicero Comparison, including filtered rows. Each choice replaces that run. Fitting another library leaves the saved runs in this tab.'),
+            handoff,feedback,
+            note('Pairs are ordered by absolute score. Opposite signs across windows leave the pair unscored. A zero is a measured value. Positive and negative scores describe co-accessibility within this library.'),
+            filters,grid,pager);
         card.append(node('h3','Fit peak co-accessibility'),
             note('Estimate how accessibility at pairs of nearby peaks varies across groups of cells. The model uses a distance penalty. A score alone cannot establish physical contact or gene regulation.'),
             note('Your file stays on this device.'+(standalone?'':' The displayed sample supplies no data to this analysis.')),
@@ -711,7 +721,7 @@ write_cicero_aggregates <- function(cds, penalty, assembly, path, window=500000L
             task?.abort();task=null;result=null;visible=[];offset=0;
             output.hidden=progress.hidden=true;
             grid.replaceChildren();counts.replaceChildren();
-            message.textContent=query.value=tally.textContent='';
+            message.textContent=feedback.textContent=query.value=tally.textContent='';
             cutoff.value='0';sign.value='all';run.textContent='Fit library';
         }
         function render() {
@@ -780,8 +790,11 @@ write_cicero_aggregates <- function(cds, penalty, assembly, path, window=500000L
                 active.throwIfAborted();
                 const fit=await fitCiceroFile(input,f=>{if (!active.aborted) progress.value=f;},active);
                 active.throwIfAborted();
-                result=fit;source=example?'synthetic':'local';
-                message.textContent=(example?'Synthetic example':'Local library')+' · '+fit.assembly+' · '+fit.peaks.toLocaleString('en-US')+
+                source=example?'synthetic':'local';
+                const label=example?'Synthetic example '+example:input.name;
+                result={...fit,source,label};
+                secondExample.hidden=!example;
+                message.textContent=(example?label:'Local library')+' · '+fit.assembly+' · '+fit.peaks.toLocaleString('en-US')+
                     ' peaks · '+fit.count.toLocaleString('en-US')+' aggregates · '+fit.width.toLocaleString('en-US')+' bp windows · penalty '+number.format(fit.penalty)+
                     ' · '+fit.skipped+' windows above the peak limit · '+fit.excluded+' pairs beyond the distance limit';
                 for (const [n,t] of [[fit.windows,'Fitted windows'],[fit.rows.length,'Peak pairs'],
@@ -800,9 +813,13 @@ write_cicero_aggregates <- function(cds, penalty, assembly, path, window=500000L
             if (!progress.hidden) {reset();message.textContent='Fit cancelled.';return;}
             calculate(file.files[0],false);
         };
-        demo.onclick=()=>calculate(new Blob([ciceroExample()]),true);
-        file.onchange=reset;
-        clear.onclick=()=>{reset();file.value='';message.textContent='Library and results cleared.';};
+        demo.onclick=()=>calculate(new Blob([ciceroExample()]),'A');
+        secondExample.onclick=()=>calculate(new Blob([ciceroExample(2473)]),'B');
+        file.onchange=()=>{reset();secondExample.hidden=true;};
+        clear.onclick=()=>{
+            reset();file.value='';secondExample.hidden=true;
+            message.textContent='Fit cleared. Clear saved runs in Cicero Comparison.';
+        };
         signal.addEventListener('abort',reset,{once:true});
     }
 
@@ -821,16 +838,9 @@ write_cicero_aggregates <- function(cds, penalty, assembly, path, window=500000L
         const columns = ['peak1','peak2','coaccess'].map(k=>header.indexOf(k));
         if (columns.some(i=>i<0) || new Set(header).size!==header.length)
             throw Error('Use a tab-separated header with Peak1, Peak2 and coaccess.');
+        const buildIndex=header.indexOf('assembly'), sourceIndex=header.indexOf('source');
+        let synthetic;
         const result = new Map();
-        function peak(text, line) {
-            const match = mode==='closed' ? /^(chr(?:[1-9]\d?|X|Y|M))_(\d{1,10})_(\d{1,10})$/.exec(text)
-                : /^(chr(?:[1-9]\d?|X|Y|M)):(\d{1,10})-(\d{1,10})$/.exec(text);
-            const start = match && Number(match[2]) - (mode==='closed' ? 1 : 0);
-            if (!match || Number(match[1].slice(3))>(build.startsWith('GRCh')?22:19) ||
-                    start<0 || start>=Number(match[3]) || Number(match[3])>2147483647)
-                throw Error('Check peak coordinates and format on line '+line+'.');
-            return {chrom:match[1], start, end:Number(match[3])};
-        }
         for (let i=0; i<rows.length; i++) {
             if (i%4000===0) {
                 await new Promise(resolve=>setTimeout(resolve,0));
@@ -841,12 +851,13 @@ write_cicero_aggregates <- function(cds, penalty, assembly, path, window=500000L
             if (i>=200000) throw Error('Use up to 200,000 rows per file.');
             const values=fields(rows[i]);
             if (values.length!==header.length) throw Error('Check the number of columns on line '+line+'.');
+            if (buildIndex>=0 && values[buildIndex]!==build)
+                throw Error('The assembly on line '+line+' does not match '+build+'.');
+            const isDemo=values[sourceIndex]?.toLowerCase()==='synthetic';
+            if (synthetic!==undefined && synthetic!==isDemo) throw Error('Mixed synthetic and local rows on line '+line+'.');
+            synthetic=isDemo;
             const [first,second,text]=columns.map(j=>values[j]);
-            let a=peak(first,line), b=peak(second,line);
-            if (a.chrom!==b.chrom || (a.start===b.start && a.end===b.end))
-                throw Error('Use two distinct peaks on one chromosome on line '+line+'.');
-            if (a.start>b.start || (a.start===b.start && a.end>b.end)) [a,b]=[b,a];
-            const key=a.chrom+':'+a.start+'-'+a.end+'\t'+b.chrom+':'+b.start+'-'+b.end;
+            const key=ciceroPairKey(first,second,mode,build,line);
             let value=null;
             if (text!=='' && text!=='NA') {
                 value=Number(text);
@@ -858,7 +869,38 @@ write_cicero_aggregates <- function(cds, penalty, assembly, path, window=500000L
             result.set(key,value);
         }
         if (!result.size) throw Error('The file contains no peak pairs.');
-        return result;
+        return {scores:result,synthetic};
+    }
+
+    function ciceroPairKey(first,second,mode,build,line) {
+        function peak(text, line) {
+            const match = mode==='closed' ? /^(chr(?:[1-9]\d?|X|Y|M))_(\d{1,10})_(\d{1,10})$/.exec(text)
+                : /^(chr(?:[1-9]\d?|X|Y|M)):(\d{1,10})-(\d{1,10})$/.exec(text);
+            const start = match && Number(match[2]) - (mode==='closed' ? 1 : 0);
+            if (!match || Number(match[1].slice(3))>(build.startsWith('GRCh')?22:19) ||
+                    start<0 || start>=Number(match[3]) || Number(match[3])>2147483647)
+                throw Error('Check peak coordinates and format on line '+line+'.');
+            return {chrom:match[1], start, end:Number(match[3])};
+        }
+        let a=peak(first,line), b=peak(second,line);
+        if (a.chrom!==b.chrom || (a.start===b.start && a.end===b.end))
+            throw Error('Use two distinct peaks on one chromosome on line '+line+'.');
+        if (a.start>b.start || (a.start===b.start && a.end>b.end)) [a,b]=[b,a];
+        return a.chrom+':'+a.start+'-'+a.end+'\t'+b.chrom+':'+b.start+'-'+b.end;
+    }
+
+    async function readCiceroRun(input,mode,build,task) {
+        if (!input.rows) return ciceroTable(input,mode,build,task);
+        if (input.assembly!==build || mode!=='closed') throw Error('Check the assembly and 1-based coordinates.');
+        const scores=new Map();
+        for (const [i,{a,b,score}] of input.rows.entries()) {
+            if (i%4000===0) {
+                await new Promise(resolve=>setTimeout(resolve,0));
+                task.throwIfAborted();
+            }
+            scores.set(ciceroPairKey(a,b,mode,build,i+2),score);
+        }
+        return {scores,synthetic:input.source==='synthetic'};
     }
 
     function ciceroComparison(host) {
@@ -880,12 +922,27 @@ write_cicero_aggregates <- function(cds, penalty, assembly, path, window=500000L
         const compare=button('Compare files'), demo=button('Try synthetic example'), clear=button('Clear');
         const form=controls(), actions=controls(), message=status('');
         form.classList.add('cicero-inputs');
-        form.append(field('First run',files[0]),field('Second run',files[1]),field('Assembly',assembly),field('Peak format',format));
+        const saved=[null,null];
+        const slots=files.map((input,i)=>{
+            const title=i?'Second run':'First run';
+            const slot=node('div',null,'cicero-slot'), picker=field(title,input), summary=node('div',null,'cicero-saved');
+            const name=node('span'), details=node('span'), remove=button('Remove '+title.toLowerCase());
+            summary.append(node('span',title),name,details,remove);
+            summary.hidden=true;
+            remove.onclick=()=>{
+                reset();saved[i]=null;syncRuns();
+                input.focus();
+            };
+            slot.append(picker,summary);
+            form.append(slot);
+            return {picker,summary,name,details};
+        });
+        form.append(field('Assembly',assembly),field('Peak format',format));
         actions.append(compare,demo,clear);
         const help=node('details');
         help.append(node('summary','File format and interpretation'),
             note('Use two tab-separated Cicero results with Peak1, Peak2 and coaccess columns. Each file can contain up to 200,000 rows and 16 MiB. Use primary chromosome names such as chr1 and chrX. Enter NA or leave a score empty for an unscored pair.'),
-            note('Use inclusive ends for 1-based coordinates and exclusive ends for 0-based coordinates. Confirm both runs use the same genome assembly and coordinate convention. The tool matches exact boundaries in either order and combines identical duplicates. It cannot verify the assembly from the coordinates alone.'),
+            note('Use inclusive ends for 1-based coordinates and exclusive ends for 0-based coordinates. Confirm both runs use the same genome assembly and coordinate convention. The tool matches exact boundaries in either order and combines identical duplicates. It checks assembly and synthetic labels in MultiSAID score exports. Verify the origin of files without these labels yourself.'),
             note('A missing pair has no row in one file. A reported zero has a measured score. A shared direction describes these runs only and does not establish a physical interaction.'));
         const output=node('div'), filters=controls(), grid=node('div',null,'atac-grid');
         const cutoff=node('input'); cutoff.type='number'; cutoff.min='0';cutoff.max='1';cutoff.step='any';cutoff.value='0.1';
@@ -900,7 +957,7 @@ write_cicero_aggregates <- function(cds, penalty, assembly, path, window=500000L
         output.hidden=true;
         output.append(filters,counts,grid,paging);
         card.append(node('h3','Compare two co-accessibility runs'),
-            note('Open your own Cicero results on this device. Files stay in this tab.'+(standalone?'':' This comparison is independent of the displayed sample.')),
+            note('Use two saved fits, two TSV files or one of each. Files stay in this tab. Keep synthetic runs separate from study data.'+(standalone?'':' This comparison is independent of the displayed sample.')),
             form,actions,help,message,output);
         host.append(card);
         let job, data, matching=[], offset=0;
@@ -908,6 +965,39 @@ write_cicero_aggregates <- function(cds, penalty, assembly, path, window=500000L
             job?.abort(); job=null;data=null;matching=[];offset=0;
             output.hidden=true;grid.replaceChildren();counts.replaceChildren();message.textContent='';tally.textContent='';
             cutoff.value='0.1';cutoff.removeAttribute('aria-invalid');category.value='';query.value='';
+        }
+        function syncRuns() {
+            const fit=saved[0]||saved[1];
+            assembly.disabled=format.disabled=Boolean(fit);
+            compare.textContent=fit?'Compare runs':'Compare files';
+            if (fit) {
+                assembly.value=fit.assembly;
+                format.value='closed';
+            }
+            slots.forEach(({picker,summary,name,details},i)=>{
+                const item=saved[i];
+                picker.hidden=Boolean(item);summary.hidden=!item;
+                name.textContent=item?.label || '';
+                details.textContent=item ? item.assembly+' · '+item.rows.length.toLocaleString('en-US')+
+                    ' pairs · penalty '+number.format(item.penalty) : '';
+            });
+        }
+        function assignRun(i,fit) {
+            const other=saved[1-i];
+            if (other===fit || (fit.source==='synthetic' && other?.label===fit.label && other.source==='synthetic'))
+                return 'This fit is already in the other run. Fit another library or try the other example.';
+            if (other && other.assembly!==fit.assembly) return 'The other run uses '+other.assembly+'. Choose a matching assembly or remove the other run.';
+            if (other && other.source!==fit.source) return 'Keep synthetic and local runs separate. Remove the other run to switch.';
+            if (files[1-i].files.length && (format.value!=='closed' || (assembly.value && assembly.value!==fit.assembly)))
+                return 'Check the other file first. Saved fits require '+fit.assembly+' and 1-based peaks.';
+            reset();
+            files[i].value='';
+            saved[i]=fit;
+            syncRuns();
+            const confirmation=(i?'Second':'First')+' run saved · '+fit.label+' · '+fit.rows.length.toLocaleString('en-US')+' pairs.';
+            const ready=other || files[1-i].files.length;
+            message.textContent=confirmation;
+            return confirmation+(ready?' Open Cicero Comparison to compare runs.':' Fit another library or choose a TSV for the other run.');
         }
         function classify(a,b,t) {
             if (a===undefined) return 'Second run only';
@@ -991,26 +1081,28 @@ write_cicero_aggregates <- function(cds, penalty, assembly, path, window=500000L
         }
         async function run(synthetic) {
             reset();
-            const inputs=synthetic ? [example([0.6,0.4,0.01,0.3,'NA',-0.3]),example([0.4,-0.5,0.7,0,0.3,undefined,0.9],true)] : files.map(f=>f.files[0]);
+            const inputs=synthetic ? [example([0.6,0.4,0.01,0.3,'NA',-0.3]),example([0.4,-0.5,0.7,0,0.3,undefined,0.9],true)] : files.map((f,i)=>saved[i]||f.files[0]);
             if (inputs.some(f=>!f) || (!synthetic && !assembly.value)) {
-                message.textContent='Choose two TSV files and their shared assembly.';return;
+                message.textContent='Choose two runs and their shared assembly.';return;
             }
-            const source=synthetic?'synthetic':'local';
             const build=synthetic?'GRCh38':assembly.value, mode=synthetic?'closed':format.value;
             job=new AbortController();
             const task=job.signal;
             const finish=window.MultiSAIDLoading?.start('Comparing peak pairs…',{signal:task});
             let where='First run';
             try {
-                const first=await ciceroTable(inputs[0],mode,build,task);
+                const left=await readCiceroRun(inputs[0],mode,build,task);
                 where='Second run';
-                const second=await ciceroTable(inputs[1],mode,build,task);
+                const right=await readCiceroRun(inputs[1],mode,build,task);
                 task.throwIfAborted();
+                if (left.synthetic!==right.synthetic) throw Error('Keep synthetic and local runs separate.');
+                const source=synthetic || left.synthetic?'synthetic':'local';
+                const first=left.scores, second=right.scores;
                 const rows=[];
                 for (const [key,a] of first) rows.push({key,a,b:second.get(key)});
                 for (const [key,b] of second) if (!first.has(key)) rows.push({key,b});
                 data={source,assembly:build,rows};
-                message.textContent=(synthetic?'Synthetic example':'Local comparison')+' · '+build+' · '+rows.length+
+                message.textContent=(source==='synthetic'?'Synthetic example':'Local comparison')+' · '+build+' · '+rows.length+
                     ' unique pairs. Coordinates use 0-based, half-open intervals. Counts cover all categories matching your peak search.';
                 filter();
                 output.hidden=false;
@@ -1024,10 +1116,12 @@ write_cicero_aggregates <- function(cds, penalty, assembly, path, window=500000L
         clear.onclick=()=>{
             reset();
             for (const input of files) input.value='';
+            saved.fill(null);syncRuns();
             assembly.value='';format.value='closed';
-            message.textContent='Files and comparison cleared.';
+            message.textContent='Files, saved runs and comparison cleared.';
         };
-        signal.addEventListener('abort',reset,{once:true});
+        signal.addEventListener('abort',()=>{saved.fill(null);reset();},{once:true});
+        return assignRun;
     }
 
     // Local chromVAR scoring. Input contains counts and indices, never fitted scores.
@@ -2081,9 +2175,11 @@ write_motif_input <- function(counts, matches, background, path) {
             if (key==='motif-deviations') motifCalculator(panels[key]);
             if (key==='footprints') footprintCalculator(panels[key]);
             if (key==='differential-footprints') differentialFootprints(panels[key]);
-            if (key==='cicero-fit') ciceroFitting(panels[key]);
-            if (key==='coaccessibility') ciceroComparison(panels[key]);
             section.append(heading,panels[key]);content.append(section);
+        }
+        if (panels.coaccessibility) {
+            const assignRun=ciceroComparison(panels.coaccessibility);
+            if (panels['cicero-fit']) ciceroFitting(panels['cicero-fit'],assignRun);
         }
         return panels;
     }

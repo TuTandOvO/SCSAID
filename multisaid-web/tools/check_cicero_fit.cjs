@@ -1,11 +1,22 @@
 const fs=require('node:fs'),assert=require('node:assert/strict');
 const key=(x,y)=>[x,y].sort().join('\t');
 function verify(data, reference) {
-    const map=new Map(reference.trim().split('\n').slice(1).map(line=>{
-        const [x,y,r]=line.split('\t');
-        return [key(x,y),r==='NA'?null:+r];
-    }));
+    // Native Cicero names are inclusive. The archived references use BED coordinates.
     const bed=s=>s.replace(/^([^_]+)_(\d+)_(\d+)$/,(_,chr,start,end)=>chr+':'+(start-1)+'-'+end);
+    const map=new Map();
+    for(const line of reference.trim().split('\n').slice(1)) {
+        const [x,y,r]=line.split('\t');
+        const id=key(bed(x),bed(y)),value=r==='NA'?null:+r;
+        if (map.has(id)) {
+            const previous=map.get(id);
+            if (previous===null || value===null) assert.equal(previous,value);
+            else {
+                assert.equal(Math.sign(previous),Math.sign(value));
+                assert(Math.abs(previous-value)<1e-12,'asymmetric reference scores');
+            }
+        }
+        map.set(id,value);
+    }
     let diff=0,missing=0,zeros=0,bad=0;
     assert.equal(data.rows.length,map.size);
     for(const {a,b,score} of data.rows) {
