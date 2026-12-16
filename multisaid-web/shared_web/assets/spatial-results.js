@@ -1137,16 +1137,89 @@
   function chooser(candidates, selected, title) {
     return `<label class="sr-grow">${esc(title)}<select data-choose>${selected ? '' : opt('', 'Choose a sample…')}${candidates.map((s) => opt(s.id, s.id.split(':').slice(2).join(':') + ' · ' + s.platform + ' · ' + s.id.split(':')[1], s.id === selected)).join('')}</select></label>`;
   }
-  function render(root, id, meta) {
+  // A reviewed table ID is local to its dataset. Related design and enrichment
+  // tables are children of a comparison, not additional comparisons.
+  function degModels(meta) {
+    return meta.options.filter(o => o.feature === 'DEG' && !/ · (design|enrichment)/i.test(o.title));
+  }
+  function degReason(meta) {
+    const record = meta.features.find(f => f.feature === 'DEG');
+    if (!record) return 'The differential expression index is unavailable for this dataset.';
+    if (record.status === 'provisional_only')
+      return 'Donor pairing is unconfirmed. The study-level comparisons cannot be assigned to this section reliably.';
+    const review = record.design_review || '';
+    const study = meta.dataset.split(':')[1];
+    // Keep distinctions between different reasons within the same study.
+    switch (record.comparison_scope) {
+      case 'design_confounded':
+        return 'Controls and tumours were processed on separate slides. Disease and slide effects cannot be separated.';
+      case 'qc_gap':
+        return 'Too few control sections passed quality checks at each time point to compare independent animals.';
+      case 'unpaired':
+        return review.startsWith('This is a healthy section')
+          ? 'This healthy section was not part of the paired acne comparison, which used non-lesional skin from affected donors.'
+          : 'No lesion from the same donor could be confirmed for this section.';
+      case 'insufficient_units':
+        return ({
+          GSE166948: 'The wound and genotype groups lack independent biological replicates.',
+          GSE167889: 'Only one section is available for each comparison diagnosis. The two diagnoses cannot be pooled.',
+          GSE168013: 'This pilot panel has only one patient per diagnostic group.',
+          GSE178758: 'Only one spatial section is available per time point.',
+          GSE206391: 'Both captures come from one patient with overlapping diagnoses and cannot be assigned to separate disease groups.',
+          GSE278169: 'Only one section is available at day 12 and one at day 21.',
+          GSE286129: 'The two developmental stages lack independent biological replicates.',
+          GSE295061: 'Only one section is available per genotype.',
+          GSE301486: 'Only one case is available, and the case and control share a capture.',
+          GSE310658: 'The mock and treatment groups have only one spatial sample each.',
+        })[study] || 'There are too few independent biological replicates for this comparison.';
+      case 'missing_key':
+        if (study === 'GSE306130') return review.startsWith('This mixed tissue microarray')
+          ? 'Tissue cores cannot be linked reliably to patients, tumour types and immune status.'
+          : 'Only one immunocompetent sample per tumour type is available, and donor independence is unconfirmed.';
+        return ({
+          GSE182825: 'Regions and biopsies cannot be linked reliably to individual patients.',
+          GSE294009: 'Regions cannot be linked reliably to the individual patients.',
+          GSE298774: 'Nevus and tumour regions cannot be distinguished reliably without lesion labels for each barcode.',
+          GSE306162: 'Baseline and post-challenge tissue share a capture. Bins cannot be assigned reliably to individual mice and time points.',
+          GSE326639: 'The regions cannot be linked to independent animals within matched genotype and time groups.',
+        })[study] || review || 'Sample identities or group assignments could not be verified.';
+      case 'no_comparator':
+        return ({
+          'E-MTAB-15458': 'Only healthy skin sections are available. No matching atopic dermatitis section was included.',
+          GSE144239: 'Both tumour sections come from one patient. No matched normal spatial sample is available.',
+          GSE173651: 'Repeat sections from two specimens do not establish replicated treatment groups.',
+          GSE181297: 'Only one keloid section is available, with no matching spatial control.',
+          GSE281086: 'This capture pools tissue from three mice under one condition. There is no comparison group.',
+          GSE308929: 'Both sections come from one healthy donor.',
+          GSE308952: 'Only a control wound section is available at day 4. No treated section was included.',
+          GSE312129: 'No matching healthy spatial controls are available. Healthy controls were measured by Multiome only.',
+          GSE312932: 'No independent healthy spatial control group is available for these donors.',
+          GSE333479: 'Both sections are from untreated skin, and animal identities are unconfirmed.',
+          'S-BIAD2376': 'This section did not meet the cell-type and donor criteria for any paired epidermis–dermis comparison.',
+        })[study] || review || 'No matching comparison group is available.';
+      default:
+        return review || 'No verified differential comparison is linked to this dataset.';
+    }
+  }
+  function render(root, id, meta, model) {
     const group = groups[id],
       all = meta.options
-        .filter((o) => group.includes(o.feature))
+        .filter((o) => group.includes(o.feature) &&
+          (!model || o === model || o.title.startsWith(model.title + ' · ')))
         .sort((a, b) => group.indexOf(a.feature) - group.indexOf(b.feature));
     const features = meta.features.filter((f) => group.includes(f.feature));
     const candidates = samples.filter((s) => s.available.includes(group[0]));
     const label = features[0]?.feature || group[0];
-    root.innerHTML = `<div class="sr-line sr-select">${chooser(samples, meta.dataset, 'Sample / Technology')}${all.length ? `<label class="sr-grow">${id === 'deg' ? 'Comparison' : 'Analysis view'}<select data-result>${all.map((o) => opt(o.id, o.title)).join('')}</select></label>` : ''}${reviewBadge}</div><div data-content></div>`;
-    $(root, '[data-choose]').onchange = (e) => {
+    if (id === 'deg' && !degModels(meta).length) {
+      root.replaceChildren();
+      add(root, 'p', 'sr-hint').textContent = degReason(meta);
+      return;
+    }
+    const sampleControl = id === 'deg' ? '' : chooser(samples, meta.dataset, 'Sample / Technology');
+    const resultLabel = id === 'deg' ? 'Result table' : 'Analysis view';
+    root.innerHTML = `<div class="sr-line sr-select">${sampleControl}${all.length ? `<label class="sr-grow">${resultLabel}<select data-result>${all.map((o) => opt(o.id, o.title)).join('')}</select></label>` : ''}${reviewBadge}</div><div data-content></div>`;
+    const picker = $(root, '[data-choose]');
+    if (picker) picker.onchange = (e) => {
       if (!e.target.value) return;
       if (id !== 'roi-selection') return switchSample(e.target.value, id);
       // Change the review sample without discarding drawn or saved regions.
@@ -1176,51 +1249,12 @@
       };
       const reason = features[0]?.design_review || reasons[features[0]?.status] || 'No ' + label + ' table is connected for this sample.';
       body.innerHTML = `<p class="sr-hint">${esc(reason)}</p>${features.length ? '<details class="sr-method"><summary>Design and coverage</summary><p>'+esc(features.map(f=>[f.limitations,f.result_detail].filter(Boolean).join(' · ')).join(' '))+'</p></details>' : ''}<div class="sr-line">${chooser(candidates, '', candidates.length + ' samples indexed for ' + label)}</div>`;
-      if (id === 'deg' && candidates.length) {
-        const row = $(body, '.sr-line'),
-          sample = $(row, '[data-choose]');
-        const studies = uniq(candidates.map((s) => s.id.split(':')[1]));
-        const study = document.createElement('label');
-        study.innerHTML =
-          'Study / Cohort<select>' +
-          opt('', 'All eligible studies') +
-          studies.map((v) => opt(v, v)).join('') +
-          '</select>';
-        row.prepend(study);
-        const open = add(row,'button');
-        open.textContent='Open an eligible sample';
-        open.onclick=()=>{if(sample.options[1])switchSample(sample.options[1].value);};
-        $(study, 'select').onchange = (e) => {
-          const subset = candidates.filter((s) => !e.target.value || s.id.split(':')[1] === e.target.value);
-          sample.innerHTML =
-            opt('', 'Choose a sample…') +
-            subset.map((s) => opt(s.id, s.id.split(':').slice(2).join(':') + ' · ' + s.platform)).join('');
-        };
-      }
       $(body, '[data-choose]').onchange = (e) => {
         if (e.target.value) switchSample(e.target.value);
       };
       return;
     }
     const result = $(root, '[data-result]');
-    if(id === 'deg') {
-      const filter = document.createElement('label');
-      const study = meta.dataset.split(':')[1];
-      filter.innerHTML = 'Study / Cohort<select data-study>' + opt('', 'All eligible studies') +
-        uniq(candidates.map(s=>s.id.split(':')[1])).map(v=>opt(v,v,v===study)).join('')+'</select>';
-      const sample = $(root,'[data-choose]');
-      sample.parentElement.before(filter);
-      const selectStudy = $(filter,'select');
-      function updateChoices() {
-        const subset = candidates.filter(s=>!selectStudy.value || s.id.split(':')[1]===selectStudy.value);
-        sample.innerHTML = opt('', 'Choose a sample…') + subset.map(s=>opt(s.id,s.id.split(':').slice(2).join(':')+' · '+s.platform,s.id===meta.dataset)).join('');
-      }
-      selectStudy.onchange=()=>{
-        updateChoices();
-        if(!sample.value && sample.options[1]) switchSample(sample.options[1].value);
-      };
-      updateChoices();
-    }
     let cancel,
       serial = 0;
     function select(target = '', defaults = {}) {
@@ -1468,7 +1502,12 @@
   }
 
   window.STReview = Object.freeze({
-    api, english, switchSample, referenceNote, network,
+    api, english, switchSample, referenceNote, network, degModels, degReason,
+    openDegTables(root, meta, model) {
+      if (meta !== currentMeta || !degModels(meta).includes(model)) return;
+      pending.get(root)?.abort();
+      render(root, 'deg', meta, model);
+    },
     get samples() { return samples; },
     get active() { return active; },
     get meta() { return currentMeta; },
@@ -1525,6 +1564,8 @@
             (['neighborhood','cci','gradients','roi-selection','region-comparison'].includes(id) &&
             document.querySelector('script[src*="spatial-interactions-exact"]'))) {
           box.replaceChildren();
+          // The DEG workspace opens the tables for its current model on demand.
+          if (id === 'deg') continue;
           box.addEventListener('st:open-review', () => {
             if (token === revision) render(box,id,meta);
           }, {once:true});

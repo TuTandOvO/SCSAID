@@ -782,74 +782,39 @@
     });
     control.disabled = !rows.length;
   }
-  function descriptiveEffects(root, ctx) {
-    const box = details(root, 'GSE301280 · 25 exploratory comparisons · effect sizes only', true);
-    box.id='st-exploratory';
-    const content=div(box);
-    let busy=false, ready=false;
-    async function show(){
-      if(!box.open || busy || ready) return;
-      busy=true;
-      content.replaceChildren();
-      note(content,'Loading archived effects…');
-      try {
-        const r=await fetch('/data/assay-supplement/20261214-v1/spatial.json',{signal:ctx.signal});
-        if(!r.ok) throw Error();
-        const archive=await r.json();
-        if(archive.comparisons.length!==25) throw Error();
-        content.replaceChildren();
-        note(content,archive.comparisonNote+' These study summaries do not imply that the current section contributed to any given comparison.');
-        const tools=div(content,'dg-tools');
-        const selectStudy=select(tools,'Exploratory comparison',archive.comparisons.map(entry=>[
-          entry.id,entry.cellType+' · '+entry.case+' vs '+entry.reference]),archive.comparisons[0].id,paint);
-        const query=input(tools,'Gene','Search the 100-gene panel',paint);
-        const label=note(content,''), controls=div(content,'mx-row'), rows=div(content);
-        function paint() {
-          const entry=archive.comparisons.find(c=>c.id===selectStudy.value);
-          const text=query.value.trim().toUpperCase();
-          const filtered=entry.rows.filter(row=>row.gene.toUpperCase().includes(text));
-          label.textContent=entry.method+' · '+filtered.length+' of '+entry.genes+' available genes · '+entry.status;
-          controls.replaceChildren();
-          download(controls,entry.id,filtered,{id:'GSE301280',meta:{version:archive.version,access:'public',
-            public_admission:'Group effects only',review_status:archive.comparisonNote}},
-            {...entry,title:entry.method},{gene:text});
-          gridTable(rows,filtered,[['Gene','gene'],[entry.method.startsWith('edgeR')?'log2 fold change':'Mean log2 difference','effect',fmt]],null,null,12);
-        }
-        paint();ready=true;
-      } catch(err) {
-        if(ctx.signal.aborted)return;
-        content.replaceChildren();
-        warn(content,'Unable to read the separate exploratory effect table.');
-        btn(content,'Retry',show);
-      } finally {busy=false;}
+  async function deg(root, ctx, tables, review) {
+    const models = window.STReview.degModels(ctx.meta);
+    tables.hidden = true;
+    tables.open = false;
+    tables.ontoggle = null;
+    if (!models.length) {
+      const reason = note(root, window.STReview.degReason(ctx.meta));
+      reason.dataset.degState = 'unavailable';
+      return;
     }
-    box.ontoggle=show;
-    if(ctx.id.includes(':GSE301280:'))box.open=true;
-  }
-  async function deg(root, ctx) {
-    const candidates = window.STReview.samples.filter((s) => s.available.includes('DEG'));
-    const own = candidates.some((s) => s.id === ctx.id);
-    if (!candidates.length) return warn(root, 'No eligible comparisons.');
-    el(root, 'h2', '', 'Differential Expression by Study');
-    if (ctx.id.includes(':GSE301280:') || location.hash === '#st-exploratory') descriptiveEffects(root, ctx);
-    const method = div(root),
-      filter = card(root, 'dg', 'Analysis Filters');
+
+    // Some datasets have both donor tests and descriptive effects. The overall
+    // feature status can predate an added model, so prioritize at model level.
+    const descriptive = (item) => item.status.includes('descriptive') || item.status === 'effects_only';
+    let selected = models.find(item => !descriptive(item)) || models[0];
+    const filter = card(root, 'dg', 'Analysis Filters');
     filter.classList.add('mx-filter');
-    const tools = div(filter, 'dg-tools'),
-      cohort = select(
-        tools,
-        'Study / Cohort',
-        [...(own ? [] : [['', 'Choose a separate cohort…']]),
-          ...candidates.map((s) => [s.id, s.id.split(':').slice(1).join(' · ') + ' · ' + s.platform])],
-        own ? ctx.id : '',
-      );
-    const comparison = select(tools, 'Comparison', []),
-      search = input(tools, 'Gene Search', 'KRT14, COL1A1…', () => paint());
+    const tools = div(filter, 'dg-tools');
+    if (models.length > 1) {
+      const comparison = select(tools, 'Comparison', models.map(o => [o.id, o.title]), selected.id);
+      comparison.dataset.degComparison = '';
+      comparison.onchange = () => {
+        selected = models.find(o => String(o.id) === comparison.value);
+        load();
+      };
+    }
+    const search = input(tools, 'Gene Search', 'KRT14, COL1A1…', () => paint());
     const cutoff = select(tools, 'FDR cutoff', [0.001, 0.01, 0.05, 0.1, 1], 0.05, () => paint()),
       effect = select(tools, '|log2FC| cutoff', [0, 0.5, 1, 1.5, 2], 1, () => paint());
     const extra = div(filter),
       summary = div(filter, 'dg-summary'),
-      plot = card(root, 'dg', 'Volcano Plot'),
+      outcome = note(filter, ''),
+      plot = card(null, 'dg', 'Volcano Plot'),
       chartBox = div(plot, 'dg-volcano'),
       hover = div(plot, 'mx-chart-readout'),
       key = div(plot, 'dg-legend');
@@ -861,8 +826,8 @@
       save = div(controls),
       list = div(result),
       detail = div(root);
-    let active,
-      rows = [],
+    outcome.setAttribute('role', 'status');
+    let rows = [],
       epoch = 0;
     const fc = (r) =>
       first(
@@ -887,7 +852,7 @@
           : 2;
     function choose(r) {
       detail.replaceChildren();
-      const c = card(detail, 'dg', 'Gene Details · ' + gene(r) + ' · ' + comparison.selectedOptions[0].text);
+      const c = card(detail, 'dg', 'Gene Details · ' + gene(r) + ' · ' + selected.title);
       const pair = div(c, 'dg-grid'),
         left = card(pair, 'dg', 'Expression Comparison'),
         right = card(pair, 'dg', 'Spatial Expression Maps');
@@ -915,13 +880,13 @@
       note(
         right,
         'Recorded expression for ' +
-          active.id +
+          ctx.id +
           '. The map covers the sample and does not isolate the model groups.',
       );
-      if (active.entry('Spatial Expression')) genePanel(active, info)(gene(r));
+      if (ctx.entry('Spatial Expression')) genePanel(ctx, info)(gene(r));
       else note(info, 'No spatial coordinates for this object.');
-      const linked = active.meta.options.filter(
-        (o) => o.feature === 'DEG' && o.title.startsWith(comparison.selectedOptions[0].text + ' · '),
+      const linked = ctx.meta.options.filter(
+        (o) => o.feature === 'DEG' && o.title.startsWith(selected.title + ' · '),
       );
       for (const item of linked) {
         const d = details(c, item.title);
@@ -929,7 +894,7 @@
           if (d.open && !d.querySelector('.mx-wrap')) {
             const slot = div(d, 'mx-wrap');
             guard(slot, async () => {
-              const t = await active.table(item);
+              const t = await ctx.table(item);
               gridTable(
                 slot,
                 t.rows,
@@ -945,15 +910,17 @@
       }
     }
     function paint() {
-      if (!comparison.selectedOptions[0] || !rows.length) return;
+      if (!rows.length) return;
       const searchText = search.value.trim().toLowerCase(),
         matched = rows.filter(
           (r) =>
             String(gene(r)).toLowerCase().includes(searchText) &&
             (direction.value === 'All' || names[group(r)] === direction.value),
         );
-      const tested = rows.some((r) => valid(fdr(r)));
-      plot.hidden = result.hidden = false;
+      const tested = rows.some((r) => valid(fdr(r)) && valid(fc(r)));
+      result.hidden = false;
+      if (tested) result.before(plot);
+      else plot.remove();
       direction.disabled = !tested;
       direction.parentElement.hidden = !tested;
       cutoff.parentElement.hidden = effect.parentElement.hidden = !tested;
@@ -964,8 +931,19 @@
       key.replaceChildren();
       save.replaceChildren();
       detail.replaceChildren();
+      const counts = names.map(() => 0);
+      for (const r of rows) counts[group(r)]++;
+      const hasHits = counts[0] + counts[1] > 0;
+      const anyAtFdr = rows.some(r => valid(fdr(r)) && +fdr(r) <= +cutoff.value);
+      outcome.dataset.degState = !tested ? 'descriptive' : hasHits ? 'tested' : 'no-hits';
+      outcome.textContent = !tested
+        ? 'Only descriptive effects are available. No significance test was performed for this comparison.'
+        : hasHits ? '' : anyAtFdr
+          ? 'Testing was completed. No genes meet both the selected FDR and effect-size cutoffs.'
+          : 'Testing was completed. No genes are significant at the selected FDR cutoff.';
+      outcome.hidden = !outcome.textContent;
       names.forEach((name, i) => {
-        const n = rows.filter((r) => group(r) === i).length;
+        const n = counts[i];
         if ((i === 3 && !n) || (!tested && i !== 3)) return;
         const stat = div(summary, 'dg-stat');
         stat.style.borderLeft = '4px solid ' + colors[i];
@@ -985,7 +963,6 @@
           ' match filters',
       );
       hover.replaceChildren();
-      plot.firstChild.textContent = tested ? 'Volcano Plot' : 'Descriptive effects';
       if (tested) {
         const min = rows.reduce((m, r) => (+fdr(r) > 0 ? Math.min(m, +fdr(r)) : m), 1);
         const describe = r => gene(r) + ' · Effect ' + fmt(fc(r)) + ' · Adjusted P ' + probability(fdr(r)) + ' · ' + names[group(r)];
@@ -1022,9 +999,7 @@
         );
         if (rows.some((r) => valid(fdr(r)) && +fdr(r) === 0))
           note(key, 'Reported zeros have unknown precision. They appear one log unit above the largest finite value for display only.');
-      } else
-        chartBox.textContent =
-          'This comparison has no adjusted P values. The table shows descriptive effects.';
+      }
       gridTable(
         list,
         matched,
@@ -1042,8 +1017,7 @@
         null,
         12,
       );
-      const selected = active.meta.options.find((item) => item.id === comparison.value);
-      download(save, selected.title, matched, active, selected, {
+      download(save, selected.title, matched, ctx, selected, {
         ...(selected.scopeLabel ? { comparison_scope: selected.scopeLabel, interpretation: selected.interpretation } : {}),
         fdr: tested ? cutoff.value : null,
         min_abs_log2_fold_change: tested ? effect.value : null,
@@ -1053,99 +1027,53 @@
     }
     function clearComparison() {
       rows = [];
-      plot.hidden = result.hidden = true;
+      tables.open = false;
+      tables.hidden = true;
+      review.replaceChildren();
+      plot.remove();
+      result.hidden = true;
       search.value = '';
       direction.value = 'All';
-      for (const element of [summary, chartBox, hover, list, key, save, detail, extra]) element.replaceChildren();
-      plot.firstChild.textContent = 'Volcano Plot';
+      for (const control of [search, cutoff, effect]) control.parentElement.hidden = true;
+      for (const element of [summary, chartBox, hover, list, key, save, detail, extra, outcome]) element.replaceChildren();
+      outcome.hidden = true;
+      delete outcome.dataset.degState;
     }
-    function failed(n, error) {
-      if (n !== epoch || ctx.signal.aborted) return;
-      clearComparison();
-      warn(extra, 'Could not load the selected comparison. ' + error.message);
-      btn(extra, 'Retry', active ? load : change);
-    }
+    tables.ontoggle = () => {
+      if (tables.open && !review.childElementCount && !ctx.signal.aborted)
+        window.STReview.openDegTables(review, ctx.meta, selected);
+    };
     async function load() {
       const n = ++epoch;
       clearComparison();
-      const item = active.meta.options.find((o) => o.id === comparison.value);
-      if (!item) return warn(extra, 'No applicable differential model.');
+      const item = selected;
       summary.textContent = 'Loading comparison…';
-      if (item.scopeLabel) {
-        el(extra, 'strong', '', item.scopeLabel);
-        note(extra, item.interpretation);
-      }
-      const d = details(extra, 'Methodology');
+      el(extra, 'strong', '', item.title);
+      if (item.scopeLabel) note(extra, item.scopeLabel + ' · ' + item.interpretation);
+      const d = methods(extra, ctx, 'DEG');
       note(d, window.STReview.english(item.note + ' · ' + item.status));
       const finish = window.MultiSAIDLoading?.start('Loading differential expression…', { signal: ctx.signal });
       try {
-        const all = await active.all(item);
+        const all = await ctx.all(item);
         if (n !== epoch || ctx.signal.aborted) return;
         rows = all;
         if (!rows.length) {
           summary.textContent = 'No recorded genes for this comparison.';
           return;
         }
+        search.parentElement.hidden = false;
+        tables.hidden = false;
         paint();
       } catch (error) {
-        failed(n, error);
-      } finally {
-        finish?.();
-      }
-    }
-    async function change() {
-      const n = ++epoch, id = cohort.value;
-      clearComparison();
-      active = null;
-      method.replaceChildren();
-      comparison.replaceChildren();
-      comparison.disabled = true;
-      for (const control of [comparison, search, cutoff, effect]) control.parentElement.hidden = !id;
-      if (!id) {
-        const record = ctx.meta.features.find(f => f.feature === 'DEG');
-        const reason = record?.design_review || (record?.status === 'provisional_only'
-          ? 'Pairing is provisional. An independent donor comparison is not confirmed.'
-          : 'The study design does not support an indexed differential comparison for this sample.');
-        note(method, ctx.id + ' · ' + reason + ' Select another cohort explicitly to inspect its results.');
-        methods(method, ctx, 'DEG');
-        return;
-      }
-      summary.textContent = 'Loading study…';
-      const finish = id === ctx.id ? undefined :
-        window.MultiSAIDLoading?.start('Loading the comparison study…', { signal: ctx.signal });
-      try {
-        const current = id === ctx.id
-          ? ctx
-          : context(await raw({ view: 'review-index', dataset: id }, ctx.signal), ctx.signal);
         if (n !== epoch || ctx.signal.aborted) return;
-        active = current;
-      } catch (error) {
-        return failed(n, error);
+        clearComparison();
+        warn(extra, 'Could not load the selected comparison. ' + error.message);
+        btn(extra, 'Retry', load);
       } finally {
         finish?.();
       }
-      comparison.disabled = false;
-      if (id !== ctx.id)
-        note(
-          method,
-          (own ? 'Separate cohort selected.' : 'No indexed DEG comparison for ' + ctx.id + '.') +
-            ' The comparison below belongs to ' +
-            id +
-            '. Other sections keep the current sample.',
-        );
-      methods(method, active, 'DEG');
-      const models = active.meta.options.filter(
-        (o) => o.feature === 'DEG' && !/ · (design|enrichment)/i.test(o.title),
-      );
-      choices(
-        comparison,
-        models.map((o) => [o.id, o.title]),
-      );
-      await load();
     }
-    cohort.onchange = () => guard(extra, change);
-    comparison.onchange = () => guard(extra, load);
-    await change();
+    await load();
   }
   function geneList(p, ctx, genes) {
     const links = div(p, 'mx-row'),
@@ -2155,14 +2083,16 @@
       const open = () => {
         if (extra.open) review.dispatchEvent(new Event('st:open-review'));
       };
-      extra.ontoggle = open;
-      open();
+      if (id !== 'deg') {
+        extra.ontoggle = open;
+        open();
+      }
       section.querySelector(':scope > .mx')?.remove();
       const root = div(null, 'mx ' + style[i]);
       section.insertBefore(root, extra);
       const loading = el(root, 'p', 'mx-pending', 'Loading reviewed results…');
       guard(root, () =>
-        [deg, (r, c) => ranking(r, c, false), (r, c) => ranking(r, c, true), domains, niches, cells][i](
+        [(r, c) => deg(r, c, extra, review), (r, c) => ranking(r, c, false), (r, c) => ranking(r, c, true), domains, niches, cells][i](
           root,
           ctx,
         ),
