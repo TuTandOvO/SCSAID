@@ -392,3 +392,12 @@
     .motif-donors .cicero-counts { grid-template-columns:repeat(2,minmax(0,1fr)); padding:12px; }
     .motif-donors .cicero-counts span { font-size:16px; }
 }
+
+.cicero-retention { border-top:1px solid #dce4e9; padding-top:14px; margin:16px 0; }
+.cicero-retention > summary { color:#337ab7; cursor:pointer; }
+.cicero-retention :is(li,p) { overflow-wrap:anywhere; }
+.cicero-retention .atac-controls :is(input,select) { width:150px; min-width:0; max-width:100%; }
+.retention-row { background:#f7fafb; padding:14px 16px; margin:10px 0; color:#274c63; font-size:15px; font-variant-numeric:tabular-nums; }
+.retention-row .atac-note { margin:0; }
+.retention-meter { margin:10px 0; height:8px; background:#dce5eb; overflow:hidden; }
+.retention-meter span { display:block; height:100%; background:#337ab7; }

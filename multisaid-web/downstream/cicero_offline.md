@@ -594,6 +594,48 @@ Run `Rscript --vanilla tools/check_cicero_overlap.R "$PRIVATE"` with
 GenomicRanges, then set `CICERO_OVERLAP="$PRIVATE"` for the staged test.
 Use a fresh directory for each run. Private inputs require offline staging.
 
+### Check retention across runs
+
+Open **Cicero Comparison**, choose **Add TSV runs** or save fits in the
+same tab, then select **Pair retention across runs**. Choose the assembly,
+coordinate convention and reference run. Use **Check retention** directly.
+The ordinary comparison and its display filters are independent. **Try
+depth example** uses three synthetic inputs.
+
+For a depth check, use the full run as reference and two reduced-depth runs
+on exactly the same cells. Include the complete score tables for the same
+region and assembly. The tool reads existing results. It cannot verify how
+cells were selected or how reads were sampled. Keep sample identity, depth,
+seeds and preprocessing in a separate record.
+
+The denominator contains every unique reference pair with a nonzero score
+whose absolute value reaches the threshold. Endpoints match exactly in
+either order. Each target classifies a pair as absent, unscored, measured
+zero, below cutoff, opposite sign or retained. Retention requires a nonzero
+target score at or above the absolute cutoff with the reference sign.
+The overall count requires retention in every target. A zero denominator
+yields an undefined percentage. Agreement describes the supplied runs and
+cannot establish physical interactions or donor independence.
+
+**Export retention summary** gives counts by target. **Export reference
+pairs** gives both 0-based, end-exclusive intervals, the reference score,
+the number of retaining targets, an all-target indicator and each target's
+score and status. Absent and unscored pairs both have NA scores and separate
+statuses. Run numbers follow the displayed order. Filenames stay in the tab.
+
+The reader handles 2–32 runs, up to 1 million data rows and 96 MiB per file,
+256 MiB combined and up to 200,000 qualifying reference pairs. For larger
+inputs, split every run by the same chromosomes and sum counts across the
+disjoint partitions before calculating percentages. Use a desktop for large
+files.
+
+Run `node --test tools/test_cicero_retention.cjs` from multisaid-web. With
+CHROME_PATH and playwright-core, run `node tools/check_cicero_retention.cjs`
+against production, or append a staged site root. Optional CICERO_RETENTION
+fixtures are accepted only with a staged root. The offline verifier reads
+HC2 and HC3 directories with full.tsv, thin1.tsv and thin2.tsv in BED0
+format and expected.tsv from the independent depth comparison.
+
 ### Screening additional paired libraries
 
 Run this private check from the downstream directory with the same manifest,

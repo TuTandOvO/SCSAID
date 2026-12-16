@@ -893,32 +893,25 @@ write_cicero_aggregates <- function(cds, penalty, assembly, path, window=500000L
     }
 
     // Compare user-provided scores in memory. No sample data or requests are involved.
-    async function ciceroTable(file, mode, build, task) {
-        if (file.size > 16*1024*1024) throw Error('Use a TSV up to 16 MiB.');
-        const text = await file.text();
-        task.throwIfAborted();
-        let lines=0;
-        for (let i=0;i<text.length;i++) {
-            if (text.charCodeAt(i)===10 && ++lines>200001) throw Error('Use up to 200,000 rows per file.');
-        }
-        const rows = text.replace(/^\uFEFF/,'').split(/\r?\n/);
-        const fields = line => line.split('\t').map(s=>s.trim().replace(/^"([^"]*)"$/, '$1'));
-        const header = fields(rows.shift()).map(v=>v.toLowerCase());
-        const columns = ['peak1','peak2','coaccess'].map(k=>header.indexOf(k));
-        if (columns.some(i=>i<0) || new Set(header).size!==header.length)
-            throw Error('Use a tab-separated header with Peak1, Peak2 and coaccess.');
-        const buildIndex=header.indexOf('assembly'), sourceIndex=header.indexOf('source');
-        let synthetic;
-        const result = new Map();
-        for (let i=0; i<rows.length; i++) {
-            if (i%4000===0) {
-                await new Promise(resolve=>setTimeout(resolve,0));
-                task.throwIfAborted();
+    async function ciceroTable(file, mode, build, task, large=false) {
+        const max=large?1000000:200000,mb=large?96:16;
+        if (file.size>mb*1024**2) throw Error('Use a TSV up to '+mb+' MiB.');
+        const fields=line=>line.split('\t').map(s=>s.trim().replace(/^"([^"]*)"$/, '$1'));
+        const result=new Map();
+        let line=0,header,columns,buildIndex,sourceIndex,synthetic;
+        function consume(row) {
+            line++;
+            if (!header) {
+                header=fields(row).map(v=>v.toLowerCase());
+                columns=['peak1','peak2','coaccess'].map(k=>header.indexOf(k));
+                if (columns.some(i=>i<0)||new Set(header).size!==header.length)
+                    throw Error('Use a tab-separated header with Peak1, Peak2 and coaccess.');
+                buildIndex=header.indexOf('assembly');sourceIndex=header.indexOf('source');
+                return;
             }
-            if (!rows[i].trim()) continue;
-            const line=i+2;
-            if (i>=200000) throw Error('Use up to 200,000 rows per file.');
-            const values=fields(rows[i]);
+            if (line>max+1) throw Error('Use up to '+max.toLocaleString('en-US')+' rows per file.');
+            if (!row.trim()) return;
+            const values=fields(row);
             if (values.length!==header.length) throw Error('Check the number of columns on line '+line+'.');
             if (buildIndex>=0 && values[buildIndex]!==build)
                 throw Error('The assembly on line '+line+' does not match '+build+'.');
@@ -937,6 +930,25 @@ write_cicero_aggregates <- function(cds, penalty, assembly, path, window=500000L
                 throw Error('Conflicting scores for the same pair on line '+line+'.');
             result.set(key,value);
         }
+        // Decode bounded chunks. Keep the last partial record for the next chunk.
+        const decoder=new TextDecoder('utf-8',{fatal:true}),chunk=512*1024;
+        let tail='';
+        for (let i=0;i<file.size;i+=chunk) {
+            task.throwIfAborted();
+            const bytes=await file.slice(i,i+chunk).arrayBuffer();
+            task.throwIfAborted();
+            const rows=(tail+decoder.decode(bytes,{stream:i+chunk<file.size})).split('\n');
+            tail=rows.pop();
+            if (tail.length>2**20) throw Error('A row exceeds 1 MiB.');
+            for (const row of rows) {
+                if (line%4000===0) {
+                    await new Promise(resolve=>setTimeout(resolve,0));
+                    task.throwIfAborted();
+                }
+                consume(row);
+            }
+        }
+        if (tail) consume(tail);
         if (!result.size) throw Error('The file contains no peak pairs.');
         return {scores:result,synthetic};
     }
@@ -958,8 +970,8 @@ write_cicero_aggregates <- function(cds, penalty, assembly, path, window=500000L
         return a.chrom+':'+a.start+'-'+a.end+'\t'+b.chrom+':'+b.start+'-'+b.end;
     }
 
-    async function readCiceroRun(input,mode,build,task) {
-        if (!input.rows) return ciceroTable(input,mode,build,task);
+    async function readCiceroRun(input,mode,build,task,large=false) {
+        if (!input.rows) return ciceroTable(input,mode,build,task,large);
         if (input.assembly!==build || mode!=='closed') throw Error('Check the assembly and 1-based coordinates.');
         const scores=new Map();
         for (const [i,{a,b,score}] of input.rows.entries()) {
@@ -1042,6 +1054,83 @@ write_cicero_aggregates <- function(cds, penalty, assembly, path, window=500000L
         return {rows:result,exact,shifted};
     }
 
+    const retentionKeys=['retained','opposite','below','zero','unscored','absent'];
+    function retentionStatus(reference,x,min) {
+        return x===undefined?'absent':x===null?'unscored':x===0?'zero':Math.abs(x)<min?'below':
+            Math.sign(reference)===Math.sign(x)?'retained':'opposite';
+    }
+
+    async function ciceroRetention(inputs,mode,build,ref,min,example,active,update) {
+        if (!Number.isInteger(ref)||ref<0||ref>=inputs.length||inputs.length<2||inputs.length>32||
+            inputs.some(x=>!x)||!build) throw Error('Choose 2–32 runs, a reference and a shared assembly.');
+        if (!Number.isFinite(min)||min<0||min>1) throw Error('Enter a cutoff from 0 to 1.');
+        if (inputs.reduce((sum,f)=>sum+(f.size||0),0)>256*1024**2) throw Error('Choose up to 256 MiB combined.');
+        const pause=async()=>{await new Promise(resolve=>setTimeout(resolve,0));active.throwIfAborted();};
+        const rows=[],totals=[],targets=inputs.map((_,i)=>i).filter(i=>i!==ref);
+        let source,referenceSize;
+        // One complete run at a time. Each reference pair stays in the denominator even when absent later.
+        for (const i of [ref,...targets]) {
+            update(i);
+            await pause();
+            let run;
+            try {run=await readCiceroRun(inputs[i],mode,build,active,true);}
+            catch(e) {active.throwIfAborted();throw Error('Run '+(i+1)+' · '+e.message);}
+            active.throwIfAborted();
+            if (i===ref) {
+                source=example||run.synthetic?'synthetic':'local';
+                referenceSize=run.scores.size;
+                let k=0;
+                for (const [key,score] of run.scores) {
+                    if (++k%10000===0) await pause();
+                    if (!score||Math.abs(score)<min) continue;
+                    if (rows.length>=200000) throw Error('Over 200,000 qualifying reference pairs. Split every run by chromosome.');
+                    rows.push({key,score,values:[],kept:0});
+                }
+            } else {
+                if ((example||run.synthetic?'synthetic':'local')!==source) throw Error('Keep synthetic and local runs separate.');
+                const counts=Object.fromEntries(retentionKeys.map(k=>[k,0]));
+                let identical=rows.length>0;
+                for (const [j,r] of rows.entries()) {
+                    if (j%10000===0) await pause();
+                    const score=run.scores.get(r.key);
+                    const kind=retentionStatus(r.score,score,min);
+                    counts[kind]++;
+                    if (kind==='retained') r.kept++;
+                    if (score!==r.score) identical=false;
+                    r.values.push(score);
+                }
+                totals.push({index:i,size:run.scores.size,counts,identical});
+            }
+        }
+        const all=rows.reduce((n,r)=>n+(r.kept===targets.length),0);
+        return {source,build,ref,min,rows,referenceSize,targets,totals,all};
+    }
+
+    async function retentionExport(result,pairs,active) {
+        const {source,build,ref,min,rows,referenceSize,targets,totals,all}=result;
+        const columns=pairs?['peak1','peak2','reference_score','runs_retained','retained_in_all',
+            ...targets.flatMap(i=>['run_'+(i+1)+'_score','run_'+(i+1)+'_status'])]:
+            ['target_run','target_pairs',...retentionKeys,'retained_in_all','identical_on_reference'];
+        const parts=[['source','assembly','coordinates','reference_run','minimum_abs_score','reference_pairs',
+            'qualifying_pairs',...columns].join('\t')+'\n'];
+        const prefix=[source,build,'BED0',ref+1,min,referenceSize,rows.length].join('\t')+'\t';
+        const records=pairs?rows:totals;
+        let buffer='';
+        for (const [i,r] of records.entries()) {
+            if (i%2000===0) {
+                await new Promise(resolve=>setTimeout(resolve,0));
+                active.throwIfAborted();
+                if (buffer) {parts.push(buffer);buffer='';}
+            }
+            const fields=pairs?[r.key,r.score,r.kept,Number(r.kept===targets.length),
+                ...r.values.flatMap(x=>[x??'NA',retentionStatus(r.score,x,min)])]:
+                [r.index+1,r.size,...retentionKeys.map(k=>r.counts[k]),all,Number(r.identical)];
+            buffer+=prefix+fields.join('\t')+'\n';
+        }
+        parts.push(buffer);
+        return new Blob(parts,{type:'text/tab-separated-values;charset=utf-8'});
+    }
+
     function ciceroComparison(host) {
         const card=node('article',null,'atac-card atac-cicero');
         const note=text=>node('p',text,'atac-note');
@@ -1102,6 +1191,106 @@ write_cicero_aggregates <- function(cds, penalty, assembly, path, window=500000L
             note('A missing pair has no row in at least one run. Among pairs present everywhere, check for unscored values first, then measured zeros, then scores below the cutoff. Only the remaining pairs receive a sign comparison. Agreement describes these runs only and does not establish physical contact.'),
             note('For two runs, choose 80% or 90% reciprocal overlap to check sensitivity to peak boundaries. The overlap must cover that share of each interval. Ambiguous means multiple candidates on either side, even for an exact match. No peak match means an endpoint lacks a partner. Pair absent means both endpoints map but the corresponding pair is missing. Only peaks in the supplied rows are considered. Filtering files before import can change matches.'),
             note('Use one distinct library per run with comparable processing. In comparisons of three or more runs, the export uses run numbers in the displayed order and omits filenames.'));
+        const keep=node('details',null,'cicero-retention');
+        const keepControls=controls(),reference=select([]),minimum=node('input'),keepButtons=controls();
+        minimum.type='text';minimum.inputMode='decimal';minimum.value='0.1';minimum.maxLength=20;
+        const check=button('Check retention'),trial=button('Try depth example');
+        const saveSummary=button('Export retention summary'),savePairs=button('Export reference pairs');
+        const report=node('div'),bars=node('div'),overview=node('p',null,'atac-note'),keepMessage=status('');
+        const order=node('ol',null,'cicero-run-order');
+        keepControls.append(field('Reference run',reference),field('Minimum absolute score',minimum),check,trial);
+        keepButtons.append(saveSummary,savePairs);
+        report.append(overview,order,bars,keepButtons);
+        report.hidden=true;
+        keep.append(node('summary','Pair retention across runs'),
+            note('Select files above or use saved fits. For a depth check, use the full run as reference and reduced-depth runs from the same cells as the other inputs. Use complete files with identical peak boundaries.'),
+            keepControls,keepMessage,report,
+            note('A pair is retained if both nonzero scores reach the cutoff and have the same sign. Missing pairs stay in the denominator. Counts describe these runs only. They cannot establish a physical interaction.'),
+            note('Exact matches only. Use up to 1 million rows and 96 MiB per file, 256 MiB total and 200,000 qualifying reference pairs. Large comparisons work best on desktop. Both exports use run numbers and omit filenames.'));
+        let retention,keepJob;
+        function options(n) {
+            const index=reference.selectedIndex;
+            reference.replaceChildren(...Array.from({length:n},(_,i)=>new Option('Run '+(i+1),String(i))));
+            reference.selectedIndex=index>=0&&index<n?index:0;
+        }
+        options(2);
+        function clearRetention() {
+            keepJob?.abort();keepJob=null;retention=null;
+            check.textContent='Check retention';keepMessage.textContent='';
+            report.hidden=true;bars.replaceChildren();order.replaceChildren();overview.textContent='';
+        }
+        function showRetention(result,inputs,demo) {
+            const {source,build,ref,min,rows,referenceSize,totals,all}=result;
+            const fmt=x=>x.toLocaleString('en-US');
+            const share=n=>rows.length?number.format(100*n/rows.length)+'%':'NA';
+            overview.textContent=(source==='synthetic'?'Synthetic example':'Local runs')+' · '+build+' · Run '+(ref+1)+
+                ' · '+fmt(rows.length)+' of '+fmt(referenceSize)+' reference pairs qualify at '+min+'. '+
+                (rows.length?fmt(all)+' retained in every other run ('+share(all)+').':'No nonzero reference score reaches the cutoff.');
+            inputs.forEach((item,i)=>order.append(node('li',(demo?'Example '+(i+1):nameOf(item))+(i===ref?' (reference)':''))));
+            for (const {index,counts:c,identical} of totals) {
+                const line=node('div',null,'retention-row');
+                const meter=node('div',null,'retention-meter'),fill=node('span');
+                meter.setAttribute('aria-hidden','true');
+                fill.style.width=(rows.length?100*c.retained/rows.length:0)+'%';meter.append(fill);
+                line.append(node('div','Run '+(index+1)+' · '+fmt(c.retained)+' retained ('+share(c.retained)+')'),meter,
+                    note(fmt(c.opposite)+' opposite sign · '+fmt(c.below)+' below cutoff · '+fmt(c.zero)+' zero · '+
+                        fmt(c.unscored)+' unscored · '+fmt(c.absent)+' absent'));
+                if (identical) line.append(note('All qualifying scores are identical to the reference. Check for repeated inputs.'));
+                bars.append(line);
+            }
+            savePairs.disabled=!rows.length;report.hidden=false;
+        }
+        async function withRetention(label,action) {
+            const task=(keepJob=new AbortController()).signal;
+            const finish=window.MultiSAIDLoading?.start(label,{signal:task});
+            check.textContent='Cancel retention';
+            try {
+                await new Promise(resolve=>setTimeout(resolve,0));task.throwIfAborted();
+                await action(task);
+            } catch (e) {
+                if (!task.aborted) keepMessage.textContent=e.message;
+            } finally {
+                if (keepJob?.signal===task) {keepJob=null;check.textContent='Check retention';}
+                finish?.();
+            }
+        }
+        function runRetention(demo) {
+            options(demo?3:saved.length);
+            const ref=reference.selectedIndex;
+            const min=/^(?:\d+\.?\d*|\.\d+)$/.test(minimum.value.trim())?Number(minimum.value):NaN;
+            const inputs=demo?[example([0.6,-0.7,0.1,0.5,-0.3,0.8,0.4,0,'NA',0.01]),
+                example([0.3,0.8,0.01,0,'NA',undefined,0.1],true),
+                example([0.2,-0.1,0.1,'NA',0,0.01,-0.4])]:saved.map((_,i)=>inputAt(i));
+            const build=demo?'GRCh38':assembly.value,mode=demo?'closed':format.value;
+            reset(true);
+            withRetention('Checking pair retention…',async task=>{
+                const result=await ciceroRetention(inputs,mode,build,ref,min,demo,task,i=>{
+                    keepMessage.textContent='Reading run '+(i+1)+' of '+inputs.length+'…';
+                });
+                task.throwIfAborted();
+                keepMessage.textContent='';retention=result;
+                showRetention(result,inputs,demo);
+            });
+        }
+        function saveRetention(pairs) {
+            if (!retention||keepJob) return;
+            const result=retention;
+            withRetention('Preparing retention export…',async task=>{
+                const blob=await retentionExport(result,pairs,task);
+                task.throwIfAborted();
+                const url=URL.createObjectURL(blob),a=link('Download',url);
+                a.download='cicero-retention-'+result.source+'-'+(pairs?'pairs':'summary')+'.tsv';
+                a.click();setTimeout(()=>URL.revokeObjectURL(url),30000);
+            });
+        }
+        reference.onchange=minimum.oninput=clearRetention;
+        check.onclick=()=>{
+            if (keepJob) {clearRetention();keepMessage.textContent='Cancelled.';}
+            else runRetention(false);
+        };
+        trial.onclick=()=>runRetention(true);
+        saveSummary.onclick=()=>saveRetention(false);
+        savePairs.onclick=()=>saveRetention(true);
         const output=node('div'), filters=controls(), grid=node('div',null,'atac-grid');
         const cutoff=node('input'); cutoff.type='number'; cutoff.min='0';cutoff.max='1';cutoff.step='any';cutoff.value='0.1';
         const query=node('input');query.type='search';query.placeholder='chr1:100-200';query.maxLength=60;
@@ -1165,16 +1354,19 @@ write_cicero_aggregates <- function(cds, penalty, assembly, path, window=500000L
         output.append(legend,filters,overlapPanel,counts,grid,paging);
         card.append(node('h3','Compare co-accessibility runs'),
             note('Compare 2–32 saved fits or TSV files. Select several files with Add TSV runs. Files stay in this tab. Keep synthetic runs separate from study data.'+(standalone?'':' This comparison is independent of the displayed sample.')),
-            form,extras,actions,help,message,output);
+            form,extras,actions,help,message,keep,output);
         host.append(card);
         let job, data, matching=[], offset=0;
-        function reset() {
+        function reset(retain=false) {
+            clearRetention();
+            if (retain!==true) options(saved.length);
             overlapJob?.abort();overlapJob=null;original=null;overlap.value=peakMatch.value='';
             job?.abort(); job=null;data=null;matching=[];offset=0;
             output.hidden=true;grid.replaceChildren();counts.replaceChildren();legend.replaceChildren();message.textContent='';tally.textContent='';
             cutoff.value='0.1';cutoff.removeAttribute('aria-invalid');category.value='';query.value='';
         }
         function syncRuns() {
+            options(saved.length);
             const fit=saved.find(item=>item?.rows);
             assembly.disabled=format.disabled=Boolean(fit);
             compare.textContent=fit?'Compare runs':'Compare files';
@@ -1393,6 +1585,7 @@ write_cicero_aggregates <- function(cds, penalty, assembly, path, window=500000L
             reset();
             for (const input of files) input.value='';
             saved.length=2;saved.fill(null);syncRuns();
+            minimum.value='0.1';reference.selectedIndex=0;
             assembly.value='';format.value='closed';
             message.textContent='Files, saved runs and comparison cleared.';
         };
