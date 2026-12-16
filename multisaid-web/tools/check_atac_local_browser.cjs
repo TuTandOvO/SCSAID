@@ -8,6 +8,7 @@ const cases=[
     ['coaccessibility','Export filtered TSV',7],
     ['motif-deviations','Export filtered TSV',36],
     ['motif-footprints','Export profiles TSV',242],
+    ['motif-donors','Export motif summary TSV',8],
     ['footprints','Export scores TSV',540],
     ['differential-footprints','Export comparison TSV',400],
     ['label-transfer','Export all TSV',10]

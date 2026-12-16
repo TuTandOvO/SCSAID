@@ -363,3 +363,32 @@
     .fp-sites .cicero-counts span { font-size:16px; }
     .fp-sites .atac-controls label:has(select) { max-width:100%; }
 }
+
+.motif-donors .atac-controls :is(input,select) { min-width:0; max-width:100%; }
+.motif-donors .atac-controls label { min-width:0; max-width:min(100%,365px); }
+.motif-donors :is(li,p,summary) { overflow-wrap:anywhere; }
+.motif-donors li { margin-bottom:5px; font-size:14px; line-height:1.55; }
+.motif-donors .cicero-counts { grid-template-columns:repeat(3,minmax(0,1fr)); font-variant-numeric:tabular-nums; }
+.motif-donors .cicero-counts span { font-size:18px; overflow-wrap:anywhere; }
+.motif-donors .atac-controls .atac-status { margin:0; align-self:center; }
+.donor-key { display:flex; flex-wrap:wrap; gap:8px 20px; }
+.donor-key, .donor-axis, .donor-line { color:#435260; font-size:14px; font-variant-numeric:tabular-nums; }
+.donor-key span::before, .donor-track i { display:inline-block; border-radius:50%; width:10px; height:10px; background:#ad572d; }
+.donor-key span::before { content:""; margin-right:6px; }
+.donor-key span+span::before,.donor-track i:last-child { background:#337ab7; box-shadow:0 0 0 1px white; }
+.donor-axis { display:grid; grid-template-columns:1fr auto 1fr; margin:16px 0 4px; padding:0 19em 0 6em; font-size:14px; }
+.donor-axis span:last-child { text-align:right; }
+.donor-line { display:grid; grid-template-columns:5em minmax(0,1fr) 18em; gap:6px 1em; align-items:center; border-bottom:1px solid #e3e7e9; padding:8px 0; }
+.donor-line > span:last-child { text-align:right; overflow-wrap:anywhere; }
+.donor-missing { grid-column:2/-1; }
+.donor-track { position:relative; height:20px; background:#f3f7fa; }
+.donor-track::before { content:""; position:absolute; inset:0 auto 0 50%; width:1px; background:#9aaebd; }
+.donor-track span { position:absolute; top:9px; height:2px; background:#8fa6b6; }
+.donor-track i { position:absolute; top:5px; margin-left:-5px; }
+@media(max-width:1000px) {
+    .donor-axis { padding:0 6px; }
+    .donor-line { grid-template-columns:5em minmax(0,1fr); }
+    .donor-line .donor-track { grid-row:2; grid-column:1/-1; margin:0 6px; }
+    .motif-donors .cicero-counts { grid-template-columns:repeat(2,minmax(0,1fr)); padding:12px; }
+    .motif-donors .cicero-counts span { font-size:16px; }
+}

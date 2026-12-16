@@ -357,3 +357,35 @@ represent matched pairs.
 No qualifying bands yields NA. An exact zero in either contrast is marked
 separately. Opposite signs can occur with small changes near zero. This
 check neither tests significance nor controls for donor effects.
+
+### Compare cell groups across donors
+
+For each independent donor, save **Export depth TSV** with the same
+group order and depth settings. In **chromVAR Donors**, select 2–32 files
+together and choose **Compare donors**. Each file may contain up to 8 MiB.
+The combined limit is 64 MiB and 5,000 distinct motif IDs. The tool rejects
+duplicate results, incompatible settings and mixed synthetic and local
+inputs. Verify donor identity, preprocessing, genome and motif definitions
+yourself. A second library from one donor is a technical replicate.
+
+Each donor with shared depth support has equal weight. Both means use the
+same donors. Missing motifs and insufficient support are separate categories.
+A measured zero counts in the mean and median. These summaries require at
+least two contributing donors. With three or more, the chart also shows
+the mean after excluding each supported donor in turn. Direction changes
+include transitions to or from zero.
+
+The exact two-sided sign test asks whether a positive or negative weighted
+difference is equally likely across independent donors. It requires at least
+two nonzero differences. Benjamini–Hochberg adjustment uses the full union
+of motifs, including untestable ones in the family size. Small differences
+can change sign near zero. Interpret the magnitude and support alongside
+the sign test. These comparisons cannot establish binding or a disease effect.
+
+Both exports include all motifs regardless of filters. Use **Donor order**
+to map donor numbers to files locally. Neither TSV contains filenames.
+
+Run `node --test tools/test_motif_donors.cjs` with RSCRIPT set to an Rscript
+executable for an independent R comparison. Run `node tools/check_motif_donors.cjs`
+with CHROME_PATH and playwright-core to test production, or append the staged
+site root to test offline against a local build.

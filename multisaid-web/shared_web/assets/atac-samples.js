@@ -25,6 +25,7 @@
     const localSections = [['cicero-fit','Cicero Fitting','regulatory-element'],
             ['coaccessibility','Cicero Comparison','regulatory-element'],
             ['motif-deviations','chromVAR Deviations','differential-bars'],
+            ['motif-donors','chromVAR Donors','cell-signals'],
             ['footprints','Footprint Scores','accessibility-track'],
             ['motif-footprints','Motif Footprints','accessibility-track'],
             ['differential-footprints','Differential Footprints','differential-bars'],
@@ -1641,9 +1642,10 @@ write_cicero_aggregates <- function(cds, penalty, assembly, path, window=500000L
         return {delta,state,count,a,b,weight};
     }
 
-    function motifDepthTSV(data,source,checks,resolution,minimum) {
-        const header=['source','motif','group_a','group_b','bands_per_doubling','minimum_per_group',
+    const motifDepthHeader=['source','motif','group_a','group_b','bands_per_doubling','minimum_per_group',
             'raw_b_minus_a','weighted_b_minus_a','direction','shared_bands','included_a','included_b','total_weight'];
+    function motifDepthTSV(data,source,checks,resolution,minimum) {
+        const header=motifDepthHeader;
         const rows=data.results.map(r=>{
             const d=checks.get(r);
             return [source,r.name,data.a,data.b,resolution,minimum,r.delta,d.delta,d.state,d.count,d.a,d.b,d.weight]
@@ -2016,7 +2018,8 @@ write_motif_input <- function(counts, matches, background, path) {
         depthControls.append(field('Band width',resolution),field('Minimum per group per band',minimum),
             field('Depth result',direction),depthExport);
         depthPanel.append(note('Compare cells with similar fragment counts. Each shared depth band contributes its mean Z difference, weighted by the smaller scored group count in that band. Bands below the minimum in either group are excluded.'),
-            depthControls,depthStatus,note('Bars share a scale. Small differences near zero can change sign. This is a sensitivity check, not a significance test. The depth TSV includes all motifs.'));
+            depthControls,depthStatus,note('Bars share a scale. Small differences near zero can change sign. This is a sensitivity check, not a significance test. The depth TSV includes all motifs.'),
+            link('Compare depth exports across donors','#motif-donors'));
         function resetDepth() {
             checks=null;depthPanel.hidden=true;
             depthButton.setAttribute('aria-expanded','false');
@@ -3726,6 +3729,289 @@ write_motif_input <- function(counts, matches, background, path) {
         signal.addEventListener('abort',reset,{once:true});
     }
 
+    function parseDonorDepth(text) {
+        const lines=text.replace(/^\uFEFF/,'').replace(/\r\n/g,'\n').replace(/\n+$/,'').split('\n');
+        if (lines.shift()!==motifDepthHeader.join('\t')||!lines.length||lines.length>5000)
+            throw Error('Choose an Export depth TSV file with 1–5,000 motif rows.');
+        const motifs=new Map();
+        let design;
+        const numeric=s=>s==='NA'?null:/^-?\d+(?:\.\d+)?(?:e[+-]?\d+)?$/i.test(s)&&Math.abs(Number(s))<=1e100?Number(s):NaN;
+        const group=s=>/^[\p{L}\p{N}][\p{L}\p{N}\p{M} ._:+()/-]{0,99}$/u.test(s)&&s===s.trim();
+        for (const [i,line] of lines.entries()) {
+            const f=line.split('\t'),[source,id,a,b,width,minimum]=f;
+            const bad=()=>{throw Error('Check motif, groups, settings and support on row '+(i+2)+'.');};
+            if (f.length!==13||!['synthetic','local'].includes(source)||!group(a)||!group(b)||a===b||
+                !/^[a-zA-Z0-9][a-zA-Z0-9._:+-]{0,149}$/.test(id)||motifs.has(id)||
+                !['1','2'].includes(width)||!['5','10','20'].includes(minimum)) bad();
+            const settings=[source,a,b,width,minimum];
+            if (!design) design=settings;
+            if (settings.some((s,k)=>s!==design[k])) bad();
+            const raw=numeric(f[6]),delta=numeric(f[7]);
+            if (Number.isNaN(raw)||Number.isNaN(delta)||!f.slice(9).every(s=>/^(0|[1-9]\d{0,4})$/.test(s))) bad();
+            const [bands,left,right,weight]=f.slice(9).map(Number);
+            if (delta===null) {
+                if (f[8]!=='Insufficient support'||bands||left||right||weight) bad();
+            } else {
+                const state=!delta||!raw?'Zero difference':Math.sign(delta)===Math.sign(raw)?'Same direction':'Direction changed';
+                if (f[8]!==state||raw===null||!bands||left+right>20000||weight<bands*Number(minimum)||
+                    weight>Math.min(left,right)||(bands===1&&weight!==Math.min(left,right))) bad();
+            }
+            motifs.set(id,{raw,delta,weight,bands,left,right});
+        }
+        return {design,motifs};
+    }
+
+    function donorSignTest(positive,negative) {
+        const n=positive+negative;
+        if (n<2) return null;
+        let term=1,tail=1;
+        for (let k=1;k<=Math.min(positive,negative);k++) {
+            term=term*(n-k+1)/k;
+            tail+=term;
+        }
+        return Math.min(1,2*tail/2**n);
+    }
+
+    function summarizeDonors(name,donors) {
+        const values=donors.map(d=>d.motifs.get(name));
+        const included=values.filter(v=>v?.delta!=null),n=included.length;
+        const absent=values.filter(v=>!v).length;
+        const positive=included.filter(v=>v.delta>0).length,negative=included.filter(v=>v.delta<0).length;
+        const mean=(items,key)=>items.reduce((s,v)=>s+v[key],0)/items.length;
+        const raw=n>=2?mean(included,'raw'):null,delta=n>=2?mean(included,'delta'):null;
+        const ordered=included.map(v=>v.delta).sort((a,b)=>a-b);
+        const median=n<2?null:(ordered[Math.floor(n/2)]+ordered[Math.floor((n-1)/2)])/2;
+        // Recompute without subtraction to avoid cancellation when a donor dominates.
+        const omissions=values.map(v=>n>=3&&v?.delta!=null?mean(included.filter(w=>w!==v),'delta'):null);
+        const valid=omissions.filter(x=>x!==null);
+        return {name,values,n,absent,unsupported:values.length-absent-n,raw,delta,median,positive,negative,
+            zero:n-positive-negative,p:donorSignTest(positive,negative),q:null,omissions,
+            low:valid.length?Math.min(...valid):null,high:valid.length?Math.max(...valid):null,
+            changed:valid.length?valid.filter(v=>Math.sign(v)!==Math.sign(delta)).length:null};
+    }
+
+    async function compareDonorDepth(files,active,pause) {
+        if (files.length<2||files.length>32||files.some(f=>f.size>8*1024**2)||
+            files.reduce((s,f)=>s+f.size,0)>64*1024**2)
+            throw Error('Choose 2–32 depth exports up to 8 MiB each and 64 MiB combined.');
+        const donors=[],names=new Set(),identities=new Set();
+        for (const [index,file] of files.entries()) {
+            active.throwIfAborted();
+            const contents=await file.text();
+            active.throwIfAborted();
+            let d;
+            try {d=parseDonorDepth(contents);}
+            catch(e) {throw Error('Donor '+(index+1)+' · '+e.message);}
+            if (donors.length&&d.design.some((s,k)=>s!==donors[0].design[k]))
+                throw Error('Use the same group order, depth settings and source type for every donor.');
+            const ids=[...d.motifs.keys()].sort();
+            const identity=JSON.stringify(ids.map(id=>[id,d.motifs.get(id)]));
+            if (identities.has(identity)) throw Error('Duplicate results for donor '+(index+1)+'. Use one export per independent donor.');
+            identities.add(identity);
+            for (const id of ids) names.add(id);
+            if (names.size>5000) throw Error('Use at most 5,000 distinct motif IDs across donors.');
+            donors.push(d);await pause();
+        }
+        const rows=[];
+        for (const name of names) {
+            if (rows.length%128===0) await pause();
+            active.throwIfAborted();
+            rows.push(summarizeDonors(name,donors));
+        }
+        // Benjamini–Hochberg uses the full union, including untestable motifs in the family size.
+        const tested=rows.filter(r=>r.p!==null).sort((a,b)=>a.p-b.p);
+        let q=1;
+        for(let i=tested.length-1;i>=0;i--) {
+            q=Math.min(q,tested[i].p*rows.length/(i+1));
+            tested[i].q=q;
+        }
+        rows.sort((a,b)=>(b.n>=2?Math.abs(b.delta):-1)-(a.n>=2?Math.abs(a.delta):-1)||
+            (a.name<b.name?-1:1));
+        return {design:donors[0].design,count:donors.length,rows};
+    }
+
+    function donorExample(i) {
+        const effects=[1+i/20,-0.9,-0.2+(i===0?2:0),i%2===0?-0.4:0.55,0,0.24,i<2?null:0.16,i===0?0.08:null];
+        const data={a:'Early',b:'Late',results:[]},checks=new Map();
+        for (const [j,effect] of effects.entries()) {
+            if (j===5&&i>=6) continue;
+            const raw=j===1?0.42:effect===null?0.3:effect+0.05*(i-3);
+            const r={name:'Demo-'+String(j+1).padStart(2,'0'),delta:raw};
+            data.results.push(r);
+            const count=effect===null?0:1;
+            checks.set(r,{delta:effect,count,a:count*(20+i),b:count*20,weight:count*20,
+                state:!count?'Insufficient support':!effect||!raw?'Zero difference':
+                    Math.sign(effect)===Math.sign(raw)?'Same direction':'Direction changed'});
+        }
+        return motifDepthTSV(data,'synthetic',checks,1,10);
+    }
+
+    async function donorExport(data,individual,active,pause) {
+        const head=['source','group_a','group_b','bands_per_doubling','minimum_per_group','donors','motif'];
+        const fields=individual?['donor','status','raw_b_minus_a','weighted_b_minus_a','shared_bands',
+            'included_a','included_b','total_weight','mean_without_donor']:
+            ['supported','absent','unsupported','mean_raw','mean_weighted','median_weighted','positive','negative',
+                'zero','sign_p','sign_bh','omission_min','omission_max','omission_sign_changes'];
+        const parts=[[...head,...fields].join('\t')+'\n'];
+        let buffer=[];
+        for (const [i,r] of data.rows.entries()) {
+            const prefix=[...data.design,data.count,r.name];
+            const write=values=>buffer.push([...prefix,...values].map(v=>v??'NA').join('\t')+'\n');
+            if (individual) {
+                r.values.forEach((v,j)=>write([j+1,!v?'Absent':v.delta===null?'Insufficient support':'Included',
+                    v?.raw,v?.delta,v?.bands,v?.left,v?.right,v?.weight,r.omissions[j]]));
+            } else write([r.n,r.absent,r.unsupported,r.raw,r.delta,r.median,r.positive,r.negative,r.zero,
+                r.p,r.q,r.low,r.high,r.changed]);
+            if (i%128===0) {
+                parts.push(buffer.join(''));buffer=[];
+                await pause();active.throwIfAborted();
+            }
+        }
+        parts.push(buffer.join(''));
+        return new Blob(parts,{type:'text/tab-separated-values;charset=utf-8'});
+    }
+
+    function donorMotifs(host) {
+        const card=node('article',null,'atac-card atac-cicero atac-motif-local motif-donors');
+        const note=s=>node('p',s,'atac-note'),controls=()=>node('div',null,'atac-controls');
+        const button=text=>{const b=node('button',text);b.type='button';return b;};
+        const field=(name,input)=>{const label=node('label',name);label.append(input);return label;};
+        const input=node('input'),files=controls(),run=button('Compare donors'),demo=button('Try synthetic example'),clear=button('Clear');
+        input.type='file';input.accept='.tsv,.txt';input.multiple=true;
+        files.append(field('Depth TSV files',input),run,demo,clear);
+        const help=node('details'),steps=node('ol'),message=status('');
+        for (const s of ['In chromVAR Deviations, load one library and choose Compare cell groups. Assign groups A and B.',
+            'Choose Compare all motifs, then Check depth sensitivity and Export depth TSV. Save one file per donor.',
+            'Repeat with the same group order, assembly, motif definitions, preprocessing and band settings. Select all files together here.'])
+            steps.append(node('li',s));
+        help.append(node('summary','Prepare files and interpret results'),steps,
+            note('Use 2–32 independent donors, up to 8 MiB per file, 64 MiB total and 5,000 distinct motif IDs. The browser checks group names, order and depth settings. It cannot verify donor identity, genome or preprocessing. Use anonymous filenames.'),
+            note('Each donor contributes one B − A difference in mean chromVAR Z. Both averages use the same donors with shared depth support. Missing motifs and unsupported donors are excluded. Two contributing donors are needed for a mean and three for omissions.'),
+            note('The two-sided exact sign test uses the direction of each depth-weighted difference, excluding exact zeros. It requires at least two nonzero donors and assumes independent, equally likely signs under the null. BH adjustment includes all uploaded motifs. Small effects near zero can change direction.'),
+            note('These summaries cannot establish binding or a disease effect. All processing stays in this tab. Filenames are shown only here.'),
+            link('Open chromVAR Deviations','#motif-deviations'));
+        const output=node('div'),order=node('details'),names=node('ol'),tools=controls(),find=node('input');
+        order.append(node('summary','Donor order'),names);find.type='search';find.placeholder='Motif ID';
+        const view=node('select'),pick=node('select'),back=button('Previous motif'),next=button('Next motif');
+        for (const s of ['All motifs','Every donor supported','Sign changes on omission','Partial coverage','Insufficient support'])
+            view.add(new Option(s,s));
+        tools.append(field('Find motif',find),field('Show',view));
+        const selection=controls(),position=status('');
+        selection.append(field('Ranked motif',pick),back,next,position);
+        const chart=node('div',null,'donor-chart'),summary=node('div',null,'cicero-counts'),detail=note('');
+        const key=node('div',null,'donor-key');
+        key.append(node('span','Raw'),node('span','Depth weighted'));
+        const axis=node('div',null,'donor-axis'),panel=node('div');
+        panel.append(summary,detail,key,axis,chart);
+        const actions=controls(),save=button('Export motif summary TSV'),individual=button('Export donor details TSV');
+        actions.append(save,individual);
+        output.append(order,tools,selection,panel,actions,note('Both exports include every motif. Donor numbers follow the order shown above.'));
+        output.hidden=true;
+        card.append(node('h3','Compare cell groups across donors'),
+            note('Check whether a chromVAR difference between two cell groups holds across donors. Use one depth export per donor. Each donor has equal weight.'),
+            files,help,message,output);
+        host.append(card);
+        const pause=()=>new Promise(resolve=>setTimeout(resolve,0));
+        const fmt=n=>n==null?'NA':number.format(n);
+        let data,visible=[],job;
+        function reset() {
+            job?.abort();job=null;data=null;visible=[];
+            output.hidden=true;order.open=false;find.value='';view.selectedIndex=0;
+            message.textContent=detail.textContent=position.textContent='';
+            run.textContent='Compare donors';
+            for (const el of [names,pick,chart,summary,axis]) el.replaceChildren();
+        }
+        function draw() {
+            const i=pick.selectedIndex,r=visible[i];
+            panel.hidden=!r;
+            back.disabled=i<=0;next.disabled=i<0||i===visible.length-1;
+            position.textContent=r?(i+1)+' of '+visible.length:'No matching motifs';
+            if (!r) return;
+            summary.replaceChildren();
+            for (const [label,value] of [['Supported donors',r.n+' / '+data.count],['Mean raw',fmt(r.raw)],
+                ['Mean weighted',fmt(r.delta)],['Median weighted',fmt(r.median)],['Sign test P',fmt(r.p)],['BH-adjusted P',fmt(r.q)]]) {
+                const cell=node('div',label);cell.append(node('span',value));summary.append(cell);
+            }
+            detail.textContent=r.positive+' positive · '+r.negative+' negative · '+r.zero+' zero · '+r.absent+' absent · '+
+                r.unsupported+' without shared depth support. '+(r.changed===null?'Omission analysis needs three supported donors.':
+                'Leave-one-out means range from '+fmt(r.low)+' to '+fmt(r.high)+'. Direction changes in '+r.changed+' of '+r.n+' omissions, counting a change to or from zero.');
+            const scale=Math.max(...r.values.map(v=>v?.delta==null?0:Math.max(Math.abs(v.raw),Math.abs(v.delta))))||1;
+            const x=v=>50+50*v/scale;
+            axis.replaceChildren(...['−'+fmt(scale),'0','+'+fmt(scale)].map(t=>node('span',t)));
+            chart.replaceChildren();
+            for (const [j,v] of r.values.entries()) {
+                const line=node('div',null,'donor-line');
+                line.append(node('span','Donor '+(j+1)));
+                if (!v||v.delta===null) {
+                    line.append(node('span',v?'Insufficient support · raw '+fmt(v.raw):'Motif absent','donor-missing'));
+                } else {
+                    const track=node('div',null,'donor-track'),bar=node('span');
+                    track.setAttribute('aria-hidden','true');
+                    bar.style.left=x(Math.min(v.raw,v.delta))+'%';
+                    bar.style.width=Math.abs(x(v.raw)-x(v.delta))+'%';track.append(bar);
+                    for (const value of [v.raw,v.delta]) {
+                        const dot=node('i');dot.style.left=x(value)+'%';track.append(dot);
+                    }
+                    line.append(track,node('span',fmt(v.raw)+' → '+fmt(v.delta)+' · Without donor '+fmt(r.omissions[j])));
+                }
+                chart.append(line);
+            }
+        }
+        function filter() {
+            if (!data) return;
+            const term=find.value.trim().toLowerCase();
+            visible=data.rows.filter(r=>r.name.toLowerCase().includes(term)&&
+                [true,r.n===data.count,r.changed>0,r.n>=2&&r.n<data.count,r.n<2][view.selectedIndex]);
+            const options=document.createDocumentFragment();
+            for (const [i,r] of visible.entries()) options.append(new Option(r.name+' · '+fmt(r.delta),String(i)));
+            pick.replaceChildren(options);draw();
+        }
+        find.oninput=view.onchange=filter;pick.onchange=draw;
+        back.onclick=()=>{pick.selectedIndex--;draw();};
+        next.onclick=()=>{pick.selectedIndex++;draw();};
+        async function perform(label,action) {
+            const active=(job=new AbortController()).signal;
+            const finish=window.MultiSAIDLoading?.start(label,{signal:active});
+            run.textContent='Cancel';
+            try {await pause();active.throwIfAborted();await action(active);}
+            catch(e) {if (!active.aborted) message.textContent=e.message;}
+            finally {
+                if(job?.signal===active) {job=null;run.textContent='Compare donors';}
+                finish?.();
+            }
+        }
+        function calculate(example) {
+            reset();
+            const files=example?Array.from({length:8},(_,i)=>new File([donorExample(i)],'Example-'+(i+1)+'.tsv')):Array.from(input.files);
+            perform('Comparing donors…',async active=>{
+                const result=await compareDonorDepth(files,active,pause);
+                active.throwIfAborted();data=result;
+                const [source,a,b,width,minimum]=data.design;
+                for (const f of files) names.append(node('li',f.name));
+                message.textContent=(source==='synthetic'?'Synthetic data':'Local data')+' · '+b+' − '+a+
+                    ' · '+files.length+' donors · '+data.rows.length+' motifs · '+(width==='1'?'2×':'√2×')+
+                    ' depth bands · minimum '+minimum+' per group. Ranked by absolute weighted mean.';
+                filter();output.hidden=false;
+            });
+        }
+        function download(all) {
+            if (!data||job) return;
+            perform('Preparing donor export…',async active=>{
+                const blob=await donorExport(data,all,active,pause);
+                active.throwIfAborted();
+                const href=URL.createObjectURL(blob),a=link('Download',href);
+                a.download='chromvar-donor-'+(all?'details':'summary')+'.tsv';a.click();
+                setTimeout(()=>URL.revokeObjectURL(href),30000);
+            });
+        }
+        save.onclick=()=>download(false);individual.onclick=()=>download(true);
+        input.onchange=reset;
+        run.onclick=()=>{if (job) {reset();message.textContent='Cancelled.';} else calculate(false);};
+        demo.onclick=()=>calculate(true);
+        clear.onclick=()=>{reset();input.value='';message.textContent='Files and results cleared.';};
+        signal.addEventListener('abort',reset,{once:true});
+    }
+
     function analysisPanels(content,visibleSections) {
         const panels={};
         for (const [key,title] of visibleSections) {
@@ -3734,6 +4020,7 @@ write_motif_input <- function(counts, matches, background, path) {
             const heading=node('h2',title);heading.id=key+'-heading';
             section.setAttribute('aria-labelledby',heading.id);
             panels[key]=node('div');
+            if (key==='motif-donors') donorMotifs(panels[key]);
             if (key==='motif-deviations') motifCalculator(panels[key]);
             if (key==='label-transfer') labelTransfer(panels[key]);
             if (key==='motif-footprints') motifFootprints(panels[key]);
