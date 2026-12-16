@@ -108,7 +108,7 @@ async function check(browser) {
     await put(text);await run.click();await rows.first().waitFor();await wait();verify(await scores(),'local');
     const exported=await get('Export filtered TSV');
     const comparison=page.locator('#coaccessibility');
-    await panel.getByText('Compare two runs').click();
+    await panel.getByText('Open Cicero Comparison').click();
     for (const field of await comparison.locator('input[type=file]').all()) await field.setInputFiles(exported);
     await comparison.locator('select').first().selectOption('GRCh38');
     await comparison.getByRole('button',{name:'Compare files',exact:true}).click();

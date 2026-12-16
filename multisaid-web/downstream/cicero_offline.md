@@ -454,7 +454,7 @@ pairs whose midpoints are farther apart than one window and reports the
 exclusion count. A failed fit cannot produce a partial export.
 
 **Export filtered TSV** saves the visible selection across pages.
-To compare two full runs, clear all filters, select **All scores**, and
+To compare complete runs, clear all filters, select **All scores**, and
 use a minimum absolute score of zero before export. Use **Cicero Comparison**
 with the same assembly and the 1-based format. Scores describe association
 within one library. They cannot establish physical interactions or disease
@@ -493,10 +493,10 @@ The biological results remain on HOLD.
 
 Open [Cicero Fitting](https://skin-multisaid.com/assays/accessibility/?analysis=local#cicero-fit).
 Fit one library and select **Use as first run**. Fit another library,
-select **Use as second run**, then **Compare two runs** and **Compare runs**.
+select **Use as second run**, then **Open Cicero Comparison** and **Compare runs**.
 For a demonstration, use **Try synthetic example** and **Try second example**.
 The comparison retains complete runs when the fitting table is filtered or
-cleared. Clear the comparison to release both runs. A TSV can replace either
+cleared. Clear the comparison to release all runs. A TSV can replace either
 run. Confirm the assembly and origin yourself for unlabelled files.
 
 Run `node tools/check_cicero_handoff.cjs` with Playwright and `CHROME_PATH`.
@@ -506,6 +506,44 @@ prefixes `s1` and `s2`. The test disables networking before loading the
 private files. The two runs yielded 6,876 distinct peak pairs. Each pair's
 category and available scores matched the native references at the
 default 0.1 threshold. This check leaves the scientific hold in place.
+
+### Compare multiple libraries
+
+Open [Cicero Comparison](https://skin-multisaid.com/assays/accessibility/?analysis=local#coaccessibility)
+and choose **Try three runs**. For local results, use **Add TSV runs** to
+select multiple files or **Add as next run** in the fitting panel to keep
+a complete fit in the comparison. Both actions fill the first empty slot.
+Remove a run to correct the input list, then compare again.
+
+Use 2–32 distinct libraries with comparable processing and the same genome
+assembly. The limit per file is 16 MiB and 200,000 rows. The combined limit
+is 400,000 pair entries after removing identical duplicates within each run.
+An alert identifies runs with exactly the same pairs and scores. Confirm
+library identities before interpreting agreement.
+
+Every pair is matched by exact coordinates in either order. **Minimum runs
+present** counts reported rows, including unscored rows. Select all runs to
+restrict the table to their intersection. The comparison uses this priority.
+
+1. A missing pair has no record in one or more runs.
+2. A reported pair with an unavailable score in any run is unscored.
+3. A measured zero in any run takes precedence over the cutoff.
+4. A pair falls below the cutoff if any absolute score is smaller.
+5. The remaining pairs have matching signs or mixed signs across runs.
+
+The TSV includes all filtered rows across pages in zero-based, half-open
+coordinates. For three or more runs it adds the number present and one
+score per numbered run in the displayed order. Keep the run order with
+the download. Filenames stay out of the export. A sign comparison is
+descriptive and does not test replication or a disease effect.
+
+Run `node tools/check_cicero_cohort.cjs` with CHROME_PATH and playwright-core.
+Pass a staged root to include the combined capacity checks. For private
+validation set CICERO_TRIO to a directory containing s1.tsv, s2.tsv and
+s3.tsv with the native BED0 reference tables from the three provisional
+fits. The script requires offline staging for these inputs. The independent
+reference join yielded 12,057 unique pairs, including 1,162 present in all
+three runs. This is a computational check. All three fits remain on HOLD.
 
 ### Screening additional paired libraries
 

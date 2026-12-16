@@ -705,9 +705,11 @@ write_cicero_aggregates <- function(cds, penalty, assembly, path, window=500000L
             use.onclick=()=>{feedback.textContent=assignRun(i,result);};
             handoff.append(use);
         }
-        handoff.append(link('Compare two runs','#coaccessibility'));
+        const appendFit=button('Add as next run');
+        appendFit.onclick=()=>{feedback.textContent=assignRun(null,result);};
+        handoff.append(appendFit,link('Open Cicero Comparison','#coaccessibility'));
         output.append(counts,
-            note('Send all peak pairs to Cicero Comparison, including filtered rows. Each choice replaces that run. Fitting another library leaves the saved runs in this tab.'),
+            note('Send all peak pairs to Cicero Comparison, including filtered rows. Use the first two buttons to replace a run or add the next available run. Saved runs stay in this tab.'),
             handoff,feedback,
             note('Pairs are ordered by absolute score. Opposite signs across windows leave the pair unscored. A zero is a measured value. Positive and negative scores describe co-accessibility within this library.'),
             filters,grid,pager);
@@ -922,7 +924,24 @@ write_cicero_aggregates <- function(cds, penalty, assembly, path, window=500000L
         const compare=button('Compare files'), demo=button('Try synthetic example'), clear=button('Clear');
         const form=controls(), actions=controls(), message=status('');
         form.classList.add('cicero-inputs');
-        const saved=[null,null];
+        const saved=[null,null], extras=node('div',null,'cicero-extras');
+        const add=button('Add TSV runs'), trio=button('Try three runs');
+        const inputAt=i=>saved[i]||files[i]?.files[0];
+        const nameOf=item=>item.label||item.name;
+        const nextIndex=()=>!inputAt(0)?0:!inputAt(1)?1:saved.length;
+        add.onclick=()=>{
+            const picker=node('input');picker.type='file';picker.multiple=true;picker.accept='.tsv,.txt';
+            picker.onchange=()=>{
+                if (!picker.files.length || signal.aborted) return;
+                reset();
+                const n=saved.length-[0,1].filter(i=>!inputAt(i)).length;
+                if (picker.files.length+n>32) {message.textContent='Choose up to 32 runs in total.';return;}
+                for (const file of picker.files) saved[nextIndex()]=file;
+                syncRuns();
+                message.textContent=(n+picker.files.length)+' runs selected. Confirm the shared assembly and peak format.';
+            };
+            picker.click();
+        };
         const slots=files.map((input,i)=>{
             const title=i?'Second run':'First run';
             const slot=node('div',null,'cicero-slot'), picker=field(title,input), summary=node('div',null,'cicero-saved');
@@ -938,36 +957,40 @@ write_cicero_aggregates <- function(cds, penalty, assembly, path, window=500000L
             return {picker,summary,name,details};
         });
         form.append(field('Assembly',assembly),field('Peak format',format));
-        actions.append(compare,demo,clear);
+        actions.append(compare,add,demo,trio,clear);
         const help=node('details');
         help.append(node('summary','File format and interpretation'),
-            note('Use two tab-separated Cicero results with Peak1, Peak2 and coaccess columns. Each file can contain up to 200,000 rows and 16 MiB. Use primary chromosome names such as chr1 and chrX. Enter NA or leave a score empty for an unscored pair.'),
-            note('Use inclusive ends for 1-based coordinates and exclusive ends for 0-based coordinates. Confirm both runs use the same genome assembly and coordinate convention. The tool matches exact boundaries in either order and combines identical duplicates. It checks assembly and synthetic labels in MultiSAID score exports. Verify the origin of files without these labels yourself.'),
-            note('A missing pair has no row in one file. A reported zero has a measured score. A shared direction describes these runs only and does not establish a physical interaction.'));
+            note('Choose 2–32 tab-separated Cicero results with Peak1, Peak2 and coaccess columns. Add TSV runs fills empty slots first. Compare up to 400,000 distinct pair entries summed across runs. Each file can contain up to 200,000 rows and 16 MiB. Use primary chromosome names such as chr1 and chrX. Enter NA or leave a score empty for an unscored pair.'),
+            note('Use inclusive ends for 1-based coordinates and exclusive ends for 0-based coordinates. Confirm all runs use the same genome assembly and coordinate convention. The tool matches exact boundaries in either order and combines identical duplicates. It checks assembly and synthetic labels in MultiSAID score exports. Verify the origin of files without these labels yourself.'),
+            note('A missing pair has no row in at least one run. Among pairs present everywhere, check for unscored values first, then measured zeros, then scores below the cutoff. Only the remaining pairs receive a sign comparison. Agreement describes these runs only and does not establish physical contact.'),
+            note('Use one distinct library per run with comparable processing. In comparisons of three or more runs, the export uses run numbers in the displayed order and omits filenames.'));
         const output=node('div'), filters=controls(), grid=node('div',null,'atac-grid');
         const cutoff=node('input'); cutoff.type='number'; cutoff.min='0';cutoff.max='1';cutoff.step='any';cutoff.value='0.1';
         const query=node('input');query.type='search';query.placeholder='chr1:100-200';query.maxLength=60;
-        const labels=['Same sign','Opposite signs','Below cutoff','Measured zero','Unscored','First run only','Second run only'];
-        const category=select([['','All pairs'],...labels.map(k=>[k,k])]);
+        const pairLabels=['Same sign','Opposite signs','Below cutoff','Measured zero','Unscored','First run only','Second run only'];
+        const groupLabels=['Same sign','Mixed signs','Below cutoff','Measured zero','Unscored','Missing in some runs'];
+        const category=select([]),coverage=select([]),support=field('Minimum runs present',coverage);
+        const threshold=field('Minimum |score| in both runs',cutoff);
+        const legend=node('ol',null,'cicero-run-order');
         const download=button('Export filtered TSV'), prev=button('Previous'), next=button('Next');
         const counts=node('div',null,'cicero-counts'), paging=controls(), tally=status('');
         grid.tabIndex=0;grid.setAttribute('role','region');grid.setAttribute('aria-label','Peak comparison table');
-        filters.append(field('Minimum |score| in both runs',cutoff),field('Comparison',category),field('Find peak',query),download);
+        filters.append(threshold,field('Comparison',category),support,field('Find peak',query),download);
         paging.append(prev,next,tally);
         output.hidden=true;
-        output.append(filters,counts,grid,paging);
-        card.append(node('h3','Compare two co-accessibility runs'),
-            note('Use two saved fits, two TSV files or one of each. Files stay in this tab. Keep synthetic runs separate from study data.'+(standalone?'':' This comparison is independent of the displayed sample.')),
-            form,actions,help,message,output);
+        output.append(legend,filters,counts,grid,paging);
+        card.append(node('h3','Compare co-accessibility runs'),
+            note('Compare 2–32 saved fits or TSV files. Select several files with Add TSV runs. Files stay in this tab. Keep synthetic runs separate from study data.'+(standalone?'':' This comparison is independent of the displayed sample.')),
+            form,extras,actions,help,message,output);
         host.append(card);
         let job, data, matching=[], offset=0;
         function reset() {
             job?.abort(); job=null;data=null;matching=[];offset=0;
-            output.hidden=true;grid.replaceChildren();counts.replaceChildren();message.textContent='';tally.textContent='';
+            output.hidden=true;grid.replaceChildren();counts.replaceChildren();legend.replaceChildren();message.textContent='';tally.textContent='';
             cutoff.value='0.1';cutoff.removeAttribute('aria-invalid');category.value='';query.value='';
         }
         function syncRuns() {
-            const fit=saved[0]||saved[1];
+            const fit=saved.find(item=>item?.rows);
             assembly.disabled=format.disabled=Boolean(fit);
             compare.textContent=fit?'Compare runs':'Compare files';
             if (fit) {
@@ -977,47 +1000,61 @@ write_cicero_aggregates <- function(cds, penalty, assembly, path, window=500000L
             slots.forEach(({picker,summary,name,details},i)=>{
                 const item=saved[i];
                 picker.hidden=Boolean(item);summary.hidden=!item;
-                name.textContent=item?.label || '';
-                details.textContent=item ? item.assembly+' · '+item.rows.length.toLocaleString('en-US')+
+                name.textContent=item?nameOf(item):'';
+                details.textContent=item?.rows ? item.assembly+' · '+item.rows.length.toLocaleString('en-US')+
                     ' pairs · penalty '+number.format(item.penalty) : '';
             });
+            extras.replaceChildren();
+            for(let i=2;i<saved.length;i++) {
+                const item=saved[i],row=node('div',null,'cicero-saved'),remove=button('Remove run '+(i+1));
+                row.append(node('span','Run '+(i+1)),node('span',nameOf(item)),remove);
+                remove.onclick=()=>{
+                    reset();saved.splice(i,1);syncRuns();
+                    (extras.children[i-2]?.querySelector('button')||add).focus();
+                };
+                extras.append(row);
+            }
         }
         function assignRun(i,fit) {
-            const other=saved[1-i];
-            if (other===fit || (fit.source==='synthetic' && other?.label===fit.label && other.source==='synthetic'))
+            if (i===null) i=nextIndex();
+            if (i>=32) return 'Use up to 32 runs. Remove a run before adding another.';
+            const others=saved.filter((item,j)=>j!==i && item?.rows);
+            if (others.some(other=>other===fit || (fit.source==='synthetic' && other.label===fit.label && other.source==='synthetic')))
                 return 'This fit is already in the other run. Fit another library or try the other example.';
-            if (other && other.assembly!==fit.assembly) return 'The other run uses '+other.assembly+'. Choose a matching assembly or remove the other run.';
-            if (other && other.source!==fit.source) return 'Keep synthetic and local runs separate. Remove the other run to switch.';
-            if (files[1-i].files.length && (format.value!=='closed' || (assembly.value && assembly.value!==fit.assembly)))
+            const other=others.find(item=>item.assembly!==fit.assembly);
+            if (other) return 'The other run uses '+other.assembly+'. Choose a matching assembly or remove the other run.';
+            if (others.some(item=>item.source!==fit.source)) return 'Keep synthetic and local runs separate. Remove the other run to switch.';
+            if (saved.some((_,j)=>i!==j && inputAt(j) && !inputAt(j).rows) &&
+                    (format.value!=='closed' || (assembly.value && assembly.value!==fit.assembly)))
                 return 'Check the other file first. Saved fits require '+fit.assembly+' and 1-based peaks.';
             reset();
-            files[i].value='';
+            if (files[i]) files[i].value='';
             saved[i]=fit;
             syncRuns();
-            const confirmation=(i?'Second':'First')+' run saved · '+fit.label+' · '+fit.rows.length.toLocaleString('en-US')+' pairs.';
-            const ready=other || files[1-i].files.length;
+            const label=i===0?'First run':i===1?'Second run':'Run '+(i+1);
+            const confirmation=label+' saved · '+fit.label+' · '+fit.rows.length.toLocaleString('en-US')+' pairs.';
             message.textContent=confirmation;
-            return confirmation+(ready?' Open Cicero Comparison to compare runs.':' Fit another library or choose a TSV for the other run.');
+            return confirmation+(inputAt(0)&&inputAt(1)?' Open Cicero Comparison to compare runs.':' Fit another library or choose a TSV for the other run.');
         }
-        function classify(a,b,t) {
-            if (a===undefined) return 'Second run only';
-            if (b===undefined) return 'First run only';
-            if (a===null || b===null) return 'Unscored';
-            if (a===0 || b===0) return 'Measured zero';
-            if (Math.min(Math.abs(a),Math.abs(b))<t) return 'Below cutoff';
-            return Math.sign(a)===Math.sign(b)?'Same sign':'Opposite signs';
+        function classify(row,n,t) {
+            if (row.present<n) return n>2?'Missing in some runs':row.scores[0]===undefined?'Second run only':'First run only';
+            if (row.unscored) return 'Unscored';
+            if (row.min===0) return 'Measured zero';
+            if (row.min<t) return 'Below cutoff';
+            return row.mixed?(n>2?'Mixed signs':'Opposite signs'):'Same sign';
         }
         const value=x=>x===undefined?'Absent':x===null?'NA':String(x);
-        const headings=['Peak 1','Peak 2','First run','Second run','Comparison'];
-        const cells=row=>[...row.key.split('\t'),value(row.a),value(row.b),row.label];
+        const cells=(row,active,t)=>[...row.key.split('\t'),...(active.n>2?[row.present]:[]),
+            ...active.columns.map((_,i)=>value(row.scores[i])),classify(row,active.n,t)];
         function showPage() {
             const table=node('table'),head=table.createTHead().insertRow(),body=table.createTBody();
+            const headings=['Peak 1','Peak 2',...(data.n>2?['Runs present']:[]),...data.columns,'Comparison'];
             for (const text of headings) {
                 const th=node('th',text);th.scope='col';head.append(th);
             }
             for (const row of matching.slice(offset,offset+20)) {
                 const tr=body.insertRow();
-                for (const text of cells(row)) tr.insertCell().textContent=text;
+                for (const text of cells(row,data,cutoff.valueAsNumber)) tr.insertCell().textContent=text;
             }
             grid.replaceChildren(table);grid.scrollTop=0;
             tally.textContent=matching.length ? (offset+1)+'–'+Math.min(offset+20,matching.length)+' of '+matching.length+' pairs' : 'No matching pairs.';
@@ -1029,14 +1066,15 @@ write_cicero_aggregates <- function(cds, penalty, assembly, path, window=500000L
             const min=cutoff.valueAsNumber;
             const valid=Number.isFinite(min) && min>=0 && min<=1;
             cutoff.setAttribute('aria-invalid',String(!valid));
-            const total=new Map(labels.map(k=>[k,0]));
+            const total=new Map(data.labels.map(k=>[k,0]));
             const term=query.value.trim().toLowerCase();
             matching=[];offset=0;
             if (valid) for (const row of data.rows) {
                 if (term && !row.key.toLowerCase().includes(term)) continue;
-                row.label=classify(row.a,row.b,min);
-                total.set(row.label,total.get(row.label)+1);
-                if (!category.value || category.value===row.label) matching.push(row);
+                if (row.present<Number(coverage.value)) continue;
+                const label=classify(row,data.n,min);
+                total.set(label,total.get(label)+1);
+                if (!category.value || category.value===label) matching.push(row);
             }
             counts.replaceChildren();
             for (const [label,count] of total) {
@@ -1047,7 +1085,7 @@ write_cicero_aggregates <- function(cds, penalty, assembly, path, window=500000L
             showPage();
             if (!valid) tally.textContent='Enter a minimum score between 0 and 1.';
         }
-        for (const control of [cutoff,category,query]) control.oninput=filter;
+        for (const control of [cutoff,category,coverage,query]) control.oninput=filter;
         prev.onclick=()=>{offset-=20;showPage();};
         next.onclick=()=>{offset+=20;showPage();};
         download.onclick=async()=>{
@@ -1056,12 +1094,13 @@ write_cicero_aggregates <- function(cds, penalty, assembly, path, window=500000L
             const rows=matching, min=cutoff.valueAsNumber;
             const finish=window.MultiSAIDLoading?.start('Preparing the comparison…',{signal:job.signal});
             try {
-                const parts=['source\tassembly\tcoordinates\tminimum_abs_score\tpeak1\tpeak2\tfirst\tsecond\tcomparison\n'];
+                const fields=active.n>2 ? ['runs_present',...active.columns.map((_,i)=>'run_'+(i+1))] : ['first','second'];
+                const parts=['source\tassembly\tcoordinates\tminimum_abs_score\tpeak1\tpeak2\t'+fields.join('\t')+'\tcomparison\n'];
                 const prefix=[active.source,active.assembly,'BED0',min].join('\t')+'\t';
                 for (let i=0;i<rows.length;i+=5000) {
                     await new Promise(resolve=>setTimeout(resolve,0));
                     if (active!==data) return;
-                    parts.push(rows.slice(i,i+5000).map(r=>prefix+[...cells(r).slice(0,4),classify(r.a,r.b,min)].join('\t')+'\n').join(''));
+                    parts.push(rows.slice(i,i+5000).map(r=>prefix+cells(r,active,min).join('\t')+'\n').join(''));
                 }
                 const href=URL.createObjectURL(new Blob(parts,{type:'text/tab-separated-values'}));
                 const anchor=link('Download',href);
@@ -1079,44 +1118,83 @@ write_cicero_aggregates <- function(cds, penalty, assembly, path, window=500000L
             });
             return new Blob([rows.join('\n')]);
         }
-        async function run(synthetic) {
+        async function run(synthetic,triple=false) {
             reset();
-            const inputs=synthetic ? [example([0.6,0.4,0.01,0.3,'NA',-0.3]),example([0.4,-0.5,0.7,0,0.3,undefined,0.9],true)] : files.map((f,i)=>saved[i]||f.files[0]);
+            const inputs=synthetic ? [example([0.6,0.4,0.01,0.3,'NA',-0.3]),example([0.4,-0.5,0.7,0,0.3,undefined,0.9],true)] : saved.map((_,i)=>inputAt(i));
+            if (triple) inputs.push(example([0.1,0.2,-0.5,0.6,0,0.4,undefined,-0.2]));
             if (inputs.some(f=>!f) || (!synthetic && !assembly.value)) {
-                message.textContent='Choose two runs and their shared assembly.';return;
+                message.textContent='Choose at least two runs and their shared assembly.';return;
             }
-            const build=synthetic?'GRCh38':assembly.value, mode=synthetic?'closed':format.value;
+            const build=synthetic?'GRCh38':assembly.value, mode=synthetic?'closed':format.value,n=inputs.length;
             job=new AbortController();
             const task=job.signal;
             const finish=window.MultiSAIDLoading?.start('Comparing peak pairs…',{signal:task});
             let where='First run';
             try {
-                const left=await readCiceroRun(inputs[0],mode,build,task);
-                where='Second run';
-                const right=await readCiceroRun(inputs[1],mode,build,task);
-                task.throwIfAborted();
-                if (left.synthetic!==right.synthetic) throw Error('Keep synthetic and local runs separate.');
-                const source=synthetic || left.synthetic?'synthetic':'local';
-                const first=left.scores, second=right.scores;
-                const rows=[];
-                for (const [key,a] of first) rows.push({key,a,b:second.get(key)});
-                for (const [key,b] of second) if (!first.has(key)) rows.push({key,b});
-                data={source,assembly:build,rows};
-                message.textContent=(source==='synthetic'?'Synthetic example':'Local comparison')+' · '+build+' · '+rows.length+
-                    ' unique pairs. Coordinates use 0-based, half-open intervals. Counts cover all categories matching your peak search.';
-                filter();
-                output.hidden=false;
+                const pairs=new Map(),sizes=[],duplicates=[];
+                let entries=0,origin;
+                for (const [i,input] of inputs.entries()) {
+                    where='Run '+(i+1);
+                    message.textContent='Reading run '+(i+1)+' of '+n+'…';
+                    const {scores,synthetic:isExample}=await readCiceroRun(input,mode,build,task);
+                    task.throwIfAborted();
+                    if (i && origin!==isExample) throw Error('Keep synthetic and local runs separate.');
+                    origin=isExample;
+                    entries+=scores.size;
+                    if (entries>400000) throw Error('Compare up to 400,000 pair entries across all runs.');
+                    // Compare complete sets, independent of row order or file names.
+                    const candidates=new Set(sizes.flatMap((size,index)=>size===scores.size?[index]:[]));
+                    sizes.push(scores.size);
+                    let j=0;
+                    for (const [key,score] of scores) {
+                        if (++j%5000===0) {
+                            await new Promise(resolve=>setTimeout(resolve,0));
+                            task.throwIfAborted();
+                        }
+                        let row=pairs.get(key);
+                        if (!row) {
+                            row={key,scores:[],present:0,min:Infinity,unscored:false,mixed:false};
+                            pairs.set(key,row);
+                        }
+                        for (const index of candidates) if (row.scores[index]!==score) candidates.delete(index);
+                        row.scores[i]=score;
+                        row.present++;
+                        if (score===null) row.unscored=true;
+                        else {
+                            row.min=Math.min(row.min,Math.abs(score));
+                            if (Math.sign(score)!==Math.sign(row.scores[0])) row.mixed=true;
+                        }
+                    }
+                    if (candidates.size) duplicates.push((i+1)+' and '+(candidates.values().next().value+1));
+                }
+                const source=synthetic||origin?'synthetic':'local';
+                const labels=n>2?groupLabels:pairLabels;
+                const columns=n>2?inputs.map((_,i)=>'Run '+(i+1)):['First run','Second run'];
+                const rows=Array.from(pairs.values());
+                data={source,assembly:build,rows,n,labels,columns};
+                legend.replaceChildren();
+                legend.hidden=support.hidden=n===2;
+                if (n>2) inputs.forEach((item,i)=>legend.append(node('li',synthetic?'Example '+(i+1):nameOf(item))));
+                threshold.firstChild.textContent='Minimum |score| in '+(n>2?'all':'both')+' runs';
+                coverage.replaceChildren(...columns.map((_,i)=>new Option(i+1===n?'All '+n+' runs':String(i+1),String(i+1))));
+                category.replaceChildren(new Option('All pairs',''),...labels.map(k=>new Option(k,k)));
+                const common=rows.reduce((sum,row)=>sum+(row.present===n),0);
+                message.textContent=(source==='synthetic'?'Synthetic example':'Local comparison')+' · '+build+' · '+n+' runs · '+rows.length+
+                    ' unique pairs · '+common+' present in all runs. Coordinates are 0-based with exclusive ends. Counts reflect the peak and coverage filters.';
+                if (duplicates.length) message.textContent+=' Runs with identical pairs and scores include '+duplicates.join(', ')+'. Check for repeated inputs before interpreting agreement.';
+                filter();output.hidden=false;
             } catch (error) {
                 if (!task.aborted) message.textContent=where+' — '+error.message;
             } finally {finish?.();}
         }
+        trio.onclick=()=>run(true,true);
         for (const control of [...files,format,assembly]) control.onchange=reset;
         compare.onclick=()=>run(false);
         demo.onclick=()=>run(true);
         clear.onclick=()=>{
             reset();
             for (const input of files) input.value='';
-            saved.fill(null);syncRuns();
+            saved.length=2;saved.fill(null);syncRuns();
             assembly.value='';format.value='closed';
             message.textContent='Files, saved runs and comparison cleared.';
         };

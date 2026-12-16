@@ -257,3 +257,29 @@
     .fp-groups .atac-controls > label:has(select) { width:100%; }
     .fp-groups .atac-controls > label > select { width:100%; }
 }
+
+.atac-cicero .atac-controls label[hidden] { display:none; }
+.atac-cicero .cicero-extras:not(:empty) {
+    display:grid;
+    grid-template-columns:repeat(auto-fit,minmax(min(210px,100%),1fr));
+    gap:8px 12px;
+    margin:12px 0;
+}
+.atac-cicero .cicero-extras .cicero-saved { grid-template-rows:auto 1fr auto; }
+.atac-cicero .cicero-extras button {
+    background:white;
+    color:#245a85;
+    border:1px solid #aebcc4;
+    border-radius:4px;
+    padding:7px 10px;
+    font:200 14px var(--multisaid-font);
+}
+.atac-cicero .cicero-run-order:not([hidden]) {
+    display:grid;
+    grid-template-columns:repeat(auto-fit,minmax(min(185px,100%),1fr));
+    padding-left:26px;
+    gap:4px 30px;
+    font-size:13px;
+    color:#435260;
+    overflow-wrap:anywhere;
+}
