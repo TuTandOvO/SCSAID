@@ -195,13 +195,15 @@
     const overview = host.querySelector('#mi-overview-body');
     const isSample = input.has('dataset');
     const valid = !isSample || (sample && input.getAll('dataset').length === 1);
-    const studyID = isSample ? sample?.study : input.get('mr.expression.study') ||
-      input.get('study') || input.get('cohort');
+    const studyID = isSample ? sample?.study : input.get('study') ||
+      input.get('cohort') || input.get('mr.expression.study');
     const start = url.hash.slice(1) || (Object.hasOwn(titles,tab) ? anchor(tab) : 'overview');
     const profile = Boolean(sample && !sample.matrixOnly && valid);
-    const directory = !isSample && !studyID && !input.has('contrast') &&
-      (tab === 'studies' || tab === 'cross-study');
-    const sections = valid ? Object.keys(titles).filter(key => !directory || !studyTabs.includes(key)) : [];
+    const unscoped = !isSample && !studyID && !input.has('contrast');
+    const referenceOnly = unscoped && tab === 'targets' && input.has('reference');
+    const directory = unscoped && !referenceOnly;
+    const sections = !valid ? [] : referenceOnly ? ['targets','studies']
+      : Object.keys(titles).filter(key => !directory || !studyTabs.includes(key));
     const scope = element('div', null, 'mr-context');
     function selector(title,id) {
       const label = element('label',title);
@@ -228,7 +230,7 @@
       for (const name of ['expression','network','enrichment']) find(name).remove();
     }
     if (isSample) window.mountMirnaSample({host,signal,back,read,reviewReady,onReady:()=>tracker.position()});
-    if (valid && !directory) {
+    if (valid && !unscoped) {
       const list = group('Study and sample','Data exploration');
       const add = (key,label) => {
         const link = element('a',label,'mi-subsection');
@@ -254,6 +256,8 @@
       const link = element('a',titles[key]);
       link.dataset.tab = key;
       link.href = '#' + container.id;
+      if (referenceOnly && key === 'targets') list = group('Species reference','Species reference');
+      if (referenceOnly && key === 'studies') list = group('Workspace','Workspace');
       if (key === 'expression') list = group('Study analyses','Study analyses');
       if (key === 'cross-study') list = group('Across studies','Workspace');
       list.append(link);
@@ -297,14 +301,15 @@
       if (isSample) return;
       const data = window.MultiSAIDMirnaMetadata?.studies[series];
       const hero = find('mi-hero-summary');
-      const title = series || 'Study Index';
+      const title = series || (referenceOnly ? 'Mature microRNA reference' : 'Study Index');
       hero.replaceChildren(element('div','microRNA','mi-eyebrow'),element('h1',title));
       const studyTitle = data?.title || row?.study_title || reviewed?.titles[series];
-      const note = directory ? 'Select a study to explore its expression data, comparisons and sample profiles.'
+      const note = referenceOnly ? 'Species-wide targets are independent of study comparisons. Choose a study to view its own results.'
+        : directory ? 'Select a study to explore its expression data, comparisons and sample profiles.'
         : studyTitle || 'Select an indexed study in the analysis menu.';
       hero.append(element('p',note,'mi-subtitle'));
       document.title = title + ' · microRNA | MultiSAID';
-      if (!row && !directory) {
+      if (!row && !unscoped) {
         nav.querySelector('[href="#study-record"]')?.remove();
       }
       if (row) {
@@ -320,8 +325,9 @@
     const state = new Map();
     const initial = new Map();
     function defaults(key, study) {
+      if (referenceOnly && key === 'targets') return {reference:input.get('reference')};
       if (!studyTabs.includes(key)) return {};
-      return {study, ...(key === 'expression' && sample?.study === study ? {sample:reviewed?.aliases[sample.sample] || sample.sample} : {})};
+      return {study, ...(key === 'expression' && sample && sample.study === study ? {sample:reviewed?.aliases[sample.sample] || sample.sample} : {})};
     }
     function changeScope(id, gsm, key, source) {
       const dest = new URL(path,location.origin);
@@ -355,7 +361,8 @@
         for (const [k,v] of Object.entries(next)) if (v != null) query.set('mr.'+name+'.'+k,v);
       }
       if (gsm && source) {
-        for (const k of ['mirna','profilePeer','profileSearch']) if (source.searchParams.has(k)) query.set(k,source.searchParams.get(k));
+        for (const k of ['mirna','profilePeer','profileSearch','target_mirna','target_gene',
+          'enrich_mirna','enrich_pathway','enrich_top','enrich_filter']) if (source.searchParams.has(k)) query.set(k,source.searchParams.get(k));
       }
       dest.hash = source?.hash || (id ? anchor(key) : 'studies');
       visit(dest);
@@ -396,7 +403,7 @@
       const affected = new Set([key]);
       const old = state.get(key);
       if (reason === 'reset-section') next = defaults(key,old.study);
-      if (key === 'targets' || key === 'differential') {
+      if (!referenceOnly && (key === 'targets' || key === 'differential')) {
         const other = key === 'targets' ? 'differential' : 'targets';
         const linked = state.get(other);
         // Reference targets are independent of DE. Remember the reviewed contrast
@@ -454,10 +461,8 @@
       }
       try {
         catalogData = await read('catalog');
-        if (!series && !directory) {
-          series = catalogData.contrasts.find(row=>row.version===input.get('contrast'))?.study ||
-            catalogData.studies.find(r=>r.study==='GSE245676')?.study || catalogData.studies[0]?.study;
-        }
+        if (!series && !unscoped)
+          series = catalogData.contrasts.find(row=>row.version===input.get('contrast'))?.study;
       } catch { /* Sample data and retry controls are independent of this request. */ }
       if (signal.aborted) return;
       context(catalogData);
@@ -475,6 +480,13 @@
       }
       restore(url);
       for (const [key,view] of views) {
+        if (studyTabs.includes(key) && !referenceOnly && !series) {
+          view.container.append(element('p',catalogData ?
+            'This comparison is not indexed. Select a study to inspect its results.' :
+            'The comparison index is unavailable. Reload to retry.','mr-note'));
+          view.container.setAttribute('aria-busy','false');
+          continue;
+        }
         view.render = window.createMirnaSection({
           tab:key,work:view.container,signal,read,
           params:()=>({...state.get(key)}),
@@ -483,7 +495,7 @@
         paint(key);
       }
     })();
-    tracker.jump(start);
+    tracker.jump(directory && studyTabs.includes(tab) ? 'studies' : start);
     return {
       jump:tracker.jump,
       sample:target=>ready.then(()=>{
@@ -563,7 +575,9 @@
     const url = new URL(location.href);
     if (active?.page && detail(url) && sampleID(active.url) === sampleID(url) &&
         entry(active.url) === entry(url) &&
-        ['study','profilePeer','mirna','browse','cohort'].every(k=>active.url.searchParams.get(k)===url.searchParams.get(k))) {
+        ['study','profilePeer','profileSearch','mirna','browse','cohort','target_mirna','target_gene',
+         'enrich_mirna','enrich_pathway','enrich_top','enrich_filter','contrast','reference']
+          .every(k=>active.url.searchParams.get(k)===url.searchParams.get(k))) {
       active.page.restore(url);
     } else show(url);
   });

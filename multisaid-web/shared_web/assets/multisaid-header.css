@@ -159,7 +159,7 @@
 .inventory-topbar .header-search-heading { justify-content: space-between; margin-bottom: 12px; }
 .inventory-topbar .header-search-heading h2 { margin: 0; font: var(--multisaid-text-weight) 22px/1.2 var(--multisaid-font); }
 .inventory-topbar .header-search-dialog label { display: block; margin-bottom: 5px; }
-.inventory-topbar .header-search-dialog :is(input, button) {
+.inventory-topbar .header-search-dialog :is(input, select, button) {
     min-height: 44px;
     padding: 6px 10px;
     border: 1px solid #ccc;
@@ -169,6 +169,7 @@
     font: inherit;
 }
 .inventory-topbar .header-search-dialog input { flex: 1; min-width: 0; }
+.inventory-topbar .header-search-dialog select { width: 100%; margin: 10px 0 4px; }
 .inventory-topbar .header-search-dialog button { cursor: pointer; }
 .inventory-topbar .header-search-dialog button[type="submit"] { border-color: var(--header-blue-dark); color: #fff; background: var(--header-blue); }
 .inventory-topbar .header-search-status { margin: 10px 0 0; color: var(--header-muted); }

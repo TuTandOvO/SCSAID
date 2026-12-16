@@ -4,19 +4,19 @@
     <meta charset="utf-8">
     <meta name="viewport" content="width=device-width, initial-scale=1">
     
-    <title>MicroRNA reviewer | MultiSAID</title>
+    <title>GSE36236 exact-canonical profiles | MultiSAID</title>
     <link rel="icon" type="image/svg+xml" sizes="any" href="/assets/multisaid-logo.svg">
-    <link rel="stylesheet" href="/assets/site.css?v=20261208">
+    <link rel="stylesheet" href="/assets/site.css?v=20261216-atlas">
     <link rel="stylesheet" href="/assets/concept-icons.css">
     <link rel="stylesheet" href="/assets/multisaid-loading.css?v=20261203-ux">
     <script defer src="/assets/multisaid-loading.js?v=20261203-ux"></script>
     <script defer src="/assets/multisaid-loading-navigation.js?v=20261203-ux"></script>
-    <script defer src="/assets/site-header.js?v=20261215-review-search"></script>
+    <script defer src="/assets/site-header.js?v=20261216-atlas"></script>
     <script defer src="/assets/catalog-return.js?v=20261129-mirna-enrichment"></script>
     <script defer src="/assets/mirna-expression.js?v=20261129-mirna-enrichment"></script>
     <script defer src="/assets/mirna-target-network.js?v=20261203-ux"></script>
     <script defer src="/assets/mirna-target-enrichment.js?v=20261203-ux"></script>
-    <script defer src="/assets/mirna-review.js?v=20261203-ux"></script>
+    <script defer src="/assets/mirna-review.js?v=20261216-evidence"></script>
     <link rel="stylesheet" href="/assets/mirna-workspace.css?v=20261214-a">
 </head>
 <body data-mr-focused data-release="public-data">
@@ -73,11 +73,11 @@
     </header>
     <main id="main">
     <section class="wrap review-page mirna-review">
-        <a class="back-link" href="/assays/mirna/">← MicroRNA expression</a>
+        <a class="back-link" href="/assays/mirna/">← microRNA Sample Browser</a>
         <div class="mirna-viewer-hero">
             <p class="eyebrow ruled">Human small RNA · GSE36236</p>
-            <h1><svg class="concept-icon" width="24" height="24" aria-hidden="true" focusable="false"><use href="/assets/vellum-icons.svg#rna-hairpin"></use></svg>Mature microRNA profiles</h1>
-            <p class="lead">Inspect mature microRNA expression in individual GSE36236 libraries and matched specimen sets.</p>
+            <h1><svg class="concept-icon" width="24" height="24" aria-hidden="true" focusable="false"><use href="/assets/vellum-icons.svg#rna-hairpin"></use></svg>Exact-canonical microRNA profiles</h1>
+            <p class="lead">Compare GSE36236 libraries and matched specimens. CPM uses exact-canonical mature reads in each library.</p>
         </div>
         <p id="mirna-catalog" class="notice" role="status">Loading library evidence…</p>
         <form id="mirna-form" class="review-form" aria-label="Find a mature microRNA cluster" hidden>
@@ -88,12 +88,12 @@
             <p id="mirna-search-status" class="muted" role="status"></p>
             <label class="mirna-matches" id="mirna-match-control" hidden>Matching sequence clusters<select id="mirna-match"></select></label>
         </form>
-        <noscript><p>Enable JavaScript to use the reviewer.</p></noscript>
+        <noscript><p>Enable JavaScript to inspect these expression profiles.</p></noscript>
         <p id="mirna-status" role="status"></p>
         <section id="mirna-result" class="review-results" aria-labelledby="mirna-feature" hidden>
             <div class="mirna-result-head">
                 <div><h2 id="mirna-feature"></h2><p id="mirna-summary" class="muted"></p></div>
-                <div class="mirna-result-links"><a href="#mirna-target-network">Regulatory Network</a><a href="#mirna-target-enrichment">Enrichment Analysis</a><a href="https://www.ncbi.nlm.nih.gov/geo/query/acc.cgi?acc=GSE36236">GEO study record <span aria-hidden="true">↗</span></a></div>
+                <div class="mirna-result-links"><a id="mr-study-matrix" href="/assays/mirna/?tab=expression&amp;study=GSE36236#study-expression">GSE36236 study matrix</a><a href="#mirna-target-network">Regulatory Network</a><a href="#mirna-target-enrichment">Enrichment Analysis</a><a href="https://www.ncbi.nlm.nih.gov/geo/query/acc.cgi?acc=GSE36236">GEO study record <span aria-hidden="true">↗</span></a></div>
             </div>
             <details class="mirna-aliases"><summary>Names and mature accessions in this sequence cluster</summary><ul id="mirna-aliases"></ul></details>
             <section id="mirna-expression" class="mirna-expression" aria-labelledby="mirna-expression-heading">

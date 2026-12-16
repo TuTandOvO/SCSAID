@@ -128,6 +128,11 @@ function renderScope() {
 
 function showProfile(profile) {
     activeProfile = profile;
+    const matrix = document.getElementById("mr-study-matrix");
+    if (matrix) {
+        const query = new URLSearchParams({tab:"expression",study:"GSE36236",mirna:profile.id});
+        matrix.href = "/assays/mirna/?" + query + "#study-expression";
+    }
     mirna.feature.textContent = profile.name;
     mirna.aliases.replaceChildren(...profile.aliases.map(({ name, accession }) => text("li", `${name} · ${accession}`)));
     mirna.result.hidden = false;

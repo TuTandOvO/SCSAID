@@ -14,6 +14,7 @@
   el('query').value = (q.get('file') || '').slice(0, 140);
   let files, matches = [], page = 0;
   function render() {
+    page = Math.max(0,Math.min(page,Math.ceil(matches.length / pageSize)-1));
     const first = page * pageSize;
     const list = el('list');
     list.replaceChildren();
@@ -37,7 +38,7 @@
     el('pages').hidden = matches.length <= pageSize;
     el('prev').disabled = page === 0;
     el('next').disabled = first + pageSize >= matches.length;
-    el('range').textContent = (first + 1) + '–' + (first + batch.length) + ' of ' + matches.length;
+    el('range').textContent = !batch.length ? 'No files' : (first + 1) + '–' + (first + batch.length) + ' of ' + matches.length;
   }
   function filter(update) {
     const query = el('query').value.trim();
@@ -48,13 +49,15 @@
         if (value) url.searchParams.set(key, value);
         else url.searchParams.delete(key);
       }
+      url.searchParams.delete('filesPage');
       url.hash = 'release-files';
       history.replaceState(history.state, '', url);
     }
     if (!files) return;
     matches = files.filter(item => (!assay || item.assay === assay) &&
       [item.assay, item.description, item.study, item.sample, item.path, item.sha256].join(' ').toLowerCase().includes(query.toLowerCase()));
-    page = 0;
+    const requested = new URLSearchParams(location.search).get('filesPage');
+    page = /^[1-9][0-9]{0,4}$/.test(requested) ? Number(requested)-1 : 0;
     render();
   }
   async function load() {
@@ -84,6 +87,11 @@
     el(key).onclick = () => {
       page += delta;
       render();
+      const dest = new URL(location.href);
+      if (page) dest.searchParams.set('filesPage',String(page+1));
+      else dest.searchParams.delete('filesPage');
+      dest.hash = 'release-files';
+      history.replaceState(history.state,'',dest);
       if (el('status').getBoundingClientRect().top < 55) el('status').scrollIntoView({block:'start'});
     };
   }

@@ -772,6 +772,9 @@ window.createMirnaSection = function ({tab, work, read, params, update, signal})
           esc(chosen.name) +
           '</h3>' +
           reference +
+          (id === 'GSE36236' && /^h_mirbase_\d{5}$/.test(chosen.id)
+            ? '<p><a href="/review/mirna/?cluster=' + encodeURIComponent(chosen.id) +
+              '#mirna-expression">Compare exact-canonical profiles across GSE36236</a></p>' : '') +
           note(esc([
             identifiers.join(',') === (chosen.accession || '').replace(/[,;] */g, ',') ? '' : chosen.accession,
             chosen.id === chosen.name ? '' : chosen.id,
@@ -1316,18 +1319,21 @@ window.createMirnaSection = function ({tab, work, read, params, update, signal})
   }
   async function targets(c, p) {
     const ref = p.reference || '';
+    const invalid = ref ? !['human','mouse'].includes(ref) : !p.study;
     const source = tools(
       menu(
         'reference',
         'Target source',
         [
-          ['', 'Reviewed differential set'],
+          ...(invalid ? [[ref, 'Choose a species']] : []),
+          ...(p.study ? [['', 'Reviewed differential set']] : []),
           ['human', 'Human mature reference'],
           ['mouse', 'Mouse mature reference'],
         ],
         ref,
       ),
     );
+    if (invalid) return {html:source + empty('Choose a human or mouse reference to inspect targets.')};
     const base = ref
         ? {
             html: panel(
@@ -1506,13 +1512,13 @@ window.createMirnaSection = function ({tab, work, read, params, update, signal})
         '<a href="' + url + '#priority">Target Prioritization ↗</a>',
       );
     }
-    const html =
-      source +
-      base.html +
-      panel(
-        'Target gene identification',
-        filters + flag(page.total.toLocaleString() + ' of ' + page.unfiltered.toLocaleString() + ' edges') + linkedViews,
-      ) +
+    const choose = ref && !selected.length && !query.gene && !page.total;
+    const header = source + base.html + panel(
+      'Target gene identification',
+      filters + flag(choose ? 'Select a mature miRNA to view its evidence'
+        : page.total.toLocaleString() + ' of ' + page.unfiltered.toLocaleString() + ' edges') + linkedViews,
+    );
+    const html = choose ? header : header +
       panel(
         'Regulatory network',
         networkGraph(page.rows, p) +
@@ -1577,6 +1583,7 @@ window.createMirnaSection = function ({tab, work, read, params, update, signal})
             for (const label of $('mr-choices').querySelectorAll('.mr-selection label'))
               label.hidden = !contains(label.textContent, lookup.value);
           };
+          if (choose) return;
           table('mr-edges', page.rows, {
             noExport: true,
             keys: [

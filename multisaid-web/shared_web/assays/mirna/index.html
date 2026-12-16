@@ -6,30 +6,30 @@
 
     <title>Browse microRNA Datasets | MultiSAID</title>
     <link rel="icon" type="image/svg+xml" sizes="any" href="/assets/multisaid-logo.svg">
-    <link rel="preload" as="style" href="/assets/multisaid-header.css?v=20261208">
+    <link rel="preload" as="style" href="/assets/multisaid-header.css?v=20261216-atlas">
     <link rel="preload" as="style" href="/assets/multisaid-typography.css?v=20261208">
     <link rel="preload" as="style" href="/assets/multisaid-workflow-typography.css?v=20261203-ux">
-    <link rel="stylesheet" href="/assets/site.css?v=20261208">
+    <link rel="stylesheet" href="/assets/site.css?v=20261216-atlas">
     <link rel="stylesheet" href="/assets/concept-icons.css"><link rel="stylesheet" href="/assets/mirna-demo-catalog.css?v=20261215-browser"><link rel="stylesheet" href="/assets/mirna-samples.css?v=20261130-mirna-html-3"><link rel="stylesheet" href="/assets/mirna-demo-panels.css?v=20261215-mirna-pair">
     <link rel="stylesheet" href="/assets/multisaid-loading.css?v=20261203-ux">
     <link rel="preload" href="/data/assay-supplement/20261215-v1/mirna.json" as="fetch" crossorigin="anonymous">
     <script defer src="/assets/study-overview.js?v=20261215-brief"></script>
     <script defer src="/assets/multisaid-loading.js?v=20261203-ux"></script>
     <script defer src="/assets/multisaid-loading-navigation.js?v=20261203-ux"></script>
-    <script defer src="/assets/site-header.js?v=20261215-integrated"></script>
+    <script defer src="/assets/site-header.js?v=20261216-atlas"></script>
     <script defer src="/assets/mirna-sample-metadata.js?v=20261130-mirna-html-3"></script>
     <link id="mr-study-style" rel="stylesheet" href="/assets/mirna-studies.css?v=20261215-labels">
-    <script defer src="/assets/mirna-studies.js?v=20261216-scope"></script>
+    <script defer src="/assets/mirna-studies.js?v=20261216-evidence"></script>
     <script defer src="/assets/mirna-demo-catalog.js?v=20261216-scope"></script>
     <script defer src="/assets/mirna-sample-comparison.js?v=20261215-demand"></script>
     <script defer src="/assets/mirna-target-network.js?v=20261215-demand"></script>
     <script defer src="/assets/mirna-target-enrichment.js?v=20261215-demand"></script>
-    <script defer src="/assets/mirna-demo-panels.js?v=20261216-scope"></script>
+    <script defer src="/assets/mirna-demo-panels.js?v=20261216-evidence"></script>
     <script defer src="/assets/mirna-sample-detail.js?v=20261216-scope"></script>
     <link rel="stylesheet" href="/assets/mirna-workspace.css?v=20261216-scope">
     <link rel="stylesheet" href="/assets/mirna-detail-layout.css?v=20261215-brief">
     <link rel="stylesheet" href="/assets/study-overview.css?v=20261215-brief">
-    <script defer src="/assets/mirna-page.js?v=20261216-scope"></script>
+    <script defer src="/assets/mirna-page.js?v=20261216-evidence"></script>
 </head>
 <body data-release="public-data" class="inventory-page mr-atlas">
     <a class="skip" href="#main">Skip to main content</a>
@@ -141,7 +141,7 @@
                 </div>
                 <p id="mirna-enrich-status" class="muted" role="status"></p>
                 <button id="mirna-enrich-retry" class="secondary" type="button" hidden>Retry enrichment</button>
-                <a id="mirna-enrich-example" href="/review/mirna/?cluster=h_mirbase_01910&amp;enrich_mirna=MIMAT0000681&amp;enrich_pathway=R-HSA-3000171#mirna-target-enrichment" hidden>View miR-29c-3p example</a>
+                <a id="mirna-enrich-example" href="/assays/mirna/?dataset=GSM893577&amp;mirna=h_mirbase_01919&amp;enrich_mirna=MIMAT0000076&amp;enrich_pathway=R-HSA-447115#enrichment" hidden>View the miR-21-5p example in GSM893577</a>
                 <p id="mirna-enrich-summary" class="muted"></p>
                 <details id="mirna-enrich-unmapped" hidden><summary>Targets without a Reactome annotation</summary><ul id="mirna-enrich-unmapped-genes"></ul></details>
                 <div id="mirna-enrich-content" hidden>

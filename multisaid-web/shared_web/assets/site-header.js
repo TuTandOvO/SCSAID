@@ -17,9 +17,6 @@
     header.dataset.siteNavigation = 'shared';
     const path = location.pathname;
     const spatialChapter = header.hasAttribute('data-st-demo-header');
-    const nativeScRNA = header.hasAttribute('data-native-scrna-tools');
-    const scrnaTool = (path, label) =>
-        `<a href="${nativeScRNA ? path : 'https://skin-scsaid.com' + path}">${label}</a>`;
     const catalogButton = header.querySelector('#inventory-find-dataset');
     const existingDialog = header.querySelector('#header-search-dialog');
     const icon = name => `<svg class="concept-icon" width="18" height="18" aria-hidden="true" focusable="false"><use href="/assets/vellum-icons.svg#${name}"></use></svg>`;
@@ -43,11 +40,11 @@
             <a href="/releases/#omics-data">Data &amp; methods</a>
             <a href="/#search-datasets" data-all-assays aria-haspopup="dialog">Search all assays</a>`)}
         ${menu('Navigate', `
-            ${scrnaTool('/gene-search.jsp', nativeScRNA ? 'Search Marker' : 'Search markers')}
-            ${scrnaTool('/deg-search.jsp', nativeScRNA ? 'Search DEG' : 'Search DEGs')}
-            ${scrnaTool('/compare.jsp', nativeScRNA ? 'Compare conditions' : 'Compare datasets')}
-            ${scrnaTool('/featureplot.jsp', nativeScRNA ? 'Expression' : 'Gene expression')}
-            ${scrnaTool('/psospotter.jsp', nativeScRNA ? 'psoSpotter' : 'PsoSpotter')}`, 'site-tools')}
+            <a href="/gene-search.jsp">Search Marker</a>
+            <a href="/deg-search.jsp">Search DEG</a>
+            <a href="/compare.jsp">Compare conditions</a>
+            <a href="/featureplot.jsp">Expression</a>
+            <a href="/psospotter.jsp">psoSpotter</a>`, 'site-tools')}
         <a class="inventory-nav-download" href="/download.jsp">Download</a>
         ${menu('Help', `
             <a href="/help?topic=faq">FAQ</a><a href="/help?topic=methods">Methods</a>
@@ -80,32 +77,15 @@
     if (existingDialog) header.append(existingDialog);
     const searchButton = header.querySelector('#inventory-find-dataset');
     searchButton.textContent = 'Search datasets';
-    if (path.startsWith('/assays/mirna/')) {
-        // In a sample or study view the catalog search input is absent.
-        // Return to the original list and reveal its real search control.
-        searchButton.addEventListener('click', () => {
-            if (document.querySelector('[data-mirna-catalog]:not([hidden])')) return;
-            const back = document.querySelector('#mirna-detail:not([hidden]) .mi-back');
-            const target = new URL(back?.href || '/assays/mirna/', location.origin);
-            if (target.origin !== location.origin || !target.pathname.startsWith('/assays/mirna/')) return;
-            target.searchParams.delete('dataset');
-            target.searchParams.delete('tab');
-            target.hash = 'catalog-search';
-            location.assign(target);
-        });
-        if (location.hash === '#catalog-search') {
-            window.addEventListener('DOMContentLoaded', () => {
-                if (document.querySelector('[data-mirna-catalog]:not([hidden]) #inventory-search')) searchButton.click();
-            }, { once: true });
-        }
-    }
+    // Assay pages own their catalogue controls, including microRNA's
+    // in-document return to the filtered sample list.
     const reviewKey = {atac:'accessibility', wgbs:'methylation', chromatin:'chromatin', mirna:'mirna', spatial:'spatial'};
     let activePath = path;
     if (path.startsWith('/review/')) activePath = '/assays/' + reviewKey[path.split('/')[2]] + '/';
     else if (path.startsWith('/assays/')) activePath = '/assays/' + path.split('/')[2] + '/';
     else if (path.startsWith('/cross-omics/')) activePath = '/cross-omics/';
     else if (path === '/details.jsp') activePath = '/browse.jsp';
-    else if (nativeScRNA && path === '/gene-details') activePath = '/gene-search.jsp';
+    else if (path === '/gene-details') activePath = '/gene-search.jsp';
     else if (path === '/help' || path === '/help.jsp') activePath = '/help?topic=' + (new URLSearchParams(location.search).get('topic') || 'faq');
     else if (path.endsWith('/index.html')) activePath = path.slice(0, -10);
     for (const a of header.querySelectorAll('nav a')) {
@@ -390,6 +370,7 @@
 
     const choices = document.createElement('div');
     results.before(choices);
+    let restoreGroup = '';
     function showMatches([scrna, omics]) {
         const unavailable = [];
         if (scrna.status === 'rejected') unavailable.push('scRNA-seq');
@@ -428,7 +409,9 @@
                 menu.add(new Option(group + ' (' + count + ')', group));
             }
             menu.onchange = () => {
+                const visible = items.filter(item => !menu.value || item.assay === menu.value);
                 for (const {row,assay} of items) row.hidden = !!menu.value && assay !== menu.value;
+                showStatus((menu.value ? visible.length + ' of ' : '') + items.length + ' results' + warning);
             };
             choices.append(menu);
         }
@@ -436,6 +419,12 @@
         const summary = items.length ? `${items.length} ${items.length === 1 ? 'result' : 'results'}` :
             (warning ? '' : 'No matching public dataset. Check the full accession or ID.');
         showStatus(summary + warning,!items.length);
+        const menu = choices.querySelector('select');
+        if (menu && groups.includes(restoreGroup)) {
+            menu.value = restoreGroup;
+            menu.onchange();
+        }
+        restoreGroup = '';
     }
 
     function openSearch() {
@@ -451,6 +440,32 @@
             openSearch();
         });
     }
+    // Remember only a submitted public identifier on this history entry.
+    // A cold Back navigation refetches data instead of storing result HTML.
+    results.addEventListener('click', event => {
+        if (event.defaultPrevented || event.button !== 0 || event.ctrlKey || event.metaKey ||
+            event.shiftKey || event.altKey || !event.target.closest('a[href]')) return;
+        const query = input.value.trim();
+        if (!identifier.test(query) || (history.state && typeof history.state !== 'object')) return;
+        const group = choices.querySelector('select')?.value || '';
+        history.replaceState({...history.state,atlasSearch:{query,group}},'');
+    });
+    function forgetSearch() {
+        if (!history.state?.atlasSearch) return;
+        const state = {...history.state};
+        delete state.atlasSearch;
+        history.replaceState(state,'');
+    }
+    window.addEventListener('pageshow', event => {
+        const saved = history.state?.atlasSearch;
+        if (!saved || !identifier.test(saved.query)) return;
+        forgetSearch();
+        if (!dialog.open) openSearch();
+        if (event.persisted && results.childElementCount) return;
+        input.value = saved.query;
+        restoreGroup = saved.group;
+        form.requestSubmit();
+    });
     if (path === '/' && location.hash === '#search-datasets') openSearch();
     // Native search fields consume the first Escape to clear text. Close the
     // modal consistently, leaving the query intact for the next visit.
@@ -466,10 +481,12 @@
     });
     dialog.addEventListener('cancel', stopPendingSearch);
     dialog.addEventListener('close', () => {
+        forgetSearch();
         stopPendingSearch();
         opener.focus();
     });
     input.addEventListener('input', () => {
+        restoreGroup = '';
         results.replaceChildren();
         choices.replaceChildren();
         showStatus('');

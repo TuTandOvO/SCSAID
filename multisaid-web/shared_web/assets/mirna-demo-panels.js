@@ -258,7 +258,7 @@
             available,
             clear,
             error(text) { clear(); message.textContent = text; },
-            render(profile, run) {
+            render(profile, run, restore) {
                 const template = document.getElementById(network ? 'mirna-network-template' : 'mirna-enrichment-template');
                 const create = network ? window.createMirnaTargetNetwork : window.createMirnaTargetEnrichment;
                 message.textContent = 'Reference evidence for ' + profile.name + ' · ' + record.id + ' · ' + run +
@@ -276,14 +276,14 @@
                     // The sample table and comparison do not need either large
                     // reference file. Start only the panel the reader reaches.
                     if (location.hash === '#' + type || !window.IntersectionObserver) {
-                        viewer.render(profile);
+                        viewer.render(profile, {restore});
                         return;
                     }
                     const pending = new IntersectionObserver(entries => {
                         if (signal.aborted || observer !== pending || !entries.some(e => e.isIntersecting)) return;
                         pending.disconnect();
                         observer = null;
-                        viewer.render(profile);
+                        viewer.render(profile, {restore});
                     }, {rootMargin: '-110px 0px -60px'});
                     observer = pending;
                     pending.observe(section);
@@ -331,7 +331,9 @@
         const aliases = profile.aliases.map(alias => alias.name + ' · ' + alias.accession).join(' / ');
         const label = node('p', profile.id + ' · ' + aliases);
         const result = document.createDocumentFragment();
-        result.append(label, note, frame);
+        const params = new URLSearchParams({cluster:profile.id, library:library.run});
+        result.append(label, note, frame, anchor('Compare exact-canonical profiles across GSE36236',
+            '/review/mirna/?' + params + '#mirna-expression'));
         return result;
     }
 
@@ -434,7 +436,13 @@
             active?.abort();
             enabled.forEach(panel => panel.clear());
         }, {once: true});
+        // Only restore link controls for the same measured feature at initial load.
+        // The panels can be mounted much later by their visibility observers.
+        const url = new URL(location.href);
+        let first = url.searchParams.getAll('mirna').length === 1 && !!url.searchParams.get('mirna');
         return async (item, canonical) => {
+            const restore = first && Boolean(item);
+            first = false;
             if (signal.aborted) return;
             active?.abort();
             const request = active = new AbortController();
@@ -473,7 +481,7 @@
                         !profile.values.some(value => value.run === matching[0].run)) throw new Error();
                     if (request.signal.aborted) return;
                     canonicalSearch(canonical, catalog, matching[0], profile, request.signal);
-                    for (const panel of enabled) panel.render(profile, matching[0].run);
+                    for (const panel of enabled) panel.render(profile, matching[0].run, restore);
                 } catch {
                     if (!request.signal.aborted) for (const panel of enabled) panel.error('The focused reference profile could not be verified. Select a microRNA to retry.');
                 }
@@ -715,6 +723,8 @@
             const url = new URL(location.href);
             url.searchParams.set('mirna', selected.cluster);
             url.searchParams.delete('refAccession');
+            for (const key of ['target_mirna','target_gene','enrich_mirna','enrich_pathway','enrich_top','enrich_filter'])
+                url.searchParams.delete(key);
             history.replaceState(history.state, '', url);
             drawDetails();
         }

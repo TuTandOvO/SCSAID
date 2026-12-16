@@ -77,8 +77,7 @@
     margin-top: 27px;
 }
 
-.home-hero-actions a,
-.home-release > a {
+.home-hero-actions a {
     gap: 12px;
     min-height: 46px;
     padding-inline: 15px;
@@ -184,7 +183,7 @@
 }
 
 .home-index {
-    padding-block: clamp(50px, 7vw, 103px);
+    padding-block: clamp(36px, 4vw, 64px) 24px;
 }
 
 .home-index-head {
@@ -196,8 +195,7 @@
 }
 
 .home-index h2,
-.home-story h2,
-.home-release h2 {
+.home-story h2 {
     margin: 0;
     font-size: clamp(2.2rem, 5.05vw, 4.45rem);
     font-weight: 780;
@@ -206,8 +204,7 @@
     text-wrap: balance;
 }
 
-.home-index-head p,
-.home-release p:not(.home-kicker) {
+.home-index-head p {
     max-width: 46ch;
     margin: 0;
     color: var(--dim);
@@ -478,21 +475,16 @@
     }
 }
 
-.home-release {
-    display: flex;
-    justify-content: space-between;
-    align-items: end;
-    gap: 24px;
-    padding-block: clamp(47px, 7vw, 90px);
+/* Keep the interactive artwork available without repeating six
+   destinations between the landing page and the sample browsers. */
+.home-index {scroll-margin-block-start:50px}
+.home-processing {margin:0 0 clamp(30px,4vw,56px)}
+.home-processing > summary {
+    cursor:pointer; padding-block:14px; color:var(--primary);
+    border-block:1px solid #dae2ea; font-size:15px;
 }
-
-.home-release h2 {
-    margin-bottom: 12px;
-}
-
-.home-release > a {
-    flex: none;
-}
+.home-processing > summary:hover {text-decoration:underline}
+.home-processing .home-omics {margin-block-start:18px}
 
 @media (prefers-reduced-motion: no-preference) {
     @supports (animation-timeline: view()) {
@@ -562,7 +554,6 @@
     .home-atlas-copy > p:not(.home-kicker) { margin-top: 10px; }
     .home-atlas-plate figcaption { padding: 5px 7px; font-size: .66rem; }
     .home-atlas-caption { display: grid; gap: 1px; }
-    .home-release { align-items: start; flex-direction: column; }
 
 }
 
