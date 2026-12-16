@@ -26,6 +26,7 @@
             ['coaccessibility','Cicero Comparison','regulatory-element'],
             ['motif-deviations','chromVAR Deviations','differential-bars'],
             ['motif-donors','chromVAR Donors','cell-signals'],
+            ['reference-check','Reference Check','peak-track'],
             ['footprints','Footprint Scores','accessibility-track'],
             ['motif-footprints','Motif Footprints','accessibility-track'],
             ['differential-footprints','Differential Footprints','differential-bars'],
@@ -2615,6 +2616,286 @@ write_motif_input <- function(counts, matches, background, path) {
         signal.addEventListener('abort',()=>{reference=null;reset();},{once:true});
     }
 
+    // Compare sequence dictionaries only. Neither a contig name nor a length proves base identity.
+    const referenceLimit=8*1024*1024;
+    const referenceName=/^[A-Za-z0-9_][A-Za-z0-9_.:+-]{0,249}$/;
+    const refText=bytes=>new TextDecoder('utf-8',{fatal:true}).decode(bytes);
+    function referenceEntry(map,name,length,md5='') {
+        if (!referenceName.test(name)||!/^\d+$/.test(length)||+length<1||+length>2147483647||
+            (md5&&!/^[0-9a-f]{32}$/i.test(md5))) throw Error('Invalid contig name, length or M5 checksum.');
+        if (map.has(name)) throw Error('Duplicate contig '+name+'.');
+        if (map.size>=50000) throw Error('Use a dictionary with at most 50,000 contigs.');
+        map.set(name,{length:+length,md5:md5.toLowerCase()});
+    }
+    function referenceDictionary(text,allowIndex) {
+        const lines=text.split(/\r?\n/).filter(Boolean),sam=lines[0]?.startsWith('@');
+        if (!sam&&!allowIndex) throw Error('Choose a BAM or a SAM header with @SQ records.');
+        const result=new Map();
+        for (const line of lines) {
+            if (sam) {
+                if (/^@(HD|RG|PG|CO)(\t|$)/.test(line)) continue;
+                if (!line.startsWith('@SQ\t')) throw Error('Provide header lines only, without SAM alignment records.');
+                const tags=new Map();
+                for (const field of line.split('\t').slice(1)) {
+                    const key=field.slice(0,2);
+                    if (field[2]!==':'||!field.slice(3)||tags.has(key)) throw Error('Invalid or duplicate @SQ field.');
+                    tags.set(key,field.slice(3));
+                }
+                if (!tags.has('SN')||!tags.has('LN')) throw Error('Each @SQ needs SN and LN.');
+                referenceEntry(result,tags.get('SN'),tags.get('LN'),tags.get('M5'));
+            } else {
+                const fields=line.split('\t');
+                const [name,size,offset,bases,width]=fields;
+                if (fields.length!==5||fields.slice(1).some(s=>!/^\d+$/.test(s)||!Number.isSafeInteger(+s))||
+                    +offset<1||+bases<1||+bases>+size||+width<+bases||+width>+bases+2)
+                    throw Error('Choose a five-column FASTA index (.fai) or a sequence dictionary (.dict).');
+                referenceEntry(result,name,size);
+            }
+        }
+        if (!result.size) throw Error('No contigs found in the sequence dictionary.');
+        return result;
+    }
+    async function referenceInflate(blob,limit,active) {
+        if (typeof DecompressionStream==='undefined') throw Error('Open plain text dictionaries in this browser.');
+        const reader=blob.stream().pipeThrough(new DecompressionStream('gzip')).getReader();
+        const chunks=[];
+        let total=0;
+        try {
+            while (true) {
+                active.throwIfAborted();
+                const {done,value}=await reader.read();
+                if (done) break;
+                total+=value.length;
+                if (total>limit) throw Error('Decompressed file exceeds the allowed size.');
+                chunks.push(value);
+            }
+            return new Uint8Array(await new Blob(chunks).arrayBuffer());
+        } finally {reader.cancel().catch(()=>{});}
+    }
+    // Read only BGZF blocks needed for the BAM header, even for multi-gigabyte files.
+    async function bamDictionary(file,active) {
+        const buf=new Uint8Array(referenceLimit),view=new DataView(buf.buffer);
+        let offset=0,available=0;
+        async function need(end) {
+            active.throwIfAborted();
+            if (end>referenceLimit) throw Error('BAM header exceeds 8 MiB.');
+            while (available<end) {
+                if (offset>=file.size||offset>referenceLimit*2) throw Error('Truncated or oversized BAM header.');
+                const block=file.slice(offset,offset+65536);
+                const prefix=new Uint8Array(await block.arrayBuffer());
+                const u16=i=>prefix[i]+256*prefix[i+1];
+                if (prefix.length<26||prefix[0]!==31||prefix[1]!==139||prefix[2]!==8||prefix[3]!==4)
+                    throw Error('Expected a BGZF-compressed BAM header.');
+                const stop=12+u16(10);
+                if (stop>prefix.length-8) throw Error('Truncated BGZF fields.');
+                let size=0;
+                for (let i=12;i<stop;) {
+                    if (i+4>stop||i+4+u16(i+2)>stop) throw Error('Invalid BGZF field.');
+                    if (prefix[i]===66&&prefix[i+1]===67) {
+                        if (size||u16(i+2)!==2) throw Error('Invalid BGZF block length.');
+                        size=1+u16(i+4);
+                    }
+                    i+=4+u16(i+2);
+                }
+                if (size<stop+8||size>prefix.length) throw Error('Truncated or invalid BGZF block.');
+                const raw=await referenceInflate(new Blob([prefix.subarray(0,size)]),65536,active);
+                active.throwIfAborted();
+                if (!raw.length) throw Error('BAM ended before the sequence dictionary was complete.');
+                buf.set(raw.subarray(0,referenceLimit-available),available);
+                available=Math.min(referenceLimit,available+raw.length);
+                offset+=size;
+            }
+        }
+        await need(8);
+        if (view.getUint32(0,true)!==0x014d4142) throw Error('Invalid BAM signature.');
+        let pos=8+view.getUint32(4,true);
+        await need(pos+4);
+        const text=refText(buf.subarray(8,pos));
+        const header=/^@SQ\t/m.test(text)?referenceDictionary(text,false):null;
+        const count=view.getUint32(pos,true);
+        pos+=4;
+        if (!count||count>50000) throw Error('BAM requires 1–50,000 contigs.');
+        const rows=new Map(),expected=header?.keys();
+        for (let i=0;i<count;i++) {
+            await need(pos+4);
+            const len=view.getUint32(pos,true);
+            pos+=4;
+            if (len<2||len>251) throw Error('Invalid BAM contig name length.');
+            await need(pos+len+4);
+            if (buf[pos+len-1]!==0) throw Error('Unterminated BAM contig name.');
+            const name=refText(buf.subarray(pos,pos+len-1)),length=view.getInt32(pos+len,true);
+            pos+=len+4;
+            if (header&&(expected.next().value!==name||header.get(name)?.length!==length))
+                throw Error('BAM binary dictionary disagrees with its @SQ header.');
+            referenceEntry(rows,name,String(length),header?.get(name)?.md5);
+        }
+        if (header&&header.size!==count) throw Error('BAM dictionary counts disagree.');
+        return rows;
+    }
+    async function referenceInput(file,kind,active) {
+        active.throwIfAborted();
+        if (!file?.size) throw Error('Choose both an alignment header and a reference index.');
+        const start=new Uint8Array(await file.slice(0,2).arrayBuffer());
+        const gzip=start[0]===31&&start[1]===139;
+        if (kind==='bam'&&gzip) return bamDictionary(file,active);
+        if (file.size>referenceLimit) throw Error('Text files must be at most 8 MiB.');
+        const bytes=gzip?await referenceInflate(file,referenceLimit,active):new Uint8Array(await file.arrayBuffer());
+        active.throwIfAborted();
+        const text=refText(bytes);
+        return kind==='aliases'?text:referenceDictionary(text,kind==='ref');
+    }
+    function referenceComparison(bam,ref,aliasText='') {
+        const aliases=new Map(),used=new Set(),rows=[];
+        for (const line of aliasText.split(/\r?\n/)) {
+            if (!line||line.startsWith('#')) continue;
+            const fields=line.split('\t'),[name,target]=fields;
+            if (![2,3].includes(fields.length)||!name||!target) throw Error('Use tab-separated alias and reference names.');
+            if (!bam.has(name)) continue;
+            if (!referenceName.test(target)||aliases.has(name)&&aliases.get(name)!==target)
+                throw Error('Conflicting or invalid aliases for '+name+'.');
+            if (ref.has(name)&&name!==target) throw Error('An alias cannot override an exact match for '+name+'.');
+            aliases.set(name,target);
+        }
+        for (const [name,x] of bam) {
+            const target=aliases.get(name)||name;
+            const y=ref.get(target);
+            if (y&&used.has(target)) throw Error('Multiple alignment contigs map to '+target+'.');
+            if (y) used.add(target);
+            const md5=!x.md5||!y?.md5?'Unavailable':x.md5===y.md5?'Equal':'Different';
+            const state=!y?'Alignment only':x.length!==y.length?'Length differs':md5==='Different'?'M5 differs':
+                name!==target?'Alias':'Exact';
+            rows.push([name,x.length,y?target:'',y?.length??'',state,md5,x.md5,y?.md5||'']);
+        }
+        for (const [name,y] of ref) if (!used.has(name))
+            rows.push(['','',name,y.length,'Reference only','Unavailable','',y.md5]);
+        return rows;
+    }
+
+    function referenceCalculator(host) {
+        const card=node('article',null,'atac-card atac-cicero atac-footprints');
+        const note=s=>node('p',s,'atac-note'),controls=()=>node('div',null,'atac-controls');
+        const button=s=>{const e=node('button',s);e.type='button';return e;};
+        const inputs=controls(),actions=controls(),help=node('details'),message=status('');
+        function field(container,title,input) {
+            const label=node('label',title);
+            label.append(input);container.append(label);
+            return input;
+        }
+        function file(title,accept) {
+            const input=field(inputs,title,node('input'));
+            input.type='file';input.accept=accept;input.onchange=reset;
+            return input;
+        }
+        const alignment=file('Alignment BAM or SAM header','.bam,.sam,.dict,.txt');
+        const reference=file('Reference FAI or dictionary','.fai,.dict,.sam,.txt,.gz');
+        const aliases=file('Contig aliases (optional)','.tsv,.txt,.gz');
+        const run=button('Check reference'),demo=button('Try synthetic example'),clear=button('Clear');
+        actions.append(run,demo,clear);
+        help.append(node('summary','File formats and limits'),
+            note('Use a BGZF BAM or plain SAM header with @SQ lines. Only blocks containing the header are needed. For the reference, use a five-column FASTA index or a SAM sequence dictionary. M5 compares the recorded sequence checksums only when both dictionaries supply them.'),
+            note('For aliases, supply a headerless TSV with the alignment name first and reference name second. A third source column is optional. Use a verified mapping for the same assembly. Names must match exactly, including case. One-to-many and many-to-one matches are rejected.'),
+            note('Up to 50,000 contigs per dictionary. Use up to 8 MiB per header or text file. Gzip is supported for the index, dictionary and alias table. Use letters, digits, underscores, dots, colons, plus signs or hyphens in names. Begin with a letter, digit or underscore.'),
+            note('This check does not inspect alignment quality, paired reads, duplicates or Tn5 offsets. Confirm the original mapping reference and perform bias correction before scoring footprints.'));
+        const result=node('div'),totals=node('div',null,'cicero-counts'),filters=controls();
+        const type=field(filters,'Show contigs',node('select'));
+        for (const [label,value] of [['All','all'],['Conflicts and missing','issues'],['Aliases','aliases'],['Missing M5','unknown'],['Exact names and lengths','exact']])
+            type.add(new Option(label,value));
+        const search=field(filters,'Find a contig',node('input'));search.type='search';
+        const save=button('Export comparison TSV');
+        filters.append(save);
+        const grid=node('div',null,'atac-grid'),table=node('table'),pager=controls();
+        grid.tabIndex=0;grid.setAttribute('role','region');grid.setAttribute('aria-label','Contig comparison');
+        const headings=['Alignment','Length (bp)','Reference','Length (bp)','Result','M5'];
+        const header=table.createTHead().insertRow(),body=table.createTBody();
+        for (const label of headings) {const cell=node('th',label);cell.scope='col';header.append(cell);}
+        const prev=button('Previous'),next=button('Next'),count=status('');
+        grid.append(table);pager.append(prev,next,count);
+        result.append(totals,filters,grid,pager);
+        card.append(node('h3','Compare alignment and reference contigs'),
+            note('Check chromosome names and lengths before preparing footprint tracks. Choose files on your device. Nothing is uploaded or renamed.'),
+            inputs,actions,help,message,result);
+        host.append(card);
+        let task,rows=[],selected=[],offset=0,source='';
+        const issue=r=>!['Exact','Alias'].includes(r[4]);
+        function reset() {
+            task?.abort();task=null;
+            rows=[];selected=[];body.replaceChildren();result.hidden=true;
+            message.textContent=count.textContent='';run.textContent='Check reference';
+            type.value='all';search.value='';
+        }
+        function page() {
+            body.replaceChildren();
+            for (const row of selected.slice(offset,offset+25)) {
+                const tr=body.insertRow();
+                for (const field of row.slice(0,6)) tr.insertCell().textContent=field===''?'—':field;
+            }
+            count.textContent=selected.length?(offset+1)+'–'+Math.min(offset+25,selected.length)+' of '+selected.length:'No matching contigs';
+            prev.disabled=offset===0;next.disabled=offset+25>=selected.length;save.disabled=!selected.length;
+            grid.scrollTop=0;
+        }
+        function filter() {
+            const match={all:()=>true,issues:issue,aliases:r=>r[4]==='Alias',unknown:r=>r[5]==='Unavailable',
+                exact:r=>r[4]==='Exact'}[type.value];
+            const q=search.value.trim().toLowerCase();
+            selected=rows.filter(r=>match(r)&&(!q||[r[0],r[2]].some(s=>s.toLowerCase().includes(q))));
+            offset=0;page();
+        }
+        function render() {
+            const exact=rows.filter(r=>r[4]==='Exact').length,alias=rows.filter(r=>r[4]==='Alias').length;
+            const issues=rows.length-exact-alias,equal=rows.filter(r=>r[5]==='Equal').length;
+            const summary=issues?'Resolve conflicting or missing contigs before use.':
+                alias?'Review the supplied aliases before use.':'All contig names and lengths match.';
+            message.textContent=(source==='synthetic'?'Synthetic example. ':'Local files. ')+summary+' '+
+                (equal===rows.length?'All recorded M5 values agree.':'Sequence identity is unconfirmed. Review the M5 column.');
+            totals.replaceChildren();
+            for (const [label,n] of [['Exact matches',exact],['Alias matches',alias],['Conflicts or missing',issues],['Equal M5 values',equal]]) {
+                const cell=node('div',label);cell.append(node('span',String(n)));totals.append(cell);
+            }
+            result.hidden=false;filter();
+        }
+        async function check(example) {
+            reset();
+            const current=task=new AbortController(),active=current.signal;
+            const finish=window.MultiSAIDLoading?.start('Comparing sequence dictionaries…',{signal:active});
+            run.textContent='Cancel check';
+            try {
+                await new Promise(resolve=>setTimeout(resolve,0));
+                active.throwIfAborted();
+                const a='a'.repeat(32),b='b'.repeat(32);
+                const files=example?[
+                    new Blob(['@SQ\tSN:chr1\tLN:840\tM5:'+a+'\n@SQ\tSN:2\tLN:910\n@SQ\tSN:chr3\tLN:600\n@SQ\tSN:chr4\tLN:800\tM5:'+a+'\n@SQ\tSN:chr5\tLN:350\n']),
+                    new Blob(['@SQ\tSN:chr1\tLN:840\tM5:'+a+'\n@SQ\tSN:chr2\tLN:910\n@SQ\tSN:chr3\tLN:601\n@SQ\tSN:chr4\tLN:800\tM5:'+b+'\n@SQ\tSN:chr6\tLN:400\n']),
+                    new Blob(['2\tchr2\n'])
+                ]:[alignment.files[0],reference.files[0],aliases.files[0]];
+                const bam=await referenceInput(files[0],'bam',active),ref=await referenceInput(files[1],'ref',active);
+                const names=files[2]?await referenceInput(files[2],'aliases',active):'';
+                active.throwIfAborted();
+                rows=referenceComparison(bam,ref,names);
+                source=example?'synthetic':'local';
+                render();
+            } catch(error) {
+                if (!active.aborted) message.textContent='Reference check failed. '+error.message;
+            } finally {
+                if (task===current) {task=null;run.textContent='Check reference';}
+                finish?.();
+            }
+        }
+        run.onclick=()=>{if (task) {reset();message.textContent='Check cancelled.';} else check(false);};
+        demo.onclick=()=>check(true);
+        clear.onclick=()=>{reset();for(const e of [alignment,reference,aliases])e.value='';};
+        type.onchange=search.oninput=filter;
+        prev.onclick=()=>{offset-=25;page();};next.onclick=()=>{offset+=25;page();};
+        save.onclick=()=>{
+            const text=['source\talignment_contig\talignment_bp\treference_contig\treference_bp\tstatus\tM5_comparison\talignment_M5\treference_M5'];
+            for(const row of selected) text.push([source,...row.map(v=>v===''?'NA':v)].join('\t'));
+            const href=URL.createObjectURL(new Blob([text.join('\n')+'\n'],{type:'text/tab-separated-values;charset=utf-8'}));
+            const a=link('Export',href);a.download='contigs-'+source+'.tsv';a.click();
+            setTimeout(()=>URL.revokeObjectURL(href),30000);
+        };
+        reset();
+        signal.addEventListener('abort',reset,{once:true});
+    }
+
     function footprintExample() {
         const lines=['assembly\tchrom\tposition0\tcorrected'];
         for (let i=0;i<600;i++) {
@@ -4955,6 +5236,7 @@ write_motif_input <- function(counts, matches, background, path) {
             if (key==='motif-deviations') motifCalculator(panels[key]);
             if (key==='label-transfer') labelTransfer(panels[key]);
             if (key==='motif-footprints') motifFootprints(panels[key]);
+            if (key==='reference-check') referenceCalculator(panels[key]);
             if (key==='footprints') footprintCalculator(panels[key]);
             if (key==='differential-footprints') differentialFootprints(panels[key]);
             section.append(heading,panels[key]);content.append(section);
@@ -5070,7 +5352,7 @@ write_motif_input <- function(counts, matches, background, path) {
         root.classList.add('atac-detail','atac-local');
         const hero=node('header',null,'mi-hero'), inner=node('div',null,'mi-inner'), intro=node('div');
         intro.append(node('div','ATAC-seq','mi-eyebrow'),node('h1','Local analysis'),
-            node('p','Fit or compare peak pairs, calculate motif deviations, profile motif sites, score footprints, test RNA–ATAC associations or compare cell labels. Try a synthetic example or open your own files. All calculations stay in this tab.','mi-subtitle'));
+            node('p','Fit or compare peak pairs, calculate motif deviations, profile motif sites, check references, score footprints, test RNA–ATAC associations or compare cell labels. Try a synthetic example or open your own files. All calculations stay in this tab.','mi-subtitle'));
         inner.append(intro);hero.append(inner);
         const nav=sectionNav(localSections), content=node('div',null,'mi-content');
         nav.setAttribute('aria-label','ATAC navigation');

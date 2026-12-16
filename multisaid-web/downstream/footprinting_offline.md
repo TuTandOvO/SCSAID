@@ -299,3 +299,32 @@ export MOTIF_COHORT="$(mktemp -d)"
 "$FOOTPRINT_PYTHON" -B tools/motif_cohort_fixture.py "$MOTIF_COHORT"
 node tools/check_motif_cohort.cjs
 ```
+
+## Local sequence dictionary comparison
+
+Open [Reference Check](https://skin-multisaid.com/assays/accessibility/?analysis=local#reference-check).
+Pair an alignment BAM or SAM header with a FASTA index or sequence dictionary.
+Use an optional tab-separated alias file with the alignment name in the first
+column and reference name in the second. A third source column is accepted.
+A documented alias must identify one reference sequence unambiguously.
+The checker preserves both names. It never renames a file or rewrites an alignment.
+
+The parser reads BGZF blocks until the binary header is complete. It checks the
+binary entries against any textual @SQ dictionary, including order. A reference
+FAI supplies lengths only. Recorded M5 checksums can be compared when present on
+both sides. A length match or shared name cannot certify the mapping sequence.
+Verify the original reference, underlying sequences and native alignment evidence
+separately before interpreting footprints. The local tool never promotes a
+dataset or supplies a coordinate receipt for the offline workflow.
+
+The table shows 25 rows at a time. The TSV contains all matching rows including
+both checksum fields. Missing values use NA. The standalone example uses
+synthetic data. No read names, sample metadata or alignment paths are exported.
+
+Run `node --test tools/test_atac_reference.cjs` and
+`node tools/check_atac_reference.cjs "$STAGED_ROOT"` from multisaid-web.
+Set CHROME_PATH, NODE_PATH for playwright-core and FOOTPRINT_PYTHON with pysam.
+Omit the stage path for the public synthetic checks. The optional offline
+REFERENCE_CHECK_DIR expects sample.sam, candidate.fai, chromAlias.txt.gz and the
+independent names.tsv for the 66-contig mm10 audit. The test rejects use of
+these files on a live URL. [SAM and BAM specification](https://samtools.github.io/hts-specs/SAMv1.pdf) · [FAI format](https://www.htslib.org/doc/faidx.html)

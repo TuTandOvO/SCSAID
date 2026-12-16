@@ -9,6 +9,7 @@ const cases=[
     ['motif-deviations','Export filtered TSV',36],
     ['motif-footprints','Export profiles TSV',242],
     ['motif-donors','Export motif summary TSV',8],
+    ['reference-check','Export comparison TSV',6],
     ['footprints','Export scores TSV',540],
     ['differential-footprints','Export comparison TSV',400],
     ['paired-counts','Export results TSV',12],
