@@ -58,7 +58,7 @@ async function run(browser){
         assert(grid.headerHeight<65&&Math.abs(grid.before-grid.after)<=1&&grid.last<=grid.right+1,JSON.stringify(grid));
         if(output) await page.screenshot({path:path.join(output,mode+label+width+'.png')});
     }
-    for(const row of mock?rows:[rows[9],rows[12],rows[11]]){
+    for(const row of mock?rows:[rows[7],rows[9],rows[12],rows[11]]){
         await go(row,mock?'overview':'atac-input-checks');
         await summary.waitFor();
         assert.equal(await report.evaluate(e=>e.open),!!row.changedCells||!mock);
