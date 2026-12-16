@@ -1,4 +1,4 @@
-"""Independent, bounded-memory reconstruction of both SSc1 count matrices."""
+"""Independent, bounded-memory reconstruction of both GSE312129 count matrices."""
 
 import argparse
 from collections import defaultdict
@@ -13,7 +13,7 @@ import pyarrow.compute as pc
 import pyarrow.csv as csv
 from scipy import sparse
 
-from ssc1_fragment_counts import DATASET, FRAGMENT_URL, axes, digest, verify_fragments
+from ssc1_fragment_counts import LIBRARIES, axes, digest, verify_fragments
 
 
 def batches(path, barcodes, block_size=8 << 20):
@@ -61,7 +61,7 @@ def contribute(starts, ends, cells, left, right, fragment, insertion):
             break
         np.add.at(fragment, (cells[hit], near[hit]), 1)
         near[hit] += 1
-    # The released Cell Ranger ARC 2.0.0 insertion matrix uses both recorded cut
+    # The released Cell Ranger ARC insertion matrix uses both recorded cut
     # coordinates. Peak membership of each point is a separate half-open test.
     for cuts in (left, right):
         idx = np.searchsorted(starts, cuts, side="right") - 1
@@ -139,23 +139,26 @@ def replay(source, barcodes, intervals, fragments, insertions, block_size=8 << 2
     return totals
 
 
-def verify(native, source, pin, counts):
-    verify_fragments(source, pin)
-    ids, barcodes, peaks, intervals = axes(native)
+def verify(native, source, pin, counts, library="ssc1"):
+    spec = LIBRARIES[library]
+    verify_fragments(source, pin, library)
+    ids, barcodes, peaks, intervals = axes(native, library)
     receipt = json.loads((counts / "fragment-counts-receipt.json").read_text())
-    path = counts / "ssc1-fragment-counts.h5ad"
-    if (receipt["dataset"] != DATASET or receipt["fragment_source"] != FRAGMENT_URL
+    path = counts / f"{library}-fragment-counts.h5ad"
+    if (receipt["schema"] != f"multisaid-{library}-fragment-counts-v1"
+            or receipt["dataset"] != spec.dataset or receipt["fragment_source"] != spec.url
+            or receipt["fragment_bytes"] != spec.size or receipt["matrix_shape"] != list(spec.shape)
             or receipt["fragment_sha256"] != pin or receipt["files"][path.name] != digest(path)
             or receipt["scientific_status"] != "HOLD" or receipt["candidate_only"] is not True
             or receipt["count_unit"] != "fragments" or receipt["original_native_matrix_sha256"] != digest(native)):
-        raise ValueError("Invalid SSc1 fragment receipt")
+        raise ValueError("Invalid library fragment receipt")
     fragments, insertions = matrix(path, ids, peaks), matrix(native, ids, peaks)
     totals = replay(source, barcodes, intervals, fragments, insertions)
     if (totals != receipt["counts"] or totals["retained_fragment_barcodes_seen"] != len(ids)
             or totals["peak_fragment_assignments"] != fragments.sum() or fragments.nnz != receipt["output_nonzeros"]
-            or insertions.nnz != 9_421_829 or insertions.sum() != 20_155_869):
+            or insertions.nnz != spec.insertion_nnz or insertions.sum() != spec.insertions):
         raise ValueError("Count summaries disagree with the frozen inputs")
-    return dict(dataset=DATASET, scientific_status="HOLD", release_eligible=False,
+    return dict(dataset=spec.dataset, scientific_status="HOLD", release_eligible=False,
                 fragment_sha256=pin, fragment_matrix_sha256=digest(path), totals=totals,
                 cells=len(ids), peaks=len(peaks), entries_per_matrix=len(ids)*len(peaks),
                 insertions=int(insertions.sum()), fragment_nonzero=fragments.nnz, insertion_nonzero=insertions.nnz)
@@ -167,5 +170,6 @@ if __name__ == "__main__":
     parser.add_argument("fragments", type=Path)
     parser.add_argument("fragment_sha256")
     parser.add_argument("counts_directory", type=Path)
+    parser.add_argument("--library", choices=LIBRARIES, default="ssc1")
     args = parser.parse_args()
-    print(json.dumps(verify(args.native, args.fragments, args.fragment_sha256, args.counts_directory), indent=2))
+    print(json.dumps(verify(args.native, args.fragments, args.fragment_sha256, args.counts_directory, args.library), indent=2))

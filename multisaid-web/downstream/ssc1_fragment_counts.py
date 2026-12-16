@@ -1,4 +1,4 @@
-"""Prepare a frozen SSc1 fragment-count H5AD for the offline chromVAR pilot."""
+"""Prepare frozen GSE312129 fragment-count H5ADs for the offline chromVAR pilot."""
 
 import argparse
 import csv
@@ -9,21 +9,66 @@ import re
 import shutil
 import subprocess
 import tempfile
+from dataclasses import dataclass
 from pathlib import Path
 
 import h5py
 import numpy as np
 from scipy import sparse
 
-DATASET = "human:GSE312129:GSM9338143"
-NATIVE_SHA = "fc26936fb64787895b27cc25005d239278c907fee7576b9b254d9858b20b3b8f"
-FRAGMENT_BYTES = 2_504_226_756
-FRAGMENT_SHA = "02287eaccbf0404b88883f9d700578c7e04f49bd5df92ae9aec687c7e9deb95a"
-FRAGMENT_URL = (
-    "https://ftp.ncbi.nlm.nih.gov/geo/samples/GSM9338nnn/GSM9338144/"
-    "suppl/GSM9338144_SSC1_atac_fragments.tsv.gz"
-)
 SOURCE_REFERENCE = "b6f131840f9f337e7b858c3d1e89d7ce0321b243"
+
+
+@dataclass(frozen=True)
+class Library:
+    accession: str
+    source: str
+    pipeline: str
+    native_sha: str
+    fragment_sha: str
+    size: int
+    shape: tuple
+    insertion_nnz: int
+    insertions: int
+
+    @property
+    def dataset(self):
+        return "human:GSE312129:" + self.accession
+
+    @property
+    def url(self):
+        gsm = self.source.split("_")[0]
+        return (f"https://ftp.ncbi.nlm.nih.gov/geo/samples/GSM9338nnn/{gsm}/"
+                f"suppl/{self.source}_atac_fragments.tsv.gz")
+
+
+LIBRARIES = {
+    "ssc1": Library(
+        "GSM9338143", "GSM9338144_SSC1", "cellranger-arc-2.0.0",
+        "fc26936fb64787895b27cc25005d239278c907fee7576b9b254d9858b20b3b8f",
+        "02287eaccbf0404b88883f9d700578c7e04f49bd5df92ae9aec687c7e9deb95a",
+        2_504_226_756, (5_299, 62_956), 9_421_829, 20_155_869,
+    ),
+    "ssc2": Library(
+        "GSM9338145", "GSM9338146_SSC2", "cellranger-arc-2.0.1",
+        "1b3f9db3ca77c3b21cf49741c159cdc2cc702f5d74beb913f6fa3d7ac99d7f3c",
+        "af01f64db336484138973ffd31520eb8e1e8e0ba8991510b1d818bd7dd008d11",
+        1_573_679_632, (3_608, 67_804), 6_874_880, 15_722_683,
+    ),
+    "ssc3": Library(
+        "GSM9338147", "GSM9338148_SSC3", "cellranger-arc-2.0.1",
+        "09ac58d1c8e3ab4b1771ffeb3259acd73d588d8d05087172b9c72ba7b697e783",
+        "e8fb31c23a9bf6e53bf385dd89a013022c7c0787db06d11cb6681e6e810350e1",
+        1_743_428_580, (2_054, 37_162), 2_918_607, 6_360_492,
+    ),
+}
+
+# The original SSc1 preparation scripts import these names directly.
+DATASET = LIBRARIES["ssc1"].dataset
+NATIVE_SHA = LIBRARIES["ssc1"].native_sha
+FRAGMENT_SHA = LIBRARIES["ssc1"].fragment_sha
+FRAGMENT_BYTES = LIBRARIES["ssc1"].size
+FRAGMENT_URL = LIBRARIES["ssc1"].url
 
 
 def digest(path):
@@ -34,9 +79,10 @@ def digest(path):
     return sha.hexdigest()
 
 
-def axes(native):
-    if digest(native) != NATIVE_SHA:
-        raise ValueError("Expected the frozen GSM9338143 MultiSAID V8 H5AD")
+def axes(native, library="ssc1"):
+    spec = LIBRARIES[library]
+    if digest(native) != spec.native_sha:
+        raise ValueError(f"Expected the frozen {spec.accession} MultiSAID V8 H5AD")
     with h5py.File(native) as handle:
         ids = handle["obs/_index"].asstr()[:]
         barcodes = handle["obs/source_barcode"].asstr()[:]
@@ -52,15 +98,15 @@ def axes(native):
             raise ValueError("Missing or invalid native doublet call code")
         calls = categories[codes]
         if (
-            (len(ids), len(peaks)) != (5_299, 62_956)
+            (len(ids), len(peaks)) != spec.shape
             or len(set(barcodes)) != len(ids)
             or len(set(peaks)) != len(peaks)
-            or any(cell != "GSM9338143::" + barcode for cell, barcode in zip(ids, barcodes))
+            or any(cell != spec.accession + "::" + barcode for cell, barcode in zip(ids, barcodes))
             or any(call != "singlet" for call in calls)
             or release["assembly"].asstr()[()] != "hg38"
             or int(cells_before - removed) != len(ids)
         ):
-            raise ValueError("Unexpected native SSc1 QC or matrix axis")
+            raise ValueError("Unexpected native library QC or matrix axis")
         intervals = []
         for index, peak in enumerate(peaks):
             match = re.fullmatch(r"([A-Za-z0-9_.-]+):([0-9]+)-([0-9]+)", peak)
@@ -76,8 +122,9 @@ def axes(native):
     return ids, barcodes, peaks, intervals
 
 
-def verify_fragments(file, expected):
-    if expected != FRAGMENT_SHA or file.stat().st_size != FRAGMENT_BYTES or digest(file) != expected:
+def verify_fragments(file, expected, library="ssc1"):
+    spec = LIBRARIES[library]
+    if expected != spec.fragment_sha or file.stat().st_size != spec.size or digest(file) != expected:
         raise ValueError("Expected full official fragment size and the separately recorded SHA-256")
     fields = {}
     with gzip.open(file, "rt") as stream:
@@ -88,9 +135,9 @@ def verify_fragments(file, expected):
             if sep:
                 fields[key] = value
     if (fields.get("pipeline_version"), fields.get("reference_version"), fields.get("reference_fasta_hash")) != (
-        "cellranger-arc-2.0.0", "2020-A", SOURCE_REFERENCE
+        spec.pipeline, "2020-A", SOURCE_REFERENCE
     ):
-        raise ValueError("Unexpected Cell Ranger ARC 2.0.0 GRCh38-2020-A provenance")
+        raise ValueError("Unexpected Cell Ranger ARC GRCh38-2020-A provenance")
 
 
 def tally(counter, fragments, barcodes, intervals, temporary):
@@ -157,15 +204,16 @@ def direct_readback(fragments, barcodes, intervals, matrix):
     return [{"peak_row": index, "fragments": int(total)} for index, total in zip(indices, recomputed.sum(axis=0))]
 
 
-def archive(native, fragments, expected, counter, output):
-    verify_fragments(fragments, expected)
-    ids, barcodes, peaks, intervals = axes(native)
+def archive(native, fragments, expected, counter, output, library="ssc1"):
+    spec = LIBRARIES[library]
+    verify_fragments(fragments, expected, library)
+    ids, barcodes, peaks, intervals = axes(native, library)
     output.mkdir()
     temporary = Path(tempfile.mkdtemp(prefix=".prepare-", dir=output))
     try:
         matrix, summary = tally(counter, fragments, barcodes, intervals, temporary)
         readback = direct_readback(fragments, barcodes, intervals, matrix)
-        h5ad = temporary / "ssc1-fragment-counts.h5ad"
+        h5ad = temporary / f"{library}-fragment-counts.h5ad"
         string = h5py.string_dtype("utf-8")
         with h5py.File(h5ad, "x") as handle:
             handle.attrs["encoding-type"] = "anndata"
@@ -186,22 +234,22 @@ def archive(native, fragments, expected, counter, output):
                 index.attrs["encoding-type"] = "string-array"
                 index.attrs["encoding-version"] = "0.2.0"
         for filename, columns, rows in (
-            ("ssc1-peaks.tsv", ("peak_id", "chrom", "start0", "end0"),
+            (f"{library}-peaks.tsv", ("peak_id", "chrom", "start0", "end0"),
              ((peaks[index], chrom, start, end) for chrom, start, end, index in intervals)),
-            ("ssc1-cells.tsv", ("cell_id", "dataset", "assembly", "qc_pass"),
-             ((cell, DATASET, "GRCh38", 1) for cell in ids)),
+            (f"{library}-cells.tsv", ("cell_id", "dataset", "assembly", "qc_pass"),
+             ((cell, spec.dataset, "GRCh38", 1) for cell in ids)),
         ):
             with (temporary / filename).open("w") as stream:
                 writer = csv.writer(stream, delimiter="\t", lineterminator="\n")
                 writer.writerow(columns)
                 writer.writerows(rows)
         receipt = {
-            "schema": "multisaid-ssc1-fragment-counts-v1", "dataset": DATASET,
+            "schema": f"multisaid-{library}-fragment-counts-v1", "dataset": spec.dataset,
             "candidate_only": True, "scientific_status": "HOLD", "count_unit": "fragments",
             "count_method": "One deduplicated fragment row per overlapping half-open native peak",
-            "fragment_source": FRAGMENT_URL, "fragment_bytes": FRAGMENT_BYTES,
+            "fragment_source": spec.url, "fragment_bytes": spec.size,
             "fragment_sha256": expected, "fragment_reference_fasta_hash": SOURCE_REFERENCE,
-            "original_native_matrix_sha256": NATIVE_SHA, "counter_executable_sha256": digest(counter),
+            "original_native_matrix_sha256": spec.native_sha, "counter_executable_sha256": digest(counter),
             "counter_source_sha256": digest(Path(__file__).with_name("ssc1_fragment_counter.cpp")),
             "matrix_shape": list(matrix.shape), "output_nonzeros": matrix.nnz, "counts": summary,
             "independent_chr1_readback": readback,
@@ -224,8 +272,9 @@ def main():
     parser.add_argument("fragment_sha256")
     parser.add_argument("counter", type=Path)
     parser.add_argument("output", type=Path)
+    parser.add_argument("--library", choices=LIBRARIES, default="ssc1")
     args = parser.parse_args()
-    print(json.dumps(archive(args.native, args.fragments, args.fragment_sha256, args.counter, args.output)))
+    print(json.dumps(archive(args.native, args.fragments, args.fragment_sha256, args.counter, args.output, args.library)))
 
 
 if __name__ == "__main__":

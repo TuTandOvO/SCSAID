@@ -68,7 +68,26 @@ python -B ssc1_fragment_verify.py "$NATIVE_H5AD" "$OFFICIAL_FRAGMENT_GZIP" \
   "$FRAGMENT_SHA256" "$ATTEMPT_DIR/ssc1-input" > "$ATTEMPT_DIR/recount.json"
 ```
 
-The reader streams one batch at a time and accumulates one chromosome at a time. Two binary searches identify every peak crossed by each retained half-open fragment. For the separate Cell Ranger ARC 2.0.0 insertion check, each recorded boundary is tested as a point against half-open peaks. The check compares all cells and peaks in both matrices, including empty entries. Changing the source, dropping a chromosome, swapping cells or changing counts fails verification.
+### Additional frozen libraries
+
+Both count commands accept `--library ssc1` (default), `--library ssc2`
+or `--library ssc3`. Select the same library for construction and verification.
+Each entry in `ssc1_fragment_counts.py` binds the two accessions to the exact
+native and fragment SHA-256 digests, pipeline version, archive size, matrix
+dimensions and native insertion totals. Use an empty output path per library.
+The output filenames use the selected library prefix.
+
+| Library | V8 matrix | Fragment source | Retained cells | Peaks | Insertions |
+| --- | --- | --- | ---: | ---: | ---: |
+| SSc1 | GSM9338143 | GSM9338144 | 5,299 | 62,956 | 20,155,869 |
+| SSc2 | GSM9338145 | GSM9338146 | 3,608 | 67,804 | 15,722,683 |
+| SSc3 | GSM9338147 | GSM9338148 | 2,054 | 37,162 | 6,360,492 |
+
+All three count replays matched their original insertion matrices. The
+chromVAR inputs use fragment assignments. Keep these study outputs private
+until scientific review.
+
+The reader streams one batch at a time and accumulates one chromosome at a time. Two binary searches identify every peak crossed by each retained half-open fragment. For the separate Cell Ranger ARC insertion check, each recorded boundary is tested as a point against half-open peaks. The check compares all cells and peaks in both matrices, including empty entries. Changing the source, dropping a chromosome, swapping cells or changing counts fails verification.
 
 Use native R with Rcpp and a C++ compiler for score replay. Record the candidate digest separately when archiving it. Only open a locally produced RDS whose checksum is already known.
 

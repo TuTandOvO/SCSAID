@@ -4,6 +4,7 @@ import argparse
 import gzip
 import subprocess
 import tempfile
+from dataclasses import replace
 from pathlib import Path
 from unittest.mock import patch
 
@@ -60,7 +61,7 @@ def fixture(counter):
         ):
             output = root / "local-fixture-archive"
             receipt = ssc1_fragment_counts.archive(root / "fixture-native", fragments, "synthetic", counter, output)
-            source_gate.assert_called_once_with(fragments, "synthetic")
+            source_gate.assert_called_once_with(fragments, "synthetic", "ssc1")
         assert receipt["count_unit"] == "fragments" and receipt["candidate_only"]
         assert all(digest(output / name) == pin for name, pin in receipt["files"].items())
         with h5py.File(output / "ssc1-fragment-counts.h5ad") as readback:
@@ -80,7 +81,8 @@ def fixture(counter):
             incomplete["uns/multisaid_atac_release/predicted_doublets_removed"] = 0
             incomplete["obs/qc_doublet_call/categories"] = ["doublet", "singlet"]
             incomplete["obs/qc_doublet_call/codes"] = [-1]
-        with patch.object(ssc1_fragment_counts, "NATIVE_SHA", digest(missing_call)):
+        spec = replace(ssc1_fragment_counts.LIBRARIES["ssc1"], native_sha=digest(missing_call))
+        with patch.dict(ssc1_fragment_counts.LIBRARIES, ssc1=spec):
             try:
                 ssc1_fragment_counts.axes(missing_call)
             except ValueError as error:

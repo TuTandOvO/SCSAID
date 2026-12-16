@@ -1,5 +1,6 @@
 """Check independent replay with split batches, PCR support, ties and deliberate count errors."""
 import gzip
+from dataclasses import replace
 from pathlib import Path
 import tempfile
 import unittest
@@ -8,7 +9,7 @@ from unittest.mock import patch
 import numpy as np
 from scipy import sparse
 
-from ssc1_fragment_counts import FRAGMENT_SHA, SOURCE_REFERENCE, digest, verify_fragments
+from ssc1_fragment_counts import FRAGMENT_SHA, LIBRARIES, SOURCE_REFERENCE, axes, digest, verify_fragments
 from ssc1_fragment_verify import replay
 
 
@@ -38,14 +39,38 @@ class FragmentReplayTest(unittest.TestCase):
             handle.write("#pipeline_version=cellranger-arc-2.0.0\n#reference_version=2020-A\n"
                          f"#reference_fasta_hash={SOURCE_REFERENCE}\n{self.lines[0]}\n")
         actual = digest(self.path)
-        with patch("ssc1_fragment_counts.FRAGMENT_BYTES", self.path.stat().st_size):
+        spec = replace(LIBRARIES["ssc1"], size=self.path.stat().st_size)
+        with patch.dict(LIBRARIES, ssc1=spec):
             # A replacement with a self-consistent receipt and the correct header still fails.
             with self.assertRaises(ValueError):
                 verify_fragments(self.path, actual)
             with self.assertRaises(ValueError):
                 verify_fragments(self.path, FRAGMENT_SHA)
-            with patch("ssc1_fragment_counts.FRAGMENT_SHA", actual):
+            with patch.dict(LIBRARIES, ssc1=replace(spec, fragment_sha=actual)):
                 verify_fragments(self.path, actual)
+
+    def test_library_identity(self):
+        for key, spec in LIBRARIES.items():
+            with self.subTest(key=key):
+                self.assertIn("_" + key.upper() + "_atac_fragments", spec.url)
+                self.assertTrue(spec.dataset.endswith(spec.accession))
+                self.assertEqual(len(spec.fragment_sha), 64)
+                self.assertEqual(len(spec.native_sha), 64)
+                with gzip.open(self.path, "wt") as handle:
+                    handle.write(f"#pipeline_version={spec.pipeline}\n#reference_version=2020-A\n"
+                                 f"#reference_fasta_hash={SOURCE_REFERENCE}\n{self.lines[0]}\n")
+                actual = digest(self.path)
+                replacement = replace(spec, size=self.path.stat().st_size, fragment_sha=actual)
+                with patch.dict(LIBRARIES, {key: replacement}):
+                    verify_fragments(self.path, actual, key)
+                    for other in LIBRARIES.keys() - {key}:
+                        with self.assertRaisesRegex(ValueError, "SHA-256"):
+                            verify_fragments(self.path, actual, other)
+                with patch.dict(LIBRARIES, {key: replace(replacement, pipeline="unknown")}):
+                    with self.assertRaisesRegex(ValueError, "provenance"):
+                        verify_fragments(self.path, actual, key)
+                with self.assertRaisesRegex(ValueError, spec.accession):
+                    axes(self.path, key)
 
     def test_totals(self):
         expected = dict(source_fragment_rows=8, retained_fragment_rows=7, retained_rows_with_multiple_read_support=2,
