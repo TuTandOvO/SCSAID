@@ -70,6 +70,23 @@
 .atac-source-report summary { cursor:pointer; color:#185978; line-height:1.5; }
 .atac-source-report p { margin:14px 0; line-height:1.6; }
 .atac-source-report .atac-source-caution { padding:10px 14px; border-left:3px solid #966122; background:#fff8eb; color:#634512; }
+.atac-source-report h3 { margin:20px 0 8px; color:#333; font-size:17px; font-weight:300; }
+.atac-source-report .atac-source-cohort { scroll-margin-top:135px; margin:20px 0 0; padding:12px 0 0; border-top:1px solid #ddd; }
+.atac-source-cohort .atac-status { margin:0; align-self:center; color:#595959; font-size:14px; }
+.atac-source-cohort .mi-qc-scroll { max-height:365px; font-variant-numeric:tabular-nums; }
+.atac-source-cohort .mi-qc-scroll:focus-visible { outline:2px solid #337ab7; outline-offset:2px; }
+.atac-source-cohort .mi-qc-scroll table { min-width:max-content; }
+.atac-source-cohort .mi-qc-scroll :is(td,th) { white-space:nowrap; padding:9px 12px; text-align:right; font-weight:300; }
+.atac-source-cohort .mi-qc-scroll :is(td,th):nth-child(-n+2) { text-align:left; }
+.atac-source-cohort thead th { position:sticky; top:0; z-index:1; }
+.atac-source-cohort tr th:first-child { position:sticky; left:0; }
+.atac-source-cohort thead th:first-child { z-index:2; }
+.atac-source-cohort tr:has([aria-current]) > :is(td,th):not(.atac-source-caution) { background:#eaf2f9; }
+.atac-source-cohort a { color:#286090; text-decoration:underline; }
+@media (max-width:600px) {
+    .atac-source-cohort .mi-qc-scroll :is(td,th) { padding:8px; font-size:13px; }
+    .atac-source-report, .atac-source-cohort { scroll-margin-top:145px; }
+}
 .atac-source-report button {
     cursor:pointer; margin-top:20px; border:1px solid #185978; border-radius:4px;
     color:#185978; background:#fff; font:200 15px/1.45 var(--multisaid-font);

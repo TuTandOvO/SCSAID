@@ -73,6 +73,63 @@ def collect(root, proof):
                    **counts)
 
 
+# These SHA-256 values pin the reports produced by the independent full-archive
+# replay. A registered library or successful regional check alone is insufficient.
+FULL_REPLAYS = {
+    "ssc1": "12ff5a42ca368963db1e56925a4a75042e8dbb80443d806d27f69dce9111b3a6",
+    "ssc2": "299c4dc3e1678ef15102a56390b33c16fdb4be5c9dfcc993b4e0053c1beecab1",
+    "ssc3": "9509c5e1118228ba09f18cd5f21fc4afd9165c61c39a54c9ba8c999f0e2b67fe",
+    "ssc10": "72ce4736f1b5ceb280d0567e9930a16041b4281501b364d22b0f7f7fda0cae97",
+}
+
+
+def archive_summary(row, spec, evidence):
+    """Expose only source QC, never the fragment matrix or biological results."""
+    require((row["matrix"], row["fragments"], row["sourceSha256"], row["retained"],
+             row["nativePeaks"], row["producer"]) ==
+            (spec.accession, spec.source.split("_")[0], spec.native_sha, *spec.shape, spec.pipeline),
+            "Source mismatch in full peak replay")
+    require(not any(row[k] for k in ("changedCells", "higherEntries", "lowerEntries")) and
+            row["matrixInsertions"] == row["fragmentInsertions"], "Conflicting regional check")
+    require(evidence["dataset"] == spec.dataset and evidence["fragment_sha256"] == spec.fragment_sha and
+            (evidence["cells"], evidence["peaks"]) == spec.shape and
+            evidence["entries_per_matrix"] == row["retained"] * row["nativePeaks"] and
+            evidence["insertions"] == spec.insertions and evidence["insertion_nonzero"] == spec.insertion_nnz and
+            evidence["scientific_status"] == "HOLD" and evidence["release_eligible"] is False,
+            "Invalid full peak replay")
+    return dict(allPeakEntries=evidence["entries_per_matrix"], allPeakInsertions=spec.insertions,
+                fullFragmentSha256=spec.fragment_sha)
+
+
+def verified_archives(rows, root, counts):
+    from .ssc1_fragment_counts import LIBRARIES, axes
+    from .ssc1_fragment_verify import check_totals, matrix as read_matrix, read_counts
+
+    found = set()
+    for row in rows:
+        key = row["label"].lower()
+        if key not in FULL_REPLAYS:
+            yield dict(row, allPeakEntries=None, allPeakInsertions=None, fullFragmentSha256=None)
+            continue
+        require(key not in found, "Repeated full peak replay")
+        found.add(key)
+        folder = counts if key == "ssc1" else counts / key
+        report = folder / "recount.json"
+        require(digest(report) == FULL_REPLAYS[key], "Independent full peak replay drift for " + key)
+        evidence = json.loads(report.read_bytes())
+        spec = LIBRARIES[key]
+        summary = archive_summary(row, spec, evidence)
+        native = root / "native" / "human" / "GSE312129" / (spec.accession + ".h5ad")
+        ids, _, peaks, _ = axes(native, key)
+        fragments, receipt = read_counts(native, folder / "counts", key, spec.fragment_sha, ids, peaks)
+        insertions = read_matrix(native, ids, peaks)
+        require(check_totals(receipt, key, evidence["totals"], fragments, insertions) == evidence,
+                "Replay and archived inputs disagree")
+        del fragments, insertions
+        yield dict(row, **summary)
+    require(found == set(FULL_REPLAYS), "Incomplete full peak replay coverage")
+
+
 def snippet(rows):
     body = ",\n".join("        " + json.dumps(row, separators=(",", ":")) for row in rows)
     return "    const sourceChecks = [\n" + body + "\n    ];"
@@ -83,8 +140,14 @@ if __name__ == "__main__":
     parser.add_argument("root", type=Path)
     parser.add_argument("proof", type=Path)
     parser.add_argument("--verify-js", type=Path)
+    parser.add_argument("--count-root", type=Path, help="Verify pinned whole-archive replays and count matrices")
     args = parser.parse_args()
-    js = snippet(collect(args.root, args.proof))
+    rows = list(collect(args.root, args.proof))
+    if args.count_root:
+        rows = verified_archives(rows, args.root, args.count_root)
+    elif args.verify_js:
+        parser.error("--verify-js requires --count-root to check the entire snapshot")
+    js = snippet(rows)
     if args.verify_js:
         content = args.verify_js.read_text()
         require(content.count("const sourceChecks =") == 1 and js in content, "Viewer check drift")

@@ -16,7 +16,10 @@ import pyarrow.compute as pc
 import pyarrow.csv as csv
 from scipy import sparse
 
-from ssc1_fragment_counts import LIBRARIES, archive, axes, digest, verify_fragments
+if __package__:
+    from .ssc1_fragment_counts import LIBRARIES, archive, axes, digest, verify_fragments
+else:
+    from ssc1_fragment_counts import LIBRARIES, archive, axes, digest, verify_fragments
 
 
 def batches(path, barcodes, block_size=8 << 20):

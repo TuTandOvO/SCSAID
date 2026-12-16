@@ -6,7 +6,7 @@ import unittest
 import numpy as np
 from scipy.sparse import csr_matrix
 
-from downstream.atac_source_checks import summarize, verify_prefix, collect
+from downstream.atac_source_checks import archive_summary, collect, summarize, verified_archives, verify_prefix
 from downstream.cicero_fragment_audit import REFERENCE, compare_window
 
 
@@ -43,3 +43,47 @@ class SourceChecks(unittest.TestCase):
                     verify_prefix(file, "GSM9338168")
             with self.assertRaisesRegex(ValueError, "manifest"):
                 list(collect(root, file))
+
+
+class ArchiveScope(unittest.TestCase):
+    def setUp(self):
+        from downstream.ssc1_fragment_counts import LIBRARIES
+        self.spec = spec = LIBRARIES["ssc2"]
+        self.row = dict(label="SSc2", matrix=spec.accession, fragments="GSM9338146", sourceSha256=spec.native_sha,
+                        producer=spec.pipeline, retained=3608, nativePeaks=67804, changedCells=0,
+                        higherEntries=0, lowerEntries=0, matrixInsertions=6725, fragmentInsertions=6725)
+        self.evidence = dict(dataset=spec.dataset, fragment_sha256=spec.fragment_sha, cells=3608, peaks=67804,
+                             entries_per_matrix=244636832, insertions=15722683, insertion_nonzero=6874880,
+                             scientific_status="HOLD", release_eligible=False)
+
+    def test_summary_only_releases_source_check_fields(self):
+        self.assertEqual(archive_summary(self.row, self.spec, self.evidence),
+                         dict(allPeakEntries=244636832, allPeakInsertions=15722683,
+                              fullFragmentSha256=self.spec.fragment_sha))
+
+    def test_mismatched_source_or_conflicting_window(self):
+        for key, value in dict(changedCells=1, higherEntries=1, lowerEntries=1, fragmentInsertions=6724,
+                               sourceSha256="bad", producer="bad", matrix="GSM9338143", fragments="GSM9338144",
+                               nativePeaks=67803, retained=3607).items():
+            with self.subTest(key=key), self.assertRaises(ValueError):
+                archive_summary({**self.row, key:value}, self.spec, self.evidence)
+
+    def test_mismatched_archive(self):
+        for key, value in dict(entries_per_matrix=244636831, insertions=15722682, fragment_sha256="bad",
+                               cells=3607, peaks=67805, dataset="other", insertion_nonzero=0,
+                               scientific_status="released", release_eligible=True).items():
+            with self.subTest(key=key), self.assertRaises(ValueError):
+                archive_summary(self.row, self.spec, {**self.evidence, key:value})
+
+    def test_no_upgrade_from_prefix_or_unpinned_report(self):
+        with TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            iterator = verified_archives([dict(label="SSc4")], root, root)
+            self.assertEqual(next(iterator), dict(label="SSc4", allPeakEntries=None, allPeakInsertions=None,
+                                                  fullFragmentSha256=None))
+            with self.assertRaisesRegex(ValueError, "Incomplete"):
+                next(iterator)
+            (root / "ssc2").mkdir()
+            (root / "ssc2" / "recount.json").write_text("{}")
+            with self.assertRaisesRegex(ValueError, "drift"):
+                list(verified_archives([self.row], root, root))

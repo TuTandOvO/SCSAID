@@ -310,14 +310,33 @@ python3 -m downstream.atac_source_checks "$INPUTS" "$PAIRED_PROOF" \
   --verify-js shared_web/assets/atac-samples.js
 ```
 
-Omit the last option to emit the aggregate viewer snapshot. The paired proof
-is `atac-GSE312129-paired-expression.json`. The generator checks the full
-retained native peak matrix against the filtered GEO matrix and recounts
-fragment ends separately at peaks wholly within GRCh38 chr1 [0, 1000000).
-The first check passed for all 14 libraries. The second covered 286 library-specific
-peaks and differed for HC3 alone. In the TSV, higher and lower entries compare
-fragment counts with matrix counts for each nucleus and peak. The checks do
-not establish agreement for other intervals, common peaks or downstream models.
+Use the count directories from the [full fragment replay](chromvar_offline.md#verify-every-matrix-entry-and-score).
+The SSc1 count root holds `counts/` and `recount.json`. Its `ssc2/`, `ssc3/` and
+`ssc10/` children follow the same layout. The verification step checks the
+pinned replay reports, source hashes, annotations and count matrices. Omit
+`--verify-js` to generate the viewer snapshot. Without `--count-root`, only
+the original regional snapshot can be generated.
+
+[Open the SSc10 report](https://skin-multisaid.com/assays/accessibility/?dataset=human%3AGSE312129%3AGSM9338161#atac-input-checks)
+and choose **Compare source checks across 14 libraries**. The full native
+matrix matches the filtered GEO matrix in every library. The separate
+fragment check counts both reported ends once per retained fragment inside
+each half-open peak. The original chr1 interval [0, 1000000) covers 286
+library-specific peaks. HC3 differs in this interval. SSc1, SSc2, SSc3
+and SSc10 also have a verified recount across all native peaks, including
+zero entries. Nine other libraries have a regional match only.
+
+The TSV keeps all original regional fields and adds `allPeakEntries`,
+`allPeakInsertions`, `fullFragmentSha256` and `fragmentCheck`. NA indicates
+an unverified full-archive comparison. The filter changes the table while
+the download always includes all 14 libraries. These checks cover source
+integrity only. The website receives no cell-level matrices, chromVAR
+scores or other candidate biological results.
+
+Run `node tools/check_atac_source_report.cjs` with Playwright and CHROME_PATH.
+Pass a staged site directory for staging. Set SOURCE_RECORDS to a directory
+of saved ATAC detail responses named by matrix accession with a .json
+extension to exercise all 14 records and seven metadata mismatches offline.
 
 ## Rebuild and verify the shared regulatory-element matrix
 
