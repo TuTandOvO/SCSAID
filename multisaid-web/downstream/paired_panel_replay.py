@@ -3,13 +3,15 @@ import argparse
 import csv
 import json
 import math
+import sys
 from pathlib import Path
 from tempfile import TemporaryDirectory
 
 import numpy as np
 from scipy import sparse
 
-from cicero_hc_inputs import digest, require
+from cicero_hc_inputs import digest, require, tsv
+from paired_archive import chromosome_archives
 from cicero_shared_counts import Chromosomes
 from cicero_shared_verify import check_counts, read_matrix
 from paired_fragment_replay import REPORT, compare_public, replay, selected_cells
@@ -58,15 +60,49 @@ def cached(folder, pin, accession, fragment_pin):
     return x, v['totals'], dict(verification_sha256=pin)
 
 
+class StreamCheck:
+    """Run the same independent verifier on each complete chromosome before discarding it."""
+    def __init__(self, folder, blocks, accession, counter):
+        self.folder = folder
+        self.blocks = blocks
+        self.accession = accession
+        self.counter = counter
+        self.totals = {}
+
+    def parts(self, source, pin, axes, labels):
+        for chrom, part in chromosome_archives(source, pin, axes, self.folder):
+            yield part
+            left, right, x = self.blocks.parts[chrom]
+            folder = part.parent
+            tsv(folder/'elements.tsv', 'chrom start0 end0',
+                ((chrom, a, b) for a, b in zip(left, right, strict=True)))
+            tsv(folder/'cells.tsv', 'cell_id source_barcode',
+                ((self.accession+'::'+bc, bc) for bc in labels))
+            checked = check_counts(folder, x, self.accession, part, self.counter)
+            for key, value in checked.items():
+                if key == 'cells':
+                    require(value == len(labels), 'Inconsistent cell count')
+                    self.totals[key] = value
+                else:
+                    self.totals[key] = self.totals.get(key, 0)+value
+            (folder/'elements.tsv').unlink()
+            (folder/'cells.tsv').unlink()
+            print('Verified', self.accession, chrom, checked['source_rows'], 'records', file=sys.stderr, flush=True)
+
+
 def rebuild(args, folder, item):
     require(digest(args.counter) == args.binary_pin, 'Unrecognized verifier')
     blocks = Chromosomes()
-    replay(args.reference, args.fragments, args.proof, args.native, args.pilot, args.aggregate,
-           args.accession, args.public, capture=blocks.capture)
+    streamed = StreamCheck(folder, blocks, args.accession, args.counter) if args.stream else None
+    source = sys.stdin.buffer if streamed else args.fragments
+    replay(args.reference, source, args.proof, args.native, args.pilot, args.aggregate,
+           args.accession, args.public, capture=blocks.capture, streamed=streamed)
     blocks.write(folder, args.accession, item)
-    del blocks
+    totals = streamed.totals if streamed else None
+    del blocks, streamed
     x = sparse.load_npz(folder/'counts.npz')
-    totals = check_counts(folder, x, args.accession, args.fragments, args.counter)
+    if totals is None:
+        totals = check_counts(folder, x, args.accession, args.fragments, args.counter)
     return x, totals, dict(binary_sha256=args.binary_pin, counts_sha256=digest(folder/'counts.npz'))
 
 
@@ -176,6 +212,7 @@ def main():
     inputs = donor.add_mutually_exclusive_group(required=True)
     inputs.add_argument('--verified', type=Path)
     inputs.add_argument('--fragments', type=Path)
+    inputs.add_argument('--stream', action='store_true', help='Read a full gzip fragment archive on stdin')
     donor.add_argument('--receipt-pin')
     donor.add_argument('--counter', type=Path)
     donor.add_argument('--binary-pin')
@@ -187,7 +224,7 @@ def main():
     if args.mode == 'panel':
         print(json.dumps(validate(args), indent=2))
         return
-    if args.verified and not args.receipt_pin or args.fragments and not (args.counter and args.binary_pin):
+    if args.verified and not args.receipt_pin or not args.verified and not (args.counter and args.binary_pin):
         parser.error('Specify --receipt-pin or both --counter and --binary-pin for the selected mode')
     require(not args.output.exists(), 'Output exists')
     result = reconstruct(args)

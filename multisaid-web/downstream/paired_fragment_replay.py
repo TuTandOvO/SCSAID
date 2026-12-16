@@ -117,7 +117,7 @@ def endpoint_keys(starts, ends, cells, left, right):
         yield cells[hit].astype(np.int64)*len(starts)+idx[hit]
 
 
-def recount(path, labels, keep, by_chr, capture=None):
+def recount(path, labels, keep, by_chr, capture=None, *, parts=None):
     observed = {}
     total = np.zeros(len(labels), dtype=np.int64)
     depth = np.zeros_like(total)
@@ -149,19 +149,22 @@ def recount(path, labels, keep, by_chr, capture=None):
         for i,name in targets.items():
             observed[name] = (int(whole[i]), int(subset[i]))
 
-    for chrom, n, cells, left, right, support in batches(path, labels):
-        if chrom != current:
-            finish()
-            require(chrom not in closed, 'Noncontiguous contigs')
-            buckets = []
-            current = chrom
-        retained += len(cells)
-        if chrom in by_chr:
-            require(np.all(support >= 1), 'Invalid read support')
-            depth += np.bincount(cells, minlength=len(labels))
-            starts, ends, _ = by_chr[chrom]
-            buckets.extend(endpoint_keys(starts, ends, cells, left, right))
-    finish()
+    for part in parts if parts is not None else (path,):
+        for chrom, n, cells, left, right, support in batches(part, labels):
+            if chrom != current:
+                finish()
+                require(chrom not in closed, 'Noncontiguous contigs')
+                buckets = []
+                current = chrom
+            retained += len(cells)
+            if chrom in by_chr:
+                require(np.all(support >= 1), 'Invalid read support')
+                depth += np.bincount(cells, minlength=len(labels))
+                starts, ends, _ = by_chr[chrom]
+                buckets.extend(endpoint_keys(starts, ends, cells, left, right))
+        finish()
+        current = None
+        buckets = []
     require(not (by_chr.keys()-closed) and (depth>0).all(), 'Missing primary contig or retained barcode')
     return observed, int(total[keep].sum()), dict(nonzero_entries=nonzero, detected_elements=detected,
         primary_nuclear_fragments=int(depth.sum()), source_nuclear_fragments=retained,
@@ -206,7 +209,7 @@ def compare_public(directory, pairs, accession, report, observed):
     return len(found)
 
 
-def replay(root, source, proof_file, native, pilot, aggregate, name, public=None, *, capture=None):
+def replay(root, source, proof_file, native, pilot, aggregate, name, public=None, *, capture=None, streamed=None):
     report = root/'atac-GRCh38-ccre-expansion.json'
     require(digest(report) == REPORT and digest(proof_file) == DIGEST[PAIRED+'/summary.json'],
             'Unexpected release or pairing proof')
@@ -215,7 +218,7 @@ def replay(root, source, proof_file, native, pilot, aggregate, name, public=None
     proof, = [x for x in json.loads(proof_file.read_text())['libraries'] if x['sample'] == name]
     pins = {Path(path).name: pin for path,pin in item['inputs_sha256'].items()}
     fragment_pin, = [pin for path,pin in pins.items() if path.endswith('_atac_fragments.tsv.gz')]
-    require(digest(source) == fragment_pin and pins['reference.json'] == REFERENCE and
+    require((streamed is not None or digest(source) == fragment_pin) and pins['reference.json'] == REFERENCE and
             pins['analysis_ready.h5ad'] == proof['canonical_atac_sha256'], 'Incorrect input archive')
     sample, = [x for x in load(pilot/'donor-design.tsv.gz') if x['gex_gsm'] == name]
     require(sample['atac_sha256'] == item['matrix_sha256'] and sample['rna_sha256'] == proof['paired_matrix_sha256'],
@@ -227,7 +230,8 @@ def replay(root, source, proof_file, native, pilot, aggregate, name, public=None
     wanted = {r['region']:(r['chr'], r['start'], r['end']) for r in pairs}
     require(len(wanted) == len(pairs) == 637, 'Unexpected published panel')
     by_chr = axes(root, wanted, item)
-    observed, denominator, info = recount(source, labels, keep, by_chr, capture)
+    parts = streamed.parts(source, fragment_pin, by_chr, labels) if streamed is not None else None
+    observed, denominator, info = recount(source, labels, keep, by_chr, capture, parts=parts)
     for k,v in info.items():
         require(abs(v-item[k]) < 1e-12 if isinstance(v,float) else v == item[k], 'Count mismatch in '+k)
     require(denominator == int(sample['atac_library']), 'Incorrect paired ATAC denominator')

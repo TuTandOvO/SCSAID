@@ -227,6 +227,25 @@ python3 paired_panel_replay.py panel "$PILOT" "$PANEL/atac.json" \
   "$PRIVATE/manifest.json" "$MANIFEST_SHA256"
 ```
 
+For archives too large to keep on disk, use `--stream` instead of
+`--fragments "$GZIP"` and supply the complete original gzip bytes on
+standard input. For example, to compare both modes with a local file,
+choose a fresh output filename and run the following command.
+
+```sh
+python3 paired_panel_replay.py donor "$REFERENCE" "$RNA_PROOF" "$NATIVE" "$PILOT" \
+  "$PANEL/atac.json" "$INTERVAL_PAGES" "$PRIVATE/$GSM-stream.json" "$GSM" \
+  --stream --counter "$COUNTER" --binary-pin "$COUNTER_SHA256" < "$GZIP"
+```
+
+The verifier hashes the original compressed bytes against the pinned inventory.
+It keeps one temporary compressed chromosome group at a time, including
+headers and non-primary records, and runs the independent counter on every
+group. It also needs space for the sparse matrix and the counter's working
+files. Progress on stderr is provisional. The donor receipt is written only
+after the archive digest, per-cell counts, public intervals and pilot
+observations pass. On interruption, supply the full stream again.
+
 Each interval file contains the original list of single-library pages for
 one gene. The manifest maps all 14 GEX accessions to private record SHA-256
 values recorded during reconstruction. The second command requires the
@@ -235,7 +254,7 @@ leave-one-out extrema and BH adjustment over the 637 published pairs.
 It cannot establish completeness of the original candidate selection,
 causality or independent replication.
 
-SSc1 through SSc4 passed all 637 whole-library and 357 pilot comparisons
+SSc1 through SSc4 and SSc6 passed all 637 whole-library and 357 pilot comparisons
 per donor. SSc3 and SSc4 contributed 1,540 and 1,116 paired cells, respectively.
 Each reconstructed library is checked against the original fragments and
 the retained cell axis before extracting the 637 paired counts. A fresh
