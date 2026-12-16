@@ -402,3 +402,89 @@ threshold in the respective runs. This left 498 and 597 cells without
 support. Both reduced-depth fits failed preflight. Shared coordinates
 permit comparison, but the two full-depth fits cannot establish depth
 robustness. Keep the outputs on HOLD.
+
+## Fit co-accessibility locally
+
+Open [Cicero Fitting](https://skin-multisaid.com/assays/accessibility/?dataset=human%3AGSE312129%3AGSM9338143#cicero-fit).
+Try the synthetic example or prepare one aggregate matrix per library.
+The browser fits the model from aggregate accessibility values. It does
+not use counts from the displayed sample. The user supplies the cell
+grouping, normalization and calibrated penalty.
+
+### Prepare the input
+
+Download the R helper in **Prepare aggregates in R**. Use the normalized
+result of `make_cicero_cds` and the penalties estimated for the same
+library using `estimate_distance_parameter` with exponent 0.75.
+Verify aggregate identities, mapping reference, filtering and calibration
+coverage before fitting. For a 500 kb window with a 200-peak limit, run
+
+```r
+source("write_cicero_aggregates.R")
+write_cicero_aggregates(cds,mean(penalties),"GRCh38","library.tsv")
+```
+
+The first TSV line contains `cicero-v1`, assembly, aggregate count,
+even window width in bp, maximum peaks per window and distance penalty.
+The second line contains `peak` and `aggregates`. Subsequent rows use
+1-based inclusive IDs such as `chr1_101_200` and comma-separated
+`index:value` entries in increasing 1-based aggregate order. Omitted
+entries are zero. Keep the peak and aggregate order fixed.
+
+The limits are 160 MiB, 100,000 peaks, 20,000 aggregates, 10 million
+nonzero values and 100,000 distinct modeled pairs. For the covariance
+calculation, the sum of squared window peak counts times the aggregate
+count must be at most three billion. Split large inputs by chromosome
+after calibrating the penalty. Keep the same aggregates and remove no
+peaks within each chromosome. If splitting leaves empty aggregates, use
+the full offline workflow.
+
+### Interpret the results
+
+The solver follows [Cicero 1.3.9](https://github.com/cole-trapnell-lab/cicero-release/tree/495ef0da13cc9ffe55516bfd34f48b671ad55aba)
+and uses the convergence conventions of [glasso](https://github.com/cran/glasso/blob/master/src/glasso.f).
+Windows advance by half their width. A peak participates when at least
+one endpoint lies strictly inside the window. A model needs two peaks.
+Windows exceeding the peak limit are skipped and counted. The solver
+adds 0.0001 to each sample variance, fits a distance-penalized covariance
+by coordinate descent and converts that covariance to correlations.
+It averages repeated scores unless opposite signs occur, in which case
+the pair receives `NA`. Measured zero remains distinct. The viewer drops
+pairs whose midpoints are farther apart than one window and reports the
+exclusion count. A failed fit cannot produce a partial export.
+
+**Export filtered TSV** saves the visible selection across pages.
+To compare two full runs, clear all filters, select **All scores**, and
+use a minimum absolute score of zero before export. Use **Cicero Comparison**
+with the same assembly and the 1-based format. Scores describe association
+within one library. They cannot establish physical interactions or disease
+effects.
+
+### Verify local fitting
+
+From `multisaid-web`, use Node 22+, native R with Cicero 1.3.9 and
+Playwright with `CHROME_PATH`. The browser test fits the synthetic input,
+checks the R helper, compares each pair with the official implementation
+and imports the exported file into the comparison. Pass a staging web
+directory as an optional argument. Use `DELAY_SAMPLE=1` to simulate delayed
+and interrupted requests for other panels.
+
+```sh
+node tools/check_cicero_fit.cjs
+node tools/check_cicero_browser.cjs
+```
+
+For either checksum-pinned native candidate verified above, save the
+downloaded R helper and use a new private prefix outside the web root
+and Git. The R step reconstructs aggregation from the original counts.
+The Node step checks every unordered pair and every missing or zero score.
+
+```sh
+/usr/local/bin/Rscript --vanilla tools/check_cicero_aggregates.R "$FIT" "$FIT_SHA256" "$HELPER" "$PRIVATE_PREFIX"
+node tools/check_cicero_fit.cjs "$PRIVATE_PREFIX.tsv" "$PRIVATE_PREFIX.expected"
+```
+
+The two private full-depth runs used 2,058 and 935 fitted windows.
+All 6,714 and 1,388 pairs matched the native outputs within 1e-8, including
+65 missing scores and 3,151 measured zeros. These are numerical checks.
+The biological results remain on HOLD.

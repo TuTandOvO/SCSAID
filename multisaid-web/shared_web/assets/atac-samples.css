@@ -160,3 +160,10 @@
     .motif-rank .motif-track { grid-column:2/4; }
     .motif-rank span:last-child { grid-column:2/4; text-align:left; }
 }
+
+.atac-cicero .cicero-score {
+    display:inline-block; vertical-align:middle; position:relative; width:90px; height:8px;
+    margin-left:10px; background:linear-gradient(90deg,#edf2f5 49%,#8297a2 49% 51%,#edf2f5 51%);
+}
+.atac-cicero .cicero-score span { position:absolute; height:100%; background:#316a97; }
+.atac-cicero .cicero-score .negative { background:#74848f; }

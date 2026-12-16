@@ -25,7 +25,8 @@
     const sectionGroups = downstream ? [
         ['Data exploration', nativeSections.filter(([id])=>!downstreamSectionIds.has(id))],
         ['Downstream analysis', nativeSections.filter(([id])=>downstreamSectionIds.has(id))],
-        ['Local analysis', [['coaccessibility','Cicero Comparison','regulatory-element'],
+        ['Local analysis', [['cicero-fit','Cicero Fitting','regulatory-element'],
+            ['coaccessibility','Cicero Comparison','regulatory-element'],
             ['motif-deviations','chromVAR Deviations','differential-bars'],
             ['footprints','Footprint Scores','accessibility-track'],
             ['differential-footprints','Differential Footprints','differential-bars']]]
@@ -401,6 +402,404 @@
         document.querySelector('#inventory-find-dataset')?.addEventListener('click',()=>location.assign(backUrl()+'#catalog-search'));
         return {panels,nav};
     }
+    // One half-overlapping Cicero window. Estimate the penalized covariance,
+    // then standardize it, as in assemble_connections. Peak order matters.
+    async function fitCiceroWindow(peaks, count, penalty, pause) {
+        const n=peaks.length;
+        const matrix=size=>Array.from({length:size},()=>new Float64Array(size));
+        const s=matrix(n),rho=matrix(n),w=matrix(n);
+        const centered=peaks.map(p=>{
+            const row=new Float64Array(count);
+            let sum=0;
+            for (let j=0;j<p.data.length;j+=2) {
+                row[p.data[j]]=p.data[j+1];
+                sum+=p.data[j+1];
+            }
+            const mean=sum/count;
+            for (let k=0;k<count;k++) row[k]-=mean;
+            return row;
+        });
+        for (let i=0;i<n;i++) {
+            if (pause && i%8===0) await pause();
+            for (let j=0;j<=i;j++) {
+                let v=0;
+                for (let k=0;k<count;k++) v+=centered[i][k]*centered[j][k];
+                s[i][j]=s[j][i]=v/(count-1)+(i===j?0.0001:0);
+                const dist=Math.abs(peaks[i].mid-peaks[j].mid);
+                rho[i][j]=rho[j][i]=dist<=1000?0:penalty*(1-Math.pow(1000/dist,0.75));
+            }
+            w[i][i]=s[i][i];
+        }
+        // Disconnected covariance blocks have exact zero cross-block scores.
+        const unseen=new Set(peaks.keys());
+        while (unseen.size) {
+            const ids=[unseen.values().next().value];
+            unseen.delete(ids[0]);
+            for (const i of ids) for (const j of unseen) {
+                if (Math.abs(s[i][j])>rho[i][j]) {ids.push(j);unseen.delete(j);}
+            }
+            const size=ids.length;
+            if (size<2) continue;
+            let scale=0;
+            for (const i of ids) for (const j of ids) {
+                w[i][j]=s[i][j];
+                if (i!==j) scale+=Math.abs(s[i][j]);
+            }
+            const tol=scale*1e-4/(size-1),beta=matrix(n);
+            let converged=false;
+            for (let pass=0;pass<10000;pass++) {
+                let maxChange=0;
+                for (const col of ids) {
+                    const rest=ids.filter(j=>j!==col),b=beta[col],residual=s[col].slice();
+                    let norm=0;
+                    for (const i of rest) for (const j of rest) {
+                        residual[i]-=w[i][j]*b[j];
+                        norm+=Math.abs(w[i][j]);
+                    }
+                    // Solve a weighted lasso for this column by coordinate descent.
+                    let step=0;
+                    do {
+                        if (pause && step%32===0) await pause();
+                        let largest=0;
+                        for (const i of rest) {
+                            const z=residual[i]+w[i][i]*b[i];
+                            const next=Math.sign(z)*Math.max(0,Math.abs(z)-rho[col][i])/w[i][i];
+                            const delta=next-b[i];
+                            if (delta===0) continue;
+                            b[i]=next;
+                            largest=Math.max(largest,Math.abs(delta));
+                            for (const j of rest) residual[j]-=w[j][i]*delta;
+                        }
+                        if (largest<tol/norm) break;
+                        if (++step>=100000) throw Error('A window failed to converge. Check aggregate scaling and penalty.');
+                    } while (true);
+                    let change=0;
+                    for (const j of rest) {
+                        const v=s[col][j]-residual[j];
+                        change+=Math.abs(w[col][j]-v);
+                        w[col][j]=w[j][col]=v;
+                    }
+                    maxChange=Math.max(maxChange,change);
+                }
+                if (maxChange<tol) {converged=true;break;}
+            }
+            if (!converged) throw Error('A covariance model failed to converge.');
+        }
+        for (let i=0;i<n;i++) for (let j=i+1;j<n;j++) {
+            const r=w[i][j]/Math.sqrt(w[i][i]*w[j][j]);
+            if (!Number.isFinite(r)||Math.abs(r)>1+1e-10) throw Error('Unstable covariance. Check aggregate values.');
+            w[i][j]=Math.max(-1,Math.min(1,r));
+        }
+        return w;
+    }
+
+    async function fitCiceroFile(file, progress, active) {
+        let last=performance.now();
+        async function pause() {
+            if (performance.now()-last>20) {
+                await new Promise(resolve=>setTimeout(resolve,0));
+                last=performance.now();
+            }
+            active?.throwIfAborted();
+        }
+        if (file.size>160*1024*1024) throw Error('Use a TSV up to 160 MiB.');
+        const peaks=[],seen=new Set(),groups=new Map();
+        const decimal=/^(?:\d+\.?\d*|\.\d+)(?:[eE][+-]?\d+)?$/;
+        let count,width,cap,assembly,penalty,nonzero=0,depth,line=0;
+        function parse(row) {
+            line++;
+            const f=row.split('\t');
+            if (line===1) {
+                if (f.length!==6 || f[0]!=='cicero-v1' || !['GRCh38','GRCh37','GRCm38','GRCm39'].includes(f[1]) ||
+                    !f.slice(2,5).every(v=>/^[1-9]\d*$/.test(v)) || !decimal.test(f[5]))
+                    throw Error('Check the cicero-v1 header, assembly and model parameters.');
+                assembly=f[1];
+                [count,width,cap,penalty]=f.slice(2).map(Number);
+                if (count<2||count>20000||width<2000||width>5000000||width%2||cap<2||cap>200||penalty>1e12)
+                    throw Error('Check the aggregate count, even window size, peak limit and penalty.');
+                depth=new Uint8Array(count);
+                return;
+            }
+            if (line===2) {
+                if (row!=='peak\taggregates') throw Error('Expected peak and aggregates columns.');
+                return;
+            }
+            const id=f[0],m=/^(chr(?:[1-9]\d?|X|Y|M))_([1-9]\d{0,9})_([1-9]\d{0,9})$/.exec(id);
+            if (f.length!==2||!m||+m[1].slice(3)>(assembly.startsWith('GRCh')?22:19)||
+                +m[2]>+m[3]||+m[3]>2147483647||seen.has(id)||seen.size>=100000)
+                throw Error('Check peak coordinates, uniqueness and columns on line '+line+'.');
+            seen.add(id);
+            if (f[1].length>2000000) throw Error('Peak row too long.');
+            const entries=f[1].split(',');
+            nonzero+=entries.length;
+            if (nonzero>10000000||entries.length>count) throw Error('Too many entries. Use at most 10 million nonzero values.');
+            const data=new Float64Array(2*entries.length);
+            let last=0;
+            for (let j=0;j<entries.length;j++) {
+                const pair=entries[j].split(':'),pos=Number(pair[0]),v=Number(pair[1]);
+                if (pair.length!==2||!/^[1-9]\d*$/.test(pair[0])||pos<=last||pos>count||
+                    !decimal.test(pair[1])||!(v>0&&v<=1e12))
+                    throw Error('Use increasing aggregate indices and positive values on line '+line+'.');
+                data[2*j]=pos-1;data[2*j+1]=v;last=pos;depth[pos-1]=1;
+            }
+            const start=+m[2],end=+m[3],index=peaks.length;
+            peaks.push({id,data,mid:(start+end)/2});
+            // Each 1-based endpoint can fall strictly inside two half-stepped windows.
+            const membership=new Set();
+            for (const bp of [start,end]) {
+                const left=1+Math.floor((bp-1)/(width/2))*(width/2);
+                for (const at of [left-width/2,left])
+                    if (at>=1&&at<bp&&bp<at+width-1) membership.add(m[1]+'_'+at);
+            }
+            for (const key of membership) {
+                if (!groups.has(key)) groups.set(key,[]);
+                groups.get(key).push(index);
+            }
+        }
+        let remainder='';
+        const decoder=new TextDecoder('utf-8',{fatal:true}),step=524288;
+        for (let pos=0;pos<file.size;pos+=step) {
+            await pause();
+            const chunk=await file.slice(pos,pos+step).arrayBuffer();
+            const rows=(remainder+decoder.decode(chunk,{stream:true})).split(/\r?\n/);
+            remainder=rows.pop();
+            if (remainder.length>2000000) throw Error('Peak row too long.');
+            for (let i=0;i<rows.length;i++) {
+                if (i%32===0) await pause();
+                parse(rows[i]);
+            }
+            progress(.45*Math.min(file.size,pos+step)/file.size);
+        }
+        remainder+=decoder.decode();
+        if (remainder) parse(remainder);
+        if (peaks.length<2||depth.includes(0)) throw Error('Supply at least two peaks and remove empty aggregates.');
+        const pairs=new Map();
+        let windows=0,skipped=0,done=0,excluded=0,work=0;
+        for (const ids of groups.values()) {
+            if (++done%50===0) progress(.45+.55*done/groups.size);
+            if (ids.length<2) continue;
+            if (ids.length>cap) {skipped++;continue;}
+            work+=ids.length*ids.length*count;
+            if (work>3000000000) throw Error('Library exceeds the browser compute limit. Fit smaller chromosome sets separately.');
+            const model=await fitCiceroWindow(ids.map(i=>peaks[i]),count,penalty,pause);
+            windows++;
+            for (let a=0;a<ids.length;a++) for (let b=a+1;b<ids.length;b++) {
+                const i=ids[a],j=ids[b],key=i*100000+j,r=model[a][b];
+                if (!pairs.has(key)) {
+                    if (pairs.size>=100000) throw Error('Use a smaller library with at most 100,000 modeled pairs.');
+                    pairs.set(key,{i,j,sum:0,n:0,min:r,max:r});
+                }
+                const p=pairs.get(key);
+                p.sum+=r;p.n++;p.min=Math.min(p.min,r);p.max=Math.max(p.max,r);
+            }
+        }
+        const rows=[];
+        for (const p of pairs.values()) {
+            if (rows.length%1000===0) await pause();
+            const a=peaks[p.i],b=peaks[p.j],distance=Math.abs(a.mid-b.mid);
+            if (distance>width) {excluded++;continue;}
+            const score=p.min<0&&p.max>0?null:p.sum/p.n;
+            rows.push({a:a.id,b:b.id,distance,score,windows:p.n});
+        }
+        if (!rows.length) throw Error('No eligible pairs. Check peak spacing and the peak limit per window.');
+        rows.sort((a,b)=>(b.score===null?-1:Math.abs(b.score))-(a.score===null?-1:Math.abs(a.score)));
+        return {assembly,count,width,cap,penalty,windows,skipped,excluded,peaks:peaks.length,rows};
+    }
+
+    function ciceroExample() {
+        const rows=['cicero-v1\tGRCh38\t32\t500000\t200\t0.42','peak\taggregates'];
+        let seed=1567;
+        const draw=n=>{
+            seed=(Math.imul(1664525,seed)+1013904223)>>>0;
+            return Math.floor(seed*n/4294967296);
+        };
+        for (let i=0;i<22;i++) {
+            const start=90001+i*58000;
+            const entries=[];
+            for (let j=1;j<=32;j++) {
+                const value=draw(5)+(i%4===0?0:((i%4===1)===(j<16)?4:0));
+                if (value>0) entries.push(j+':'+value);
+            }
+            rows.push('chr1_'+start+'_'+(start+299)+'\t'+entries.join(','));
+        }
+        return rows.join('\n')+'\n';
+    }
+
+    function ciceroWriter() {
+        return String.raw`# Use one size-factor-normalized make_cicero_cds result per file.
+# The penalty is the mean of estimate_distance_parameter on that same object.
+write_cicero_aggregates <- function(cds, penalty, assembly, path, window=500000L, max_elements=200L) {
+  stopifnot(!file.exists(path),length(penalty)==1L,is.finite(penalty),penalty>=0,
+            length(assembly)==1L,assembly %in% c("GRCh38","GRCh37","GRCm38","GRCm39"),
+            window>=2000,window<=5000000,window%%2==0,max_elements>=2,max_elements<=200,
+            max_elements==floor(max_elements))
+  x <- SummarizedExperiment::assay(cds,"counts")
+  info <- as.data.frame(SummarizedExperiment::rowData(cds))
+  stopifnot(all(c("chr","bp1","bp2") %in% names(info)))
+  ids <- paste0("chr",sub("^chr","",info$chr),"_",info$bp1,"_",info$bp2)
+  stopifnot(!anyDuplicated(ids),identical(ids,rownames(x)),ncol(x)>=2,ncol(x)<=20000)
+  a <- methods::as(Matrix::drop0(Matrix::t(x)*1.0),"dgCMatrix")
+  keep <- which(diff(a@p)>0L)
+  stopifnot(length(keep)>=2,length(keep)<=100000,all(is.finite(a@x)),all(a@x>0),
+            all(Matrix::rowSums(a)>0))
+  f <- file(path,"wt")
+  on.exit(close(f))
+  emit <- function(...) writeLines(paste(...,sep="\t"),f)
+  emit("cicero-v1",assembly,ncol(x),as.integer(window),as.integer(max_elements),sprintf("%.17g",penalty))
+  emit("peak","aggregates")
+  for(i in keep){
+    ix <- (a@p[i]+1L):a@p[i+1L]
+    emit(ids[i],paste(a@i[ix]+1L,sprintf("%.17g",a@x[ix]),sep=":",collapse=","))
+  }
+  invisible(path)
+}
+`;
+    }
+
+    function ciceroFitting(host) {
+        const card=node('article',null,'atac-card atac-cicero atac-motif-local');
+        const note=s=>node('p',s,'atac-note'),controls=()=>node('div',null,'atac-controls');
+        const field=(title,input)=>{const l=node('label',title);l.append(input);return l;};
+        const button=t=>{const b=node('button',t);b.type='button';return b;};
+        function save(name,text) {
+            const url=URL.createObjectURL(new Blob([text],{type:'text/plain;charset=utf-8'}));
+            const a=link('Save',url);a.download=name;a.click();
+            setTimeout(()=>URL.revokeObjectURL(url),30000);
+        }
+        const file=node('input');file.type='file';file.accept='.tsv,.txt';
+        const run=button('Fit library'),demo=button('Try synthetic example'),clear=button('Clear');
+        const actions=controls(),tools=controls(),help=node('details');
+        actions.append(field('Cicero aggregates',file),run,demo,clear);
+        const sample=button('Download example TSV'),helper=button('Download R helper');
+        tools.append(sample,helper);
+        sample.onclick=()=>save('cicero-aggregates-example.tsv',ciceroExample());
+        helper.onclick=()=>save('write_cicero_aggregates.R',ciceroWriter());
+        help.append(node('summary','Prepare aggregates in R'),
+            note('Use one normalized make_cicero_cds object and the mean distance penalty calibrated on that same library with estimate_distance_parameter. Use exponent 0.75. The browser fits overlapping windows and reconciles scores. It does not group cells or estimate the penalty.'),
+            note('Source the helper, then run write_cicero_aggregates(cds, mean(penalties), "GRCh38", "library.tsv"). Defaults are 500,000 bp windows and 200 peaks per window. Use the same window and peak limit as in calibration.'),
+            note('Use 1-based inclusive peak IDs. Limits are 160 MiB, 100,000 peaks, 20,000 aggregates, 10 million nonzero values and 100,000 pairs. Large libraries can be split by chromosome. Keep all peaks on each chromosome.'),
+            tools);
+        const progress=node('progress'),message=status(''),output=node('div'),counts=node('div',null,'cicero-counts');
+        progress.max=1;progress.hidden=output.hidden=true;
+        progress.setAttribute('aria-label','Reading and fitting library');
+        const query=node('input');query.type='search';query.placeholder='chr1 or peak ID';query.maxLength=60;
+        const sign=node('select');
+        for (const [key,title] of [['all','All scores'],['positive','Positive'],['negative','Negative'],['zero','Measured zero'],['na','Unscored']])
+            sign.add(new Option(title,key));
+        const cutoff=node('input');cutoff.type='number';cutoff.min='0';cutoff.max='1';cutoff.value='0';cutoff.step='any';
+        const filters=controls(),download=button('Export filtered TSV'),pager=controls(),prev=button('Previous'),next=button('Next'),tally=status('');
+        filters.append(field('Find peak',query),field('Scores',sign),field('Minimum |score|',cutoff),download);
+        pager.append(prev,next,tally);
+        const grid=node('div',null,'atac-grid');
+        grid.tabIndex=0;grid.setAttribute('role','region');grid.setAttribute('aria-label','Fitted co-accessibility scores');
+        output.append(counts,note('Pairs are ordered by absolute score. Opposite signs across windows leave the pair unscored. A zero is a measured value. Positive and negative scores describe co-accessibility within this library.'),
+            filters,grid,pager,note('Export both libraries separately with all filters cleared. In Cicero Comparison, choose the shared assembly and 1-based peak format.'),
+            link('Compare two runs','#coaccessibility'));
+        card.append(node('h3','Fit peak co-accessibility'),
+            note('Estimate how accessibility at pairs of nearby peaks varies across groups of cells. The model uses a distance penalty. A score alone cannot establish physical contact or gene regulation.'),
+            note('Your file stays on this device. The displayed sample supplies no data to this analysis.'),
+            actions,help,progress,message,output);
+        host.append(card);
+        let task,result,visible=[],offset=0,source='';
+        function reset() {
+            task?.abort();task=null;result=null;visible=[];offset=0;
+            output.hidden=progress.hidden=true;
+            grid.replaceChildren();counts.replaceChildren();
+            message.textContent=query.value=tally.textContent='';
+            cutoff.value='0';sign.value='all';run.textContent='Fit library';
+        }
+        function render() {
+            const table=node('table'),head=table.createTHead().insertRow(),body=table.createTBody();
+            for (const label of ['Co-accessibility','Peak 1','Peak 2','Distance (bp)','Windows']) {
+                const th=node('th',label);th.scope='col';head.append(th);
+            }
+            for (const row of visible.slice(offset,offset+20)) {
+                const tr=body.insertRow(),cell=tr.insertCell();
+                cell.textContent=row.score===null?'NA':number.format(row.score);
+                if (row.score!==null) {
+                    const track=node('span',null,'cicero-score'),bar=node('span');
+                    bar.style.width=50*Math.abs(row.score)+'%';
+                    bar.style.left=50+50*Math.min(0,row.score)+'%';
+                    if (row.score<0) bar.className='negative';
+                    track.append(bar);cell.append(track);
+                }
+                for (const value of [row.a,row.b,row.distance,row.windows]) tr.insertCell().textContent=String(value);
+            }
+            grid.replaceChildren(table);grid.scrollTop=0;
+            prev.disabled=!offset;next.disabled=offset+20>=visible.length;download.disabled=!visible.length;
+            tally.textContent=visible.length?(offset+1)+'–'+Math.min(visible.length,offset+20)+' of '+visible.length.toLocaleString('en-US')+' pairs':'No matching pairs.';
+        }
+        function filter() {
+            if (!result) return;
+            const q=query.value.trim().toLowerCase(),min=cutoff.valueAsNumber;
+            offset=0;
+            const valid=Number.isFinite(min)&&min>=0&&min<=1;
+            visible=valid?result.rows.filter(({a,b,score})=>{
+                const kind=score===null?'na':score===0?'zero':score>0?'positive':'negative';
+                return (!q||a.toLowerCase().includes(q)||b.toLowerCase().includes(q)) &&
+                    (sign.value==='all'||sign.value===kind) && (!min||(score!==null&&Math.abs(score)>=min));
+            }):[];
+            render();
+            if (!valid) tally.textContent='Use a cutoff between 0 and 1.';
+        }
+        for (const el of [query,sign,cutoff]) el.oninput=filter;
+        prev.onclick=()=>{offset-=20;render();};next.onclick=()=>{offset+=20;render();};
+        download.onclick=async()=>{
+            if (!visible.length) return;
+            const active=task.signal,selected=visible;
+            const finish=window.MultiSAIDLoading?.start('Preparing co-accessibility results…',{signal:active});
+            try {
+                const lines=['Peak1\tPeak2\tcoaccess\twindows\tassembly\twindow_bp\tpeak_limit\tdistance_parameter\tsource'];
+                for (let i=0;i<selected.length;i++) {
+                    if (i%4000===0) {
+                        await new Promise(resolve=>setTimeout(resolve,0));
+                        if (active.aborted) return;
+                    }
+                    const r=selected[i];
+                    lines.push([r.a,r.b,r.score??'NA',r.windows,result.assembly,result.width,result.cap,result.penalty,source].join('\t'));
+                }
+                save('cicero-'+result.assembly+'-'+source+'.tsv',lines.join('\n')+'\n');
+            } finally {finish?.();}
+        };
+        async function calculate(input,example) {
+            reset();
+            if (!input) {message.textContent='Choose an aggregate TSV first.';return;}
+            task=new AbortController();
+            const active=task.signal;
+            const finish=window.MultiSAIDLoading?.start('Fitting peak co-accessibility…',{signal:active});
+            message.textContent='Reading aggregates and fitting windows…';run.textContent='Cancel fit';
+            progress.value=0;progress.hidden=false;
+            try {
+                await new Promise(resolve=>setTimeout(resolve,0));
+                active.throwIfAborted();
+                const fit=await fitCiceroFile(input,f=>{if (!active.aborted) progress.value=f;},active);
+                active.throwIfAborted();
+                result=fit;source=example?'synthetic':'local';
+                message.textContent=(example?'Synthetic example':'Local library')+' · '+fit.assembly+' · '+fit.peaks.toLocaleString('en-US')+
+                    ' peaks · '+fit.count.toLocaleString('en-US')+' aggregates · '+fit.width.toLocaleString('en-US')+' bp windows · penalty '+number.format(fit.penalty)+
+                    ' · '+fit.skipped+' windows above the peak limit · '+fit.excluded+' pairs beyond the distance limit';
+                for (const [n,t] of [[fit.windows,'Fitted windows'],[fit.rows.length,'Peak pairs'],
+                    [fit.rows.filter(r=>r.score===0).length,'Measured zeros'],[fit.rows.filter(r=>r.score===null).length,'Unscored']]) {
+                    const box=node('div');box.append(node('span',n.toLocaleString('en-US')),t);counts.append(box);
+                }
+                filter();output.hidden=false;
+            } catch (e) {
+                if (!active.aborted) message.textContent='Fit failed. '+e.message;
+            } finally {
+                if (!active.aborted) {progress.hidden=true;run.textContent='Fit library';}
+                finish?.();
+            }
+        }
+        run.onclick=()=>{
+            if (!progress.hidden) {reset();message.textContent='Fit cancelled.';return;}
+            calculate(file.files[0],false);
+        };
+        demo.onclick=()=>calculate(new Blob([ciceroExample()]),true);
+        file.onchange=reset;
+        clear.onclick=()=>{reset();file.value='';message.textContent='Library and results cleared.';};
+        signal.addEventListener('abort',reset,{once:true});
+    }
+
     // Compare user-provided scores in memory. No sample data or requests are involved.
     async function ciceroTable(file, mode, build, task) {
         if (file.size > 16*1024*1024) throw Error('Use a TSV up to 16 MiB.');
@@ -1675,6 +2074,7 @@ write_motif_input <- function(counts, matches, background, path) {
             if (key==='motif-deviations') motifCalculator(panels[key]);
             if (key==='footprints') footprintCalculator(panels[key]);
             if (key==='differential-footprints') differentialFootprints(panels[key]);
+            if (key==='cicero-fit') ciceroFitting(panels[key]);
             if (key==='coaccessibility') ciceroComparison(panels[key]);
             section.append(heading,panels[key]);content.append(section);
         }
