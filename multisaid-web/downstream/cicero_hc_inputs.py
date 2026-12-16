@@ -68,9 +68,9 @@ def matrix(group, shape):
     return result
 
 
-def verify_source(geo, observed, barcodes, peaks):
+def verify_source(geo, observed, barcodes, peaks, *, producer="cellranger-arc-2.0.1"):
     with h5py.File(geo, "r") as source:
-        require(source.attrs["software_version"] == "cellranger-arc-2.0.1", "Unexpected count producer")
+        require(source.attrs["software_version"] == producer, "Unexpected count producer")
         m = source["matrix"]
         feat = m["features"]
         keep = strings(feat["feature_type"]) == "Peaks"

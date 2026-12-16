@@ -569,3 +569,42 @@ the remaining libraries. Use the donor name in the final argument of
 protocol together. HC3 is excluded from fitting pending fragment
 reconciliation. SSc7 has only 36 provisional keratinocytes, below the
 500-cell threshold. Keep the audit and all donor results on scientific hold.
+
+## Check paired cell labels against native accessibility
+
+Run this private check from `multisaid-web` with the pinned native inputs,
+the four GSE312129 reports from `scientific-validation-20261124`, and the
+cCRE expansion report. Choose a new output path outside the public tree.
+
+```sh
+python3 downstream/paired_label_readback.py "$WORK" "$REPORTS" \
+    "$REPORTS/atac-GRCh38-ccre-expansion.json" "$PRIVATE/label-check.json"
+```
+
+The verifier checks all 14 libraries against GEO, including the producer,
+barcodes, peak coordinates and insertion counts. It rebuilds the RNA QC
+mask and checks the stored paired candidates against the reference support
+thresholds, native parent and child paths, and archived totals. It preserves
+abstentions at both levels and counts alternate assignments separately.
+It does not rerun the original RNA classifier. The cCRE and native peak
+matrices have distinct hashes and share the ordered cell axis.
+
+The archival check repeats the COL1A2, ESRP1 and VWF comparisons at 2,
+10 and 50 kb on either side of each recorded transcription start site.
+It requires a peak and 30 called cells per group. It checks every local
+count, depth, enrichment, omission and summary. This includes HC3 solely
+to reproduce the archived results. Its fragment discrepancy remains open.
+
+The exploratory check excludes HC3. Within each other library, compare
+each supported broad label with other called labels and each subtype
+with called siblings. Require 30 cells on each side. Within each label
+path, sort cells by the SHA-256 of the prefixed barcode and alternate
+between halves. Fit two unit centroids on binary, L2-normalized peak
+profiles from one half. Rank the other half by the difference in cosine
+similarities, then exchange halves. Report both tie-adjusted AUROCs and
+a depth-only comparison oriented by the training means.
+
+These scores describe separation of provisional labels within a donor.
+Depth can still confound the comparison. Sparse subtypes, cross-donor
+generalization and biological identity require separate evidence.
+Keep the report on scientific hold. It contains no cell identifiers.
