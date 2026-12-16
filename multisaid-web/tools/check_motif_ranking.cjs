@@ -90,3 +90,27 @@ test('group parser rejects unknown, duplicated or unsafe labels and a single gro
     for (const body of ['a\tA\nB\tB','A\tA\nA\tB','A\tA\nB\t=B','A\tA\nB\t','A\tA\nB\tB\tC'])
         assert.throws(()=>groups.parseMotifGroups('cell\tgroup\n'+body,['A','B']));
 });
+
+const {groupMoments,motifDepthCheck}=Function(code.slice(begin,end)+';return {groupMoments,motifDepthCheck};')();
+function depthFixture(blocks) {
+    const labels=[],rows=[];
+    for (const [label,depth,z,n] of blocks)
+        for(let i=0;i<n;i++) {labels.push(label);rows.push({depth,z});}
+    return groupMoments(rows,labels,'a','b');
+}
+test('different group proportions reverse the pooled direction, preserving unequal band weights',()=>{
+    const row=depthFixture([['a',64,0,20],['b',64,-1,5],['a',128,10,10],['b',128,7,50],
+        ['b',64,null,20],['other',128,1000,50]]);
+    assert(row.delta>0);
+    assert.deepEqual(motifDepthCheck(row,1,5),{state:'Direction changed',count:2,a:30,b:55,weight:15,delta:-35/15});
+    assert.deepEqual(motifDepthCheck(row,1,10),{state:'Direction changed',count:1,a:10,b:50,weight:10,delta:-3});
+    assert.deepEqual(motifDepthCheck(row,1,20),{state:'Insufficient support',count:0,a:0,b:0,weight:0,delta:null});
+});
+test('band boundaries, missing Z and zero differences are distinct',()=>{
+    const row=depthFixture([['a',90,0,5],['b',91,1,5],['a',91,null,5]]);
+    assert.equal(motifDepthCheck(row,1,5).state,'Same direction');
+    assert.equal(motifDepthCheck(row,2,5).delta,null);
+    assert.equal(motifDepthCheck(depthFixture([['a',127,0,8],['b',128,1,7]]),1,5).count,0);
+    const zero=motifDepthCheck(depthFixture([['a',16,0,5],['b',16,0,5]]),2,5);
+    assert.equal(zero.state,'Zero difference');assert.equal(zero.delta,0);
+});

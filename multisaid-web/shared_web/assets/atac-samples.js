@@ -1401,7 +1401,7 @@ write_cicero_aggregates <- function(cds, penalty, assembly, path, window=500000L
     }
 
     function groupMoments(rows,labels,a,b) {
-        const left={total:0,n:0,mean:0,m2:0},right={...left};
+        const left={total:0,n:0,mean:0,m2:0},right={...left},depthBands=new Map();
         for (let i=0;i<rows.length;i++) {
             const group=labels[i]===a?left:labels[i]===b?right:null;
             if (!group) continue;
@@ -1411,9 +1411,48 @@ write_cicero_aggregates <- function(cds, penalty, assembly, path, window=500000L
             const delta=z-group.mean;
             group.mean+=delta/++group.n;
             group.m2+=delta*(z-group.mean);
+            if (rows[i].depth>0) {
+                const half=Math.floor(2*Math.log2(rows[i].depth));
+                if (!depthBands.has(half)) depthBands.set(half,[0,0,0,0]);
+                const band=depthBands.get(half),offset=group===left?0:2;
+                band[offset]++;band[offset+1]+=z;
+            }
         }
         const stat=g=>({total:g.total,n:g.n,mean:g.n?g.mean:null,sd:g.n>1?Math.sqrt(g.m2/(g.n-1)):null});
-        return {first:stat(left),second:stat(right),delta:left.n&&right.n?right.mean-left.mean:null};
+        return {depthBands,first:stat(left),second:stat(right),delta:left.n&&right.n?right.mean-left.mean:null};
+    }
+
+    // Retain sums and counts only. Adjacent half-octaves can be pooled without rescoring cells.
+    function motifDepthCheck(row,resolution,minimum) {
+        const bands=new Map();
+        for (const [half,counts] of row.depthBands) {
+            const id=resolution===2?half:Math.floor(half/2);
+            if (!bands.has(id)) bands.set(id,[0,0,0,0]);
+            const band=bands.get(id);
+            for (let i=0;i<4;i++) band[i]+=counts[i];
+        }
+        let count=0,a=0,b=0,weight=0,total=0;
+        for (const [na,sa,nb,sb] of bands.values()) {
+            const w=Math.min(na,nb);
+            if (w<minimum) continue;
+            a+=na;b+=nb;count++;weight+=w;
+            total+=w*(sb/nb-sa/na);
+        }
+        const delta=weight?total/weight:null;
+        const state=delta===null?'Insufficient support':delta===0||row.delta===0?'Zero difference':
+            Math.sign(delta)===Math.sign(row.delta)?'Same direction':'Direction changed';
+        return {delta,state,count,a,b,weight};
+    }
+
+    function motifDepthTSV(data,source,checks,resolution,minimum) {
+        const header=['source','motif','group_a','group_b','bands_per_doubling','minimum_per_group',
+            'raw_b_minus_a','weighted_b_minus_a','direction','shared_bands','included_a','included_b','total_weight'];
+        const rows=data.results.map(r=>{
+            const d=checks.get(r);
+            return [source,r.name,data.a,data.b,resolution,minimum,r.delta,d.delta,d.state,d.count,d.a,d.b,d.weight]
+                .map(x=>x===null?'NA':x).join('\t');
+        });
+        return [header.join('\t'),...rows].join('\n')+'\n';
     }
 
     async function compareMotifGroups(library,groups,a,b,signal,update,score=motifScores) {
@@ -1767,14 +1806,62 @@ write_motif_input <- function(counts, matches, background, path) {
         groupInput.append(field('Cell groups TSV',groupFile),groupTemplate,groupExample);
         groupChoice.append(field('Group A',first),field('Group B',secondGroup),runGroups);
         groupSearch.type='search';groupSearch.placeholder='Motif ID';
-        groupFind.append(field('Find group result',groupSearch),groupExport);
+        const depthButton=button('Check depth sensitivity'),depthPanel=node('div'),depthControls=controls();
+        const resolution=node('select'),minimum=node('select'),direction=node('select');
+        const depthExport=button('Export depth TSV'),depthStatus=status('');
+        let checks=null;
+        resolution.add(new Option('2× depth','1'));resolution.add(new Option('√2× depth','2'));
+        for (const n of [5,10,20]) minimum.add(new Option(String(n),String(n)));
+        minimum.value='10';
+        direction.add(new Option('All motifs',''));
+        for (const t of ['Direction changed','Same direction','Zero difference','Insufficient support'])
+            direction.add(new Option(t,t));
+        depthControls.append(field('Band width',resolution),field('Minimum per group per band',minimum),
+            field('Depth result',direction),depthExport);
+        depthPanel.append(note('Compare cells with similar fragment counts. Each shared depth band contributes its mean Z difference, weighted by the smaller scored group count in that band. Bands below the minimum in either group are excluded.'),
+            depthControls,depthStatus,note('Bars share a scale. Small differences near zero can change sign. This is a sensitivity check, not a significance test. The depth TSV includes all motifs.'));
+        function resetDepth() {
+            checks=null;depthPanel.hidden=true;
+            depthButton.setAttribute('aria-expanded','false');
+            depthButton.textContent='Check depth sensitivity';
+            direction.value='';depthStatus.textContent='';
+        }
+        function updateDepth() {
+            checks=new Map();
+            let changed=0,supported=0;
+            for (const row of contrast.results) {
+                const d=motifDepthCheck(row,+resolution.value,+minimum.value);
+                checks.set(row,d);
+                if (d.delta!==null) supported++;
+                if (d.state==='Direction changed') changed++;
+            }
+            depthStatus.textContent=supported+' of '+checks.size+' motifs have shared depth support. '+
+                (supported?changed+' changed direction.':'No band meets the minimum in both groups.');
+            groupOffset=0;drawGroups();
+        }
+        depthButton.onclick=()=>{
+            if (checks) {resetDepth();groupOffset=0;drawGroups();return;}
+            depthPanel.hidden=false;
+            depthButton.setAttribute('aria-expanded','true');
+            depthButton.textContent='Hide depth check';
+            updateDepth();
+        };
+        resolution.onchange=minimum.onchange=updateDepth;
+        direction.onchange=()=>{groupOffset=0;drawGroups();};
+        depthExport.onclick=()=>{
+            const current=checks;
+            groupDownload('chromvar-depth-'+sourceKind+'.tsv',
+                ()=>motifDepthTSV(contrast,sourceKind,current,resolution.value,minimum.value),()=>checks===current);
+        };
+        groupFind.append(field('Find group result',groupSearch),groupExport,depthButton);
         groupPages.append(prevGroup,nextGroup,groupPage);
         groupOutput.append(note('Mean Z difference (B − A). Bars extend toward the group with higher mean Z. Counts show scored cells out of all assigned cells. Select a motif to inspect its cell scores below.'),
-            groupFind,groupRows,groupPages);
+            groupFind,depthPanel,groupRows,groupPages);
         groupsPanel.append(node('h4','Cell group comparison'),
             note('Use a tab-separated file with columns cell and group. Match cell IDs exactly. Omit unassigned cells or leave the group blank. All cells keep their original library background. These descriptive differences do not establish a group effect.'),
             groupInput,groupInfo,groupChoice,groupProgress,groupStatus,groupOutput);
         function clearContrast() {
+            resetDepth();
             groupTask?.abort();groupTask=null;contrast=null;groupOffset=0;
             groupSearch.value=groupStatus.textContent='';
             groupRows.replaceChildren();
@@ -1799,12 +1886,12 @@ write_motif_input <- function(counts, matches, background, path) {
             }
         };
         const waitGroup=()=>new Promise(resolve=>setTimeout(resolve,0));
-        async function groupDownload(name,content) {
+        async function groupDownload(name,content,valid=()=>true) {
             const snapshot=library,output=contrast;
             const finish=window.MultiSAIDLoading?.start('Preparing group file…');
             try {
                 await waitGroup();
-                if (snapshot===library&&output===contrast) save(name,content());
+                if (snapshot===library&&output===contrast&&valid()) save(name,content());
             } finally {finish?.();}
         }
         groupTemplate.onclick=()=>groupDownload('chromvar-cells.tsv',
@@ -1844,20 +1931,32 @@ write_motif_input <- function(counts, matches, background, path) {
         first.onchange=secondGroup.onchange=clearContrast;
         function drawGroups() {
             const q=groupSearch.value.trim().toLowerCase();
-            const list=contrast.results.filter(r=>r.name.toLowerCase().includes(q));
-            const max=Math.abs(contrast.results[0].delta)||1;
+            const list=contrast.results.filter(r=>r.name.toLowerCase().includes(q)&&
+                (!checks||!direction.value||checks.get(r).state===direction.value));
+            let max=Math.abs(contrast.results[0].delta);
+            if (checks) for (const d of checks.values()) max=Math.max(max,Math.abs(d.delta));
             const fmt=v=>v===null?'NA':v.toPrecision(4);
+            const signed=v=>v===null?'Unavailable':(v>0?'+':'')+fmt(v);
+            function scale(value) {
+                const track=node('span',null,'group-scale'),bar=node('span');
+                const width=50*Math.abs(value||0)/(max||1);
+                bar.style.width=width+'%';
+                bar.style.left=(value<0?50-width:50)+'%';
+                track.append(bar);
+                return track;
+            }
             groupRows.replaceChildren();
             for (const r of list.slice(groupOffset,groupOffset+8)) {
-                const row=button(''),track=node('span',null,'group-scale'),bar=node('span');
+                const row=button('');
                 row.className='motif-group-row';
-                const width=50*Math.abs(r.delta||0)/max;
-                bar.style.width=width+'%';
-                bar.style.left=(r.delta<0?50-width:50)+'%';
-                track.append(bar);
                 const detail=(label,s)=>label+' '+fmt(s.mean)+' ('+s.n+'/'+s.total+')';
-                row.append(node('span',r.name),node('span',r.delta===null?'Unavailable':(r.delta>0?'+':'')+fmt(r.delta)),
-                    track,node('span',detail('A',r.first)+' · '+detail('B',r.second)));
+                row.append(node('span',r.name),node('span',(checks?'Raw ':'')+signed(r.delta)),
+                    scale(r.delta),node('span',detail('A',r.first)+' · '+detail('B',r.second)));
+                if (checks) {
+                    const d=checks.get(r);
+                    row.append(node('span',d.state,'depth-state'),node('span','Weighted '+signed(d.delta)),
+                        scale(d.delta),node('span',d.count+' shared band'+(d.count===1?'':'s')+' · A '+d.a+' · B '+d.b));
+                }
                 row.onclick=()=>{motifs.selectedIndex=r.index;motifs.dispatchEvent(new Event('change'));};
                 groupRows.append(row);
             }

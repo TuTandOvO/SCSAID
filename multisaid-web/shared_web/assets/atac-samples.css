@@ -299,6 +299,8 @@
 }
 .motif-group-row .group-scale::after { content:""; position:absolute; inset:-2px auto -2px 50%; width:1px; background:#274c63; }
 .motif-group-row .group-scale span { position:absolute; height:100%; background:#447aa4; }
+.motif-group-row .depth-state { color:#245a85; font-weight:300; }
+.motif-group-row .depth-state ~ .group-scale span { background:#245a85; }
 .motif-group-row > span:nth-child(even) { text-align:right; }
 @media(max-width:880px) {
     .motif-groups .motif-group-row { grid-template-columns:minmax(0,1fr) auto; padding-inline:2px; }

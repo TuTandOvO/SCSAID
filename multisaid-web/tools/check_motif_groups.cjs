@@ -68,6 +68,8 @@ async function check(browser,dir) {
     const button=name=>panel.getByRole('button',{name,exact:true});
     const press=async name=>{const b=button(name);await b.focus();await b.press('Enter');await idle();};
     const download=async name=>{
+        // Space out automated saves to avoid Chromium's burst limit across viewport runs.
+        await page.waitForTimeout(300);
         const [d]=await Promise.all([page.waitForEvent('download'),press(name)]);
         return fs.readFileSync(await d.path(),'utf8');
     };
@@ -92,6 +94,58 @@ async function check(browser,dir) {
         if (process.env.QA_DIR) await page.screenshot({path:path.join(process.env.QA_DIR,(stage?'stage':'live')+width+'.png')});
         await rows.first().evaluate(e=>e.scrollIntoView({block:'center',behavior:'instant'}));
         if (process.env.QA_DIR) await page.screenshot({path:path.join(process.env.QA_DIR,(stage?'stage':'live')+'-bars'+width+'.png')});
+        const rawFile=await download(save);
+        await press('Check depth sensitivity');
+        assert(await button('Hide depth check').evaluate(b=>b===document.activeElement));
+        const min=group.getByLabel('Minimum per group per band'),widthSelect=group.getByLabel('Band width');
+        const direction=group.getByLabel('Depth result');
+        await min.selectOption('10');await widthSelect.selectOption('1');
+        assert.match(await group.innerText(),/3 of 3 motifs have shared depth support/);
+        assert(await group.evaluate(e=>e.scrollWidth<=e.clientWidth+1&&document.documentElement.scrollWidth<=innerWidth+1));
+        await min.evaluate(e=>e.scrollIntoView({block:'center',behavior:'instant'}));
+        if (process.env.QA_DIR) await page.screenshot({path:path.join(process.env.QA_DIR,(stage?'stage':'live')+'-depth'+width+'.png')});
+        const depthFile='Export depth TSV';
+        const depthRows=async()=> (await download(depthFile)).trim().split('\n').slice(1).map(l=>l.split('\t'));
+        const counts=Array(37).fill(0);
+        for(const line of motifExample().trim().split('\n').slice(3)) {
+            for(const item of line.split('\t')[4].split(',')) {
+                const [id,n]=item.split(':').map(Number);counts[id]+=n;
+            }
+        }
+        for (const res of ['1','2']) {
+            await widthSelect.selectOption(res);
+            const data=await depthRows();
+            assert.equal(data.length,3);
+            for(const fields of data) {
+                assert.equal(fields.length,13);
+                assert.deepEqual(fields.slice(2,6),['Early','Late',res,'10']);
+                // The synthetic library has only one shared band at this threshold.
+                const sums=[0,0],ns=[0,0];
+                for(const [motif,id,,z] of ref) {
+                    const cell=+id.slice(4),side=Number(cell>18);
+                    if (motif!==fields[1]||z==='NA'||counts[cell]<128||counts[cell]>=128*(res==='1'?2:Math.SQRT2)) continue;
+                    sums[side]+=Number(z);ns[side]++;
+                }
+                assert(ns.every(n=>n>=10));
+                assert.deepEqual(fields.slice(9).map(Number),[1,...ns,Math.min(...ns)]);
+                const expected=sums[1]/ns[1]-sums[0]/ns[0];
+                assert(Math.abs(+fields[7]-expected)<1e-10);
+                assert.equal(fields[8],expected*Number(fields[6])<0?'Direction changed':'Same direction');
+            }
+        }
+        await min.selectOption('20');
+        assert.match(await group.innerText(),/No band meets the minimum/);
+        await direction.selectOption('Direction changed');assert.equal(await rows.count(),0);
+        const empty=await depthRows();
+        assert.equal(empty.length,3);
+        assert(empty.every(f=>f[7]==='NA'&&f[8]==='Insufficient support'&&f[12]==='0'));
+        await direction.selectOption('Insufficient support');assert.equal(await rows.count(),3);
+        await min.selectOption('5');assert.equal(await rows.count(),0);
+        assert.equal(await download(save),rawFile);
+        await press('Hide depth check');
+        assert.equal(await rows.count(),3);
+        assert(await button(depthFile).isHidden());
+        console.log('PASS',width,'depth sensitivity, both band widths against native R, thresholds, filters, export and reset');
         await find.fill('Demo-B');assert.equal(await rows.count(),1);
         await rows.first().press('Enter');await idle();
         assert.equal(await panel.locator('select').first().inputValue(),'1');

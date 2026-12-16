@@ -337,3 +337,23 @@ on the device.
 
 Run `node tools/check_motif_groups.cjs` from multisaid-web with Playwright,
 CHROME_PATH, R and chromVAR. Pass a local build path to test staging.
+
+### Check depth sensitivity
+
+After comparing groups, choose **Check depth sensitivity**. Compare the raw
+B minus A difference with the weighted difference on the same scale. The
+sort order stays fixed by absolute raw difference. **Depth result** filters
+the displayed rows. **Export depth TSV** includes all motifs and settings.
+
+Depth is the total fragment count across input peaks for each cell. For
+one or two bands per doubling, the band index is
+`floor(bands_per_doubling * log2(depth))`. Within each motif, count only
+cells with a finite Z score. Keep bands with at least 5, 10 (default) or
+20 scored cells in each group. Average the within-band mean differences
+using the smaller scored group count per band as the weight. All scored
+cells in each retained band contribute to its means. The weight does not
+represent matched pairs.
+
+No qualifying bands yields NA. An exact zero in either contrast is marked
+separately. Opposite signs can occur with small changes near zero. This
+check neither tests significance nor controls for donor effects.
