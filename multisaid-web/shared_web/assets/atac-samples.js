@@ -893,8 +893,8 @@ write_cicero_aggregates <- function(cds, penalty, assembly, path, window=500000L
     }
 
     // Compare user-provided scores in memory. No sample data or requests are involved.
-    async function ciceroTable(file, mode, build, task, large=false) {
-        const max=large?1000000:200000,mb=large?96:16;
+    async function ciceroTable(file, mode, build, task, large=false, remaining=400000) {
+        const max=large?1000000:400000,mb=large?96:32;
         if (file.size>mb*1024**2) throw Error('Use a TSV up to '+mb+' MiB.');
         const fields=line=>line.split('\t').map(s=>s.trim().replace(/^"([^"]*)"$/, '$1'));
         const result=new Map();
@@ -929,6 +929,7 @@ write_cicero_aggregates <- function(cds, penalty, assembly, path, window=500000L
             if (result.has(key) && result.get(key)!==value)
                 throw Error('Conflicting scores for the same pair on line '+line+'.');
             result.set(key,value);
+            if (!large && result.size>remaining) throw Error('Compare up to 400,000 pair entries across all runs.');
         }
         // Decode bounded chunks. Keep the last partial record for the next chunk.
         const decoder=new TextDecoder('utf-8',{fatal:true}),chunk=512*1024;
@@ -970,8 +971,8 @@ write_cicero_aggregates <- function(cds, penalty, assembly, path, window=500000L
         return a.chrom+':'+a.start+'-'+a.end+'\t'+b.chrom+':'+b.start+'-'+b.end;
     }
 
-    async function readCiceroRun(input,mode,build,task,large=false) {
-        if (!input.rows) return ciceroTable(input,mode,build,task,large);
+    async function readCiceroRun(input,mode,build,task,large=false,remaining=400000) {
+        if (!input.rows) return ciceroTable(input,mode,build,task,large,remaining);
         if (input.assembly!==build || mode!=='closed') throw Error('Check the assembly and 1-based coordinates.');
         const scores=new Map();
         for (const [i,{a,b,score}] of input.rows.entries()) {
@@ -1186,7 +1187,7 @@ write_cicero_aggregates <- function(cds, penalty, assembly, path, window=500000L
         actions.append(compare,add,demo,trio,clear);
         const help=node('details');
         help.append(node('summary','File format and interpretation'),
-            note('Choose 2–32 tab-separated Cicero results with Peak1, Peak2 and coaccess columns. Add TSV runs fills empty slots first. Compare up to 400,000 distinct pair entries summed across runs. Each file can contain up to 200,000 rows and 16 MiB. Use primary chromosome names such as chr1 and chrX. Enter NA or leave a score empty for an unscored pair.'),
+            note('Choose 2–32 tab-separated Cicero results with Peak1, Peak2 and coaccess columns. Add TSV runs fills empty slots first. Compare up to 400,000 distinct pair entries summed across runs. Each file can contain up to 400,000 rows and 32 MiB. Use a desktop for large tables. Use primary chromosome names such as chr1 and chrX. Enter NA or leave a score empty for an unscored pair.'),
             note('Use inclusive ends for 1-based coordinates and exclusive ends for 0-based coordinates. Confirm all runs use the same genome assembly and coordinate convention. By default, the tool matches exact boundaries in either order and combines identical duplicates. It checks assembly and synthetic labels in MultiSAID score exports. Verify the origin of files without these labels yourself.'),
             note('A missing pair has no row in at least one run. Among pairs present everywhere, check for unscored values first, then measured zeros, then scores below the cutoff. Only the remaining pairs receive a sign comparison. Agreement describes these runs only and does not establish physical contact.'),
             note('For two runs, choose 80% or 90% reciprocal overlap to check sensitivity to peak boundaries. The overlap must cover that share of each interval. Ambiguous means multiple candidates on either side, even for an exact match. No peak match means an endpoint lacks a partner. Pair absent means both endpoints map but the corresponding pair is missing. Only peaks in the supplied rows are considered. Filtering files before import can change matches.'),
@@ -1520,7 +1521,7 @@ write_cicero_aggregates <- function(cds, penalty, assembly, path, window=500000L
                 for (const [i,input] of inputs.entries()) {
                     where='Run '+(i+1);
                     message.textContent='Reading run '+(i+1)+' of '+n+'…';
-                    const {scores,synthetic:isExample}=await readCiceroRun(input,mode,build,task);
+                    const {scores,synthetic:isExample}=await readCiceroRun(input,mode,build,task,false,400000-entries);
                     task.throwIfAborted();
                     if (i && origin!==isExample) throw Error('Keep synthetic and local runs separate.');
                     origin=isExample;

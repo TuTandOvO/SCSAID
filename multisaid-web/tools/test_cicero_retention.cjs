@@ -3,7 +3,7 @@ const assert=require('node:assert/strict'),test=require('node:test');
 const fs=require('node:fs'),path=require('node:path');
 const js=fs.readFileSync(path.join(__dirname,'../shared_web/assets/atac-samples.js'),'utf8');
 const code=js.slice(js.indexOf('async function ciceroTable('),js.indexOf('function ciceroComparison('));
-const {ciceroRetention,retentionExport}=Function(code+';return {ciceroRetention,retentionExport};')();
+const {ciceroTable,ciceroRetention,retentionExport}=Function(code+';return {ciceroTable,ciceroRetention,retentionExport};')();
 const header='peak1\tpeak2\tcoaccess\n';
 const file=(...scores)=>new Blob([header,...scores.map((x,i)=>'chr1:0-10\tchr1:'+(20+i)+'-'+(30+i)+'\t'+x+'\n')]);
 const active=new AbortController().signal;
@@ -51,4 +51,14 @@ test('stream boundaries, row limit and qualifying reference cap',async()=>{
     await assert.rejects(run([new Blob([input,'\n',last]),file(.2)]),/1,000,000 rows/);
     const large=new Blob([header,Array.from({length:200001},(_,i)=>'chr1:0-10\tchr1:'+(20+i)+'-'+(30+i)+'\t1\n').join('')]);
     await assert.rejects(run([large,file(.2)]),/200,000 qualifying/);
+});
+
+test('comparison row and byte limits are independent of duplicate and combined-pair limits',async()=>{
+    const row='chr1:0-10\tchr1:20-30\t0.2\n';
+    const repeated=new Blob([header,row.repeat(400000)]);
+    const read=(f,left=400000)=>ciceroTable(f,'bed','GRCh38',active,false,left);
+    assert.equal((await read(repeated,1)).scores.size,1);
+    await assert.rejects(read(new Blob([repeated,row])),/400,000 rows/);
+    await assert.rejects(read({size:32*1024**2+1}),/32 MiB/);
+    await assert.rejects(read(file(.1,.2),1),/400,000 pair entries/);
 });

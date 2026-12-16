@@ -134,19 +134,19 @@ async function check(browser) {
     await press('Clear');
     if (stage) {
         await assembly.selectOption('GRCh38');
-        const rows=Array.from({length:200000},(_,i)=>'chr2_11_20\tchr2_'+(301+i)+'_'+(350+i)+'\t0.3\n');
+        const rows=Array.from({length:250000},(_,i)=>'chr2_11_20\tchr2_'+(301+i)+'_'+(350+i)+'\t0.3\n');
         const large=(id,count)=>({...file(id),buffer:Buffer.from('Peak1\tPeak2\tcoaccess\n'+rows.slice(0,count).join(''))});
-        const exact=[large(1,200000),large(2,199999),file(3)];
+        const exact=[large(1,250000),large(2,149999),file(3)];
         const timed=async()=>{
             await button('Compare files').press('Enter');await spin.waitFor();
             await spin.waitFor({state:'hidden',timeout:90000});
         };
-        await add(exact);await timed();assert.match(await status.innerText(),/200000 unique pairs · 1 present in all/);
+        await add(exact);await timed();assert.match(await status.innerText(),/250000 unique pairs · 1 present in all/);
         await add([file(4)]);await timed();assert.match(await status.innerText(),/400,000/);
         assert.equal(await table.count(),0);await press('Clear');
         await assembly.selectOption('GRCh38');
-        await add([file(1),file(2),{...file(3),buffer:Buffer.alloc(16*1024**2+1)}]);
-        await run();assert.match(await status.innerText(),/16 MiB/);await press('Clear');
+        await add([file(1),file(2),{...file(3),buffer:Buffer.alloc(32*1024**2+1)}]);
+        await run();assert.match(await status.innerText(),/32 MiB/);await press('Clear');
         console.log('PASS 400000 entries, rejection at 400001, file size and no partial tables');
     }
     if (native) {
@@ -169,8 +169,8 @@ async function check(browser) {
     await add([file(3,0.3,'GRCh38','synthetic')]);await press('Compare runs');
     assert.match(await status.innerText(),/Synthetic example.*3 runs/);
     await page.evaluate(()=>{
-        const text=Blob.prototype.text;
-        Blob.prototype.text=async function(){await new Promise(resolve=>setTimeout(resolve,650));return text.call(this);};
+        const read=Blob.prototype.arrayBuffer;
+        Blob.prototype.arrayBuffer=async function(){await new Promise(resolve=>setTimeout(resolve,650));return read.call(this);};
     });
     const trigger=button('Compare runs');await trigger.focus();await trigger.press('Enter');await spin.waitFor();
     assert(await focused(trigger));assert(await spin.evaluate(el=>{

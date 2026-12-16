@@ -535,7 +535,7 @@ a complete fit in the comparison. Both actions fill the first empty slot.
 Remove a run to correct the input list, then compare again.
 
 Use 2–32 distinct libraries with comparable processing and the same genome
-assembly. The limit per file is 16 MiB and 200,000 rows. The combined limit
+assembly. The limit per file is 32 MiB and 400,000 rows. The combined limit
 is 400,000 pair entries after removing identical duplicates within each run.
 An alert identifies runs with exactly the same pairs and scores. Confirm
 library identities before interpreting agreement.
