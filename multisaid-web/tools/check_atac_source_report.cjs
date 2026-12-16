@@ -8,7 +8,21 @@ const src=fs.readFileSync(path.join(__dirname,'../shared_web/assets/atac-samples
 const rows=JSON.parse(src.match(/const sourceChecks = (\[[\s\S]*?\n    \]);/)[1]);
 const records=mock&&rows.map(r=>JSON.parse(fs.readFileSync(path.join(mock,r.matrix+'.json'))));
 const fmt=v=>v.toLocaleString('en-US');
-const coverage=r=>r.changedCells?'Regional mismatch':r.allPeakEntries?'All peaks match':'Regional match';
+const audits=JSON.parse(src.match(/const nativeChecks = (\{[\s\S]*?\n    \});/)[1]);
+assert.deepEqual(Object.keys(audits),rows.map(r=>r.matrix));
+const full=(r,k)=>audits[r.matrix][k];
+const coverage=(r,k='retained')=>full(r,k).changed_cells?'Full check mismatch':'All peaks match';
+const hc3=audits.GSM9338167;
+assert.equal(hc3.all.entries,345725571);
+assert.deepEqual([hc3.all.deposited,hc3.all.recount,hc3.all.changed_cells,hc3.all.changed_peaks],[11984042,19144453,6846,50493]);
+assert.deepEqual([hc3.retained.changed_cells,hc3.excluded.changed_cells],[5397,1449]);
+function allFacts(f,regional){
+    return [f.deposited,f.recount,f.changed_cells,f.changed_peaks,f.entries,f.higher+f.lower,...regional].map(fmt);
+}
+function expectedRow(r,key,count,region){
+    const f=full(r,key);
+    return [r.label,coverage(r,key),fmt(count),fmt(r.nativePeaks),fmt(f.deposited),fmt(f.recount),fmt(f.changed_cells),...region.map(fmt)];
+}
 async function run(browser){
     const page=await browser.newPage({acceptDownloads:true,viewport:{width:1440,height:900}});
     const errors=[];
@@ -66,8 +80,8 @@ async function run(browser){
         assert.equal(await report.locator(':scope > .atac-source-caution').count(),Number(row.changedCells>0));
         if (!await report.evaluate(e=>e.open)) await summary.press('Enter');
         const expected=[row.matrixInsertions,row.fragmentInsertions,row.changedCells];
-        if(row.allPeakEntries)expected.unshift(row.retained*row.nativePeaks,row.allPeakInsertions,0);
-        assert.deepEqual(await report.locator('dd').allTextContents(),expected.map(fmt));
+
+        assert.deepEqual(await report.locator('dd').allTextContents(),allFacts(full(row,"retained"),expected));
         const text=await report.innerText();
         for(const val of [row.matrix,row.fragments,row.nativePeaks,row.retained,row.rnaEligible,row.peaksChecked])assert(text.includes(fmt(val)));
         await cohort.locator('summary').press('Enter');
@@ -78,8 +92,7 @@ async function run(browser){
             const [url,...cols]=all[i];
             assert.equal(new URL(url,host).searchParams.get('dataset'),'human:GSE312129:'+r.matrix);
             assert(url.endsWith('#atac-input-checks'));
-            assert.deepEqual(cols,[r.label,coverage(r),fmt(r.nativePeaks),fmt(r.retained),r.allPeakEntries?fmt(r.allPeakInsertions):'—',
-                fmt(r.matrixInsertions),fmt(r.fragmentInsertions),fmt(r.changedCells)]);
+            assert.deepEqual(cols,expectedRow(r,'retained',r.retained,[r.matrixInsertions,r.fragmentInsertions,r.changedCells]));
         }
         if(!mock){
             await page.evaluate(()=>document.fonts.ready);await idle();
@@ -89,34 +102,36 @@ async function run(browser){
                 if(row.allPeakEntries) await shot('table',width,cohort);
             }
         }
-        for(const code of ['All peaks match','Regional match','Regional mismatch']) {
+        for(const code of new Set(rows.map(r=>coverage(r)))) {
             await filter.selectOption(code);
             assert.deepEqual(await table.locator('a').allTextContents(),rows.filter(r=>coverage(r)===code).map(r=>r.label));
         }
-        const scope=report.getByLabel('Nuclei in regional check');
+        const scope=report.getByLabel('Nuclei to compare');
         await filter.selectOption('All peaks match');
         for(const key of ['all','excluded','retained']){
             await scope.focus();
             await scope.selectOption(key);
             assert(await scope.evaluate(e=>e===document.activeElement));
-            assert.equal(await filter.inputValue(),'All libraries');
-            assert.equal(await filter.evaluate(e=>e.options[1].disabled && e.options[1].matches(':disabled')),key!=='retained');
+            const expectedParam=key==='retained'?null:key;
+            assert.equal(new URL(page.url()).searchParams.get('sourceNuclei'),expectedParam);
+            assert.equal(new URL(await table.locator('a').first().getAttribute('href'),host).searchParams.get('sourceNuclei'),expectedParam);
+            assert.equal(await filter.inputValue(),key==='all'?'All peaks match':'All libraries');
+            await filter.selectOption('All libraries');
+            assert((await summary.innerText()).includes(coverage(row,key)));
             const scoped=(r,field,geo)=>key==='retained'?r[field]:r[geo]-(key==='excluded'?r[field]:0);
             const values=r=>[scoped(r,'retained','geoNuclei'),scoped(r,'matrixInsertions','geoMatrixInsertions'),
                 scoped(r,'fragmentInsertions','geoFragmentInsertions'),scoped(r,'changedCells','geoChangedCells')];
             const [count,...facts]=values(row);
-            assert.deepEqual(await report.locator('[aria-live=polite] dd').allTextContents(),facts.map(fmt));
+            assert.deepEqual(await report.locator('[aria-live=polite] dd').allTextContents(),allFacts(full(row,key),facts));
             assert((await report.innerText()).includes(fmt(count)+' of '+fmt(row.geoNuclei)));
             const contents=await table.evaluateAll(rs=>rs.map(r=>Array.from(r.cells,c=>c.textContent)));
             assert.equal(contents.length,14);
             for(const [i,r] of rows.entries()){
                 const [n,...numbers]=values(r);
-                const full=key==='retained'&&r.allPeakEntries;
-                assert.deepEqual(contents[i],[r.label,numbers[2]?'Regional mismatch':full?'All peaks match':'Regional match',
-                    fmt(r.nativePeaks),fmt(n),full?fmt(r.allPeakInsertions):'—',...numbers.map(fmt)]);
+                assert.deepEqual(contents[i],expectedRow(r,key,n,numbers));
             }
             assert.equal(await cohort.locator('[aria-current=page]').innerText(),row.label);
-            await filter.selectOption('Regional mismatch');
+            await filter.selectOption('Full check mismatch');
             assert.deepEqual(await table.locator('a').allTextContents(),['HC3']);
             await filter.selectOption('All libraries');
             if(!mock&&row.changedCells&&key==='excluded'){
@@ -144,12 +159,25 @@ async function run(browser){
                 assert.equal(fields.length,keys.length);
                 assert.deepEqual(fields.slice(0,7),['ATAC v8','GRCh38','chr1','0','1000000','true','1048576']);
                 for(const [key,val] of Object.entries(rows[i]))assert.equal(fields[keys.indexOf(key)],String(val??'NA'));
-                assert.equal(fields.at(-1),coverage(rows[i]));
+                const r=rows[i];
+                assert.equal(fields.at(-1),coverage(r));
+                assert.equal(fields[keys.indexOf('nativeFragmentSha256')],audits[r.matrix].sha256);
+                for(const scope of ['all','retained','excluded']){
+                    for(const col of ['entries','deposited','recount','higher','lower','changed_cells','changed_peaks']){
+                        assert.equal(fields[keys.indexOf('native_'+scope+'_'+col)],String(full(r,scope)[col]));
+                    }
+                }
             }
         }
         await summary.press('Space');assert(!await report.evaluate(e=>e.open));
         assert(await summary.evaluate(e=>e===document.activeElement));
         console.log('PASS',row.label,coverage(row));
+    }
+    for (const [param,selected] of [['all','all'],['excluded','excluded'],['unknown','retained']]){
+        await page.goto(host+'/assays/accessibility/?dataset=human%3AGSE312129%3AGSM9338167&sourceNuclei='+param+'#atac-input-checks',{waitUntil:'domcontentloaded'});
+        await ready.waitFor();
+        assert.equal(await report.getByLabel('Nuclei to compare').inputValue(),selected);
+        assert((await report.innerText()).includes(fmt(hc3[selected].deposited)));
     }
     if(mock) for(const replace of [r=>r.reference='mm10',r=>r.metrics['Retained nuclei']--,r=>r.metrics['Native peaks']++,
         r=>r.metrics['Source SHA-256']='0',r=>r.metrics['Frozen release']='v9',r=>r.study='GSE254758',r=>r.sample='GSM9338145']){

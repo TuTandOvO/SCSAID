@@ -307,7 +307,7 @@ compressed bytes of each fragment file as `$INPUTS/fragment_sources/<ATAC GSM>.f
 
 ```sh
 python3 -m downstream.atac_source_checks "$INPUTS" "$PAIRED_PROOF" \
-  --count-root "$COUNTS" --verify-js shared_web/assets/atac-samples.js
+  --count-root "$COUNTS" --native-root "$NATIVE_AUDITS" --verify-js shared_web/assets/atac-samples.js
 ```
 
 Use the count directories from the [full fragment replay](chromvar_offline.md#verify-every-matrix-entry-and-score).
@@ -317,21 +317,29 @@ pinned replay reports, source hashes, annotations and count matrices. Omit
 `--verify-js` to generate the viewer snapshot. Without `--count-root`, only
 the original regional snapshot can be generated.
 
-[Open the SSc8 report](https://skin-multisaid.com/assays/accessibility/?dataset=human%3AGSE312129%3AGSM9338157#atac-input-checks)
-and choose **Compare source checks across 14 libraries**. The full native
-matrix matches the filtered GEO matrix in every library. The separate
-fragment check counts both reported ends once per retained fragment inside
-each half-open peak. The original chr1 interval [0, 1000000) covers 286
-library-specific peaks. HC3 differs in this interval. SSc1, SSc2, SSc3,
-SSc8 and SSc10 also have a verified recount across all native peaks, including
-zero entries. Eight other libraries have a regional match only.
+Supply the 14 private, checksum-pinned JSON reports under `$NATIVE_AUDITS`
+using lowercase library names. A mismatch also requires the independent
+confirmation file, currently `hc3.pass`. The validator checks both matrix hashes,
+the fragment hash, chromosome totals, retained and excluded groups, the original
+chr1 window, and the five earlier retained-only replays. Only aggregate quality
+checks are included in the viewer. Scientific interpretation remains on hold.
 
-The TSV keeps all original regional fields and adds `allPeakEntries`,
-`allPeakInsertions`, `fullFragmentSha256` and `fragmentCheck`. NA indicates
-an unverified full-archive comparison. The filter changes the table while
-the download always includes all 14 libraries. These checks cover source
-integrity only. The website receives no cell-level matrices, chromVAR
-scores or other candidate biological results.
+[Open the HC3 report](https://skin-multisaid.com/assays/accessibility/?dataset=human%3AGSE312129%3AGSM9338167&sourceNuclei=all#atac-input-checks)
+and choose **Compare source checks across 14 libraries**. Change **Nuclei to compare**
+to switch between retained, excluded and all nuclei in each filtered GEO matrix.
+The selected group follows the library links.
+
+MultiSAID matches GEO for every retained matrix. The separate recount uses both
+recorded cut positions once per fragment and half-open native peaks. Across
+70,520 nuclei, 13 libraries matched. HC3 differed in 6,846 of 6,847 nuclei.
+Two implementations reproduced the discrepancy. Its cause is unresolved.
+Shared regulatory elements use different coordinates and counting rules.
+
+The TSV always covers all 14 libraries. Use `native_retained_*`, `native_all_*`
+and `native_excluded_*` for complete counts. Higher and lower refer to recounted
+entries compared with GEO. The original fields, including `fragmentCheck`,
+describe the earlier chr1 window and five retained-only archive checks.
+`nativeStatus` summarizes the new retained-nucleus comparison.
 
 Run `node tools/check_atac_source_report.cjs` with Playwright and CHROME_PATH.
 Pass a staged site directory for staging. Set SOURCE_RECORDS to a directory

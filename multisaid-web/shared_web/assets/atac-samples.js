@@ -310,20 +310,33 @@
         {"matrix":"GSM9338169","fragments":"GSM9338170","label":"HC4","retained":6041,"nativePeaks":63890,"rnaEligible":3367,"producer":"cellranger-arc-2.0.1","sourceSha256":"d7cf1a296cda1300b72f5c600079e810d5666e7e37ffacce3c5ef78ea06366dd","fragmentPrefixSha256":"b9cecd09934fd663c5d9f62d278cf899a6a3a2510c53e740c55067de1802670e","peaksChecked":21,"matrixInsertions":6574,"fragmentInsertions":6574,"higherEntries":0,"lowerEntries":0,"changedCells":0,"geoNuclei":7474,"geoSha256":"94747ada55a5923e7c6229ce38b0e2c7447112156e32517281b39659e345c679","geoMatrixInsertions":9348,"geoFragmentInsertions":9348,"geoHigherEntries":0,"geoLowerEntries":0,"geoChangedCells":0,"allPeakEntries":null,"allPeakInsertions":null,"fullFragmentSha256":null}
     ];
 
+    const nativeChecks = {
+        "GSM9338143":{"sha256":"02287eaccbf0404b88883f9d700578c7e04f49bd5df92ae9aec687c7e9deb95a","retained":{"entries":333603844,"deposited":20155869,"recount":20155869,"higher":0,"lower":0,"changed_cells":0,"changed_peaks":0},"all":{"entries":430367216,"deposited":24363379,"recount":24363379,"higher":0,"lower":0,"changed_cells":0,"changed_peaks":0},"excluded":{"entries":96763372,"deposited":4207510,"recount":4207510,"higher":0,"lower":0,"changed_cells":0,"changed_peaks":0}},
+        "GSM9338145":{"sha256":"af01f64db336484138973ffd31520eb8e1e8e0ba8991510b1d818bd7dd008d11","retained":{"entries":244636832,"deposited":15722683,"recount":15722683,"higher":0,"lower":0,"changed_cells":0,"changed_peaks":0},"all":{"entries":314271540,"deposited":18293556,"recount":18293556,"higher":0,"lower":0,"changed_cells":0,"changed_peaks":0},"excluded":{"entries":69634708,"deposited":2570873,"recount":2570873,"higher":0,"lower":0,"changed_cells":0,"changed_peaks":0}},
+        "GSM9338147":{"sha256":"e8fb31c23a9bf6e53bf385dd89a013022c7c0787db06d11cb6681e6e810350e1","retained":{"entries":76330748,"deposited":6360492,"recount":6360492,"higher":0,"lower":0,"changed_cells":0,"changed_peaks":0},"all":{"entries":106877912,"deposited":7597954,"recount":7597954,"higher":0,"lower":0,"changed_cells":0,"changed_peaks":0},"excluded":{"entries":30547164,"deposited":1237462,"recount":1237462,"higher":0,"lower":0,"changed_cells":0,"changed_peaks":0}},
+        "GSM9338149":{"sha256":"11df9484db8594b2a145415b36580ce0a9d6270bd239e345d5cfb72ed25ed9c6","retained":{"entries":148364760,"deposited":7643163,"recount":7643163,"higher":0,"lower":0,"changed_cells":0,"changed_peaks":0},"all":{"entries":202166927,"deposited":9240830,"recount":9240830,"higher":0,"lower":0,"changed_cells":0,"changed_peaks":0},"excluded":{"entries":53802167,"deposited":1597667,"recount":1597667,"higher":0,"lower":0,"changed_cells":0,"changed_peaks":0}},
+        "GSM9338151":{"sha256":"2694603562c07352332bae3b59ed531077eaeb1b48670b8de9373aaccdc10238","retained":{"entries":222329812,"deposited":19067960,"recount":19067960,"higher":0,"lower":0,"changed_cells":0,"changed_peaks":0},"all":{"entries":269456648,"deposited":23090833,"recount":23090833,"higher":0,"lower":0,"changed_cells":0,"changed_peaks":0},"excluded":{"entries":47126836,"deposited":4022873,"recount":4022873,"higher":0,"lower":0,"changed_cells":0,"changed_peaks":0}},
+        "GSM9338153":{"sha256":"448c8f7b414a11beef571f7128c84825a32f5fb057ad3e2700dcb830ec808239","retained":{"entries":148529925,"deposited":16280801,"recount":16280801,"higher":0,"lower":0,"changed_cells":0,"changed_peaks":0},"all":{"entries":181789425,"deposited":18355854,"recount":18355854,"higher":0,"lower":0,"changed_cells":0,"changed_peaks":0},"excluded":{"entries":33259500,"deposited":2075053,"recount":2075053,"higher":0,"lower":0,"changed_cells":0,"changed_peaks":0}},
+        "GSM9338155":{"sha256":"bfc1c4de32b667918c11da3ae6024328ed4672e3ea8893a4f3f2947c6fb7bc32","retained":{"entries":15257945,"deposited":1338932,"recount":1338932,"higher":0,"lower":0,"changed_cells":0,"changed_peaks":0},"all":{"entries":17845865,"deposited":1420341,"recount":1420341,"higher":0,"lower":0,"changed_cells":0,"changed_peaks":0},"excluded":{"entries":2587920,"deposited":81409,"recount":81409,"higher":0,"lower":0,"changed_cells":0,"changed_peaks":0}},
+        "GSM9338157":{"sha256":"fcfb8a07249a5fdd187fcbdce3558b8c3e9213fb27c1604084b70fa46b9a4d64","retained":{"entries":174272448,"deposited":23711816,"recount":23711816,"higher":0,"lower":0,"changed_cells":0,"changed_peaks":0},"all":{"entries":202688920,"deposited":27591064,"recount":27591064,"higher":0,"lower":0,"changed_cells":0,"changed_peaks":0},"excluded":{"entries":28416472,"deposited":3879248,"recount":3879248,"higher":0,"lower":0,"changed_cells":0,"changed_peaks":0}},
+        "GSM9338159":{"sha256":"902bb806e38fa9d682ed00f278f195cbcfcecf18cfe5bf2cb5e62fb425023e22","retained":{"entries":318364760,"deposited":17256942,"recount":17256942,"higher":0,"lower":0,"changed_cells":0,"changed_peaks":0},"all":{"entries":410422040,"deposited":21965603,"recount":21965603,"higher":0,"lower":0,"changed_cells":0,"changed_peaks":0},"excluded":{"entries":92057280,"deposited":4708661,"recount":4708661,"higher":0,"lower":0,"changed_cells":0,"changed_peaks":0}},
+        "GSM9338161":{"sha256":"da1e0f1b21cc42219bdec8f594b12af01e6b37e37970e541f96b75336eeaf060","retained":{"entries":419596650,"deposited":49034314,"recount":49034314,"higher":0,"lower":0,"changed_cells":0,"changed_peaks":0},"all":{"entries":496164240,"deposited":60953034,"recount":60953034,"higher":0,"lower":0,"changed_cells":0,"changed_peaks":0},"excluded":{"entries":76567590,"deposited":11918720,"recount":11918720,"higher":0,"lower":0,"changed_cells":0,"changed_peaks":0}},
+        "GSM9338163":{"sha256":"351bce1f26fe560c68bfcd3d8cebbfbe74887205a4ce3a29f6b1b73f2072e1ce","retained":{"entries":352827520,"deposited":23595133,"recount":23595133,"higher":0,"lower":0,"changed_cells":0,"changed_peaks":0},"all":{"entries":391028882,"deposited":27137639,"recount":27137639,"higher":0,"lower":0,"changed_cells":0,"changed_peaks":0},"excluded":{"entries":38201362,"deposited":3542506,"recount":3542506,"higher":0,"lower":0,"changed_cells":0,"changed_peaks":0}},
+        "GSM9338165":{"sha256":"4675fffe8503aae8a1ce5f33ec395f891ca4d762ff6c81e4a4264514bfe39d50","retained":{"entries":364441376,"deposited":19785473,"recount":19785473,"higher":0,"lower":0,"changed_cells":0,"changed_peaks":0},"all":{"entries":436978516,"deposited":22974502,"recount":22974502,"higher":0,"lower":0,"changed_cells":0,"changed_peaks":0},"excluded":{"entries":72537140,"deposited":3189029,"recount":3189029,"higher":0,"lower":0,"changed_cells":0,"changed_peaks":0}},
+        "GSM9338167":{"sha256":"48aa4aacec35f22f5e6ba5d95ffebf5149dfb7c83cd91d93107fb44ae8c92cd9","retained":{"entries":272510721,"deposited":9385672,"recount":14995602,"higher":2912035,"lower":26,"changed_cells":5397,"changed_peaks":50488},"all":{"entries":345725571,"deposited":11984042,"recount":19144453,"higher":3710393,"lower":36,"changed_cells":6846,"changed_peaks":50493},"excluded":{"entries":73214850,"deposited":2598370,"recount":4148851,"higher":798358,"lower":10,"changed_cells":1449,"changed_peaks":49799}},
+        "GSM9338169":{"sha256":"904c6efd9949305af2007ca1990c7d439606ab54d09d1d76829d58377a8fdef7","retained":{"entries":385959490,"deposited":19139272,"recount":19139272,"higher":0,"lower":0,"changed_cells":0,"changed_peaks":0},"all":{"entries":477513860,"deposited":25409388,"recount":25409388,"higher":0,"lower":0,"changed_cells":0,"changed_peaks":0},"excluded":{"entries":91554370,"deposited":6270116,"recount":6270116,"higher":0,"lower":0,"changed_cells":0,"changed_peaks":0}}
+    };
+
     function fragmentCoverage(row) {
-        if (row.changedCells) return 'Regional mismatch';
-        return row.allPeakEntries==null?'Regional match':'All peaks match';
+        return row.full.changed_cells?'Full check mismatch':'All peaks match';
     }
 
-    function regionalCounts(row,scope) {
-        if (scope==='retained') return row;
-        const subtract=scope==='excluded';
-        const value=(all,kept)=>subtract?all-kept:all;
-        return {...row,retained:value(row.geoNuclei,row.retained),
-            matrixInsertions:value(row.geoMatrixInsertions,row.matrixInsertions),
-            fragmentInsertions:value(row.geoFragmentInsertions,row.fragmentInsertions),
-            changedCells:value(row.geoChangedCells,row.changedCells),
-            allPeakEntries:null,allPeakInsertions:null};
+    function scopedCounts(row,scope) {
+        const count=(all,kept)=>scope==='retained'?kept:scope==='excluded'?all-kept:all;
+        return {...row,full:nativeChecks[row.matrix][scope],nuclei:count(row.geoNuclei,row.retained),
+            matrixInsertions:count(row.geoMatrixInsertions,row.matrixInsertions),
+            fragmentInsertions:count(row.geoFragmentInsertions,row.fragmentInsertions),
+            changedCells:count(row.geoChangedCells,row.changedCells)};
     }
 
     function sourceComparison(selected,scope) {
@@ -333,12 +346,11 @@
         const fmt=n=>n.toLocaleString('en-US');
         const header=table.createTHead().insertRow(),body=table.createTBody();
         const tally=status('');
-        for (const key of ['Library','Fragment check','Native peaks','Nuclei','All peak insertions','Region · matrix','Region · fragments','Nuclei with differences']) {
+        for (const key of ['Library','Fragment check','Nuclei','Native peaks','Full · matrix','Full · fragments',
+            'Full · nuclei differing','Region · matrix','Region · fragments','Region · nuclei differing']) {
             const th=node('th',key);th.scope='col';header.append(th);
         }
-        for (const key of ['All libraries','All peaks match','Regional match','Regional mismatch']) {
-            filter.add(new Option(key,key));
-        }
+        for (const name of ['All libraries','All peaks match','Full check mismatch']) filter.add(new Option(name,name));
         field.append(filter);
         const controls=node('div',null,'atac-controls');
         controls.append(field,tally);
@@ -346,33 +358,31 @@
         viewport.setAttribute('aria-label','Source checks across GSE312129 libraries');
         viewport.append(table);
         box.append(node('summary','Compare source checks across '+sourceChecks.length+' libraries'),controls,
-            node('p','The table uses the selected nuclei for each library. Full-archive checks cover retained nuclei only. A dash means no full check is available for this selection.'),
+            node('p','Full counts cover all native peaks. Regional counts cover the first million bases of chromosome 1. Both use the selected nuclei.'),
             viewport);
         function render() {
-            const visible=sourceChecks.map(r=>regionalCounts(r,scope.value)).filter(r=>filter.value==='All libraries'||fragmentCoverage(r)===filter.value);
+            const rows=sourceChecks.map(r=>scopedCounts(r,scope.value));
+            const visible=rows.filter(r=>filter.value==='All libraries'||fragmentCoverage(r)===filter.value);
             body.replaceChildren();
             for (const r of visible) {
                 const tr=body.insertRow(),name=node('th');
                 name.scope='row';
                 const dest=new URL(backUrl(),url);
                 dest.searchParams.set('dataset','human:GSE312129:'+r.matrix);
+                if (scope.value!=='retained') dest.searchParams.set('sourceNuclei',scope.value);
                 const a=link(r.label,dest.pathname+dest.search+'#atac-input-checks');
                 if (r.matrix===selected.matrix) a.setAttribute('aria-current','page');
                 name.append(a);tr.append(name);
                 const badge=tr.insertCell();badge.textContent=fragmentCoverage(r);
-                if (r.changedCells) badge.className='atac-source-caution';
-                for (const v of [r.nativePeaks,r.retained,r.allPeakInsertions,r.matrixInsertions,r.fragmentInsertions,r.changedCells])
-                    tr.insertCell().textContent=v==null?'—':fmt(v);
+                if (r.changedCells||r.full.changed_cells) badge.className='atac-source-caution';
+                for (const v of [r.nuclei,r.nativePeaks,r.full.deposited,r.full.recount,r.full.changed_cells,
+                    r.matrixInsertions,r.fragmentInsertions,r.changedCells])
+                    tr.insertCell().textContent=fmt(v);
             }
             tally.textContent=visible.length+' of '+sourceChecks.length+' libraries';
             viewport.scrollTop=viewport.scrollLeft=0;
         }
-        scope.addEventListener('change',()=>{
-            const regional=scope.value!=='retained';
-            if (regional && filter.value==='All peaks match') filter.selectedIndex=0;
-            filter.options[1].disabled=regional;
-            render();
-        });
+        scope.addEventListener('change',render);
         filter.onchange=render;render();
         return box;
     }
@@ -387,45 +397,54 @@
 
         const report=node('details',null,'atac-source-report');
         report.id='atac-input-checks';
-        report.open=Boolean(row.changedCells) || location.hash==='#'+report.id;
+        const mismatch=Boolean(row.geoChangedCells||nativeChecks[row.matrix].all.changed_cells);
+        report.open=mismatch || location.hash==='#'+report.id;
         const fmt=value=>value.toLocaleString('en-US');
-        const complete=row.allPeakEntries!=null;
-        report.append(node('summary',row.label+' · '+fragmentCoverage(row)+' (retained nuclei)'));
-        if (row.changedCells) {
-            report.append(node('p','The discrepancy is unresolved. Do not substitute fragment counts for matrix counts in this sample.','atac-source-caution'));
+        const summary=node('summary');
+        report.append(summary);
+        if (mismatch) {
+            report.append(node('p','The fragment recount differs from the deposited matrix. The cause is unresolved. Do not substitute fragment counts for matrix counts in this sample.','atac-source-caution'));
         }
-        report.append(node('p','All '+fmt(row.nativePeaks)+' peaks across '+fmt(row.retained)+
-            ' retained nuclei match the filtered GEO matrix ('+row.matrix+'). Of those nuclei, '+
-            fmt(row.rnaEligible)+' also passed RNA quality checks.'));
-        if (complete) {
-            report.append(node('h3','Full fragment archive · '+row.fragments),
-                node('p','Recounting both ends of each fragment reproduced every insertion count in the native peak matrix, including zeros. This check covers the retained nuclei and native peaks only.'),
-                factList([['Nucleus–peak entries',fmt(row.allPeakEntries)],['Total insertions',fmt(row.allPeakInsertions)],
-                    ['Differing entries','0']],'mi-facts'));
-        }
-        report.append(node('h3','Chromosome 1 · first 1,000,000 bases'),
-            node('p','The regional check uses '+row.peaksChecked+' fully contained peaks. Each reported fragment end inside a peak counts once.'+
-                (complete?'':' The full fragment archive ('+row.fragments+') has not been verified against all native peaks.')));
+        report.append(node('p','MultiSAID matches the filtered GEO matrix ('+row.matrix+') at all '+fmt(row.nativePeaks)+
+            ' peaks across '+fmt(row.retained)+' retained nuclei. Of those nuclei, '+fmt(row.rnaEligible)+
+            ' also passed RNA quality checks. The separate check below compares GEO with fragment archive '+row.fragments+'.'));
         const controls=node('div',null,'atac-controls');
-        const scope=node('select'),label=node('label','Nuclei in regional check');
+        const scope=node('select'),label=node('label','Nuclei to compare');
         for (const [key,text] of [['retained','Retained by MultiSAID'],['all','All in filtered GEO matrix'],['excluded','Excluded from MultiSAID']])
             scope.add(new Option(text,key));
+        const initial=url.searchParams.get('sourceNuclei');
+        if (initial==='all'||initial==='excluded') scope.value=initial;
+        scope.addEventListener('change',()=>{
+            const dest=new URL(location.href);
+            if (scope.value==='retained') dest.searchParams.delete('sourceNuclei');
+            else dest.searchParams.set('sourceNuclei',scope.value);
+            dest.hash=report.id;
+            history.replaceState(history.state,'',dest);
+        });
         label.append(scope);
         controls.append(label);
         const facts=node('div');
         facts.setAttribute('aria-live','polite');
         facts.setAttribute('aria-atomic','true');
         function updateScope() {
-            const r=regionalCounts(row,scope.value);
-            facts.replaceChildren(node('p',fmt(r.retained)+' of '+fmt(row.geoNuclei)+' nuclei in the filtered GEO matrix · '+
-                (r.changedCells?'Regional mismatch':'Regional match')),
+            const r=scopedCounts(row,scope.value),f=r.full;
+            summary.textContent=row.label+' · '+fragmentCoverage(r)+' · '+scope.selectedOptions[0].text;
+            facts.replaceChildren(node('h3','All native peaks · '+fmt(r.nuclei)+' of '+fmt(row.geoNuclei)+' nuclei'));
+            facts.append(factList([['Matrix insertions',fmt(f.deposited)],['Fragment insertions',fmt(f.recount)],
+                ['Nuclei with differences',fmt(f.changed_cells)],['Peaks with differences',fmt(f.changed_peaks)],
+                ['Nucleus–peak entries',fmt(f.entries)],['Differing entries',fmt(f.higher+f.lower)]],'mi-facts'));
+            if (f.changed_cells) facts.append(node('p','The recount was higher in '+fmt(f.higher)+
+                ' entries and lower in '+fmt(f.lower)+'. An independent check reproduced the discrepancy. Scientific review is pending.'));
+            facts.append(node('h3','Chromosome 1 · first 1,000,000 bases · '+(r.changedCells?'Regional mismatch':'Regional match')),
                 factList([['Matrix insertions',fmt(r.matrixInsertions)],['Fragment insertions',fmt(r.fragmentInsertions)],
                     ['Nuclei with differences',fmt(r.changedCells)]],'mi-facts'));
         }
         scope.addEventListener('change',updateScope);
         updateScope();
-        report.append(controls,facts,sourceComparison(row,scope),
-            node('p','The download includes retained nuclei and all filtered GEO nuclei (columns starting with geo) for every library.'));
+        report.append(controls,facts,node('p','Each reported fragment end inside a peak counts once. The regional check uses '+
+            row.peaksChecked+' fully contained peaks. These checks apply to the original peaks for this library.'),
+            sourceComparison(row,scope),
+            node('p','The download includes all libraries and all three groups of nuclei. Use the native columns for the full recount. Earlier regional and retained-only checks are included for comparison.'));
         const download=node('button','Download all 14 source checks (TSV)');
         download.type='button';
         download.addEventListener('click',async()=>{
@@ -435,7 +454,13 @@
                 if (signal.aborted) return;
                 const fields=Object.keys(sourceChecks[0]);
                 const header=['release','assembly','chrom','start0','endExclusive','fullPeakMatrixMatchesGEO','fragmentPrefixBytes',...fields,'fragmentCheck'];
-                const lines=sourceChecks.map(r=>['ATAC v8','GRCh38','chr1',0,1000000,true,1048576,...fields.map(k=>r[k]??'NA'),fragmentCoverage(r)]);
+                const scopes=['retained','all','excluded'];
+                const columns=['entries','deposited','recount','higher','lower','changed_cells','changed_peaks'];
+                header.push('nativeFragmentSha256',...scopes.flatMap(s=>columns.map(k=>'native_'+s+'_'+k)),'nativeStatus');
+                const lines=sourceChecks.map(r=>['ATAC v8','GRCh38','chr1',0,1000000,true,1048576,...fields.map(k=>r[k]??'NA'),
+                    r.changedCells?'Regional mismatch':r.allPeakEntries?'All peaks match':'Regional match',
+                    nativeChecks[r.matrix].sha256,
+                    ...scopes.flatMap(s=>columns.map(k=>nativeChecks[r.matrix][s][k])),fragmentCoverage(scopedCounts(r,'retained'))]);
                 const tsv=[header,...lines].map(values=>values.join('\t')).join('\n')+'\n';
                 const href=URL.createObjectURL(new Blob([tsv],{type:'text/tab-separated-values;charset=utf-8'}));
                 const a=link('',href);

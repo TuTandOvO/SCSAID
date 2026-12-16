@@ -165,13 +165,21 @@ if __name__ == "__main__":
     parser.add_argument("proof", type=Path)
     parser.add_argument("--verify-js", type=Path)
     parser.add_argument("--count-root", type=Path, help="Verify pinned whole-archive replays and count matrices")
+    parser.add_argument("--native-root", type=Path, help="Verify whole filtered-matrix fragment audits")
     args = parser.parse_args()
     rows = list(collect(args.root, args.proof))
     if args.count_root:
-        rows = verified_archives(rows, args.root, args.count_root)
+        rows = list(verified_archives(rows, args.root, args.count_root))
     elif args.verify_js:
         parser.error("--verify-js requires --count-root to check the entire snapshot")
     js = snippet(rows)
+    if args.native_root:
+        from .atac_native_checks import native_snippet
+        if not args.count_root:
+            parser.error("--native-root requires --count-root")
+        js += "\n\n" + native_snippet(rows, args.native_root)
+    elif args.verify_js:
+        parser.error("--verify-js requires --native-root")
     if args.verify_js:
         content = args.verify_js.read_text()
         require(content.count("const sourceChecks =") == 1 and js in content, "Viewer check drift")
