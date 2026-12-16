@@ -81,12 +81,60 @@ export function joinCpGColumns(ids, columns, chrom, minimum_depth) {
       for (const k of ['m','u','depth','beta','source_page_offset'])
         row[ids[i]+'_'+k] = call?.[k] ?? 'NA';
     });
+    if (ids.length > 2) {
+      row.libraries_covered = calls.filter(Boolean).length;
+      const complete = row.libraries_covered === ids.length;
+      const values = complete ? calls.map(x => x.m / x.depth) : [];
+      row.mean_beta = complete ? values.reduce((a,b) => a+b,0) / ids.length : 'NA';
+      row.beta_range = complete ? Math.max(...values) - Math.min(...values) : 'NA';
+    }
     if (ids.length === 2) {
       row.comparator = ids[1];
       row.coverage = calls.every(Boolean) ? 'both' : calls[0] ? 'current_only' : 'comparator_only';
       row.delta_beta_current_minus_comparator = row.coverage === 'both' ? calls[0].beta - calls[1].beta : 'NA';
     }
     return row;
+  });
+}
+
+// Preserve selection order even if a later library finishes first. Each
+// worker reads one page at a time and never starts a new column after abort.
+export async function readCpGCohort(ids, fields, scope, read, task, progress) {
+  if (!ids.length || new Set(ids).size !== ids.length) throw Error('Invalid library selection');
+  const columns = new Array(ids.length);
+  let next = 0, done = 0;
+  async function worker() {
+    while (next < ids.length) {
+      task.throwIfAborted();
+      const i = next++;
+      columns[i] = await readCpGColumn({...fields,sample:ids[i]}, scope, read, task);
+      task.throwIfAborted();
+      progress(++done);
+    }
+  }
+  await Promise.all(Array.from({length:Math.min(2,ids.length)},worker));
+  return columns;
+}
+
+// Always use the same C anchors across libraries. Changing the visible
+// coverage filter does not change the denominator of either regional mean.
+export function summarizeCpGCohort(ids, columns) {
+  const anchors = [...columns[0].keys()].filter(pos => columns.every(c => c.has(pos)));
+  const shared = anchors.length;
+  return columns.map((column,i) => {
+    let m = 0, u = 0, sum = 0;
+    for (const pos of anchors) {
+      const call = column.get(pos);
+      m += call.m;
+      u += call.u;
+      sum += call.m / call.depth;
+    }
+    if (!Number.isSafeInteger(m+u)) throw Error('Invalid depth total');
+    return {sample:ids[i], covered_cpgs:column.size, shared_cpgs:shared,
+      shared_m:shared ? m : 'NA', shared_u:shared ? u : 'NA',
+      mean_site_beta:shared>=10 ? sum/shared : 'NA',
+      weighted_beta:shared>=10 ? m/(m+u) : 'NA',
+      support:shared>=10 ? 'sufficient' : 'fewer_than_10_shared'};
   });
 }
 
@@ -675,13 +723,15 @@ export async function mount({ r, panels, signal, node, state }) {
   }
   let openMatrix;
   function matrixView(d, cohort) {
-    const box = card('matrix','Matched CpGs · current library and optional comparator','matrix');
+    const box = card('matrix','Matched CpGs across libraries','matrix');
     const options = [['','Current library only']];
     for (const { sample } of cohort?.scores || []) {
       if (sample===r.sample) continue;
       const lib = d.libraries[sample];
       options.push([sample,sample+' · '+(lib.cohort==='human'?lib.tissue:lib.group)]);
     }
+    const choices = options.slice(1);
+    if (choices.length>1) options.splice(1,0,['cohort','Multiple libraries']);
     const prior = query.get('wg.pair.sample');
     const other = select(options,prior);
     const address = input(query.get('wg.pair.locus') || locus.value);
@@ -692,6 +742,26 @@ export async function mount({ r, panels, signal, node, state }) {
     status.setAttribute('aria-live','polite');
     form.append(field('Matrix interval · up to 10 kb',address),field('Depth ≥',threshold));
     if (options.length>1) form.append(field('Compare with',other));
+    const linked = query.has('wg.pair.members') ? query.get('wg.pair.members').split(',') : null;
+    const invalidMembers = linked && (prior!=='cohort' || new Set(linked).size!==linked.length ||
+      linked.some(id => !choices.some(([sample]) => sample===id)));
+    const members=node('fieldset',null,'wg-cohort-pick'), list=node('div',null,'wg-cohort-list');
+    const checks=choices.map(([id,label])=>{
+      const check=input(id); check.type='checkbox';
+      check.checked=!linked || (!invalidMembers && linked.includes(id));
+      list.append(field(label,check));
+      return check;
+    });
+    function checkAll(checked) {
+      for (const check of checks) check.checked=checked;
+      form.dispatchEvent(new Event('input'));
+    }
+    const actions=row();
+    actions.append(button('Select all',()=>checkAll(true)),button('Clear selection',()=>checkAll(false)));
+    members.append(node('legend','Additional libraries'),note('The current library '+r.sample+' stays in the matrix.'),actions,list);
+    members.hidden=other.value!=='cohort';
+    other.onchange=()=>{members.hidden=other.value!=='cohort';};
+    form.append(members);
     const run = button('Build matrix'); run.type='submit';
     form.append(run,button('Use CpG interval',() => { address.value=locus.value; threshold.value=depth.value; address.dispatchEvent(new Event('input',{bubbles:true})); }));
     box.append(note('Positions are 0-based C anchors. β is methylated reads divided by total depth. A dash indicates no qualifying call. Follow a position to inspect the current library. This view is descriptive.'),form,status);
@@ -712,37 +782,77 @@ export async function mount({ r, panels, signal, node, state }) {
         return;
       }
       const ids=[r.sample], min=threshold.value;
-      if (other.value) ids.push(other.value);
+      const multi=other.value==='cohort';
+      if (multi) {
+        ids.push(...checks.filter(check=>check.checked).map(check=>check.value));
+        if (ids.length<2) {
+          status.replaceChildren(note('Select at least one additional library.'));
+          return;
+        }
+      } else if (other.value) ids.push(other.value);
       const task=pending=new AbortController();
       const finish=window.MultiSAIDLoading?.start('Reading matching CpGs…',{signal:task.signal});
       run.textContent='Cancel matrix';
       status.replaceChildren(note('Reading matching CpGs…'));
       try {
-        const columns=await Promise.all(ids.map(sample=>readCpGColumn(
-          {view:'sites',sample,assembly,locus:range,depth:min},data.scope,load,task.signal)));
+        const columns=await readCpGCohort(ids,{view:'sites',assembly,locus:range,depth:min},
+          data.scope,load,task.signal,n=>{
+            if (ids.length>2) status.replaceChildren(note('Verified '+n+' of '+ids.length+' libraries…'));
+          });
         task.signal.throwIfAborted();
-        const paired=ids.length===2;
-        const coverage=select([['all','All covered sites'],['both','Covered in both libraries']],
-          query.get('wg.pair.coverage'));
+        const paired=ids.length===2, cohortMode=ids.length>2;
+        const choices=[['all','All covered sites']];
+        if (cohortMode) {
+          for (let i=2;i<ids.length;i++) choices.push([String(i),'At least '+i+' libraries']);
+          choices.push(['every','All '+ids.length+' libraries']);
+        } else if (paired) choices.push(['both','Covered in both libraries']);
+        const previous=query.get('wg.pair.coverage');
+        const coverage=select(choices,paired && previous==='every' ? 'both' :
+          cohortMode && previous==='both' ? 'every' : previous);
         function remember() {
-          state.update({'wg.pair.sample':ids[1] || null,'wg.pair.locus':range,'wg.pair.depth':min,
-            'wg.pair.coverage':paired && coverage.value==='both' ? 'both' : null},box.id);
+          state.update({'wg.pair.sample':multi?'cohort':ids[1] || null,
+            'wg.pair.members':multi?ids.slice(1).join(','):null,'wg.pair.locus':range,'wg.pair.depth':min,
+            'wg.pair.coverage':coverage.value==='all' ? null : coverage.value},box.id);
         }
         if (!initial) remember();
         const rows=joinCpGColumns(ids,columns,match[1],min);
-        const shared=rows.filter(x=>x.coverage==='both');
+        const shared=rows.filter(x=>paired ? x.coverage==='both' : x.libraries_covered===ids.length);
         status.replaceChildren(note(range+' · depth ≥'+min+' · '+fmt(rows.length)+' positions'+
-          (paired ? ' · '+fmt(shared.length)+' covered in both libraries' : '')));
+          (paired ? ' · '+fmt(shared.length)+' covered in both libraries' :
+            cohortMode ? ' · '+fmt(shared.length)+' covered in all '+ids.length+' libraries' : '')));
         if (!rows.length) { status.append(note(messages.no_covered_sites)); return; }
+        if (paired || cohortMode) {
+          const summary=summarizeCpGCohort(ids,columns).map(x=>{
+            const lib=d.libraries[x.sample];
+            return {...x,tissue:lib.tissue,group:lib.group,locus:range,minimum_depth:min};
+          });
+          const human=d.libraries[r.sample].cohort==='human';
+          status.append(node('h4','Region summary on shared CpGs'),
+            note('Site mean β gives each shared CpG equal weight. Weighted β divides total methylated reads by total depth across those same sites. The coverage filter changes only the site table.'),
+            note(human?'The human cohort has three libraries from two donors. GSM3633681 and GSM3633992 share a donor.':'Each library represents one mouse. These summaries do not test differences between groups.'));
+          if (shared.length<10) status.append(note('Fewer than 10 shared CpGs. Regional averages are unavailable.'));
+          const exportRow=row();
+          exportRow.append(button('Export region summary TSV',()=>save('shared-cpg-summary',summary,{
+            libraries:d.libraries,filters:{locus:range,minimum_depth:min,libraries:ids,coverage:'every'}
+          })));
+          status.append(table('Shared CpG region summary',[
+            ['Library',x=>x.sample],['Site mean β',x=>heat(x.mean_site_beta)],['Weighted β',x=>heat(x.weighted_beta)],
+            [human?'Tissue':'Group',x=>human?x.tissue:x.group],
+            ['Covered',x=>fmt(x.covered_cpgs)],['Shared',x=>fmt(x.shared_cpgs)],
+            ['Methylated',x=>fmt(x.shared_m)],['Unmethylated',x=>fmt(x.shared_u)]
+          ],summary),exportRow,node('h4','Individual CpGs'));
+          if (cohortMode) status.append(note('For positions covered in every library, mean β weights libraries equally and the range is the highest β minus the lowest.'));
+        }
         const pane=node('div'), step=150, controls=row(), count=node('span');
         controls.classList.add('wg-pagination');
         let start=0, selected;
         const prev=button('Previous sites',()=>show(start-step)), next=button('More sites',()=>show(start+step));
-        const download=button('Export matrix TSV',()=>save('matched-cpg',selected,{filters:{
-          locus:range, minimum_depth:min, libraries:ids, coverage:paired ? coverage.value : 'all'
+        const studies=Object.fromEntries(ids.map(id=>[id+'_study',d.libraries[id].study]));
+        const download=button('Export matrix TSV',()=>save('matched-cpg',selected.map(site=>({...site,...studies})),{filters:{
+          locus:range, minimum_depth:min, libraries:ids, coverage:coverage.value
         }}));
-        if (paired) {
-          status.append(note('Δβ = '+ids[0]+' minus '+ids[1]+'. Only sites meeting the depth threshold in both libraries have a difference.'));
+        if (paired || cohortMode) {
+          if (paired) status.append(note('Δβ = '+ids[0]+' minus '+ids[1]+'. Only sites meeting the depth threshold in both libraries have a difference.'));
           coverage.onchange=()=>{ remember(); show(0); };
           controls.append(field('Coverage',coverage));
         }
@@ -750,13 +860,15 @@ export async function mount({ r, panels, signal, node, state }) {
         status.append(controls,pane);
         function show(offset) {
           start=offset;
-          selected=paired && coverage.value==='both' ? shared : rows;
+          selected=coverage.value==='all' ? rows :
+            ['both','every'].includes(coverage.value) ? shared : rows.filter(x=>x.libraries_covered>=Number(coverage.value));
           prev.disabled=start===0;
           next.disabled=start+step>=selected.length;
           download.disabled=!selected.length;
           count.textContent=selected.length ? fmt(start+1)+'–'+fmt(Math.min(start+step,selected.length))+' of '+fmt(selected.length) : '0 sites';
           if (!selected.length) {
-            pane.replaceChildren(note('No CpGs meet the depth threshold in both libraries. Choose all covered sites to see individual calls.'));
+            pane.replaceChildren(note(cohortMode?'No CpGs meet this coverage filter. Choose all covered sites to see individual calls.':
+              'No CpGs meet the depth threshold in both libraries. Choose all covered sites to see individual calls.'));
             return;
           }
           pane.replaceChildren(table('Corrected single CpG matrix',[
@@ -764,6 +876,7 @@ export async function mount({ r, panels, signal, node, state }) {
               depth.value=min;
               visit(x);
             })],
+            ...(cohortMode ? [['Covered',x=>fmt(x.libraries_covered)],['Mean β',x=>fmt(x.mean_beta)],['β range',x=>fmt(x.beta_range)]] : []),
             ...ids.flatMap(id => [[id+' β',x=>heat(x[id+'_beta'])],[id+' depth',x=>fmt(x[id+'_depth'])]]),
             ...(paired ? [['Δβ',x=>fmt(x.delta_beta_current_minus_comparator)]] : []),
           ],selected.slice(start,start+step)));
@@ -796,7 +909,7 @@ export async function mount({ r, panels, signal, node, state }) {
       form.requestSubmit();
       box.scrollIntoView({block:'start'});
     };
-    if (prior && other.value!==prior) status.replaceChildren(note('The linked comparator does not belong to this cohort. Select an available library to rebuild the matrix.'));
+    if (invalidMembers || (prior && other.value!==prior)) status.replaceChildren(note('The linked comparator does not belong to this cohort. Select an available library to rebuild the matrix.'));
     else if (query.has('wg.pair.locus')) build(true);
     return box;
   }

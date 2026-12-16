@@ -96,3 +96,48 @@
 #main .wg-pagination button { --multisaid-role-weight:200; }
 .wg-pagination .wg-export-status { flex-basis:100%; margin:0; overflow-wrap:anywhere; }
 .wg-pagination .wg-export-status:empty { display:none; }
+
+#wg-private-matrix .wg-cohort-pick {
+    flex:1 0 100%;
+    box-sizing:border-box;
+    min-width:0;
+    margin:4px 0;
+    padding:10px 14px 14px;
+    border:1px solid #d8dfe2;
+    border-radius:4px;
+}
+#wg-private-matrix .wg-cohort-pick legend { font:300 15px var(--multisaid-font); color:#344651; }
+#wg-private-matrix .wg-cohort-list {
+    display:grid;
+    grid-template-columns:repeat(auto-fit,minmax(min(226px,100%),1fr));
+    gap:6px 12px;
+}
+#wg-private-matrix .wg-cohort-list label {
+    display:flex;
+    gap:8px;
+    align-items:center;
+    min-height:32px;
+    overflow-wrap:anywhere;
+    cursor:pointer;
+}
+#wg-private-matrix .wg-cohort-list input[type=checkbox] {
+    flex:none;
+    width:16px;
+    height:16px;
+    min-height:0;
+    margin:0;
+    accent-color:#337ab7;
+}
+#wg-private-matrix .wg-cohort-list input:focus-visible { outline:2px solid #337ab7; outline-offset:2px; }
+#wg-private-matrix .wg-scroll table:is([aria-label="Shared CpG region summary"],[aria-label="Corrected single CpG matrix"]) :is(td,th):first-child {
+    position:sticky;
+    left:0;
+    box-shadow:1px 0 #dde3e6;
+}
+#wg-private-matrix .wg-scroll th:first-child { z-index:2; }
+#wg-private-matrix .wg-cohort-list input[type=checkbox] { order:-1; }
+@media (max-width:760px) {
+    #wg-private-matrix .wg-scroll :is(td,th) { padding:6px; }
+    #wg-private-matrix .wg-scroll { scrollbar-width:thin; }
+    #wg-private-matrix .wg-cohort-list label { min-height:38px; }
+}

@@ -71,3 +71,47 @@ test('only a verified empty response may count as an uncovered library',async()=
     for(const changes of [{rows:calls},{state:'unavailable'},{scope:'other'},{offset:1}])
         await assert.rejects(column({},undefined,async()=>({...page,...changes})));
 });
+test('summaries use one set of anchors with different site and read denominators',async()=>{
+    const {joinCpGColumns,summarizeCpGCohort}=await mod;
+    const make=(m,u)=>({m,u,depth:m+u,beta:m/(m+u)});
+    const ids=['A','B','C'];
+    const cols=ids.map((_,i)=>new Map(Array.from({length:10},(_,j)=>[j,j===0?make(0,5):make(10+i,0)])));
+    cols[1].set(20,make(100,0));cols[2].set(20,make(0,5));
+    const rows=joinCpGColumns(ids,cols,'chr1',5);
+    assert.equal(rows[0].mean_beta,0);assert.equal(rows[0].beta_range,0);
+    assert.equal(rows[10].libraries_covered,2);assert.equal(rows[10].A_beta,'NA');
+    assert.equal(rows[10].mean_beta,'NA');assert.equal(rows[10].beta_range,'NA');
+    const summary=summarizeCpGCohort(ids,cols);
+    assert.deepEqual(summary.map(x=>x.covered_cpgs),[10,11,11]);
+    for(const [i,x] of summary.entries()) {
+        assert.equal(x.shared_cpgs,10);assert.equal(x.shared_u,5);assert.equal(x.shared_m,90+9*i);
+        assert.equal(x.mean_site_beta,0.9);assert.equal(x.weighted_beta,x.shared_m/(x.shared_m+5));
+    }
+    cols[0].delete(0);
+    assert(summarizeCpGCohort(ids,cols).every(x=>x.mean_site_beta==='NA'&&x.weighted_beta==='NA'&&x.shared_cpgs===9));
+    cols[1].clear();
+    assert(summarizeCpGCohort(ids,cols).every(x=>x.shared_m==='NA'&&x.shared_u==='NA'&&x.shared_cpgs===0));
+});
+test('cohort reads are bounded, stable under reordering and cancellable',async()=>{
+    const {readCpGCohort}=await mod;
+    const ids=Array.from({length:12},(_,i)=>'S'+i);
+    const params={assembly:'mm10',view:'sites',locus:'chr1:0-50',depth:'5'};
+    let active=0,peak=0;
+    const read=async p=>{
+        peak=Math.max(++active,peak);
+        const index=ids.indexOf(p.sample);
+        await new Promise(resolve=>setTimeout(resolve,index===0?25:2));
+        active--;
+        return {...base,total:1,rows:[{chrom:'chr1',start0:index,end0:index+1,m:5,u:0,depth:5,beta:1}]};
+    };
+    const counts=[],task=new AbortController();
+    const run=(list,progress)=>readCpGCohort(list,params,'public',read,task.signal,progress);
+    const columns=await run(ids,n=>counts.push(n));
+    assert.equal(peak,2);assert.deepEqual(counts,ids.map((_,i)=>i+1));
+    assert(columns.every((c,i)=>c.get(i).sample===ids[i]));
+    await assert.rejects(run(['A','A'],()=>{}),/Invalid library/);
+    let completed=0;
+    await assert.rejects(run(ids,n=>{completed=n;task.abort();}),{name:'AbortError'});
+    await new Promise(resolve=>setTimeout(resolve,30));
+    assert.equal(completed,1);assert.equal(active,0);
+});

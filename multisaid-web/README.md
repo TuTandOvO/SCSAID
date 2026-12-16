@@ -404,6 +404,41 @@ their scientific-use HOLD decisions. The page displays native CpG counts,
 read-position bias and comparisons with published source measurements.
 The three libraries with alternate trimming profiles also link to the mask reviewer.
 
+### WGBS cohort matrix
+
+Open the [human example](https://skin-multisaid.com/assays/methylation/?dataset=GSM3633635&wg.pair.sample=cohort&wg.pair.locus=chr17%3A41618000-41628000&wg.pair.depth=5&wg.pair.coverage=every#wg-private-matrix)
+or the [dorsal skin example](https://skin-multisaid.com/assays/methylation/?dataset=GSM7295273&wg.pair.sample=cohort&wg.pair.locus=chr11%3A100201161-100209548&wg.pair.depth=5#wg-private-matrix).
+In **CpG Methylation Matrix** choose **Multiple libraries** under **Compare with**.
+Keep the current sample and select other libraries in its cohort. Enter a
+zero-based, half-open interval of up to 10 kb, set minimum depth and choose
+**Build matrix**. The address preserves the selected libraries and filters.
+
+Site rows are joined by the corrected C anchor. The **Coverage** filter
+selects sites meeting the depth threshold in at least the specified number
+of libraries. A missing call appears as a dash and exports as `NA`.
+With two libraries, Δβ is current minus comparator. With more libraries,
+the site mean and range use all selected libraries and require complete
+coverage. The range is maximum β minus minimum β.
+
+The regional summary always uses the intersection, regardless of the visible
+coverage filter. Site mean β gives each shared CpG equal weight. Weighted β
+divides total methylated reads by total reads at shared sites. Both are
+withheld below 10 common CpGs. The matrix TSV contains the filtered sites
+across all pages. The regional TSV includes one row per library. The human
+cohort includes two samples from one donor. All comparisons are descriptive
+and retain the archive's scientific HOLD.
+
+From `multisaid-web`, use Node, playwright-core and CHROME_PATH. The browser
+tests compare the exports with the actual site responses. Set WGBS_STAGE
+and WGBS_CAPTURE for offline replay with a staged build and a response
+directory keyed by the SHA-256 of each URL path including its query string.
+
+```sh
+node --test tools/test_wgbs_export.cjs
+node tools/check_wgbs_matrix.cjs
+node tools/check_wgbs_cohort.cjs human-1440 dorsal-390 tail-320 short-1440
+```
+
 ### WGBS mask sensitivity
 
 The WGBS locus reviewer shows methylation, depth and qualifying CpG counts
