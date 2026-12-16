@@ -674,3 +674,40 @@ repeated labels and overlapping regions make the results dependent. This
 check measures discrimination of provisional calls, without establishing
 cell identity or validating a disease effect. The report contains aggregate
 comparisons only and stays on scientific HOLD.
+
+## Compare labels on a local pair of libraries
+
+Open [Cell Label Comparison](https://skin-multisaid.com/assays/accessibility/?analysis=local#label-transfer).
+Choose **Try synthetic example** or supply two TSV files and choose
+**Compare labels**. Under **File format, examples and methods**, download both
+examples to inspect the input format. The browser keeps the files in memory
+and downloads aggregate scores only.
+
+- Use one library per file, the same assembly, comparable processing and
+  consistent names for the groups and subtypes. Omit cells without a group.
+  Leave the subtype field empty for cells without a subtype.
+- The first line contains `assembly` and the assembly name. Example files
+  carry a third field identifying synthetic data.
+- Line two begins with `peaks`, followed by tab-separated intervals such as
+  `chr1:100-200`. Use zero-based starts, exclusive ends and disjoint
+  intervals on autosomes, X or Y. The two lists can differ.
+- The next line has five tab-separated column names in this order.
+  `cell`, `group`, `subtype`, `depth`, `open_peaks`. Use a unique cell ID,
+  the original positive integer peak insertion total and the increasing
+  comma-separated indices of peaks accessible in that cell. Number peaks
+  from 1 in input order. An empty list contributes to the excluded count.
+
+The public comparison uses the cross-library method above on the supplied
+labels. It reports paths present in either file, including those with
+insufficient support. It cannot verify the source, independence or biological
+identity of uploaded samples. **Export all TSV** retains both directions,
+support counts and both depth comparisons regardless of filters. A missing
+score is NA.
+
+From multisaid-web, run `node --test tools/check_label_transfer_math.cjs`.
+With CHROME_PATH and playwright-core, run `node tools/check_label_transfer.cjs`
+and `node tools/check_atac_local_browser.cjs` with an optional staged root.
+Private validation requires offline staging. Set LABEL_REFERENCE to a
+directory with left.tsv, right.tsv and expected.json, the corresponding
+pair record from the private checker. Keep all study inputs outside the
+public build and uncommitted.

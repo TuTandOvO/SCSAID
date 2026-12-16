@@ -26,7 +26,8 @@
             ['coaccessibility','Cicero Comparison','regulatory-element'],
             ['motif-deviations','chromVAR Deviations','differential-bars'],
             ['footprints','Footprint Scores','accessibility-track'],
-            ['differential-footprints','Differential Footprints','differential-bars']];
+            ['differential-footprints','Differential Footprints','differential-bars'],
+            ['label-transfer','Cell Label Comparison','cell-signals']];
     const sectionGroups = downstream ? [
         ['Data exploration', nativeSections.filter(([id])=>!downstreamSectionIds.has(id))],
         ['Downstream analysis', nativeSections.filter(([id])=>downstreamSectionIds.has(id))],
@@ -3007,6 +3008,341 @@ write_motif_input <- function(counts, matches, background, path) {
     }
 
 
+    // Cross-library discrimination of supplied cell labels on reciprocal native peaks.
+    function labelExample(second) {
+        const peaks=Array.from({length:48},(_,i)=>{
+            const a=100+i*200+(second?[0,5,12,20][i%4]:0);
+            return 'chr1:'+a+'-'+(a+100);
+        });
+        const lines=['assembly\tGRCh38\tsynthetic','peaks\t'+peaks.join('\t'),'cell\tgroup\tsubtype\tdepth\topen_peaks'];
+        let seed=second?1875:3278;
+        const random=()=>{seed=(Math.imul(seed,1664525)+1013904223)>>>0;return seed/4294967296;};
+        for (let i=0;i<160;i++) {
+            const group=i<96?'Alpha':'Beta',sub=i<44?'A1':i<88?'A2':i<96?'Rare':'';
+            const open=[];
+            for (let k=0;k<48;k++) {
+                const marker=k<10?i<96:k<20?i>=96:k<30?sub==='A1':k<40?sub==='A2':false;
+                if (random()<(marker?(second?0.41:0.5):0.22)) open.push(k+1);
+            }
+            lines.push(['C'+(i+1),group,sub,50+Math.floor(random()*60)+(i<96?8:0),open.join(',')].join('\t'));
+        }
+        return lines.join('\n')+'\n';
+    }
+
+    async function readLabelLibrary(file,task) {
+        if (!file||!file.size||file.size>80*1024*1024) throw Error('Choose a nonempty TSV up to 80 MiB for each library.');
+        const peaks=[],cells=[],ids=new Set(),paths=new Set();
+        const clean=s=>s&&s.length<=120&&s.trim()===s&&!/^[=+@-]|[\x00-\x1f]/.test(s);
+        let assembly,synthetic,line=0,entries=0;
+        function consume(text) {
+            line++;
+            const fields=text.replace(/\r$/,'').split('\t');
+            if (line===1) {
+                assembly=fields[1];synthetic=fields[2]==='synthetic';
+                if (fields[0]!=='assembly'||!['GRCh38','GRCh37','GRCm38','GRCm39'].includes(assembly)||
+                    fields.length!==(synthetic?3:2)) throw Error('Check the assembly header.');
+            } else if (line===2) {
+                if (fields.shift()!=='peaks'||!fields.length||fields.length>200000)
+                    throw Error('List 1–200,000 non-overlapping peaks on line 2.');
+                for (const id of fields) {
+                    const m=/^chr([1-9]\d?|X|Y):(\d{1,10})-(\d{1,10})$/.exec(id);
+                    if (!m||+m[1]>(assembly.startsWith('GRCh')?22:19)||+m[2]>=+m[3]||+m[3]>2147483647)
+                        throw Error('Check the 0-based primary chromosome intervals on line 2.');
+                    peaks.push({chr:m[1]==='X'?23:m[1]==='Y'?24:+m[1],a:+m[2],b:+m[3],id:peaks.length+1});
+                }
+                peaks.sort((x,y)=>x.chr-y.chr||x.a-y.a);
+                if (peaks.some((p,i)=>i&&p.chr===peaks[i-1].chr&&p.a<peaks[i-1].b))
+                    throw Error('Remove duplicate or overlapping peaks within each library.');
+            } else if (line===3) {
+                if (fields.join('\t')!=='cell\tgroup\tsubtype\tdepth\topen_peaks') throw Error('Check the column names on line 3.');
+            } else {
+                const [id,group,sub,depth,indices]=fields;
+                if (fields.length!==5||!clean(id)||ids.has(id)||!clean(group)||(sub&&!clean(sub))||
+                    !/^[1-9]\d{0,9}$/.test(depth)||+depth>2147483647)
+                    throw Error('Check cell ID, labels and depth on line '+line+'.');
+                ids.add(id);paths.add(group+'\t');
+                if (sub) paths.add(group+'\t'+sub);
+                if (ids.size>20000||paths.size>64) throw Error('Use up to 20,000 cells and 64 label paths per library.');
+                const tokens=indices?indices.split(','):[];
+                entries+=tokens.length;
+                if (entries>12000000) throw Error('Use at most 12 million open peak entries per library.');
+                if (tokens.length>+depth) throw Error('Depth is smaller than the open peak count on line '+line+'.');
+                const open=new Uint32Array(tokens.length);
+                for (let k=0;k<tokens.length;k++) {
+                    const val=Number(tokens[k]);
+                    if (!Number.isInteger(val)||val<1||val>peaks.length||String(val)!==tokens[k]||(k&&val<=open[k-1]))
+                        throw Error('Use increasing, unique peak indices starting at 1 on line '+line+'.');
+                    open[k]=val;
+                }
+                cells.push({group,sub,depth:+depth,open});
+            }
+        }
+        const decoder=new TextDecoder('utf-8',{fatal:true});
+        let part='';
+        for (let i=0;i<file.size;i+=524288) {
+            const buf=await file.slice(i,i+524288).arrayBuffer();
+            task.throwIfAborted();
+            const lines=(part+decoder.decode(buf,{stream:true})).split('\n');
+            part=lines.pop();
+            if (part.length>8000000) throw Error('A line exceeds 8 million characters.');
+            for (const text of lines) consume(text);
+        }
+        part+=decoder.decode();
+        if (part) consume(part);
+        if (!cells.length) throw Error('Include labeled cells after the three header lines.');
+        return {assembly,synthetic,paths,cells,peaks};
+    }
+
+    function labelAxes(left,right,percent) {
+        const maps=[new Uint32Array(left.length+1),new Uint32Array(right.length+1)];
+        let i=0,j=0,n=0;
+        while (i<left.length&&j<right.length) {
+            const x=left[i],y=right[j];
+            if (x.chr!==y.chr) {if (x.chr<y.chr) i++;else j++;continue;}
+            const bp=Math.min(x.b,y.b)-Math.max(x.a,y.a);
+            // Each axis is disjoint. A reciprocal majority guarantees uniqueness.
+            if (100*bp>=percent*Math.max(x.b-x.a,y.b-y.a)) maps[0][x.id]=maps[1][y.id]=++n;
+            if (x.b<=y.b) i++;
+            if (x.b>=y.b) j++;
+        }
+        return {maps,n};
+    }
+
+    function labelAuc(cells,key,sign=1) {
+        const ordered=cells.slice().sort((a,b)=>a[key]-b[key]);
+        let area=0,neg=0;
+        for (let i=0;i<ordered.length;) {
+            let j=i,pos=0;
+            while (j<ordered.length&&ordered[j][key]===ordered[i][key]) pos+=Number(ordered[j++].target);
+            const other=j-i-pos;
+            area+=pos*(neg+other/2);
+            neg+=other;i=j;
+        }
+        const auc=area/(neg*(cells.length-neg));
+        return sign===1?auc:1-auc;
+    }
+
+    function labelMetrics(cells,sign) {
+        const bands=new Map();
+        for (const cell of cells) {
+            const k=Math.floor(Math.log2(cell.depth));
+            if (!bands.has(k)) bands.set(k,[]);
+            bands.get(k).push(cell);
+        }
+        let weight=0,count=0,used=0,total=0,control=0;
+        for (const group of bands.values()) {
+            const a=group.filter(x=>x.target).length,w=Math.min(a,group.length-a);
+            if (w<5) continue;
+            count++;weight+=w;used+=group.length;
+            total+=w*labelAuc(group,'score');
+            control+=w*labelAuc(group,'depth',sign);
+        }
+        return {auc:labelAuc(cells,'score'),depth_auc:labelAuc(cells,'depth',sign),depth_direction:sign,
+            bands:count,band_cells:used,weight,within_band_auc:weight?total/weight:null,
+            within_band_depth_auc:weight?control/weight:null};
+    }
+
+    async function labelComparison(libs,percent,task,report) {
+        if (libs[0].synthetic!==libs[1].synthetic) throw Error('Keep synthetic and local libraries separate.');
+        if (libs[0].assembly!==libs[1].assembly) throw Error('Choose libraries on the same assembly.');
+        if (![80,90].includes(percent)) throw Error('Choose 80% or 90% reciprocal overlap.');
+        const {maps,n}=labelAxes(libs[0].peaks,libs[1].peaks,percent);
+        if (!n) throw Error('No peaks meet this overlap threshold.');
+        const pause=async()=>{await new Promise(resolve=>setTimeout(resolve,0));task.throwIfAborted();};
+        const data=[[],[]],rows=[];
+        for (const [side,lib] of libs.entries()) {
+            const map=maps[side];
+            for (const [i,c] of lib.cells.entries()) {
+                if (i%500===0) await pause();
+                const indices=new Uint32Array(c.open.length);
+                let size=0;
+                for (const id of c.open) if (map[id]) indices[size++]=map[id];
+                if (size) data[side].push({...c,open:indices.subarray(0,size),scale:1/Math.sqrt(size)});
+            }
+        }
+        const paths=Array.from(new Set(libs.flatMap(lib=>[...lib.paths]))).sort();
+        for (const [i,path] of paths.entries()) {
+            const [group,sub]=path.split('\t');
+            const groups=data.map(cells=>{
+                const yes=[],no=[];
+                for (const c of cells) {
+                    if (sub&&(c.group!==group||!c.sub)) continue;
+                    ((sub?c.sub===sub:c.group===group)?yes:no).push(c);
+                }
+                return [yes,no];
+            });
+            report(i+1,paths.length);
+            for (const train of [0,1]) {
+                await pause();
+                const [a,b]=groups[train],[u,v]=groups[1-train];
+                const row={group,sub,train:train?'B':'A',test:train?'A':'B',train_target:a.length,train_other:b.length,
+                    test_target:u.length,test_other:v.length};
+                rows.push(row);
+                if (Math.min(a.length,b.length,u.length,v.length)<30) continue;
+                function centroid(cells) {
+                    const vector=new Float64Array(n+1);
+                    let total=0,squared=0;
+                    for (const c of cells) {
+                        total+=c.depth;
+                        for (const k of c.open) vector[k]+=c.scale;
+                    }
+                    for (const x of vector) squared+=x*x;
+                    return {vector,norm:Math.sqrt(squared),depth:total/cells.length};
+                }
+                const pos=centroid(a),neg=centroid(b),scores=[];
+                for (let k=1;k<=n;k++) pos.vector[k]=pos.vector[k]/pos.norm-neg.vector[k]/neg.norm;
+                for (const side of [u,v]) for (const c of side) {
+                    let score=0;
+                    for (const k of c.open) score+=pos.vector[k];
+                    scores.push({target:side===u,score:score*c.scale,depth:c.depth});
+                }
+                Object.assign(row,labelMetrics(scores,pos.depth>=neg.depth?1:-1));
+            }
+        }
+        return {rows,n,percent,assembly:libs[0].assembly,source:libs[0].synthetic?'synthetic':'local',
+            omitted:libs.map((lib,i)=>lib.cells.length-data[i].length)};
+    }
+
+    function labelTransfer(host) {
+        const card=node('article',null,'atac-card atac-cicero atac-motif-local');
+        const controls=()=>node('div',null,'atac-controls'),note=s=>node('p',s,'atac-note');
+        const button=s=>{const b=node('button',s);b.type='button';return b;};
+        const field=(s,el)=>{const l=node('label',s);l.append(el);return l;};
+        const choose=options=>{
+            const s=node('select');
+            for (const [v,t] of options) s.add(new Option(t,v));
+            return s;
+        };
+        const files=controls(),actions=controls(),help=node('details'),templates=controls();
+        files.classList.add('cicero-inputs');
+        const inputs=['A','B'].map((k,i)=>{
+            const input=node('input'),example=button('Example '+k+' TSV');
+            input.type='file';input.accept='.tsv,.txt';
+            files.append(field('Library '+k+' TSV',input));
+            example.onclick=()=>download('example-'+k,()=>labelExample(i));
+            templates.append(example);
+            input.onchange=reset;
+            return input;
+        });
+        const cutoff=choose([['80','80%'],['90','90%']]);
+        const run=button('Compare labels'),demo=button('Try synthetic example'),clear=button('Clear');
+        actions.append(field('Reciprocal peak overlap',cutoff),run,demo,clear);
+        help.append(node('summary','File format, examples and methods'),templates,
+            note('Use two distinct libraries from the same assembly. In each tab-separated file, start with assembly and GRCh38, GRCh37, GRCm38 or GRCm39. On line 2, write peaks followed by one interval per field. Use non-overlapping, 0-based intervals with exclusive ends, such as chr1:100-200. Include autosomes and X or Y.'),
+            note('Line 3 must contain cell, group, subtype, depth and open_peaks in that order. Give each labeled cell a unique ID, a group and an optional subtype. Omit unassigned cells. Depth is the original total peak insertion count. List accessible peak numbers in increasing order, comma-separated, starting at 1 in the order on line 2. Use matching label names in both files.'),
+            note('Per file, use up to 80 MiB, 20,000 cells, 200,000 peaks, 12 million open peak entries and 64 group or subtype labels. Keep synthetic markers in example files.'),
+            note('An interval must cover the selected fraction of its partner in both directions. Cells with no open peak on this shared axis are excluded. For each group, compare it with other groups. For each subtype, compare it with labeled siblings only. Each library needs 30 cells on each side.'),
+            note('The training library supplies two average profiles of normalized binary accessibility. Test cells are ranked by the difference in cosine similarity to those profiles. The depth baseline uses training group means to choose the direction. Within depth bands, scores are calculated separately for each doubling of test depth with at least five cells per side and weighted by the smaller group size.'));
+        const message=status(''),output=node('div'),summary=node('div',null,'cicero-counts');
+        const filters=controls(),list=node('div',null,'transfer-list'),tally=status('');
+        const direction=choose([['','Both directions'],['A','Train A → test B'],['B','Train B → test A']]);
+        const view=choose([['','All depths'],['bands','Within depth bands']]);
+        const query=node('input'),save=button('Export all TSV');
+        query.type='search';query.placeholder='Group or subtype';
+        filters.append(field('Direction',direction),field('Comparison',view),field('Find label',query),save);
+        output.append(summary,filters,note('AUROC measures how well the test cells separate. A score of 0.5 is chance and 1 is perfect separation. Compare the accessibility score with depth alone. Separation cannot confirm biological identity. The TSV includes all labels and both directions.'),tally,list);
+        card.append(node('h3','Do cell labels separate across libraries?'),
+            note('Train on one ATAC library and test on the other, then reverse direction. Files and calculations stay in this tab.'),
+            files,actions,help,message,output);
+        host.append(card);
+        let job,data;
+        function reset() {
+            job?.abort();job=null;data=null;output.hidden=true;
+            message.textContent='';summary.replaceChildren();list.replaceChildren();
+            query.value=view.value=direction.value='';
+            run.textContent='Compare labels';
+        }
+        function bar(text,value) {
+            const wrap=node('div',null,'transfer-score'),track=node('span'),fill=node('span');
+            fill.style.width=(value*100)+'%';track.setAttribute('aria-hidden','true');track.append(fill);
+            wrap.append(node('span',text),track,node('span',value.toFixed(3)));
+            return wrap;
+        }
+        function render() {
+            if (!data) return;
+            const q=query.value.trim().toLowerCase(),bands=view.value==='bands';
+            let visible=0;
+            list.replaceChildren();
+            for (const row of data.rows) {
+                const label=row.group+(row.sub?' / '+row.sub:'');
+                if ((direction.value&&row.train!==direction.value)||!label.toLowerCase().includes(q)) continue;
+                visible++;
+                const line=node('div',null,'transfer-row'),title=node('div'),scores=node('div');
+                title.append(node('span',label),note('Train '+row.train+' → test '+row.test+' · '+row.test_target+' target, '+row.test_other+' other'));
+                const value=bands?row.within_band_auc:row.auc;
+                if (row.auc==null) scores.append(note('Insufficient support. Training cells · '+row.train_target+' target, '+row.train_other+' other. Each side needs 30 cells in both libraries.'));
+                else if (value==null) scores.append(note('No depth band has five test cells on each side.'));
+                else {
+                    scores.append(bar('Accessibility',value),bar('Depth only',bands?row.within_band_depth_auc:row.depth_auc));
+                    if (bands) scores.append(note(row.band_cells+' test cells in '+row.bands+' qualifying depth bands'));
+                }
+                line.append(title,scores);list.append(line);
+            }
+            tally.textContent=visible?'Showing '+visible+' of '+data.rows.length+' comparisons.':'No matching labels.';
+        }
+        async function calculate(example) {
+            reset();
+            const active=job=new AbortController(),task=active.signal;
+            const finish=window.MultiSAIDLoading?.start('Comparing cell labels…',{signal:task});
+            run.textContent='Cancel comparison';
+            try {
+                const libs=[];
+                for (let i=0;i<2;i++) {
+                    message.textContent='Reading library '+(i?'B':'A')+'…';
+                    const file=example?new Blob([labelExample(i)]):inputs[i].files[0];
+                    libs.push(await readLabelLibrary(file,task));
+                }
+                task.throwIfAborted();
+                if (!example&&inputs[0].files[0].size===inputs[1].files[0].size) {
+                    const hash=async f=>new Uint8Array(await crypto.subtle.digest('SHA-256',await f.arrayBuffer()));
+                    const a=await hash(inputs[0].files[0]),b=await hash(inputs[1].files[0]);
+                    task.throwIfAborted();
+                    if (a.every((v,i)=>v===b[i])) throw Error('Choose two distinct libraries.');
+                }
+                const result=await labelComparison(libs,+cutoff.value,task,(i,n)=>{message.textContent='Comparing label '+i+' of '+n+'…';});
+                task.throwIfAborted();
+                data=result;data.example=example;
+                const scored=data.rows.filter(r=>r.auc!=null).length;
+                for (const [text,value] of [['Matched peaks',data.n.toLocaleString('en-US')],['Scored comparisons',scored+' / '+data.rows.length],
+                    ['Excluded cells · A',data.omitted[0]],['Excluded cells · B',data.omitted[1]]]) {
+                    const block=node('div',text);block.prepend(node('span',value));summary.append(block);
+                }
+                message.textContent=(data.source==='synthetic'?'Synthetic example':'Local files')+' · '+data.assembly+' · '+data.percent+'% overlap';
+                render();output.hidden=false;
+            } catch(e) {
+                if (!task.aborted) message.textContent=e.message;
+            } finally {
+                if (job===active) {job=null;run.textContent='Compare labels';}
+                finish?.();
+            }
+        }
+        async function download(name,content) {
+            const finish=window.MultiSAIDLoading?.start('Preparing TSV…');
+            const snapshot=data;
+            try {
+                await new Promise(resolve=>setTimeout(resolve,0));
+                if (snapshot!==data||signal.aborted) return;
+                const href=URL.createObjectURL(new Blob([content()],{type:'text/tab-separated-values'}));
+                const a=link('Download',href);a.download='atac-labels-'+name+'.tsv';a.click();
+                setTimeout(()=>URL.revokeObjectURL(href),30000);
+            } finally {finish?.();}
+        }
+        save.onclick=()=>download(data.source,()=>{
+            const keys=['group','sub','train','test','train_target','train_other','test_target','test_other',
+                'auc','depth_auc','depth_direction','bands','band_cells','weight','within_band_auc','within_band_depth_auc'];
+            const lines=[['source','assembly','overlap_percent','matched_peaks','excluded_a','excluded_b',...keys]];
+            for (const r of data.rows) lines.push([data.source,data.assembly,data.percent,data.n,...data.omitted,...keys.map(k=>r[k]??'NA')]);
+            return lines.map(line=>line.join('\t')).join('\n')+'\n';
+        });
+        query.oninput=direction.onchange=view.onchange=render;
+        demo.onclick=()=>calculate(true);
+        run.onclick=()=>{if (job) {reset();message.textContent='Comparison cancelled.';} else calculate(false);};
+        clear.onclick=()=>{reset();for (const input of inputs) input.value='';cutoff.value='80';message.textContent='Files and results cleared.';};
+        cutoff.onchange=()=>{if (data) calculate(data.example);else reset();};
+        signal.addEventListener('abort',reset,{once:true});
+        reset();
+    }
+
     function analysisPanels(content,visibleSections) {
         const panels={};
         for (const [key,title] of visibleSections) {
@@ -3016,6 +3352,7 @@ write_motif_input <- function(counts, matches, background, path) {
             section.setAttribute('aria-labelledby',heading.id);
             panels[key]=node('div');
             if (key==='motif-deviations') motifCalculator(panels[key]);
+            if (key==='label-transfer') labelTransfer(panels[key]);
             if (key==='footprints') footprintCalculator(panels[key]);
             if (key==='differential-footprints') differentialFootprints(panels[key]);
             section.append(heading,panels[key]);content.append(section);
@@ -3131,7 +3468,7 @@ write_motif_input <- function(counts, matches, background, path) {
         root.classList.add('atac-detail','atac-local');
         const hero=node('header',null,'mi-hero'), inner=node('div',null,'mi-inner'), intro=node('div');
         intro.append(node('div','ATAC-seq','mi-eyebrow'),node('h1','Local analysis'),
-            node('p','Fit or compare peak pairs, calculate motif deviations or score footprints. Try a synthetic example or open your own files. All calculations stay in this tab.','mi-subtitle'));
+            node('p','Fit or compare peak pairs, calculate motif deviations, score footprints or compare cell labels. Try a synthetic example or open your own files. All calculations stay in this tab.','mi-subtitle'));
         inner.append(intro);hero.append(inner);
         const nav=sectionNav(localSections), content=node('div',null,'mi-content');
         nav.setAttribute('aria-label','ATAC navigation');

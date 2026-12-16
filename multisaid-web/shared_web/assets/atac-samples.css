@@ -306,3 +306,19 @@
     .motif-groups .motif-group-row { grid-template-columns:minmax(0,1fr) auto; padding-inline:2px; }
     .motif-group-row > span:nth-child(n+3) { grid-column:1/-1; text-align:left; }
 }
+
+.atac-cicero .transfer-row {
+    display:grid; grid-template-columns:minmax(0,2fr) minmax(0,3fr); gap:6px 24px;
+    align-items:center; padding:12px 0; border-top:1px solid #dce5eb; font-weight:300;
+    color:#274c63; font-size:15px; font-variant-numeric:tabular-nums; overflow-wrap:anywhere;
+}
+.atac-cicero .transfer-row .atac-note { margin:3px 0 0; font-size:13px; }
+.transfer-score { display:grid; grid-template-columns:6.3em minmax(0,1fr) 3em; align-items:center; gap:8px; font-size:13px; line-height:1.7; }
+.transfer-score > span:nth-child(2) { position:relative; height:7px; background:#e6eef4; }
+.transfer-score > span:nth-child(2)::after { content:""; position:absolute; top:-2px; bottom:-2px; left:50%; border-left:1px solid #274c63; }
+.transfer-score span span { display:block; height:100%; background:#337ab7; }
+.transfer-score + .transfer-score span span { background:#8096a6; }
+.transfer-score > span:last-child { text-align:right; }
+@media (max-width:880px) {
+    .atac-cicero .transfer-row { grid-template-columns:minmax(0,1fr); }
+}

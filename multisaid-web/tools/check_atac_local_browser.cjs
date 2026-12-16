@@ -8,7 +8,8 @@ const cases=[
     ['coaccessibility','Export filtered TSV',7],
     ['motif-deviations','Export filtered TSV',36],
     ['footprints','Export scores TSV',540],
-    ['differential-footprints','Export comparison TSV',400]
+    ['differential-footprints','Export comparison TSV',400],
+    ['label-transfer','Export all TSV',10]
 ];
 async function check(browser) {
     const page=await browser.newPage({viewport:{width:1440,height:900},acceptDownloads:true});
@@ -33,6 +34,7 @@ async function check(browser) {
     const button=(panel,name)=>panel.getByRole('button',{name,exact:true});
     const overflow=()=>page.evaluate(()=>document.documentElement.scrollWidth>innerWidth+1);
     async function exportRows(panel,title,n) {
+        await page.waitForTimeout(300);
         const [download]=await Promise.all([page.waitForEvent('download'),button(panel,title).click()]);
         const rows=fs.readFileSync(await download.path(),'utf8').trim().split('\n');
         assert.equal(rows.length,n+1,title);
