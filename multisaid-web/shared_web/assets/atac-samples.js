@@ -22,18 +22,19 @@
         ['differential', 'Differential Regions', 'differential-bars'], ['genes', 'Gene Activity', 'regulatory-element'],
         ['enrichment', 'Functional Enrichment', 'pathway-enrichment']
     ];
-    const sectionGroups = downstream ? [
-        ['Data exploration', nativeSections.filter(([id])=>!downstreamSectionIds.has(id))],
-        ['Downstream analysis', nativeSections.filter(([id])=>downstreamSectionIds.has(id))],
-        ['Local analysis', [['cicero-fit','Cicero Fitting','regulatory-element'],
+    const localSections = [['cicero-fit','Cicero Fitting','regulatory-element'],
             ['coaccessibility','Cicero Comparison','regulatory-element'],
             ['motif-deviations','chromVAR Deviations','differential-bars'],
             ['footprints','Footprint Scores','accessibility-track'],
-            ['differential-footprints','Differential Footprints','differential-bars']]]
+            ['differential-footprints','Differential Footprints','differential-bars']];
+    const sectionGroups = downstream ? [
+        ['Data exploration', nativeSections.filter(([id])=>!downstreamSectionIds.has(id))],
+        ['Downstream analysis', nativeSections.filter(([id])=>downstreamSectionIds.has(id))],
+        ['Local analysis', localSections]
     ] : [['Analyses', nativeSections]];
     const sections = sectionGroups.flatMap(([,items])=>items);
     const api = '/api/inventory/atac/';
-    const sources = window.atacSources;
+    let sources;
     const number = new Intl.NumberFormat('en-US', {maximumSignificantDigits: 5});
     function node(tag, text, cls) {
         const result = document.createElement(tag);
@@ -56,10 +57,10 @@
         p.setAttribute('role','status');
         return p;
     }
-    function backUrl() {
+    function backUrl(from=url) {
         const dest = new URL(url.pathname, url);
         for (const key of ['species','study','platform','assembly','tissue','condition','umap','q','page','offset','sort','order']) {
-            if (url.searchParams.has(key)) dest.searchParams.set(key, url.searchParams.get(key));
+            if (from.searchParams.has(key)) dest.searchParams.set(key, from.searchParams.get(key));
         }
         return dest.pathname + dest.search;
     }
@@ -183,6 +184,11 @@
                 columns:{sample:'ATAC dataset',study:'Study',species:'Species',assembly:'Assembly',platform:'Assay',umap:'UMAP',condition:'Condition',tissue:'Tissue'},
                 facets, secondaryFacets:[], defaultSort:'sample', unit:'samples',
                 searchText:r=>[r.id,r.label,r.sample,r.study,r.assembly,r.condition,r.tissue].join(' ')});
+            if (shortcut) {
+                const focused=document.activeElement===shortcut;
+                listing.querySelector('.page-hero__inner').append(shortcut);
+                if (focused) shortcut.focus({preventScroll:true});
+            }
             if (!meta) root.append(status('Submitted specimen metadata could not be loaded.'));
             if (location.hash === '#catalog-search') {
                 document.querySelector('#inventory-find-dataset')?.click();
@@ -697,7 +703,7 @@ write_cicero_aggregates <- function(cds, penalty, assembly, path, window=500000L
             link('Compare two runs','#coaccessibility'));
         card.append(node('h3','Fit peak co-accessibility'),
             note('Estimate how accessibility at pairs of nearby peaks varies across groups of cells. The model uses a distance penalty. A score alone cannot establish physical contact or gene regulation.'),
-            note('Your file stays on this device. The displayed sample supplies no data to this analysis.'),
+            note('Your file stays on this device.'+(standalone?'':' The displayed sample supplies no data to this analysis.')),
             actions,help,progress,message,output);
         host.append(card);
         let task,result,visible=[],offset=0,source='';
@@ -894,7 +900,7 @@ write_cicero_aggregates <- function(cds, penalty, assembly, path, window=500000L
         output.hidden=true;
         output.append(filters,counts,grid,paging);
         card.append(node('h3','Compare two co-accessibility runs'),
-            note('Open your own Cicero results on this device. Files stay in this tab. This comparison is independent of the displayed sample.'),
+            note('Open your own Cicero results on this device. Files stay in this tab.'+(standalone?'':' This comparison is independent of the displayed sample.')),
             form,actions,help,message,output);
         host.append(card);
         let job, data, matching=[], offset=0;
@@ -1407,7 +1413,7 @@ write_motif_input <- function(counts, matches, background, path) {
             note('Deviation subtracts the average background deviation from the observed relative deviation. Z divides this difference by the background sample standard deviation. Expected counts below 1 or constant backgrounds leave Z unscored.'));
         card.append(node('h3','Calculate motif deviations'),
             note('Measure how accessible motif-bearing peaks are in each cell, relative to matched backgrounds. This measures accessibility and cannot establish transcription factor binding.'),
-            note('Your library stays on this device. No data from the displayed sample enter the calculation.'),
+            note('Your library stays on this device.'+(standalone?'':' No data from the displayed sample enter the calculation.')),
             source,help,progress,message,selection,rankProgress,rankStatus,ranking,results);
         host.append(card);
 
@@ -1648,7 +1654,7 @@ write_motif_input <- function(counts, matches, background, path) {
         plot.append(title,chart,limits,inspect);
         results.append(plot,details,actions);results.hidden=true;
         card.append(node('h3','Score a region'),note('Explore a Tn5 bias-corrected signal from your own ATAC library. A high score alone cannot identify a bound transcription factor.'),
-            note('Files stay on this device. The displayed sample is separate from this calculation.'),
+            note('Files stay on this device.'+(standalone?'':' The displayed sample is separate from this calculation.')),
             source,help,message,results);
         host.append(card);
         let task,data;
@@ -1938,7 +1944,7 @@ write_motif_input <- function(counts, matches, background, path) {
         actions.append(save,individual);
         output.append(direction,plot,readout,donorView,actions);output.hidden=true;
         card.append(node('h3','Compare two donor groups'),
-            note('Test differences in footprint scores at the same positions in two groups. Use independent donors with comparable ATAC processing. Files stay on this device. The displayed sample is separate from this analysis.'),
+            note('Test differences in footprint scores at the same positions in two groups. Use independent donors with comparable ATAC processing. Files stay on this device.'+(standalone?'':' The displayed sample is separate from this analysis.')),
             source,help,progress,message,output);
         host.append(card);
         let task,result;
@@ -2066,7 +2072,8 @@ write_motif_input <- function(counts, matches, background, path) {
 
     function analysisPanels(content,visibleSections) {
         const panels={};
-        for (const [key,title] of visibleSections.slice(1)) {
+        for (const [key,title] of visibleSections) {
+            if (key==='overview') continue;
             const section=node('section',null,'atac-panel');section.id=key;
             const heading=node('h2',title);heading.id=key+'-heading';
             section.setAttribute('aria-labelledby',heading.id);
@@ -2165,6 +2172,39 @@ write_motif_input <- function(counts, matches, background, path) {
     }
     const ids=url.searchParams.getAll('dataset'), archived=url.searchParams.getAll('archiveLibrary');
     const sampleRequest=ids.length+archived.length;
+    const standalone=downstream && !sampleRequest && (url.searchParams.get('analysis')==='local' ||
+        (!url.search && localSections.some(([id])=>url.hash==='#'+id)));
+    let shortcut;
+    function offerLocalTools() {
+        shortcut=link('Open local analysis',url.pathname,'atac-local-link');
+        const refresh=()=>{
+            const dest=new URL(backUrl(new URL(location.href)),url);
+            dest.searchParams.set('analysis','local');
+            shortcut.href=dest.href;
+        };
+        refresh();
+        // Filters and pagination update the catalog URL in place.
+        for (const event of ['focus','pointerdown','click','contextmenu']) shortcut.addEventListener(event,refresh);
+        root.before(shortcut);
+    }
+    function localAnalysis() {
+        document.title='Local ATAC-seq analysis | MultiSAID';
+        root.classList.add('atac-detail','atac-local');
+        const hero=node('header',null,'mi-hero'), inner=node('div',null,'mi-inner'), intro=node('div');
+        intro.append(node('div','ATAC-seq','mi-eyebrow'),node('h1','Local analysis'),
+            node('p','Fit or compare peak pairs, calculate motif deviations or score footprints. Try a synthetic example or open your own files. All calculations stay in this tab.','mi-subtitle'));
+        inner.append(intro);hero.append(inner);
+        const nav=sectionNav(localSections), content=node('div',null,'mi-content');
+        nav.setAttribute('aria-label','ATAC navigation');
+        nav.querySelector('nav').setAttribute('aria-label','Local analyses');
+        window.arrangeSampleSidebar(nav);
+        analysisPanels(content,localSections);
+        root.replaceChildren(hero,nav,content);
+        document.addEventListener('DOMContentLoaded',()=>{
+            document.querySelector('#inventory-find-dataset')?.addEventListener('click',()=>location.assign(backUrl()+'#catalog-search'));
+            trackNavigation(nav);
+        },{once:true});
+    }
     async function start() {
         if (!sampleRequest) return browse();
         if (sampleRequest===1) {
@@ -2192,5 +2232,13 @@ write_motif_input <- function(counts, matches, background, path) {
             msg.append(' ',retry,' ',link('Return to Sample Browser',backUrl()));root.replaceChildren(msg);
         }).finally(()=>{root.removeAttribute('aria-busy');});
     }
-    loadSelection();
+    // Local calculations have no dependency on the sample catalog or its scripts.
+    if (standalone) localAnalysis();
+    else {
+        if (downstream && !sampleRequest) offerLocalTools();
+        document.addEventListener('DOMContentLoaded',()=>{
+            sources=window.atacSources;
+            loadSelection();
+        },{once:true});
+    }
 })();

@@ -151,7 +151,8 @@
         });
         return true;
     }
-    if ((spatialChapter || (path.startsWith('/assays/') && location.search.includes('dataset='))) && !attachAnalysisMenu()) {
+    const samplePage = path.startsWith('/assays/') && location.search.includes('dataset=');
+    if ((spatialChapter || samplePage || document.querySelector('[data-atac-browser] .mi-index')) && !attachAnalysisMenu()) {
         const observer = new MutationObserver(() => {
             if (attachAnalysisMenu()) observer.disconnect();
         });
