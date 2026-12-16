@@ -1339,18 +1339,9 @@ write_cicero_aggregates <- function(cds, penalty, assembly, path, window=500000L
     }
 
 
-    // Summarize one motif at a time so memory use stays bounded by the cell count.
     async function rankMotifs(library, signal, update, score=motifScores) {
         const ranked=[];
-        let last=performance.now();
-        for (let i=0;i<library.motifs.length;i++) {
-            signal.throwIfAborted();
-            const yieldControl=async()=>{
-                await update(i);
-                signal.throwIfAborted();
-                last=performance.now();
-            };
-            const rows=await score(library,i,signal,yieldControl);
+        await eachMotif(library,signal,update,score,(rows,i)=>{
             let n=0,mean=0,m2=0;
             for (const {z} of rows) {
                 if (z===null) continue;
@@ -1360,9 +1351,7 @@ write_cicero_aggregates <- function(cds, penalty, assembly, path, window=500000L
             }
             ranked.push({index:i,name:library.motifs[i],hits:library.hits[i].length,
                 n,missing:rows.length-n,mean:n?mean:null,sd:n>1?Math.sqrt(m2/(n-1)):null});
-            if (performance.now()-last>25) await yieldControl();
-        }
-        signal.throwIfAborted();
+        });
         ranked.sort((a,b)=>(b.sd??-1)-(a.sd??-1)||a.index-b.index);
         let rank=null;
         for (let j=0;j<ranked.length;j++) {
@@ -1371,6 +1360,82 @@ write_cicero_aggregates <- function(cds, penalty, assembly, path, window=500000L
             item.rank=item.sd===null?null:rank;
         }
         return ranked;
+    }
+
+    // Keep only one motif's cell scores in memory for either summary.
+    async function eachMotif(library,signal,update,score,collect) {
+        let last=performance.now();
+        for (let i=0;i<library.motifs.length;i++) {
+            signal.throwIfAborted();
+            const yieldControl=async()=>{
+                await update(i);
+                signal.throwIfAborted();
+                last=performance.now();
+            };
+            const rows=await score(library,i,signal,yieldControl);
+            signal.throwIfAborted();
+            collect(rows,i);
+            if (performance.now()-last>25) await yieldControl();
+        }
+        signal.throwIfAborted();
+    }
+
+    function parseMotifGroups(text,cells) {
+        const lines=text.replace(/^\uFEFF/,'').replace(/\r\n/g,'\n').replace(/\n+$/,'').split('\n');
+        if (lines.shift()!=='cell\tgroup') throw Error('Use a TSV with the header cell and group.');
+        const positions=new Map(cells.map((id,i)=>[id,i])),seen=new Set(),sizes=new Map();
+        const labels=Array(cells.length).fill('');
+        for (const [i,line] of lines.entries()) {
+            const parts=line.split('\t'),[id,name]=parts;
+            if (parts.length!==2||!positions.has(id)||seen.has(id))
+                throw Error('Check the cell ID and two columns on line '+(i+2)+'. Each library cell can appear once.');
+            seen.add(id);
+            if (name==='') continue;
+            if (!/^[\p{L}\p{N}][\p{L}\p{N}\p{M} ._:+()/-]{0,99}$/u.test(name)||name!==name.trim())
+                throw Error('Check the group on line '+(i+2)+'. Start with a letter or digit and use up to 100 characters.');
+            labels[positions.get(id)]=name;
+            sizes.set(name,(sizes.get(name)||0)+1);
+        }
+        if (sizes.size<2) throw Error('Assign cells to at least two groups. Leave unassigned cells blank.');
+        return {labels,sizes,unassigned:labels.filter(s=>!s).length};
+    }
+
+    function groupMoments(rows,labels,a,b) {
+        const left={total:0,n:0,mean:0,m2:0},right={...left};
+        for (let i=0;i<rows.length;i++) {
+            const group=labels[i]===a?left:labels[i]===b?right:null;
+            if (!group) continue;
+            group.total++;
+            const z=rows[i].z;
+            if (z===null) continue;
+            const delta=z-group.mean;
+            group.mean+=delta/++group.n;
+            group.m2+=delta*(z-group.mean);
+        }
+        const stat=g=>({total:g.total,n:g.n,mean:g.n?g.mean:null,sd:g.n>1?Math.sqrt(g.m2/(g.n-1)):null});
+        return {first:stat(left),second:stat(right),delta:left.n&&right.n?right.mean-left.mean:null};
+    }
+
+    async function compareMotifGroups(library,groups,a,b,signal,update,score=motifScores) {
+        if (!a||!b||a===b||!groups.sizes.has(a)||!groups.sizes.has(b)||groups.labels.length!==library.cells.length)
+            throw Error('Choose two different cell groups in this library.');
+        const results=[];
+        await eachMotif(library,signal,update,score,(rows,index)=>{
+            results.push({name:library.motifs[index],index,hits:library.hits[index].length,
+                ...groupMoments(rows,groups.labels,a,b)});
+        });
+        const magnitude=r=>r.delta===null?-1:Math.abs(r.delta);
+        results.sort((x,y)=>magnitude(y)-magnitude(x)||x.index-y.index);
+        return {a,b,unassigned:groups.unassigned,draws:library.draws,cells:library.cells.length,results};
+    }
+
+    function motifGroupsTSV(data,source) {
+        const header=['source','motif','matching_peaks','background_draws','library_cells','unassigned_cells',
+            'group_a','cells_a','scored_a','mean_z_a','sd_z_a','group_b','cells_b','scored_b','mean_z_b','sd_z_b','mean_z_b_minus_a'];
+        const fields=g=>[g.total,g.n,g.mean,g.sd];
+        const rows=data.results.map(r=>[source,r.name,r.hits,data.draws,data.cells,data.unassigned,
+            data.a,...fields(r.first),data.b,...fields(r.second),r.delta].map(x=>x===null?'NA':x).join('\t'));
+        return [header.join('\t'),...rows].join('\n')+'\n';
     }
 
     function compareMotifRanks(reference,current) {
@@ -1684,6 +1749,151 @@ write_motif_input <- function(counts, matches, background, path) {
                 save('chromvar-variability-'+origin+'.tsv',text.join('\n')+'\n');
             } finally {finish?.();}
         };
+        const groupsButton=button('Compare cell groups'),groupsPanel=node('section',null,'motif-groups');
+        groupsButton.setAttribute('aria-expanded','false');
+        groupsPanel.setAttribute('aria-label','Cell group comparison');
+        groupsPanel.hidden=true;
+        selection.append(groupsButton);
+        const groupFile=node('input'),groupInput=controls(),groupExample=button('Try example groups');
+        const groupTemplate=button('Download cell list'),groupInfo=status(''),groupChoice=controls();
+        const first=node('select'),secondGroup=node('select'),runGroups=button('Compare all motifs');
+        const groupStatus=status(''),groupProgress=node('progress'),groupOutput=node('div');
+        const groupSearch=node('input'),groupExport=button('Export group TSV'),groupRows=node('div');
+        const groupFind=controls(),groupPages=controls(),groupPage=status('');
+        const prevGroup=button('Previous differences'),nextGroup=button('Next differences');
+        let groupTask,assignments,contrast,groupOffset=0;
+        groupProgress.setAttribute('aria-label','Group comparison progress');
+        groupFile.type='file';groupFile.accept='.txt,.tsv';
+        groupInput.append(field('Cell groups TSV',groupFile),groupTemplate,groupExample);
+        groupChoice.append(field('Group A',first),field('Group B',secondGroup),runGroups);
+        groupSearch.type='search';groupSearch.placeholder='Motif ID';
+        groupFind.append(field('Find group result',groupSearch),groupExport);
+        groupPages.append(prevGroup,nextGroup,groupPage);
+        groupOutput.append(note('Mean Z difference (B − A). Bars extend toward the group with higher mean Z. Counts show scored cells out of all assigned cells. Select a motif to inspect its cell scores below.'),
+            groupFind,groupRows,groupPages);
+        groupsPanel.append(node('h4','Cell group comparison'),
+            note('Use a tab-separated file with columns cell and group. Match cell IDs exactly. Omit unassigned cells or leave the group blank. All cells keep their original library background. These descriptive differences do not establish a group effect.'),
+            groupInput,groupInfo,groupChoice,groupProgress,groupStatus,groupOutput);
+        function clearContrast() {
+            groupTask?.abort();groupTask=null;contrast=null;groupOffset=0;
+            groupSearch.value=groupStatus.textContent='';
+            groupRows.replaceChildren();
+            groupProgress.hidden=groupOutput.hidden=true;
+            runGroups.textContent='Compare all motifs';
+        }
+        function resetGroups() {
+            clearContrast();
+            assignments=null;
+            first.replaceChildren();secondGroup.replaceChildren();
+            groupChoice.hidden=true;
+            groupInfo.textContent='';
+        }
+        groupsButton.onclick=()=>{
+            groupsPanel.hidden=!groupsPanel.hidden;
+            groupsButton.setAttribute('aria-expanded',String(!groupsPanel.hidden));
+            if (groupsPanel.hidden) {
+                if (groupTask) {resetGroups();groupFile.value='';}
+            } else {
+                groupExample.hidden=sourceKind!=='synthetic';
+                selection.after(groupsPanel);
+            }
+        };
+        const waitGroup=()=>new Promise(resolve=>setTimeout(resolve,0));
+        async function groupDownload(name,content) {
+            const snapshot=library,output=contrast;
+            const finish=window.MultiSAIDLoading?.start('Preparing group file…');
+            try {
+                await waitGroup();
+                if (snapshot===library&&output===contrast) save(name,content());
+            } finally {finish?.();}
+        }
+        groupTemplate.onclick=()=>groupDownload('chromvar-cells.tsv',
+            ()=>'cell\tgroup\n'+library.cells.map(id=>id+'\t').join('\n')+'\n');
+        groupExport.onclick=()=>groupDownload('chromvar-groups-'+sourceKind+'.tsv',()=>motifGroupsTSV(contrast,sourceKind));
+        async function loadGroups(file) {
+            resetGroups();
+            if (!file) return;
+            const job=groupTask=new AbortController(),active=job.signal;
+            const finish=window.MultiSAIDLoading?.start('Checking cell labels…',{signal:active});
+            try {
+                if (file.size>8*1024*1024) throw Error('Use a cell group TSV up to 8 MiB.');
+                const text=await file.text();
+                active.throwIfAborted();
+                assignments=parseMotifGroups(text,library.cells);
+                for (const select of [first,secondGroup]) {
+                    const options=document.createDocumentFragment();
+                    for (const [name,n] of assignments.sizes) options.append(new Option(name+' ('+n+')',name));
+                    select.append(options);
+                }
+                secondGroup.selectedIndex=1;
+                groupInfo.textContent=assignments.sizes.size+' groups · '+assignments.unassigned+' unassigned cells excluded';
+                groupChoice.hidden=false;
+            } catch (e) {
+                if (!active.aborted) groupInfo.textContent=e.message;
+            } finally {
+                if (groupTask===job) groupTask=null;
+                finish?.();
+            }
+        }
+        groupFile.onchange=()=>loadGroups(groupFile.files[0]);
+        groupExample.onclick=()=>{
+            groupFile.value='';
+            const text='cell\tgroup\n'+library.cells.map((id,i)=>id+'\t'+(i<18?'Early':'Late')).join('\n');
+            loadGroups(new Blob([text]));
+        };
+        first.onchange=secondGroup.onchange=clearContrast;
+        function drawGroups() {
+            const q=groupSearch.value.trim().toLowerCase();
+            const list=contrast.results.filter(r=>r.name.toLowerCase().includes(q));
+            const max=Math.abs(contrast.results[0].delta)||1;
+            const fmt=v=>v===null?'NA':v.toPrecision(4);
+            groupRows.replaceChildren();
+            for (const r of list.slice(groupOffset,groupOffset+8)) {
+                const row=button(''),track=node('span',null,'group-scale'),bar=node('span');
+                row.className='motif-group-row';
+                const width=50*Math.abs(r.delta||0)/max;
+                bar.style.width=width+'%';
+                bar.style.left=(r.delta<0?50-width:50)+'%';
+                track.append(bar);
+                const detail=(label,s)=>label+' '+fmt(s.mean)+' ('+s.n+'/'+s.total+')';
+                row.append(node('span',r.name),node('span',r.delta===null?'Unavailable':(r.delta>0?'+':'')+fmt(r.delta)),
+                    track,node('span',detail('A',r.first)+' · '+detail('B',r.second)));
+                row.onclick=()=>{motifs.selectedIndex=r.index;motifs.dispatchEvent(new Event('change'));};
+                groupRows.append(row);
+            }
+            prevGroup.disabled=!groupOffset;nextGroup.disabled=groupOffset+8>=list.length;
+            groupPage.textContent=list.length?(groupOffset+1)+'–'+Math.min(groupOffset+8,list.length)+' of '+list.length+' motifs':'No matching motifs.';
+        }
+        groupSearch.oninput=()=>{groupOffset=0;drawGroups();};
+        prevGroup.onclick=()=>{groupOffset-=8;drawGroups();};
+        nextGroup.onclick=()=>{groupOffset+=8;drawGroups();};
+        runGroups.onclick=async()=>{
+            if (groupTask) {clearContrast();groupStatus.textContent='Comparison cancelled.';return;}
+            clearContrast();
+            const job=groupTask=new AbortController(),active=job.signal;
+            const finish=window.MultiSAIDLoading?.start('Comparing cell groups…',{signal:active});
+            runGroups.textContent='Cancel comparison';
+            groupProgress.max=library.motifs.length;groupProgress.value=0;groupProgress.hidden=false;
+            try {
+                await waitGroup();
+                active.throwIfAborted();
+                const data=await compareMotifGroups(library,assignments,first.value,secondGroup.value,active,
+                    i=>{groupProgress.value=i;return waitGroup();});
+                active.throwIfAborted();
+                contrast=data;
+                groupStatus.textContent=data.results.filter(r=>r.delta!==null).length+' of '+data.results.length+
+                    ' motifs scored in both groups. '+(data.cells-data.results[0].first.total-data.results[0].second.total)+' cells outside this comparison.';
+                drawGroups();groupOutput.hidden=false;
+            } catch (e) {
+                if (!active.aborted) groupStatus.textContent=e.message;
+            } finally {
+                if (groupTask===job) {
+                    groupTask=null;groupProgress.hidden=true;
+                    runGroups.textContent='Compare all motifs';
+                }
+                finish?.();
+            }
+        };
         const summary=note(''),plot=node('figure',null,'motif-distribution'),filters=controls();
         const query=node('input');query.type='search';query.placeholder='Cell ID';query.maxLength=150;
         const view=node('select');
@@ -1707,6 +1917,9 @@ write_motif_input <- function(counts, matches, background, path) {
         let task, library, rows=[], visible=[], offset=0, origin='', resultName='';
         function reset() {
             libraryName=sourceKind='';
+            resetGroups();groupFile.value='';
+            groupsPanel.remove();groupsPanel.hidden=true;
+            groupsButton.setAttribute('aria-expanded','false');
             resetRanks();
             task?.abort();task=null;library=null;rows=[];visible=[];offset=0;origin='';resultName='';
             progress.hidden=selection.hidden=results.hidden=true;

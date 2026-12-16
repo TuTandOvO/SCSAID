@@ -261,3 +261,34 @@ From multisaid-web run `node --test tools/check_motif_ranking.cjs` and
 `node tools/check_motif_comparison.cjs`. The latter uses CHROME_PATH,
 Playwright and native R with chromVAR. Pass a staged site root as the first
 argument for local checks. Both synthetic examples are verified against R.
+
+## Compare two cell groups within one library
+
+Open [chromVAR Deviations](https://skin-multisaid.com/assays/accessibility/?analysis=local#motif-deviations).
+Choose **Try synthetic example**, **Compare cell groups**, **Try example groups**
+and **Compare all motifs**. The two artificial groups split the 36 example
+cells in file order. They have no biological interpretation.
+
+For your own library, calculate deviations first. Choose **Download cell list**.
+Keep the two tab-separated columns `cell` and `group`. Assign one label per
+cell using the original, case-sensitive ID. Omit cells without an assignment
+or leave the group column empty. Only blank or omitted assignments count
+as unassigned. A label such as "Unknown" becomes its own group. Save as
+UTF-8 TSV up to 8 MiB. Load the file, choose two groups and compare.
+
+The calculation keeps all cells in the original library expectation and
+uses the same matched backgrounds. It summarizes only the selected groups.
+The signed change is mean Z in B minus mean Z in A. The bars show this change
+on a common scale, ordered by absolute magnitude. Missing scores do not
+contribute to the mean. At least two scores are required for a sample SD.
+A missing group mean leaves the change unavailable. **Export group TSV**
+includes all motifs, cell counts, scored counts, means, SDs and differences.
+Click a motif to inspect individual scores across the full library.
+
+This is a descriptive within-library comparison. Cells from the same donor
+are not independent biological replicates. The tool cannot validate supplied
+labels or establish binding, significance or disease effects. Files remain
+on the device.
+
+Run `node tools/check_motif_groups.cjs` from multisaid-web with Playwright,
+CHROME_PATH, R and chromVAR. Pass a local build path to test staging.

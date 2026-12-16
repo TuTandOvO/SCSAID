@@ -69,3 +69,24 @@ test('incompatible provenance or background counts fail before joining',()=>{
     assert.throws(()=>compare(a,{...a,draws:40}),/background draws/);
     assert.equal(compare(a,pack([['x',1]])).filter(r=>r.delta!==null).length,0);
 });
+
+const groups=Function(code.slice(begin,end)+';return {parseMotifGroups,compareMotifGroups};')();
+test('exact group labels, empty assignments, ties and unscored cells',async()=>{
+    const cells=['A','B','C','D','E','F'];
+    const labels=groups.parseMotifGroups('cell\tgroup\nD\tsecond\nC\tsecond\nB\tfirst\nA\tfirst\nE\t\n',cells);
+    assert.equal(labels.unassigned,2);
+    const lib={cells,motifs:['constant','reverse','forward','incomplete'],hits:[[1],[2],[3],[4]]};
+    const z=[[0,0,0,0],[2,null,0,0],[0,0,1,3],[null,null,0,2]];
+    const calculate=async(_,i)=>[...z[i],100,-100].map(z=>({z}));
+    const result=await groups.compareMotifGroups(lib,labels,'first','second',new AbortController().signal,
+        async()=>{},calculate);
+    assert.deepEqual(result.results.map(r=>[r.name,r.delta,r.first.n,r.first.mean,r.first.sd]),[
+        ['reverse',-2,1,2,null],['forward',2,2,0,0],['constant',0,2,0,0],['incomplete',null,0,null,null]
+    ]);
+    assert.equal(result.results[1].second.sd,Math.SQRT2);
+});
+
+test('group parser rejects unknown, duplicated or unsafe labels and a single group',()=>{
+    for (const body of ['a\tA\nB\tB','A\tA\nA\tB','A\tA\nB\t=B','A\tA\nB\t','A\tA\nB\tB\tC'])
+        assert.throws(()=>groups.parseMotifGroups('cell\tgroup\n'+body,['A','B']));
+});
