@@ -125,3 +125,11 @@
     margin:0;
 }
 .chip-local-states .chip-state-inputs .chip-field { overflow-wrap:anywhere; }
+
+.chip-training { margin:16px 0; border-top:1px solid #dbe4ea; padding-top:12px; }
+.chip-training .chip-table-wrap { max-height:320px; overflow:auto; }
+.chip-training table { border-collapse:collapse; width:100%; font-variant-numeric:tabular-nums; }
+.chip-training :is(td,th) { padding:7px 10px; font-size:14px; font-weight:300; text-align:center; white-space:nowrap; }
+.chip-training th { background:#f4f7f8; color:#274c63; }
+.chip-training thead th { position:sticky; top:0; z-index:1; }
+.chip-training tbody th { position:sticky; left:0; }

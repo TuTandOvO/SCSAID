@@ -96,3 +96,71 @@ test('handle split records in a large stream and stop mid-read',async()=>{
     setTimeout(()=>ctl.abort(),0);
     await assert.rejects(pending,{name:'AbortError'});
 });
+
+const {fitStateModel,stateModelText}=Function(source+';return {fitStateModel,stateModelText};')();
+const tables=[[[0,0],[0,0],[2,1],[2,2]],[[1,1],[1,1],[0,0]]];
+const chromosome=(rows,i,sample='Demo',marks='A\tB')=>new Blob([
+    sample+'\tchr'+i+'\n'+marks+'\n'+rows.map(row=>row.join('\t')).join('\n')+'\n']);
+const files=tables.map((t,i)=>chromosome(t,i));
+const train=(input=files,n=2,limit=1)=>fitStateModel(input,n,limit,200,signal,async()=>{},()=>{});
+test('training matches exact path sums, separating chromosomes and omitting unmeasured bits',async()=>{
+    const close=(x,y)=>assert(Math.abs(x-y)<1e-10,x+' versus '+y);
+    const initial=[0,0],transition=[0,0,0,0],emission=Array(8).fill(0);
+    function likelihood(pi,trans,emit,collect) {
+        let log=0;
+        for(const obs of tables) {
+            const paths=Array.from({length:2**obs.length},(_,p)=>{
+                const states=obs.map((_,t)=>(p>>t)&1);
+                let prob=pi[states[0]];
+                states.forEach((s,t)=>{
+                    if(t) prob*=trans[2*states[t-1]+s];
+                    obs[t].forEach((bit,j)=>{if(bit!==2) prob*=emit[4*s+2*j+bit];});
+                });
+                return {states,prob};
+            });
+            const sum=paths.reduce((a,b)=>a+b.prob,0);
+            log+=Math.log(sum);
+            if(collect) for(const {states,prob} of paths) {
+                const w=prob/sum;
+                initial[states[0]]+=w;
+                states.forEach((s,t)=>{
+                    if(t) transition[2*states[t-1]+s]+=w;
+                    obs[t].forEach((bit,j)=>{if(bit!==2) emission[4*s+2*j+bit]+=w;});
+                });
+            }
+        }
+        return log;
+    }
+    const {model:m,trace}=await train();
+    close(trace[0],likelihood([.5,.5],[.9,.1,.1,.9],[.9,.1,.9,.1,.1,.9,.1,.9],true));
+    for(const [counts,values] of [[initial,m.initial],[transition,m.transitions],[emission,m.emissions]]) {
+        for(let i=0;i<counts.length;i+=2) {
+            const sum=counts[i]+counts[i+1]+2e-12;
+            for(const k of [i,i+1]) {
+                counts[k]=(counts[k]+1e-12)/sum;
+                close(values[k],counts[k]);
+            }
+        }
+    }
+    close(trace[1],likelihood(initial,transition,emission,false));
+    const a=await train(files,2,30),b=await train([...files].reverse(),2,30);
+    assert.deepEqual(a.trace,b.trace);
+    assert(a.trace.every((v,i)=>!i||v>=a.trace[i-1]-1e-10));
+    const parsed=readStateModel(stateModelText(a.model,a.trace));
+    for(const k of ['initial','transitions','emissions']) assert.deepEqual(parsed[k],a.model[k]);
+});
+test('training validates units and limits, rejects ambiguous inputs and can be cancelled',async()=>{
+    for(const [input,error] of [
+        [[],/chromosome tables/],[[...files,files[0]],/Duplicate/],
+        [[files[0],chromosome(tables[1],1,'Other')],/one sample/],
+        [[files[0],chromosome(tables[1],1,'Demo','B\tA')],/order/],
+        [[chromosome(tables[1],1,'Demo','A\tA')],/unique/],
+        [[chromosome([[1,2],[0,2]],0)],/unmeasured/],
+        [[chromosome([[1,1],[1,1]],0)],/distinct/],
+        [[chromosome([[1,1]],0)],/adjacent/],
+        [[chromosome([[1,1],[3,0]],0)],/0.*1.*2/]
+    ]) await assert.rejects(train(input),error);
+    for(const args of [[1,1],[13,1],[3,0],[2,101],[2.5,1]]) await assert.rejects(train(files,...args),/iterations/);
+    const ctl=new AbortController();
+    await assert.rejects(fitStateModel(files,2,5,200,ctl.signal,async()=>{},i=>{if(i===1)ctl.abort();}),{name:'AbortError'});
+});

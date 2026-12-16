@@ -174,6 +174,42 @@ Calculations run locally. This tool applies an existing model. Training,
 background controls and review of biological state labels are separate
 steps. No animal samples or private models are included in the demo.
 
+### Fit a model locally
+
+Open [Local analysis](https://skin-multisaid.com/assays/chromatin/?analysis=local#chromhmm),
+choose **Fit from binary tables**, then **Try synthetic example** for two
+chromosomes. For local files select one complete table per chromosome, with
+a common sample, assembly, bin size and ordered mark list. The assembly and
+bin size are user declarations. The files stay in the browser. Inspect the
+mark probabilities, switch chromosomes and export the fitted model, training
+trace and each chromosome's segmentation. Reuse the model with **Binary table**
+or **Peak files**.
+
+The browser fits an independent Bernoulli HMM with batch Baum–Welch.
+Each chromosome has a separate start. A missing bit (2) contributes no
+emission evidence. The initial state distribution is uniform, self-transition
+probability is 0.9 and other destinations share the remainder equally.
+States start from the most frequent patterns with observations, breaking
+ties in lexicographic order. For bits 0, 1 and 2 the initial presence
+probabilities are 0.1, 0.9 and 0.5. Updates add 1e-12 to each count
+before normalization and preserve rows without evidence. The fit stops at
+the requested limit or when log likelihood improves by less than 1e-7 per
+bin. State numbers apply only to that fit. Check sensitivity to state count.
+Initialization and results can differ from ChromHMM LearnModel. Native
+MakeSegmentation can read the exported model.
+
+Use 2–12 states, 1–24 marks, 1–100 iterations and up to 64 files or
+128 MiB combined. The limits are 2.5 million bins and 100,000 patterns
+per chromosome, 16 million bins and 150,000 patterns summed across
+chromosomes, and 6 billion for bins × states² × (iterations + 1).
+Each mark needs measurements and the number of observed patterns must
+reach the chosen state count.
+
+The training tests compare one update with exact path enumeration
+on two short chromosomes and compare both synthetic BED exports with
+native segmentation using the downloaded model. The synthetic example
+and local fitter do not publish study-specific state interpretations.
+
 ### Reproduce the checks
 
 Run from `multisaid-web` with Node 22+, Java and `playwright-core`.
@@ -183,6 +219,7 @@ final argument for the browser test.
 
 ```sh
 node --test tools/test_chromhmm.cjs
+node tools/check_state_training.cjs
 LOCAL_ANALYSIS=1 node tools/check_histone_chromhmm.cjs
 node tools/check_histone_chromhmm.cjs
 ```
