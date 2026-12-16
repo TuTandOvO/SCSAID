@@ -404,6 +404,17 @@
 .retention-meter span { display:block; height:100%; background:#337ab7; }
 
 .paired-local { overflow-wrap:anywhere; }
+.paired-local .paired-rerun { border-top:1px solid #ddd; margin-top:20px; padding-top:16px; }
+.paired-local .paired-rerun summary { cursor:pointer; color:#185978; line-height:1.5; }
+.paired-local .paired-rerun :is(summary,select,button) { scroll-margin-top:152px; }
+.paired-local .paired-rerun table { width:100%; max-width:640px; table-layout:fixed; border-collapse:collapse; font-size:14px; font-variant-numeric:tabular-nums; }
+.paired-local .paired-rerun :is(td,th) { padding:9px 12px; border-bottom:1px solid #ddd; font-weight:300; text-align:right; }
+.paired-local .paired-rerun th:first-child { text-align:left; }
+.paired-local .paired-rerun thead { background:#f5f5f5; }
+@media (max-width:480px) {
+    .paired-local .paired-rerun :is(td,th) { padding:8px 3px; font-size:13px; }
+}
+
 .paired-local .atac-controls label { min-width:0; max-width:100%; }
 .paired-local .atac-controls :is(input,select) { width:100%; max-width:min(100%,365px); min-width:0; }
 .paired-local .cicero-counts { grid-template-columns:repeat(auto-fit,minmax(min(100%,138px),1fr)); font-variant-numeric:tabular-nums; }

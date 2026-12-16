@@ -4521,7 +4521,10 @@ write_motif_input <- function(counts, matches, background, path) {
     }
 
     async function pairedAnalysis(text,task,pause,report) {
-        const {pairs,donors,blocks}=await pairedCounts(text,task,pause);
+        return fitPaired(await pairedCounts(text,task,pause),task,pause,report);
+    }
+
+    async function fitPaired({pairs,donors,blocks},task,pause,report) {
         const n=donors.length,order=await pairedPermutations(blocks,n,task,pause);
         const rows=[],excluded=[];
         const dot=(a,b)=>{
@@ -4560,6 +4563,58 @@ write_motif_input <- function(counts, matches, background, path) {
         let q=1;
         for (let i=rows.length-1;i>=0;i--) rows[i].fdr=q=Math.min(q,rows[i].p*rows.length/(i+1));
         return {rows,excluded,donors,blocks};
+    }
+
+    async function pairedRerun(full,id,task,pause,report) {
+        const omitted=full.donors.find(d=>d.id===id);
+        if (!omitted) throw Error('Choose a donor from the current analysis.');
+        const donors=full.donors.filter(d=>d!==omitted);
+        if (donors.length<8) throw Error('At least eight donors must remain after omission.');
+        if (full.blocks.get(omitted.condition).length<=2)
+            throw Error('At least two donors must remain in each condition.');
+        const blocks=new Map();
+        donors.forEach(({condition},i)=>{
+            if (!blocks.has(condition)) blocks.set(condition,[]);
+            blocks.get(condition).push(i);
+        });
+        // Recheck every input pair, independent of the active plot and result filters.
+        const original=[...full.rows,...full.excluded];
+        const pairs=original.map(({gene,region,values})=>({gene,region,values}));
+        const fit=await fitPaired({donors,blocks,pairs},task,pause,report);
+        task.throwIfAborted();
+        const key=r=>r.gene+'\t'+r.region;
+        const index=new Map([...fit.rows,...fit.excluded].map(r=>[key(r),r]));
+        const rows=original.map(before=>{
+            const after=index.get(key(before));
+            const delta=before.reason||after.reason?null:after.rho-before.rho;
+            const change=after.reason?(before.reason?'Excluded in both':'No longer eligible'):
+                before.reason?'Newly eligible':(before.fdr<.05)===(after.fdr<.05)?
+                    (after.fdr<.05?'Below in both':'Neither below'):after.fdr<.05?'Below only after':'Below only before';
+            const crossed=delta!==null&&(before.fdr<.05)!==(after.fdr<.05);
+            return {before,after,delta,change,crossed};
+        });
+        rows.sort((a,b)=>Number(b.crossed)-Number(a.crossed)||
+            (b.delta===null?-1:Math.abs(b.delta))-(a.delta===null?-1:Math.abs(a.delta)));
+        return {rows,omitted,fullSize:full.rows.length,keptSize:fit.rows.length,donors:donors.length};
+    }
+
+    function comparisonNumber(value,threshold=false) {
+        if (value==null) return 'NA';
+        const rounded=Number(value.toPrecision(5));
+        if (threshold&&rounded===.05&&value!==.05) return value<.05?'<0.05':'>0.05';
+        return String(rounded);
+    }
+
+    function pairedComparisonTSV(result,source,rows) {
+        const lines=[['source','gene','region','omitted_donor','condition','donors_full','donors_remaining',
+            'tested_full','tested_remaining','rho_full','rho_remaining','delta_rho','p_full','p_remaining',
+            'fdr_full','fdr_remaining','fdr_0.05','excluded_full','excluded_remaining','permutations','seed']];
+        for (const {before:a,after:b,delta,change} of rows) {
+            lines.push([source,a.gene,a.region,result.omitted.id,result.omitted.condition,result.donors+1,
+                result.donors,result.fullSize,result.keptSize,a.rho,b.rho,delta,a.p,b.p,a.fdr,b.fdr,change,
+                a.reason,b.reason,9999,20261203]);
+        }
+        return lines.map(row=>row.map(x=>x??'NA').join('\t')).join('\n')+'\n';
     }
 
     async function pairedFile(file,task) {
@@ -4624,7 +4679,95 @@ write_motif_input <- function(counts, matches, background, path) {
         detail.append(stats,plot);
         const save=button('Export results TSV'),sensitivity=button('Export donor omissions TSV'),excluded=button('Export exclusions TSV');
         actions.append(save,sensitivity,excluded);
-        out.append(filters,count,detail,actions);
+        const comparison=node('details',null,'paired-rerun'),setup=controls(),omit=node('select');
+        const repeat=button('Rerun without donor'),change=node('select'),comparePair=node('select');
+        const notice=status(''),resultBox=node('div'),resultControls=controls(),values=node('div');
+        const exportDiff=button('Export comparison TSV'),indicator=status('');
+        for (const [id,text] of [['all','All input pairs'],['cross','Crossed FDR 0.05'],['lost','No longer eligible'],
+            ['flip','Opposite signs'],['both','Below 0.05 in both']]) change.add(new Option(text,id));
+        setup.append(label('Donor to omit',omit),repeat);
+        resultControls.append(label('Comparison filter',change),label('Compare pair',comparePair),exportDiff);
+        resultBox.append(resultControls,indicator,values);
+        resultBox.hidden=true;
+        comparison.append(node('summary','Repeat the test without one donor'),
+            note('Rerun all input pairs with one donor removed. Each run checks eligibility, shuffles within conditions 9,999 times and adjusts FDR across its own eligible pairs. Use changes to assess sensitivity. FDR does not account for trying multiple omissions.'),
+            setup,notice,resultBox);
+        let rerun,comparisonData,visible=[];
+        function clearComparison() {
+            rerun?.abort();rerun=null;comparisonData=null;visible=[];
+            repeat.textContent='Rerun without donor';
+            resultBox.hidden=true;notice.textContent=indicator.textContent='';
+            values.replaceChildren();comparePair.replaceChildren();
+        }
+        function showChange() {
+            values.replaceChildren();
+            if (!visible.length) return;
+            const {before:a,after:b,change:outcome,delta}=visible[+comparePair.value];
+            const table=node('table'),header=table.createTHead().insertRow(),body=table.createTBody();
+            table.setAttribute('aria-label','Association before and after omission');
+            for (const name of ['Measure','Full','Without '+comparisonData.omitted.id]) {
+                const cell=node('th',name);cell.scope='col';header.append(cell);
+            }
+            for (const [name,x,y] of [['Donors',comparisonData.donors+1,comparisonData.donors],
+                ['Pairs tested',comparisonData.fullSize,comparisonData.keptSize],['Adjusted rank ρ',a.rho,b.rho],
+                ['P value',a.p,b.p],['BH FDR',a.fdr,b.fdr]]) {
+                const row=body.insertRow(),th=node('th',name);th.scope='row';row.append(th);
+                for (const v of [x,y]) {
+                    const td=row.insertCell();
+                    td.textContent=comparisonNumber(v,name==='BH FDR');
+                    if (v!=null) td.title=String(v);
+                }
+            }
+            values.append(table,note('FDR < 0.05 · '+outcome+' · Change in ρ '+comparisonNumber(delta)));
+            if (a.reason) values.append(note('Full analysis excluded this pair. '+a.reason+'.'));
+            if (b.reason) values.append(note('Rerun excluded this pair. '+b.reason+'.'));
+        }
+        function compareFilter() {
+            const mode=change.value;
+            visible=comparisonData.rows.filter(r=>mode==='all'||(mode==='cross'&&r.crossed)||
+                (mode==='lost'&&!r.before.reason&&r.after.reason)||
+                (mode==='flip'&&r.delta!==null&&r.before.rho*r.after.rho<0)||
+                (mode==='both'&&r.before.fdr<.05&&r.after.fdr<.05));
+            comparePair.replaceChildren(...visible.map(({before:r},i)=>new Option(r.gene+' · '+r.region,String(i))));
+            comparePair.disabled=exportDiff.disabled=!visible.length;
+            indicator.textContent=visible.length+' of '+comparisonData.rows.length+' input pairs · The comparison export follows this filter.';
+            showChange();
+        }
+        omit.onchange=clearComparison;change.onchange=compareFilter;comparePair.onchange=showChange;
+        repeat.onclick=async()=>{
+            if (rerun) {clearComparison();notice.textContent='Rerun cancelled.';return;}
+            clearComparison();
+            const active=(rerun=new AbortController()).signal;
+            const finish=window.MultiSAIDLoading?.start('Repeating the paired analysis…',{signal:active});
+            repeat.textContent='Cancel rerun';
+            notice.textContent='Preparing permutations…';
+            try {
+                const result=await pairedRerun(data,omit.value,active,pause,(i,n)=>{
+                    notice.textContent='Testing pair '+(i+1)+' of '+n+'…';
+                });
+                active.throwIfAborted();
+                comparisonData=result;
+                const n=result.rows.filter(r=>r.crossed).length;
+                notice.textContent='Without '+result.omitted.id+' · '+result.donors+' donors · '+result.keptSize+
+                    ' pairs tested · '+n+' crossed FDR 0.05 among pairs eligible in both runs.';
+                change.value='all';resultBox.hidden=false;compareFilter();
+            } catch (error) {
+                if (!active.aborted) {clearComparison();notice.textContent=error.message;}
+            } finally {
+                if (!active.aborted) {rerun=null;repeat.textContent='Rerun without donor';}
+                finish?.();
+            }
+        };
+        exportDiff.onclick=async()=>{
+            const active=job.signal,result=comparisonData,list=visible,source=data.source;
+            const finish=window.MultiSAIDLoading?.start('Preparing comparison…',{signal:active});
+            try {
+                await pause();
+                if (!active.aborted&&comparisonData===result&&visible===list)
+                    download('rna-atac-'+source+'-comparison.tsv',[pairedComparisonTSV(result,source,list)]);
+            } finally {finish?.();}
+        };
+        out.append(filters,count,detail,actions,comparison);
         card.append(node('h3','Link accessibility with gene expression'),
             note('Test gene–region associations across donors using paired RNA and ATAC counts. Files stay on your device. The published pilot downloads public counts only when requested.'),
             inputs,help,progress,message,out);
@@ -4635,6 +4778,7 @@ write_motif_input <- function(counts, matches, background, path) {
         const selected=()=>shown[+pair.value];
         const color=i=>['#316b99','#b55a2b','#258071','#785a96'][i]||'hsl('+((i*137.5)%360)+' 48% 36%)';
         function reset() {
+            clearComparison();comparison.open=false;omit.replaceChildren();
             job?.abort();job=data=null;shown=[];positions=[];
             message.textContent=count.textContent=info.textContent='';
             progress.hidden=out.hidden=true;run.textContent='Test pairs';
@@ -4735,7 +4879,10 @@ write_motif_input <- function(counts, matches, background, path) {
                     rows.filter(r=>r.fdr<.05).length+' at FDR < 0.05';
                 gene.add(new Option('All genes',''));
                 for (const g of [...new Set(rows.map(r=>r.gene))].sort()) gene.add(new Option(g,g));
-                donors.forEach((d,i)=>donor.add(new Option(d.id+' · '+d.condition,String(i))));
+                donors.forEach((d,i)=>{
+                    donor.add(new Option(d.id+' · '+d.condition,String(i)));
+                    omit.add(new Option(d.id+' · '+d.condition,d.id));
+                });
                 [...blocks].forEach(([name,ids],i)=>{
                     const item=node('span',name+' (n = '+ids.length+')');
                     item.style.setProperty('--group',color(i));key.append(item);

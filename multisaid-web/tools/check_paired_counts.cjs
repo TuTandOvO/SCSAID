@@ -83,6 +83,68 @@ async function check(browser) {
         assert(await panel.locator('canvas').evaluate(e=>e.width===e.clientWidth*2&&e.width>300));
         if(out)await page.screenshot({path:path.join(out,(stage?'stage':'live')+width+'.png')});
     }
+    if (process.env.PAIRED_RERUN) {
+        const expected=JSON.parse(fs.readFileSync(process.env.PAIRED_RERUN,'utf8'));
+        const box=panel.locator('.paired-rerun'),action=btn('Rerun without donor');
+        const omit=field('Donor to omit'),mode=field('Comparison filter');
+        await box.locator('summary').press('Enter');
+        assert(await action.evaluate(e=>{
+            e.focus();e.click();
+            const spinner=document.querySelector('.multisaid-loading'),r=spinner.getBoundingClientRect();
+            const ok=e.textContent==='Cancel rerun'&&e===document.activeElement&&getComputedStyle(spinner).pointerEvents==='none'&&
+                Math.abs(r.x+r.width/2-innerWidth/2)<2&&Math.abs(r.y+r.height/2-innerHeight/2)<2;
+            e.click();return ok;
+        }));
+        await idle();assert.match(await box.innerText(),/Rerun cancelled/);
+        let tests=0;
+        for (const [id,answers] of Object.entries(expected)) {
+            await omit.selectOption(id);
+            await action.focus();await action.press('Enter');await idle();
+            assert(await action.evaluate(e=>e===document.activeElement));
+            assert((await box.innerText()).includes('Without '+id+' · 13 donors'));
+            const seen=new Set();
+            const all=await download('Export comparison TSV');
+            assert.equal(all.length,357);
+            for(const [src,g,r,d,cond,n,k,before,after,r0,r1,delta,p0,p1,f0,f1,change,x,y,b,seed] of all) {
+                const key=g+'/'+r,initial=ref.get(key),v=answers[key];
+                assert(!seen.has(key)&&v&&initial);seen.add(key);
+                assert.deepEqual([src,d,n,k,before,after,x,y,b,seed],['pilot',id,'14','13','357','357','NA','NA','9999','20261203']);
+                assert.equal(cond,id.startsWith('HC')?'HC':'SSc');
+                close(r0,initial.rho);close(r1,v[0]);close(delta,v[0]-initial.rho);
+                close(p0,initial.p);close(p1,v[1]);close(f0,initial.fdr);close(f1,v[2]);
+                assert.equal(change,initial.fdr<.05?(v[2]<.05?'Below in both':'Below only before'):
+                    (v[2]<.05?'Below only after':'Neither below'));
+                tests++;
+            }
+            if (id==='HC3') {
+                const crossed=all.filter(r=>(+r[14]<.05)!==(+r[15]<.05));
+                assert(crossed.length);
+                await mode.selectOption('cross');
+                assert.deepEqual(await download('Export comparison TSV'),crossed);
+                await field('Compare pair').selectOption(String(crossed.length-1));
+                assert.equal(await box.locator('tbody tr').count(),5);
+                await mode.selectOption('lost');
+                assert(await btn('Export comparison TSV').isDisabled());
+                assert.equal(await box.locator('table').count(),0);
+                await mode.selectOption('all');
+                for (const width of [1440,390,320]) {
+                    await page.setViewportSize({width,height:960});
+                    await box.evaluate(e=>e.scrollIntoView({block:'center',behavior:'instant'}));
+                    await page.waitForTimeout(280);
+                    assert(await box.evaluate(e=>e.scrollWidth<=e.clientWidth+1&&document.documentElement.scrollWidth<=innerWidth&&
+                        [...e.querySelectorAll('th,td')].every(c=>+getComputedStyle(c).fontWeight<=300)));
+                    if(out)await page.screenshot({path:path.join(out,(stage?'stage':'live')+'rerun'+width+'.png')});
+                }
+            }
+        }
+        assert.equal(tests,4998);assert.equal(await field('Gene').inputValue(),'KRT14');
+        assert.equal(await field('Filter pairs').inputValue(),'fdr');
+        assert.equal((await download('Export results TSV')).length,1);
+        await action.evaluate(e=>e.click());await omit.selectOption('HC2');await idle();
+        assert(await btn('Export comparison TSV').isHidden());
+        assert.deepEqual(calls,[]);
+        console.log('PASS 4998 full reruns, adjusted P values, filters, exports, cancellation and unchanged main results');
+    }
     await input.setInputFiles(file);await test.click();await idle();
     verify(await download('Export results TSV'),'local');
     await panel.getByText('Input format and statistical test',{exact:true}).click();
@@ -99,6 +161,23 @@ async function check(browser) {
     const constant=lines.map((s,i)=>i?s.split('\t').map((v,j)=>j===6?'0':v).join('\t'):s);
     await upload(constant);assert.match(await msg.innerText(),/0 tested .*12 excluded/);
     assert.equal((await download('Export exclusions TSV')).length,12);
+    const box=panel.locator('.paired-rerun'),repeat=btn('Rerun without donor');
+    const compact=[lines[0]];
+    for(let i=1;i<=10;i++)for(const [region,cuts] of [['Keep',i],['Rare',i<=8?i:0],['Ties',i===1?2:1]])
+        compact.push(['G',region,'D'+i,'A',50,i,cuts,1000,1000].join('\t'));
+    await upload(compact);
+    await box.locator('summary').press('Enter');await repeat.click();await idle();
+    await field('Comparison filter').selectOption('lost');
+    assert.match(await box.innerText(),/2 of 3 input pairs/);
+    const dropped=await download('Export comparison TSV');
+    assert.equal(dropped.length,2);
+    assert(dropped.every(r=>r[7]==='3'&&r[8]==='1'&&r[10]==='NA'&&r[16]==='No longer eligible'));
+    await upload(compact.slice(0,25));
+    await box.locator('summary').press('Enter');await repeat.click();await idle();
+    assert.match(await box.innerText(),/eight donors must remain/);
+    assert(await btn('Export comparison TSV').isHidden());
+    assert.equal((await download('Export results TSV')).length,3);
+    console.log('PASS changed eligibility, filtered exclusions, invalid donor omission and preserved original results');
     await input.setInputFiles(file);
     assert(await test.evaluate(e=>{
         e.focus();e.click();

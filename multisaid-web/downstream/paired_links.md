@@ -293,6 +293,16 @@ Limits are 8–64 donors, at least two per condition, 2,000 candidate pairs,
 three-gene pilot is loaded by this tool. The eight-gene panel has its own
 multiple-testing adjustment.
 
+After a run, expand **Repeat the test without one donor**. Select the
+donor and choose **Rerun without donor**. The comparison always starts
+from the full input. At least eight donors and two per condition must
+remain. The rerun recalculates eligibility, within-condition permutations
+and BH adjustment before applying any comparison filter. A pair crosses
+0.05 only if it was eligible both times and changed sides of the strict
+FDR cutoff. Exclusions appear separately. The comparison TSV follows
+its own filter and retains full precision. These checks assess sensitivity.
+The adjustment does not account for selecting among multiple reruns.
+
 For a regression check use the unmodified public donor-values.tsv.gz and
 associations.tsv.gz in PAIRED_DATA, Python with NumPy and SciPy, Node with
 playwright-core and an isolated browser executable in CHROME_PATH. Run
@@ -302,6 +312,8 @@ offline rendering and rejection of a modified public table.
 ```sh
 export PAIRED_EXPECTED="$(mktemp)"
 python3 tools/paired_reference.py "$PAIRED_DATA" > "$PAIRED_EXPECTED"
+export PAIRED_RERUN="$(mktemp)"
+python3 tools/paired_rerun_reference.py "$PAIRED_DATA" > "$PAIRED_RERUN"
 node --test tools/test_paired_counts.cjs
 node tools/check_paired_counts.cjs
 node tools/check_atac_local_browser.cjs

@@ -2,9 +2,9 @@
 const test=require('node:test'),assert=require('node:assert/strict');
 const fs=require('node:fs'),path=require('node:path');
 const js=fs.readFileSync(path.join(__dirname,'../shared_web/assets/atac-samples.js'),'utf8');
-const {pairedCounts,pairedExample,pairedAnalysis,pairedPermutations}=Function(
+const {pairedCounts,pairedExample,pairedAnalysis,pairedPermutations,pairedRerun,pairedComparisonTSV,comparisonNumber}=Function(
     js.slice(js.indexOf('    const pairedHeader='),js.indexOf('    async function pairedFile('))+
-    'return {pairedCounts,pairedExample,pairedAnalysis,pairedPermutations};')();
+    'return {pairedCounts,pairedExample,pairedAnalysis,pairedPermutations,pairedRerun,pairedComparisonTSV,comparisonNumber};')();
 const signal=new AbortController().signal,pause=async()=>{};
 const demo=pairedExample(),lines=demo.trimEnd().split('\n');
 const fit=text=>pairedAnalysis(text,signal,pause,()=>{});
@@ -41,4 +41,54 @@ test('zero values, constant ranks, undefined omissions and cancellation',async()
     assert.equal(result.rows[0].fdr,result.rows[0].p);
     const ctl=new AbortController();
     await assert.rejects(pairedAnalysis(demo,ctl.signal,async()=>ctl.abort(),()=>{}),{name:'AbortError'});
+});
+
+test('refit agrees with removing the donor from the input without mutating full statistics',async()=>{
+    const full=await fit(demo),snapshot=structuredClone(full);
+    const subset=await fit(lines.filter(s=>s.split('\t')[2]!=='D2').join('\n'));
+    const result=await pairedRerun(full,'D2',signal,pause,()=>{});
+    assert.deepEqual(full,snapshot);
+    assert.equal(result.donors,13);
+    assert.equal(result.rows.length,12);
+    for (const r of result.rows) {
+        const fresh=subset.rows.find(s=>s.gene===r.after.gene&&s.region===r.after.region);
+        for (const k of ['rho','p','fdr','min','max','stable']) assert.equal(r.after[k],fresh[k]);
+        assert.equal(r.before.loo[1],fresh.rho);
+        assert.equal(r.delta,fresh.rho-r.before.rho);
+        assert.equal(r.crossed,(r.before.fdr<.05)!==(r.after.fdr<.05));
+    }
+    const controller=new AbortController();
+    await assert.rejects(pairedRerun(full,'D2',controller.signal,async()=>controller.abort(),()=>{}),{name:'AbortError'});
+    await assert.rejects(pairedRerun(full,'bad',signal,pause,()=>{}),/Choose a donor/);
+});
+test('recheck eligibility, preserve exclusions and use the new family size',async()=>{
+    const table=[lines[0]];
+    for(let i=1;i<=10;i++) for(const [name,cuts] of [['keep',i],['rare',i<=8?i:0],
+        ['constant',i===1?2:1],['none',0]]) table.push(['G',name,'D'+i,'A',50,i,cuts,1000,1000].join('\t'));
+    const result=await pairedRerun(await fit(table.join('\n')),'D1',signal,pause,()=>{});
+    const row=id=>result.rows.find(r=>r.before.region===id);
+    assert.equal(result.fullSize,3);assert.equal(result.keptSize,1);
+    assert.equal(row('keep').after.p,row('keep').after.fdr);
+    assert.match(row('rare').after.reason,/eight positive/);
+    assert.match(row('constant').after.reason,/Constant/);
+    assert.equal(row('none').change,'Excluded in both');
+    const tsv=pairedComparisonTSV(result,'local',[row('rare')]).trim().split('\n');
+    assert.equal(tsv.length,2);
+    assert.deepEqual(tsv[1].split('\t').slice(7,9),['3','1']);
+    assert.equal(tsv[1].split('\t')[10],'NA');
+    assert.equal(tsv[1].split('\t')[16],'No longer eligible');
+    assert.equal(row('rare').crossed,false);
+});
+test('reruns guard total sample and per-condition sizes',async()=>{
+    const small=await fit(lines.slice(0,9).join('\n'));
+    await assert.rejects(pairedRerun(small,'D3',signal,pause,()=>{}),/eight donors/);
+    const split=await fit(lines.slice(0,12).join('\n'));
+    await assert.rejects(pairedRerun(split,'D11',signal,pause,()=>{}),/two donors/);
+});
+test('rounding near the cutoff preserves the direction of the comparison',()=>{
+    assert.equal(comparisonNumber(.049999999,true),'<0.05');
+    assert.equal(comparisonNumber(.05,true),'0.05');
+    assert.equal(comparisonNumber(.050000001,true),'>0.05');
+    assert.equal(comparisonNumber(undefined,true),'NA');
+    assert.equal(comparisonNumber(0,true),'0');
 });
