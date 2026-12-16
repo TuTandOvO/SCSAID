@@ -161,11 +161,91 @@ async function check(browser) {
         assert.match(await message.innerText(),re);
         await put(i,i===1?bins:model);
     }
-    await page.evaluate(()=>{
+    const delayReads=()=>page.evaluate(()=>{
         const read=Blob.prototype.arrayBuffer;
         Blob.prototype.arrayBuffer=async function(){await new Promise(r=>setTimeout(r,750));return read.call(this);};
     });
-    await run.focus();await run.press('Enter');await loading.waitFor();
+    if (local) {
+        await page.waitForTimeout(1200);
+        const userField=name=>panel.getByLabel(name,{exact:true});
+        const file=(name,buffer)=>({name,mimeType:'application/octet-stream',buffer:Buffer.from(buffer)});
+        const putFile=(label,filename,content)=>userField(label).setInputFiles(file(filename,content));
+        const gzip=require('node:zlib').gzipSync;
+        await panel.locator('summary').click();
+        const a=await download('Download MarkA BED'),b=await download('Download MarkB BED');
+        await panel.locator('summary').click();
+        await userField('Binary table').focus();
+        await page.keyboard.press('ArrowRight');
+        assert(await userField('Peak files').isChecked());
+        assert(!await userField('Binary file').isVisible());
+        await putFile('Model file','bad.txt','bad model');
+        await panel.getByText(/Use a ChromHMM model/).waitFor({timeout:4000});
+        await putFile('Model file','example.txt',model);
+        await userField('MarkA').waitFor({timeout:4000});
+        await panel.getByLabel('Assembly').selectOption('Synthetic');
+        await widthBox.fill('200');
+        await userField('Sample').fill('Demo');
+        await userField('Chromosome').fill('chrExample');
+        const size=userField('Chromosome length (bp)');
+        await size.fill('48003');
+        await putFile('MarkA','private_A.bed',a);
+        await click('Segment chromosome');
+        assert.match(await message.innerText(),/each model mark/);
+        await putFile('MarkB','private_B.bed','chr1\t0\t1');
+        await click('Segment chromosome');
+        assert.match(await message.innerText(),/no peaks/);
+        const confirm=panel.getByLabel(/Treat marks/);
+        await confirm.check();
+        await click('Segment chromosome');
+        assert.match(await panel.innerText(),/MarkB in 0 bins/);
+        await putFile('MarkB','private_B.bed.gz',gzip(b));
+        assert(!await confirm.isChecked());
+        assert.equal(await rows.count(),0);
+        const expected=['Demo\tchrExample','MarkA\tMarkB'];
+        for (let i=0;i<48000;i+=200) {
+            const bits=[a,b].map(s=>Number(s.trimEnd().split('\n').some(row=>{
+                const [,start,end]=row.split('\t');
+                return +start<i+200 && +end>i;
+            })));
+            expected.push(bits.join('\t'));
+        }
+        const binary=expected.join('\n')+'\n',expectedBed=reference(model,binary).bed;
+        for (const width of [1440,390,320]) {
+            await page.setViewportSize({width,height:900});
+            await run.focus();
+            await run.press('Enter');
+            await rows.first().waitFor({timeout:6000});
+            await wait();
+            assert(await run.evaluate(e=>e===document.activeElement));
+            assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth),width);
+            assert.match(await panel.innerText(),/Last 3 bp omitted/);
+            await panel.locator('fieldset').evaluate(e=>e.scrollIntoView({block:'start',behavior:'instant'}));
+            await page.evaluate(()=>window.scrollBy({top:-80,behavior:'instant'}));
+            if(process.env.QA_DIR) await page.screenshot({path:path.join(process.env.QA_DIR,(stage?'stage':'live')+'Peaks'+width+'.png')});
+            assert.equal(await download('Export binary table'),binary);
+            assert.equal(await download('Export chromosome BED'),expectedBed);
+            await start.fill('4000');await end.fill('4200');
+            assert.equal((await download('Export filtered TSV')).trimEnd().split('\n').length,2);
+            await size.fill('48003');
+            await size.dispatchEvent('input');
+            assert.equal(await rows.count(),0);
+            await page.waitForTimeout(1200);
+        }
+        await delayReads();
+        await run.focus();await run.press('Enter');await loading.waitFor({timeout:4000});
+        assert(await run.evaluate(e=>e===document.activeElement));
+        await click('Clear');await page.waitForTimeout(950);
+        assert.equal(await rows.count(),0);
+        assert.equal(await userField('MarkA').count(),0);
+        assert.equal(await size.inputValue(),'');
+        await userField('Binary table').check();
+        assert(await userField('Binary file').isVisible());
+        assert.equal(await userField('Binary file').evaluate(e=>e.files.length),0);
+        await put(0,model);await put(1,bins);
+        await select.first().selectOption('Synthetic');await widthBox.fill('200');
+        console.log('PASS keyboard input, dynamic mark labels, missing chromosome, gzip, binary, filtered TSV and native BED at 1440, 390, 320');
+    } else await delayReads();
+    await run.focus();await run.press('Enter');await loading.waitFor({timeout:4000});
     assert(await loading.evaluate(e=>{
         const r=e.getBoundingClientRect();
         return Math.abs(r.x+r.width/2-innerWidth/2)<2&&Math.abs(r.y+r.height/2-innerHeight/2)<2&&getComputedStyle(e).pointerEvents==='none';

@@ -2,8 +2,8 @@
 const path=require('node:path'),fs=require('node:fs'),assert=require('node:assert/strict'),test=require('node:test');
 const js=fs.readFileSync(path.join(__dirname,'../shared_web/assets/chip-samples.js'),'utf8');
 const source=js.slice(js.indexOf('function readStateModel('),js.indexOf('function renderSegmentation('));
-const {readStateModel,readStateBins,decodeStateBins,stateExample}=Function(source+
-    ';return {readStateModel,readStateBins,decodeStateBins,stateExample};')();
+const {readStateModel,readStateBins,decodeStateBins,stateExample,buildPeakBins}=Function(source+
+    ';return {readStateModel,readStateBins,decodeStateBins,stateExample,buildPeakBins};')();
 const fixture=stateExample(),model=readStateModel(fixture.model);
 const signal=new AbortController().signal;
 const parse=rows=>readStateBins(new Blob(['Sample\tchr1\r\nMarkA\tMarkB\r\n'+rows]),model,signal);
@@ -57,4 +57,42 @@ test('cross-block run, partial final block and cancellation',async()=>{
     assert(result.labels.every(v=>v===1));
     const stop=new AbortController();stop.abort();
     await assert.rejects(decodeStateBins(model,bins,stop.signal,async()=>{}),{name:'AbortError'});
+});
+
+const gzip=require('node:zlib').gzipSync;
+const bed=s=>new Blob([s]);
+const peaks=(files,params={},task=signal)=>buildPeakBins(model,{sample:'S1',chrom:'chr2',size:805,width:200,files,...params},task);
+const single=bed('chr2\t0\t1');
+test('half-open, nested, duplicate, unsorted BED, gzip narrowPeak, remainder and chromosome filtering',async()=>{
+    const a=bed('\uFEFF# header\r\nbrowser position chr2:1-805\r\ntrack name=X\r\nchr2\t800\t805\r\nchr2\t399\t401\r\nchr2\t399\t401\r\nchr2\t400\t600\r\nchr20\t0\t999\r\n');
+    const b=bed(gzip('chr2\t0\t200\tid\t0\t.\t1\t-1\t-1\t5\nchr2\t799\t805\tid\t1\t.\t1\t0\t0\t-1'));
+    const {table,remainder,summary}=await peaks([a,b]);
+    assert.equal(await table.text(),'S1\tchr2\nMarkA\tMarkB\n0\t1\n1\t0\n1\t0\n0\t1\n');
+    assert.deepEqual(summary,[{name:'MarkA',present:2,hits:4},{name:'MarkB',present:2,hits:2}]);
+    assert.equal(remainder,5);
+    assert.equal((await readStateBins(table,model,signal)).missing,0);
+});
+test('missing chromosome needs explicit confirmation and at least one match',async()=>{
+    const other=bed('2\t12\t13');
+    await assert.rejects(peaks([single,other]),/MarkB has no peaks/);
+    await assert.rejects(peaks([other,other],{allowAbsent:true}),/No file/);
+    const {table}=await peaks([single,other],{allowAbsent:true});
+    assert.equal(await table.text(),'S1\tchr2\nMarkA\tMarkB\n1\t0\n0\t0\n0\t0\n0\t0\n');
+});
+test('reject incorrect lengths, invalid BED, missing files and corrupt compression',async()=>{
+    for (const params of [{size:10},{size:123.5},{width:0},{width:1,size:2500001},{sample:'X\tY'},{chrom:'chr 2'}])
+        await assert.rejects(peaks([single,single],params));
+    for(const bad of ['','chr2\t-1\t2','chr2\t5\t5','chr2 3 4','chr2\t0\t810','chr2\t0.5\t1','chr2\t10\t4',
+        'chr2\t3','chr2\t0\t1\n#'+'a'.repeat(65536),gzip('chr2\t3\t4').slice(0,-5)])
+        await assert.rejects(peaks([bed(bad),single]),/MarkA/);
+    await assert.rejects(peaks([single,undefined]),/each model mark/);
+});
+test('handle split records in a large stream and stop mid-read',async()=>{
+    const f=bed('chr2\t131\t247\n'.repeat(40000));
+    const result=await peaks([f,single]);
+    assert.equal(result.summary[0].hits,40000);
+    const ctl=new AbortController();
+    const pending=peaks([f,single],{},ctl.signal);
+    setTimeout(()=>ctl.abort(),0);
+    await assert.rejects(pending,{name:'AbortError'});
 });

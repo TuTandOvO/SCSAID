@@ -309,10 +309,104 @@
         return {n,marks,prefix,names,initial,transitions,emissions};
     }
 
+    const stateIdentifier=/^[A-Za-z0-9][A-Za-z0-9._:+-]{0,149}$/;
+    const stateLimit=model=>Math.min(2500000,Math.floor(800000000/model.n/model.n));
+
+    // BinarizeBed -peaks -e 1. Use a difference array so nested calls and
+    // repeated intervals do not require revisiting every overlapping base.
+    async function markCoverage(file,chrom,size,width,changes,task) {
+        const limit=128*1024*1024;
+        if (!file || !file.size || file.size>limit) throw Error('Supply a nonempty BED or narrowPeak file up to 128 MiB.');
+        const signature=new Uint8Array(await file.slice(0,2).arrayBuffer());
+        task.throwIfAborted();
+        let stream=file.stream();
+        if (signature[0]===31 && signature[1]===139) {
+            if (typeof DecompressionStream==='undefined') throw Error('Unzip the peaks before opening them in this browser.');
+            stream=stream.pipeThrough(new DecompressionStream('gzip'));
+        } else if (/\.gz$/i.test(file.name)) throw Error('Invalid gzip header.');
+        const reader=stream.getReader(),decoder=new TextDecoder('utf-8',{fatal:true});
+        const cancel=()=>reader.cancel().catch(()=>{});
+        task.addEventListener('abort',cancel,{once:true});
+        let partial='',line=0,bytes=0,rows=0,hits=0;
+        function parse(raw) {
+            line++;
+            if (raw.length>65536) throw Error('Peak line too long at line '+line+'.');
+            if (!raw.trim() || /^(?:#|(?:track|browser) )/.test(raw)) return;
+            const [ref,a,b]=raw.split('\t',3);
+            if (!ref || /\s/.test(ref) || !/^\d+$/.test(a) || !/^\d+$/.test(b) || +a>=+b || +b>2147483647)
+                throw Error('Expected tab-separated BED coordinates on line '+line+'.');
+            rows++;
+            if (ref!==chrom) return;
+            if (+b>size) throw Error('Peak on line '+line+' exceeds the supplied chromosome length.');
+            hits++;
+            changes[Math.floor(+a/width)]++;
+            changes[Math.min(Math.ceil(+b/width),changes.length-1)]--;
+        }
+        try {
+            while (true) {
+                task.throwIfAborted();
+                const {done,value}=await reader.read();
+                task.throwIfAborted();
+                if (done) break;
+                bytes+=value.length;
+                if (bytes>limit) throw Error('Uncompressed peaks exceed 128 MiB.');
+                const lines=(partial+decoder.decode(value,{stream:true})).split(/\r?\n/);
+                partial=lines.pop();
+                if (partial.length>65536) throw Error('Peak line too long.');
+                for (const row of lines) parse(row);
+                await new Promise(resolve=>setTimeout(resolve,0));
+            }
+            parse(partial+decoder.decode());
+            if (!rows) throw Error('No peak records in this file.');
+            return hits;
+        } finally {
+            task.removeEventListener('abort',cancel);
+            cancel();
+        }
+    }
+
+    async function buildPeakBins(model,{sample,chrom,size,width,files,allowAbsent},task) {
+        task.throwIfAborted();
+        if (!stateIdentifier.test(sample) || !stateIdentifier.test(chrom)) throw Error('Enter a sample and chromosome without spaces.');
+        if (!Number.isInteger(width) || width<1 || width>1000000 || !Number.isInteger(size) || size<width || size>2147483647)
+            throw Error('Enter a whole chromosome length covering at least one bin.');
+        const count=Math.floor(size/width),stride=model.marks*2;
+        const header=new Blob([sample+'\t'+chrom+'\n'+model.names.join('\t')+'\n']);
+        if (count>stateLimit(model) || header.size+stride*count>128*1024*1024)
+            throw Error('Too many bins for this model or binary table. Check the bin size.');
+        if (files.length!==model.marks || files.some(f=>!f)) throw Error('Choose one peak file for each model mark.');
+        const rows=new Uint8Array(stride*count),changes=new Int32Array(count+1);
+        const summary=[];
+        for (let i=0;i<model.marks;i++) {
+            task.throwIfAborted();
+            const name=model.names[i];
+            changes.fill(0);
+            let hits;
+            try { hits=await markCoverage(files[i],chrom,size,width,changes,task); }
+            catch (error) {
+                task.throwIfAborted();
+                throw Error(name+' · '+error.message);
+            }
+            if (!hits && !allowAbsent)
+                throw Error(name+' has no peaks on '+chrom+'. Check the chromosome name or confirm absence for missing marks.');
+            let depth=0,present=0;
+            for (let j=0;j<count;j++) {
+                depth+=changes[j];
+                const offset=j*stride+i*2;
+                rows[offset]=depth>0?49:48;
+                rows[offset+1]=i===model.marks-1?10:9;
+                if (depth>0) present++;
+            }
+            summary.push({name,present,hits});
+        }
+        if (!summary.some(s=>s.hits)) throw Error('No file contains '+chrom+'. Check the exact chromosome name.');
+        return {table:new Blob([header,rows]),summary,remainder:size%width};
+    }
+
     async function readStateBins(file,model,task) {
         const {marks,n,names,emissions}=model;
         if (!file.size || file.size>128*1024*1024) throw Error('Use an uncompressed binary text table up to 128 MiB.');
-        const maxBins=Math.min(2500000,Math.floor(800000000/n/n));
+        const maxBins=stateLimit(model);
         const codes=new Uint32Array(Math.min(maxBins,Math.ceil(file.size/(marks*2))));
         const patterns=new Map(), weights=[];
         const decoder=new TextDecoder('utf-8',{fatal:true});
@@ -321,7 +415,7 @@
             line++;
             if (line===1) {
                 const pair=row.split('\t');
-                if (pair.length!==2 || !pair.every(x=>/^[A-Za-z0-9][A-Za-z0-9._:+-]{0,149}$/.test(x)))
+                if (pair.length!==2 || !pair.every(x=>stateIdentifier.test(x)))
                     throw Error('Expected a sample and chromosome separated by a tab.');
                 [sample,chrom]=pair;
             } else if (line===2) {
@@ -479,7 +573,33 @@
         assembly.add(new Option('Select assembly',''));
         for (const name of ['GRCh38','GRCh37','GRCm38','GRCm39','Synthetic']) assembly.add(new Option(name,name));
         width.min='1';width.max='1000000';width.placeholder='e.g. 200';
-        panel.append(field('Model file',modelFile),field('Binary file',observationFile),
+        const modes=el('fieldset',null,'chip-state-modes');
+        const binary=box('radio'),peaks=box('radio'),binaryField=field('Binary file',observationFile);
+        binary.checked=true;
+        function choice(input,label) {
+            const item=el('label');
+            item.append(input,label);
+            return item;
+        }
+        binary.name=peaks.name='chip-source';
+        modes.append(el('legend','Input format'),choice(binary,'Binary table'),choice(peaks,'Peak files'));
+        const peakPanel=el('div'),settings=controls(),markPanel=controls(),allowAbsent=box('checkbox');
+        peakPanel.hidden=true;
+        const specimen=box('text'),chromosome=box('text'),length=box('number');
+        specimen.placeholder='e.g. Sample1';chromosome.placeholder='e.g. chr1';
+        length.min='1';length.max='2147483647';
+        settings.classList.add('chip-state-inputs');
+        markPanel.classList.add('chip-state-inputs');
+        const sampleField=field('Sample',specimen);
+        sampleField.hidden=true;
+        panel.append(sampleField);
+        settings.append(field('Chromosome',chromosome),field('Chromosome length (bp)',length));
+        const markHint=text('Choose a model to see its marks.');
+        const confirmation=choice(allowAbsent,'Treat marks with no peaks on this chromosome as absent in all bins');
+        confirmation.className='chip-state-confirm';
+        peakPanel.append(text('Use one BED or narrowPeak file per mark from the same sample and assembly. Enter the exact chromosome name and full reference length.'),
+            settings,markHint,markPanel,confirmation);
+        panel.append(field('Model file',modelFile),binaryField,
             field('Assembly',assembly),field('Bin size (bp)',width));
         const segment=button('Segment chromosome',true),demo=button('Try synthetic example'),clear=button('Clear');
         actions.append(segment,demo,clear);
@@ -488,9 +608,16 @@
         samples.append(modelExample,binaryExample);
         modelExample.onclick=()=>save('model_3.txt',[stateExample().model]);
         binaryExample.onclick=()=>save('Demo_chrExample_binary.txt',[stateExample().observations]);
+        for (const [mark,rows] of [['MarkA',[[2000,6000],[20000,24000]]],['MarkB',[[4000,8000],[20000,22000]]]]) {
+            const example=button('Download '+mark+' BED');
+            example.onclick=()=>save(mark+'.bed',rows.map(([a,b])=>'chrExample\t'+a+'\t'+b+'\n'));
+            samples.append(example);
+        }
         help.append(el('summary','Input format and assumptions'),
-            text('Choose an uncompressed model_N.txt from ChromHMM LearnModel and one uncompressed chromosome_binary.txt. The first data header gives the sample and chromosome. The second lists marks in model order. Each tab-separated row is one bin starting at the first base of the chromosome.'),
+            text('Choose an uncompressed model_N.txt from ChromHMM LearnModel. For binary input, add one uncompressed chromosome_binary.txt. The first data header gives the sample and chromosome. The second lists marks in model order. Each tab-separated row is one bin starting at the first base of the chromosome.'),
             text('Use 0 for absent, 1 for present and 2 for unobserved. Supply the assembly and width used for binarization. The tool cannot infer either value or check specimen matching. It reports complete bins without trimming the last interval.'),
+            text('For peak input, supply tab-separated, zero-based, half-open intervals. Plain text or gzip files up to 128 MiB uncompressed are supported. Any overlap marks a complete bin as present. The final partial bin is omitted. Use binary tables for missing measurements.'),
+            text('To test peak input, use the example model and both BEDs with Synthetic, 200 bp, Demo, chrExample and 48000 bp. The separate binary example includes missing values.'),
             text('The example uses synthetic 200 bp bins. The calculator supports up to 40 states, 64 marks and 128 MiB per binary file. Long tracks are limited by model size.'),samples);
         const message=text('');message.setAttribute('role','status');
         const output=el('div');output.hidden=true;
@@ -503,7 +630,11 @@
         const legend=el('div',null,'chip-state-key');
         chart.append(caption,canvas,legend);
         const downloads=controls(),bed=button('Export chromosome BED'),tsv=button('Export filtered TSV');
-        downloads.append(tsv,bed);
+        const exportBins=button('Export binary table');
+        exportBins.onclick=()=>{
+            if (data?.table) save(data.sample+'_'+data.chrom+'_binary.txt',[data.table]);
+        };
+        downloads.append(tsv,bed,exportBins);
         const grid=el('div',null,'chip-table-wrap');
         grid.tabIndex=0;grid.setAttribute('role','region');grid.setAttribute('aria-label','Chromatin segments');
         const pager=controls(),prev=button('Previous'),next=button('Next'),tally=text('');
@@ -514,7 +645,7 @@
             downloads,grid,pager);
         card.append(el('h3','Segment a chromosome'),
             text('Apply your fitted ChromHMM model to matched histone marks. Files stay on this device.' + (standalone ? '' : ' The displayed experiment and reference tracks are independent of this calculation.')),
-            panel,actions,help,message,output);
+            modes,panel,peakPanel,actions,help,message,output);
         host.append(card);
         let request, data, filtered=[], offset=0;
         const wait=()=>new Promise(resolve=>setTimeout(resolve,0));
@@ -622,12 +753,48 @@
         }
         bed.onclick=()=>download(true);
         tsv.onclick=()=>download(false);
+        let mapping;
+        async function showMarks() {
+            reset();
+            mapping?.abort();
+            markPanel.replaceChildren();
+            allowAbsent.checked=false;
+            sampleField.hidden=peakPanel.hidden=!peaks.checked;
+            binaryField.hidden=peaks.checked;
+            markHint.textContent='Choose a model to see its marks.';
+            const file=modelFile.files[0];
+            if (!peaks.checked || !file) return;
+            mapping=new AbortController();
+            const active=mapping.signal;
+            const finish=window.MultiSAIDLoading?.start('Reading mark names…',{signal:active});
+            try {
+                if (file.size>2*1024*1024) throw Error('Use a model file up to 2 MiB.');
+                const model=readStateModel(await file.text());
+                active.throwIfAborted();
+                markHint.textContent='Match the peak files to the marks in your model.';
+                for (const name of model.names) {
+                    const input=box('file');
+                    input.accept='.bed,.narrowPeak,.broadPeak,.gz,.tsv,.txt';
+                    input.dataset.mark=name;
+                    input.onchange=resetPeaks;
+                    markPanel.append(field(name,input));
+                }
+            } catch (error) {
+                if (!active.aborted) markHint.textContent=error.message;
+            } finally {finish?.();}
+        }
+        function resetPeaks() {
+            reset();
+            allowAbsent.checked=false;
+        }
         async function run(example) {
             reset();
             const bin=example?200:width.valueAsNumber;
             const build=example?'Synthetic':assembly.value;
-            if (!example && (!modelFile.files[0] || !observationFile.files[0] || !build || !width.checkValidity() || !Number.isInteger(bin))) {
-                message.textContent='Choose two files, an assembly and a whole bin size from 1 to 1,000,000 bp.';return;
+            const usePeaks=!example && peaks.checked;
+            if (!example && (!modelFile.files[0] || (!usePeaks && !observationFile.files[0]) || !build || !width.checkValidity() || !Number.isInteger(bin))) {
+                message.textContent=usePeaks?'Choose a model, an assembly and a whole bin size from 1 to 1,000,000 bp.':
+                    'Choose two files, an assembly and a whole bin size from 1 to 1,000,000 bp.';return;
             }
             request=new AbortController();
             const active=request.signal;
@@ -641,7 +808,18 @@
                 message.textContent='Checking the model and mark order…';
                 const model=readStateModel(await parameters.text());
                 active.throwIfAborted();
-                const bins=await readStateBins(observations,model,active);
+                let generated;
+                if (usePeaks) {
+                    const inputs=Array.from(markPanel.querySelectorAll('input'));
+                    if (inputs.length!==model.marks || inputs.some((e,i)=>e.dataset.mark!==model.names[i]))
+                        throw Error('Reopen the model to refresh the list of marks.');
+                    message.textContent='Binning peaks by mark…';
+                    generated=await buildPeakBins(model,{
+                        sample:specimen.value.trim(),chrom:chromosome.value.trim(),size:length.valueAsNumber,width:bin,
+                        files:inputs.map(e=>e.files[0]),allowAbsent:allowAbsent.checked
+                    },active);
+                }
+                const bins=await readStateBins(generated?.table||observations,model,active);
                 active.throwIfAborted();
                 const {sample,chrom}=bins;
                 if (bins.codes.length*bin>2147483647) throw Error('Track exceeds the supported chromosome length. Check bin size.');
@@ -649,10 +827,16 @@
                 await wait();
                 const result=await decodeStateBins(model,bins,active,wait);
                 active.throwIfAborted();
-                data={...result,bin,sample,chrom,model,assembly:build,source};
+                data={...result,bin,sample,chrom,model,assembly:build,source,table:generated?.table};
+                exportBins.hidden=!generated;
                 message.textContent=(example?'Synthetic example':'Local segmentation')+' · '+build+' · '+sample+' · '+
                     chrom+' · '+number.format(result.labels.length)+' bins of '+bin+' bp · '+number.format(result.boundaries.length-1)+' segments';
                 summary.textContent=model.n+' states · '+model.names.join(', ')+' · '+number.format(bins.missing)+' bins with missing observations';
+                if (generated) {
+                    summary.textContent=model.n+' states · '+generated.summary.map(({name,present})=>
+                        name+' in '+number.format(present)+' bins').join(' · ')+
+                        (generated.remainder?' · Last '+number.format(generated.remainder)+' bp omitted':'');
+                }
                 focusState.add(new Option('All states',''));
                 for (let k=1;k<=model.n;k++) focusState.add(new Option(model.prefix+k,String(k)));
                 output.hidden=false;
@@ -661,15 +845,18 @@
                 if (!active.aborted) message.textContent='Segmentation failed. '+error.message;
             } finally {finish?.();}
         }
-        modelFile.onchange=observationFile.onchange=assembly.onchange=width.oninput=reset;
+        binary.onchange=peaks.onchange=modelFile.onchange=showMarks;
+        chromosome.oninput=specimen.oninput=length.oninput=assembly.onchange=width.oninput=resetPeaks;
+        observationFile.onchange=allowAbsent.onchange=reset;
         segment.onclick=()=>run(false);
         demo.onclick=()=>run(true);
         clear.onclick=()=>{
             reset();
-            for (const e of [modelFile,observationFile,width,assembly]) e.value='';
+            for (const e of [modelFile,observationFile,width,assembly,specimen,chromosome,length]) e.value='';
+            showMarks();
             message.textContent='Files and results cleared.';
         };
-        signal.addEventListener('abort',reset,{once:true});
+        signal.addEventListener('abort',()=>{mapping?.abort();reset();},{once:true});
     }
 
     function libraryTable(libraries) {
@@ -852,7 +1039,7 @@
         const hero = el('header', null, 'mi-hero');
         const inner = el('div', null, 'mi-inner'), intro = el('div');
         intro.append(el('div', 'Histone ChIP/CUT', 'mi-eyebrow'), el('h1', 'Local analysis'),
-            el('p', 'Identify chromatin states along a chromosome. Try the synthetic example or open your own model and binary data. All calculations stay in this tab.', 'mi-subtitle'));
+            el('p', 'Identify chromatin states along a chromosome. Try the synthetic example or open your own model with peaks or binary data. All calculations stay in this tab.', 'mi-subtitle'));
         inner.append(intro);
         hero.append(inner);
         const content = el('div', null, 'mi-content');

@@ -138,6 +138,21 @@ Use a complete chromosome starting at coordinate zero. Split files or
 regional extracts would place the first bin at the wrong position or
 restart the state probabilities.
 
+Alternatively, open [Local analysis](https://skin-multisaid.com/assays/chromatin/?analysis=local#chromhmm)
+and choose **Peak files**. Use a fitted model trained with compatible
+peak binning and one BED or narrowPeak file for each named mark. Confirm
+the specimen and assembly, then supply the exact chromosome name and
+its full reference length. Input is tab-separated and zero-based with
+exclusive ends. Each file may contain multiple chromosomes and may be
+gzipped. The size limit is 128 MiB per file before and after decompression.
+
+As in ChromHMM `BinarizeBed -peaks -e 1`, a single overlapping base counts
+as present. Duplicates count once. Only complete bins are included.
+If a file lacks the selected chromosome, confirm zero signal only when
+that chromosome was measured. At least one file must contain the chromosome.
+Use a binary table for unmeasured marks. **Export binary table** saves
+the entire input to the state decoder, regardless of the active window.
+
 The first line of the binary table gives the sample ID and chromosome.
 The second lists mark names in the exact order used by the model. Every
 subsequent row is one tab-delimited bin. Use 0 for absent, 1 for present
@@ -168,6 +183,7 @@ final argument for the browser test.
 
 ```sh
 node --test tools/test_chromhmm.cjs
+LOCAL_ANALYSIS=1 node tools/check_histone_chromhmm.cjs
 node tools/check_histone_chromhmm.cjs
 ```
 
@@ -179,6 +195,9 @@ native posterior output. For the internal full check, give
 the pinned `readback.json` and models, then the directory with native
 BinarizeBed outputs in `bin200/` and `bin400/`. It checks all bins and
 segment boundaries for the four fits independently of the synthetic test.
+Pass the verified BED and sizes directory as a third argument to regenerate
+each input from the two peak files. The test checks input hashes, compares
+every generated table byte with native output and decodes the regenerated bins.
 
 ## IgG control inventory
 
