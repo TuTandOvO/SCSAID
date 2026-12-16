@@ -84,10 +84,10 @@
         return response.json();
     }
 
-    function backUrl() {
+    function backUrl(from = url) {
         const next = new URL(url.pathname, url.origin);
         for (const key of ['species', 'study', 'platform', 'assay', 'target', 'condition', 'tissue', 'q', 'page', 'offset', 'sort', 'order']) {
-            if (url.searchParams.has(key)) next.searchParams.set(key, url.searchParams.get(key));
+            if (from.searchParams.has(key)) next.searchParams.set(key, from.searchParams.get(key));
         }
         return next.pathname + next.search;
     }
@@ -159,6 +159,9 @@
                 unit: 'experiments',
                 searchText: r => [r.id, r.sample, r.study, r.platform, r.target, r.condition, r.tissue, r.titles].flat().join(' '),
             });
+            const focused = document.activeElement === shortcut;
+            listing.querySelector('.page-hero__inner').append(shortcut);
+            if (focused) shortcut.focus({preventScroll: true});
             const selection = listing.querySelector('#view-selected');
             if (overlap && selection) {
                 const actions = el('div', null, 'chip-catalog-actions');
@@ -177,7 +180,7 @@
                 const previous = referrer.searchParams.get('dataset');
                 const trigger = [...listing.querySelectorAll('a.cell-link')].find(a =>
                     new URL(a.href).searchParams.get('dataset') === previous);
-                trigger?.focus();
+                if (!focused) trigger?.focus();
             }
         } finally {
             finishLoading?.();
@@ -510,7 +513,7 @@
             text('The table and TSV include complete segments that overlap the window. Each bin takes the state with the highest posterior probability. Mean posterior averages that probability over the segment.'),
             downloads,grid,pager);
         card.append(el('h3','Segment a chromosome'),
-            text('Apply your fitted ChromHMM model to matched histone marks. Files stay on this device. The displayed experiment and reference tracks are independent of this calculation.'),
+            text('Apply your fitted ChromHMM model to matched histone marks. Files stay on this device.' + (standalone ? '' : ' The displayed experiment and reference tracks are independent of this calculation.')),
             panel,actions,help,message,output);
         host.append(card);
         let request, data, filtered=[], offset=0;
@@ -712,6 +715,22 @@
         return wrap;
     }
 
+    function appendPanels(content, items, sections = {}, observed = []) {
+        for (const [key, label] of items) {
+            const section = el('section', null, 'chip-panel');
+            section.id = key;
+            const heading = el('h2', label);
+            heading.id = key + '-heading';
+            section.setAttribute('aria-labelledby', heading.id);
+            const body = el('div');
+            sections[key] = body;
+            if (key === 'chromhmm') renderSegmentation(body);
+            section.append(heading, body);
+            observed.push(section);
+            content.append(section);
+        }
+    }
+
     async function detail(id) {
         const finishLoading = window.MultiSAIDLoading?.start("Loading the chromatin dataset…");
         try {
@@ -780,19 +799,7 @@
                     ['Source libraries', experiment.replicates.length], ['Assembly', record.reference]],
             });
             const observed = [hero];
-            for (const [key, label] of sectionsInfo.slice(1)) {
-                const section = el('section', null, 'chip-panel');
-                section.id = key;
-                const heading = el('h2', label);
-                heading.id = key + '-heading';
-                section.setAttribute('aria-labelledby', heading.id);
-                const body = el('div');
-                sections[key] = body;
-                if (key === 'chromhmm') renderSegmentation(body);
-                section.append(heading, body);
-                observed.push(section);
-                content.append(section);
-            }
+            appendPanels(content, sectionsInfo.slice(1), sections, observed);
             root.classList.add('chip-detail');
             root.replaceChildren(hero, nav, content);
             document.title = record.label + ' · ' + record.study + ' | MultiSAID';
@@ -836,5 +843,42 @@
         }
     }
 
-    loadSelection();
+    const standalone = !ids.length && (url.searchParams.get('analysis') === 'local' ||
+        (!url.search && url.hash === '#chromhmm'));
+    let shortcut;
+    if (standalone) {
+        document.title = 'Local ChromHMM segmentation | MultiSAID';
+        root.classList.add('chip-detail', 'chip-standalone');
+        const hero = el('header', null, 'mi-hero');
+        const inner = el('div', null, 'mi-inner'), intro = el('div');
+        intro.append(el('div', 'Histone ChIP/CUT', 'mi-eyebrow'), el('h1', 'Local analysis'),
+            el('p', 'Identify chromatin states along a chromosome. Try the synthetic example or open your own model and binary data. All calculations stay in this tab.', 'mi-subtitle'));
+        inner.append(intro);
+        hero.append(inner);
+        const content = el('div', null, 'mi-content');
+        const nav = el('nav', null, 'chip-local-links');
+        nav.setAttribute('aria-label', 'Histone tools');
+        nav.append(link('← Sample Browser', backUrl()));
+        placeOverlap(nav);
+        content.append(nav);
+        appendPanels(content, sectionsInfo.filter(([key]) => key === 'chromhmm'));
+        root.replaceChildren(hero, content);
+        document.querySelector('#inventory-find-dataset')?.addEventListener('click', () => {
+            location.assign(backUrl() + '#catalog-search');
+        });
+    } else {
+        if (!ids.length) {
+            shortcut = link('Open local ChromHMM', url.pathname);
+            shortcut.className = 'chip-local-link';
+            const refresh = () => {
+                const dest = new URL(backUrl(new URL(location.href)), url);
+                dest.searchParams.set('analysis', 'local');
+                shortcut.href = dest.href;
+            };
+            refresh();
+            for (const event of ['focus','pointerdown','click','contextmenu']) shortcut.addEventListener(event, refresh);
+            root.before(shortcut);
+        }
+        document.addEventListener('DOMContentLoaded', loadSelection, {once: true});
+    }
 })();

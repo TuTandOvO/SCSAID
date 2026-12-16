@@ -61,3 +61,39 @@
     .chip-detail .mi-index :is(.analysis-menu-toggle,nav) { grid-column:1/-1; min-width:0; }
     .chip-detail .mi-index > .chip-overlap-link { grid-column:2; grid-row:1; margin:0 10px; padding:3px 0; border:0; font-size:12px; }
 }
+
+/* A single local tool needs only the links back to the catalog and overlap viewer. */
+#main .chip-standalone :is(.mi-inner,.mi-content) {
+    max-width:1120px;
+    margin-inline:auto;
+    padding-inline:clamp(16px,4vw,32px);
+}
+.chip-local-links {
+    display:flex;
+    flex-wrap:wrap;
+    justify-content:space-between;
+    gap:8px 20px;
+    margin-bottom:24px;
+    font-size:14px;
+}
+.chip-local-links a { display:flex; align-items:center; min-height:40px; color:#246ba5; }
+.chip-local-link {
+    display:flex;
+    align-items:center;
+    justify-content:center;
+    gap:8px;
+    width:fit-content;
+    max-width:100%;
+    min-height:44px;
+    margin:16px auto 0;
+    padding:8px 16px;
+    border:1px solid #2e6da4;
+    border-radius:4px;
+    background:#337ab7;
+    color:white;
+    font-size:15px;
+    --multisaid-role-weight:200;
+    text-decoration:none;
+}
+.chip-local-link::after { content:'→'; }
+.chip-local-link:is(:hover,:focus-visible) { background:#286090; color:white; }
