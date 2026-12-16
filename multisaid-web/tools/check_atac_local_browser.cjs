@@ -11,6 +11,7 @@ const cases=[
     ['motif-donors','Export motif summary TSV',8],
     ['footprints','Export scores TSV',540],
     ['differential-footprints','Export comparison TSV',400],
+    ['paired-counts','Export results TSV',12],
     ['label-transfer','Export all TSV',10]
 ];
 async function check(browser) {

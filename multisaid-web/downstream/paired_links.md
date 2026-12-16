@@ -264,3 +264,45 @@ the original 357-test family matched its raw and adjusted p-values exactly
 and all 4,998 leave-one-out fits within 1e-12 for the reported extrema.
 Full cohort verification of the expanded panel remains
 open. Scientific status stays on HOLD.
+
+## Local RNA–ATAC associations
+
+Open [RNA–ATAC Associations](https://skin-multisaid.com/assays/accessibility/?analysis=local#paired-counts).
+**Run published pilot** downloads the public GSE312129 donor table on demand
+and verifies the decompressed bytes before analysis. **Try synthetic example**
+runs without a network connection. The local file picker accepts TSV and
+TSV.gz with the example header or the public donor-values header.
+
+Use one row per donor and candidate gene–region pair. Use the same paired
+cells within each donor and include all measured zeros. The calculator
+checks shared donor metadata, gene and region counts, totals and complete
+coverage. The user must establish cell matching, assembly and region
+selection. Keep donor IDs pseudonymous. Files stay in the browser.
+
+The calculator uses the pilot rank statistic and PCG64 seed above. It uses
+the order in which donors first appear in the input. Preserve that order to
+reproduce the same random assignments. At least eight donors must be
+positive in each assay. Constant adjusted ranks are excluded. BH covers
+all eligible pairs, regardless of the active filters. Each omission drops
+the selected donor and recalculates ranks. Correlations within 1e-12 of
+zero count as zero. Stable direction requires every omission to be defined
+and to have the same nonzero sign as the complete fit.
+
+Limits are 8–64 donors, at least two per condition, 2,000 candidate pairs,
+100,000 rows and 32 MiB before and after decompression. Only the public
+three-gene pilot is loaded by this tool. The eight-gene panel has its own
+multiple-testing adjustment.
+
+For a regression check use the unmodified public donor-values.tsv.gz and
+associations.tsv.gz in PAIRED_DATA, Python with NumPy and SciPy, Node with
+playwright-core and an isolated browser executable in CHROME_PATH. Run
+from multisaid-web. Pass a staged web root to the browser test to check
+offline rendering and rejection of a modified public table.
+
+```sh
+export PAIRED_EXPECTED="$(mktemp)"
+python3 tools/paired_reference.py "$PAIRED_DATA" > "$PAIRED_EXPECTED"
+node --test tools/test_paired_counts.cjs
+node tools/check_paired_counts.cjs
+node tools/check_atac_local_browser.cjs
+```

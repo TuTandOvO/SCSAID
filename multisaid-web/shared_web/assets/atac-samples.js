@@ -29,6 +29,7 @@
             ['footprints','Footprint Scores','accessibility-track'],
             ['motif-footprints','Motif Footprints','accessibility-track'],
             ['differential-footprints','Differential Footprints','differential-bars'],
+            ['paired-counts','RNA–ATAC Associations','differential-bars'],
             ['label-transfer','Cell Label Comparison','cell-signals']];
     const sectionGroups = downstream ? [
         ['Data exploration', nativeSections.filter(([id])=>!downstreamSectionIds.has(id))],
@@ -4357,6 +4358,386 @@ write_motif_input <- function(counts, matches, background, path) {
         signal.addEventListener('abort',reset,{once:true});
     }
 
+    const pairedHeader='gene\tregion\tdonor\tcondition\tcells\trna_umi\tatac_insertions\trna_library\tatac_library';
+
+    function pairedExample() {
+        const lines=[pairedHeader];
+        for (let k=0;k<12;k++) for (let i=0;i<14;i++) {
+            const group=i<9?'A':'B',x=(i*5+Math.floor(k/4)*4)%14;
+            const counts=[5+x*2,35-x*2,(i*7+k)%13,(i*11+k)%21];
+            lines.push(['Gene'+(1+Math.floor(k/4)),'Region'+(k+1),'D'+(i+1),group,100+i,
+                5+x*3,counts[k%4],100000+i*50,50000+i*20].join('\t'));
+        }
+        return lines.join('\n')+'\n';
+    }
+
+    async function pairedCounts(text,task,pause) {
+        const lines=text.replace(/^\uFEFF/,'').trimEnd().split(/\r?\n/);
+        const extended=pairedHeader+'\trna_log_cpm\tatac_log_cpm';
+        const supplied=lines[0]===extended;
+        if (!supplied&&lines[0]!==pairedHeader) throw Error('Use the header and column order in the example TSV.');
+        if (lines.length>100001) throw Error('Use up to 100,000 donor rows.');
+        const pairs=new Map(),design=new Map(),rna=new Map(),atac=new Map(),blocks=new Map();
+        const valid=/^[A-Za-z0-9][A-Za-z0-9_.:+-]{0,99}$/;
+        for (let i=1;i<lines.length;i++) {
+            if (i%1000===0) {await pause();task.throwIfAborted();}
+            const row=lines[i].split('\t'),[gene,region,id,condition]=row;
+            const fail=why=>{throw Error('Row '+(i+1)+' · '+why);};
+            if (row.length!==(supplied?11:9)||!row.slice(0,4).every(v=>valid.test(v)))
+                fail('Check the columns and identifiers.');
+            const raw=row.slice(4,9),[cells,umi,cuts,rDepth,aDepth]=raw.map(Number);
+            if (!raw.every(v=>/^\d+$/.test(v)&&Number.isSafeInteger(+v))||!cells||!rDepth||!aDepth||umi>rDepth||cuts>aDepth)
+                fail('Use whole counts within library totals and positive cell and library sizes.');
+            if (supplied&&![umi/rDepth,cuts/aDepth].every((v,k)=>row[9+k].trim()&&
+                Math.abs(Number(row[9+k])-Math.log1p(v*1e6))<1e-10)) fail('Normalized values disagree with counts.');
+            if (!design.has(id)) {
+                if (design.size>=64) fail('Use up to 64 donors.');
+                if (!blocks.has(condition)) blocks.set(condition,[]);
+                blocks.get(condition).push(design.size);
+                design.set(id,{id,condition,cells,rDepth,aDepth});
+            }
+            const donor=design.get(id);
+            if (donor.condition!==condition||donor.cells!==cells||donor.rDepth!==rDepth||donor.aDepth!==aDepth)
+                fail('The condition, paired cell count and library totals must agree within each donor.');
+            for (const [seen,name,count,assay] of [[rna,gene,umi,'RNA'],[atac,region,cuts,'ATAC']]) {
+                const key=name+'\t'+id;
+                if (seen.has(key)&&seen.get(key)!==count) fail(assay+' count changed for the same donor and feature.');
+                seen.set(key,count);
+            }
+            const key=gene+'\t'+region;
+            if (!pairs.has(key)) {
+                if (pairs.size>=2000) fail('Use up to 2,000 gene and region pairs.');
+                pairs.set(key,{gene,region,values:new Map()});
+            }
+            const pair=pairs.get(key);
+            if (pair.values.has(id)) fail('Duplicate donor for this gene and region.');
+            pair.values.set(id,{umi,cuts});
+        }
+        if (design.size<8) throw Error('Supply at least eight independent donors.');
+        if ([...blocks.values()].some(ids=>ids.length<2)) throw Error('Each condition needs at least two independent donors.');
+        for (const pair of pairs.values()) if (pair.values.size!==design.size)
+            throw Error(pair.gene+' · '+pair.region+' needs one observation per donor. Include measured zeros.');
+        return {pairs:[...pairs.values()],donors:[...design.values()],blocks};
+    }
+
+    // PCG XSL RR 128/64 using NumPy PCG64(20261203) initial state.
+    async function pairedPermutations(blocks,n,task,pause) {
+        let state=136644551520179322441460957214220966543n;
+        const mask=(1n<<64n)-1n;
+        function random() {
+            state=BigInt.asUintN(128,state*47026247687942121848144207491837523525n+78088695783551449397188252822823702339n);
+            const word=((state>>64n)^state)&mask,rot=state>>122n;
+            return Number((((word>>rot)|(word<<(64n-rot)))&mask)>>11n);
+        }
+        const indices=new Uint8Array(n*9999),keys=new Float64Array(n);
+        for (const group of [...blocks.keys()].sort()) {
+            const ids=blocks.get(group);
+            for (let row=0;row<9999;row++) {
+                if (row%512===0) {await pause();task.throwIfAborted();}
+                for (const i of ids) keys[i]=random();
+                const order=ids.slice().sort((a,b)=>keys[a]-keys[b]);
+                for (let i=0;i<ids.length;i++) indices[row*n+ids[i]]=order[i];
+            }
+        }
+        return indices;
+    }
+
+    function pairedResiduals(values,blocks,omit=-1) {
+        const result=new Float64Array(values.length);
+        const ids=values.map((_,i)=>i).filter(i=>i!==omit).sort((i,j)=>values[i]-values[j]);
+        for (let i=0;i<ids.length;) {
+            let j=i+1;
+            while (j<ids.length&&values[ids[j]]===values[ids[i]]) j++;
+            for (let k=i;k<j;k++) result[ids[k]]=(i+j+1)/2;
+            i=j;
+        }
+        let norm=0;
+        for (const group of blocks.values()) {
+            let sum=0,count=0;
+            for (const i of group) if (i!==omit) {sum+=result[i];count++;}
+            for (const i of group) if (i!==omit) {result[i]-=sum/count;norm+=result[i]**2;}
+        }
+        if (norm<1e-24) return null;
+        norm=Math.sqrt(norm);
+        for (const i of ids) result[i]/=norm;
+        return result;
+    }
+
+    async function pairedAnalysis(text,task,pause,report) {
+        const {pairs,donors,blocks}=await pairedCounts(text,task,pause);
+        const n=donors.length,order=await pairedPermutations(blocks,n,task,pause);
+        const rows=[],excluded=[];
+        const dot=(a,b)=>{
+            if (!a||!b) return null;
+            const rho=a.reduce((s,x,i)=>s+x*b[i],0);
+            // A numerically zero omission must never count as a stable direction.
+            return Math.abs(rho)<=1e-12?0:Math.min(1,Math.max(-1,rho));
+        };
+        let last=performance.now();
+        for (const [i,pair] of pairs.entries()) {
+            if (!i||performance.now()-last>22) {
+                report(i,pairs.length);await pause();task.throwIfAborted();last=performance.now();
+            }
+            const x=donors.map(d=>pair.values.get(d.id).cuts/d.aDepth);
+            const y=donors.map(d=>pair.values.get(d.id).umi/d.rDepth);
+            const a=pairedResiduals(x,blocks),b=pairedResiduals(y,blocks);
+            const rho=dot(a,b);
+            const insufficient=Math.min(x.filter(Boolean).length,y.filter(Boolean).length)<8;
+            if (insufficient||rho===null) {
+                excluded.push({...pair,reason:insufficient?'Fewer than eight positive donors in an assay':'Constant adjusted ranks'});
+                continue;
+            }
+            let extreme=0;
+            for (let r=0;r<order.length;r+=n) {
+                let nullRho=0;
+                for (let j=0;j<n;j++) nullRho+=a[j]*b[order[r+j]];
+                if (Math.abs(nullRho)>=Math.abs(rho)-1e-12) extreme++;
+            }
+            const loo=donors.map((d,k)=>dot(pairedResiduals(x,blocks,k),pairedResiduals(y,blocks,k)));
+            const valid=loo.filter(v=>v!==null);
+            rows.push({...pair,x,y,rho,p:(extreme+1)/10000,loo,count:valid.length,
+                min:valid.length?Math.min(...valid):null,max:valid.length?Math.max(...valid):null,
+                stable:valid.length===n&&valid.every(v=>v*rho>0)});
+        }
+        rows.sort((a,b)=>a.p-b.p||Math.abs(b.rho)-Math.abs(a.rho));
+        let q=1;
+        for (let i=rows.length-1;i>=0;i--) rows[i].fdr=q=Math.min(q,rows[i].p*rows.length/(i+1));
+        return {rows,excluded,donors,blocks};
+    }
+
+    async function pairedFile(file,task) {
+        const cap=32*1024**2;
+        if (!file?.size||file.size>cap) throw Error('Choose a nonempty TSV or TSV.gz up to 32 MiB.');
+        const head=new Uint8Array(await file.slice(0,2).arrayBuffer());
+        task.throwIfAborted();
+        let stream=file.stream();
+        if (head[0]===31&&head[1]===139) {
+            if (!window.DecompressionStream) throw Error('Unzip the TSV before opening it.');
+            stream=stream.pipeThrough(new DecompressionStream('gzip'));
+        } else if (/\.gz$/i.test(file.name)) throw Error('Invalid gzip header.');
+        const reader=stream.getReader(),parts=[];
+        const abort=()=>reader.cancel().catch(()=>{});
+        task.addEventListener('abort',abort,{once:true});
+        let size=0;
+        try {
+            while (true) {
+                task.throwIfAborted();
+                const {value,done}=await reader.read();
+                task.throwIfAborted();
+                if (done) break;
+                size+=value.length;
+                if (size>cap) throw Error('Uncompressed TSV exceeds 32 MiB.');
+                parts.push(value);
+            }
+            return new TextDecoder('utf-8',{fatal:true}).decode(await new Blob(parts).arrayBuffer());
+        } finally {task.removeEventListener('abort',abort);abort();}
+    }
+
+    function pairedCalculator(host) {
+        const card=node('article',null,'atac-card atac-cicero atac-motif-local paired-local');
+        const button=s=>{const b=node('button',s);b.type='button';return b;};
+        const note=s=>node('p',s,'atac-note'),controls=()=>node('div',null,'atac-controls');
+        const label=(s,e)=>{const l=node('label',s);l.append(e);return l;};
+        const file=node('input');file.type='file';file.accept='.tsv,.txt,.gz';
+        const run=button('Test pairs'),example=button('Try synthetic example'),pilot=button('Run published pilot'),clear=button('Clear');
+        const inputs=controls(),template=button('Download example TSV'),help=node('details'),extras=controls();
+        inputs.append(label('Paired counts TSV',file),run,example,pilot,clear);
+        const path='/data/20261204-atac-downstream-v1/paired/GSE312129/donor-values.tsv.gz';
+        extras.append(template,link('Download public donor counts',path));
+        help.append(node('summary','Input format and statistical test'),
+            note('Choose gene and region pairs in advance. Each row represents one donor and one pair. Use the same cells for both assays and the same donors across the entire panel. Include measured zeros. Missing data cannot be entered as zero.'),
+            note('Columns in order are gene, region, donor, condition, cells, rna_umi, atac_insertions, rna_library and atac_library. Use tab separators. IDs start with a letter or digit. Use pseudonyms. Donor totals cover the whole transcriptome and all shared regions.'),
+            note('Use 8–64 independent donors with at least two per condition, up to 2,000 pairs and 100,000 rows. The limit is 32 MiB before and after decompression. You must confirm specimen matching, region coordinates and assembly independently.'),
+            note('We rank counts divided by library totals, average ties and subtract the mean rank in each condition. We correlate the residuals across donors. Each assay needs eight donors with positive counts and variation after adjustment.'),
+            note('We shuffle RNA ranks within condition 9,999 times, using seed 20261203 and donors in first appearance order. Labels must be exchangeable within conditions under the null. Two-sided P values include the observed arrangement. Benjamini–Hochberg adjustment covers every eligible pair before filtering.'),
+            note('Each omission reranks after removing that donor. Correlations within 10⁻¹² of zero count as zero. Undefined correlations are shown as NA. Cell composition can affect associations. Correlation alone cannot establish regulation.'),
+            note('The GSE312129 pilot uses published totals across paired whole-skin nuclei for three genes. The expanded panel uses a separate adjustment.'),extras);
+        const message=status(''),progress=node('progress'),out=node('div'),filters=controls(),actions=controls();
+        progress.setAttribute('aria-label','Paired analysis progress');progress.hidden=out.hidden=true;
+        const gene=node('select'),filter=node('select'),pair=node('select'),donor=node('select'),metric=node('select');
+        for (const [s,v] of [['All tested pairs','all'],['FDR < 0.05','fdr'],['Positive','pos'],['Negative','neg'],['Stable direction','stable'],['Sensitive or undefined','sensitive']])
+            filter.add(new Option(s,v));
+        filters.append(label('Gene',gene),label('Filter pairs',filter),label('Gene and region',pair));
+        const stats=node('div',null,'cicero-counts'),detail=node('div'),plot=node('figure'),caption=node('figcaption');
+        const chart=node('canvas'),inspect=controls(),info=note(''),count=status(''),key=node('div',null,'paired-key');
+        chart.setAttribute('role','img');
+        metric.add(new Option('Adjusted ranks','rank'));metric.add(new Option('Log counts per million','log'));
+        inspect.append(label('Plot values',metric),label('Inspect donor',donor));
+        plot.append(caption,key,chart,inspect,info);
+        detail.append(stats,plot);
+        const save=button('Export results TSV'),sensitivity=button('Export donor omissions TSV'),excluded=button('Export exclusions TSV');
+        actions.append(save,sensitivity,excluded);
+        out.append(filters,count,detail,actions);
+        card.append(node('h3','Link accessibility with gene expression'),
+            note('Test gene–region associations across donors using paired RNA and ATAC counts. Files stay on your device. The published pilot downloads public counts only when requested.'),
+            inputs,help,progress,message,out);
+        host.append(card);
+        let job,data,shown=[],positions=[];
+        const pause=()=>new Promise(resolve=>setTimeout(resolve,0));
+        const fmt=x=>x===null?'NA':number.format(x);
+        const selected=()=>shown[+pair.value];
+        const color=i=>['#316b99','#b55a2b','#258071','#785a96'][i]||'hsl('+((i*137.5)%360)+' 48% 36%)';
+        function reset() {
+            job?.abort();job=data=null;shown=[];positions=[];
+            message.textContent=count.textContent=info.textContent='';
+            progress.hidden=out.hidden=true;run.textContent='Test pairs';
+            for (const el of [gene,pair,donor,key,stats,caption]) el.replaceChildren();
+            chart.width=1;
+        }
+        function draw() {
+            if (!data||!shown.length) return;
+            const r=selected(),idx=+donor.value,d=data.donors[idx],v=r.values.get(d.id);
+            const groups=[...data.blocks.keys()];
+            const rank=metric.value==='rank';
+            const vectors=[r.x,r.y].map(series=>rank?pairedResiduals(series,data.blocks):series.map(x=>Math.log1p(x*1e6)));
+            const [xs,ys]=vectors;
+            const width=Math.max(180,chart.clientWidth),height=260;
+            chart.width=width*2;chart.height=height*2;
+            const c=chart.getContext('2d');c.scale(2,2);
+            c.font='300 12px "Inter Variable", Helvetica, Arial, system-ui, sans-serif';
+            const left=54,right=width-18,top=16,bottom=height-42;
+            const limits=series=>[Math.min(...series),Math.max(...series)];
+            const [xmin,xmax]=limits(xs),[ymin,ymax]=limits(ys);
+            const x=v=>left+(right-left)*(v-xmin)/(xmax-xmin||1),y=v=>bottom-(bottom-top)*(v-ymin)/(ymax-ymin||1);
+            for (let j=0;j<=4;j++) {
+                const a=xmin+(xmax-xmin)*j/4,b=ymin+(ymax-ymin)*j/4;
+                c.fillStyle='#d9e2e8';c.fillRect(left,y(b),right-left,1);c.fillRect(x(a),top,1,bottom-top);
+                c.fillStyle='#435260';c.textAlign='right';c.fillText(b.toFixed(2),left-7,y(b)+4);
+                c.textAlign='center';if (width>330||j%2===0) c.fillText(a.toFixed(2),x(a),bottom+17);
+            }
+            c.fillText('ATAC',(left+right)/2,height-4);
+            c.save();c.translate(10,(top+bottom)/2);c.rotate(-Math.PI/2);c.fillText('RNA',0,0);c.restore();
+            positions=data.donors.map((item,j)=>{
+                const point=[x(xs[j]),y(ys[j])];
+                c.beginPath();c.arc(...point,5,0,Math.PI*2);
+                c.fillStyle=color(groups.indexOf(item.condition));c.fill();return point;
+            });
+            c.beginPath();c.arc(...positions[idx],8,0,Math.PI*2);c.strokeStyle='#1b3447';c.lineWidth=2;c.stroke();
+            caption.textContent=r.gene+' × '+r.region+' · '+metric.selectedOptions[0].textContent+
+                (rank?' (unit length)':'')+' · Each point represents one donor.';
+            info.textContent=d.id+' · '+d.condition+' · '+d.cells+' paired cells · '+v.cuts+' insertions · '+v.umi+
+                ' RNA UMIs · Correlation without this donor '+fmt(r.loo[idx]);
+            chart.setAttribute('aria-label',caption.textContent+' '+info.textContent);
+        }
+        function describe() {
+            const r=selected();
+            stats.replaceChildren();
+            for (const [name,value] of [['Adjusted rank ρ',fmt(r.rho)],['P value',fmt(r.p)],['FDR',fmt(r.fdr)],
+                ['Omission range',fmt(r.min)+' to '+fmt(r.max)],['Valid omissions',r.count+' / '+data.donors.length]]) {
+                const item=node('div',name);item.append(node('span',value));stats.append(item);
+            }
+            draw();
+        }
+        function refresh() {
+            const v=filter.value;
+            shown=data.rows.filter(r=>(!gene.value||gene.value===r.gene)&&
+                (v==='all'||(v==='fdr'&&r.fdr<.05)||(v==='pos'&&r.rho>0)||(v==='neg'&&r.rho<0)||
+                 (v==='stable'&&r.stable)||(v==='sensitive'&&!r.stable)));
+            pair.replaceChildren(...shown.map((r,i)=>new Option(r.gene+' · '+r.region+' · ρ '+r.rho.toFixed(3),String(i))));
+            detail.hidden=pair.disabled=save.disabled=sensitivity.disabled=!shown.length;
+            count.textContent=shown.length+' of '+data.rows.length+' tested pairs · Results and donor exports follow the filters.';
+            if (shown.length) describe();
+        }
+        chart.onclick=e=>{
+            const rect=chart.getBoundingClientRect();
+            const dist=positions.map(([x,y])=>Math.hypot(x-e.clientX+rect.left,y-e.clientY+rect.top));
+            donor.selectedIndex=dist.indexOf(Math.min(...dist));draw();
+        };
+        gene.onchange=filter.onchange=refresh;pair.onchange=describe;donor.onchange=metric.onchange=draw;
+        const observer=new ResizeObserver(()=>{if (chart.clientWidth) draw();});
+        observer.observe(chart);
+        async function calculate(source) {
+            reset();
+            const active=(job=new AbortController()).signal;
+            const finish=window.MultiSAIDLoading?.start('Testing gene and region pairs…',{signal:active});
+            try {
+                run.textContent='Cancel analysis';
+                message.textContent=source==='pilot'?'Downloading public donor counts…':'Reading donor counts…';
+                await pause();active.throwIfAborted();
+                let text;
+                if (source==='pilot') {
+                    const response=await fetch(path,{signal:active});
+                    if (!response.ok) throw Error('Public donor counts unavailable. Try again later.');
+                    text=await pairedFile(await response.blob(),active);
+                    const hash=await crypto.subtle.digest('SHA-256',new TextEncoder().encode(text));
+                    if (Array.from(new Uint8Array(hash),v=>v.toString(16).padStart(2,'0')).join('')!==
+                        '13cf491195aabe2f70d1e69d5c6cd3b4b7446f26d3a386fc0f936ad1b53f7282')
+                        throw Error('The public counts differ from the verified pilot. Analysis stopped.');
+                } else text=source==='synthetic'?pairedExample():await pairedFile(file.files[0],active);
+                active.throwIfAborted();
+                message.textContent='Checking donors and preparing within-condition permutations…';
+                const result=await pairedAnalysis(text,active,pause,(i,n)=>{
+                    progress.hidden=false;progress.max=n;progress.value=i;
+                    message.textContent='Testing pair '+(i+1)+' of '+n+'…';
+                });
+                active.throwIfAborted();
+                const {donors,blocks,rows,excluded:skipped}=result;
+                data={...result,source};
+                message.textContent=({pilot:'GSE312129 pilot',local:'Local counts',synthetic:'Synthetic example'})[source]+
+                    ' · '+donors.length+' donors · '+rows.length+' tested · '+skipped.length+' excluded · '+
+                    rows.filter(r=>r.fdr<.05).length+' at FDR < 0.05';
+                gene.add(new Option('All genes',''));
+                for (const g of [...new Set(rows.map(r=>r.gene))].sort()) gene.add(new Option(g,g));
+                donors.forEach((d,i)=>donor.add(new Option(d.id+' · '+d.condition,String(i))));
+                [...blocks].forEach(([name,ids],i)=>{
+                    const item=node('span',name+' (n = '+ids.length+')');
+                    item.style.setProperty('--group',color(i));key.append(item);
+                });
+                filter.value='all';metric.value='rank';excluded.hidden=!skipped.length;out.hidden=false;refresh();
+            } catch(error) {
+                if (!active.aborted) {reset();message.textContent='Analysis failed. '+error.message;}
+            } finally {
+                if (!active.aborted) {run.textContent='Test pairs';progress.hidden=true;}
+                finish?.();
+            }
+        }
+        function download(name,parts) {
+            const href=URL.createObjectURL(new Blob(parts,{type:'text/tab-separated-values;charset=utf-8'}));
+            const anchor=link('Download',href);anchor.download=name;anchor.click();
+            setTimeout(()=>URL.revokeObjectURL(href),30000);
+        }
+        async function exportData(kind) {
+            const active=job.signal,{source,donors,excluded:skipped,rows}=data;
+            const list=kind==='exclusions'?skipped:shown;
+            const finish=window.MultiSAIDLoading?.start('Preparing paired export…',{signal:active});
+            try {
+                const tail={results:'donors\trho\tp\tfdr\tloo_min\tloo_max\tloo_count\tstable_direction\tfamily_size\tpermutations\tseed',
+                    omissions:'donor\tcondition\tcells\trna_umi\tatac_insertions\trna_library\tatac_library\trna_log_cpm\tatac_log_cpm\trho_without_donor',
+                    exclusions:'reason'};
+                const parts=['source\tgene\tregion\t'+tail[kind]+'\n'];
+                const line=values=>values.map(v=>v===null?'NA':v).join('\t')+'\n';
+                for (let i=0;i<list.length;i+=64) {
+                    await pause();active.throwIfAborted();
+                    const chunk=[];
+                    for (const r of list.slice(i,i+64)) {
+                        const head=[source,r.gene,r.region];
+                        if (kind==='results') chunk.push(line([...head,donors.length,r.rho,r.p,r.fdr,r.min,r.max,r.count,
+                            r.stable?'yes':'no',rows.length,9999,20261203]));
+                        else if (kind==='exclusions') chunk.push(line([...head,r.reason]));
+                        else donors.forEach((d,j)=>{
+                            const {umi,cuts}=r.values.get(d.id);
+                            chunk.push(line([...head,d.id,d.condition,d.cells,umi,cuts,d.rDepth,d.aDepth,
+                                Math.log1p(r.y[j]*1e6),Math.log1p(r.x[j]*1e6),r.loo[j]]));
+                        });
+                    }
+                    parts.push(chunk.join(''));
+                }
+                download('rna-atac-'+source+'-'+kind+'.tsv',parts);
+            } catch(error) {if (!active.aborted) message.textContent='Export failed. '+error.message;}
+            finally {finish?.();}
+        }
+        file.onchange=reset;
+        template.onclick=()=>download('paired-example.tsv',[pairedExample()]);
+        example.onclick=()=>calculate('synthetic');pilot.onclick=()=>calculate('pilot');
+        run.onclick=()=>{
+            if (run.textContent==='Cancel analysis') {reset();message.textContent='Analysis cancelled.';}
+            else calculate('local');
+        };
+        clear.onclick=()=>{reset();file.value='';message.textContent='File and results cleared.';};
+        save.onclick=()=>exportData('results');sensitivity.onclick=()=>exportData('omissions');excluded.onclick=()=>exportData('exclusions');
+        signal.addEventListener('abort',()=>{observer.disconnect();reset();},{once:true});
+    }
+
     function analysisPanels(content,visibleSections) {
         const panels={};
         for (const [key,title] of visibleSections) {
@@ -4365,6 +4746,7 @@ write_motif_input <- function(counts, matches, background, path) {
             const heading=node('h2',title);heading.id=key+'-heading';
             section.setAttribute('aria-labelledby',heading.id);
             panels[key]=node('div');
+            if (key==='paired-counts') pairedCalculator(panels[key]);
             if (key==='motif-donors') donorMotifs(panels[key]);
             if (key==='motif-deviations') motifCalculator(panels[key]);
             if (key==='label-transfer') labelTransfer(panels[key]);
@@ -4484,7 +4866,7 @@ write_motif_input <- function(counts, matches, background, path) {
         root.classList.add('atac-detail','atac-local');
         const hero=node('header',null,'mi-hero'), inner=node('div',null,'mi-inner'), intro=node('div');
         intro.append(node('div','ATAC-seq','mi-eyebrow'),node('h1','Local analysis'),
-            node('p','Fit or compare peak pairs, calculate motif deviations, profile motif sites, score footprints or compare cell labels. Try a synthetic example or open your own files. All calculations stay in this tab.','mi-subtitle'));
+            node('p','Fit or compare peak pairs, calculate motif deviations, profile motif sites, score footprints, test RNA–ATAC associations or compare cell labels. Try a synthetic example or open your own files. All calculations stay in this tab.','mi-subtitle'));
         inner.append(intro);hero.append(inner);
         const nav=sectionNav(localSections), content=node('div',null,'mi-content');
         nav.setAttribute('aria-label','ATAC navigation');

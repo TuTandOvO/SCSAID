@@ -401,3 +401,18 @@
 .retention-row .atac-note { margin:0; }
 .retention-meter { margin:10px 0; height:8px; background:#dce5eb; overflow:hidden; }
 .retention-meter span { display:block; height:100%; background:#337ab7; }
+
+.paired-local { overflow-wrap:anywhere; }
+.paired-local .atac-controls label { min-width:0; max-width:100%; }
+.paired-local .atac-controls :is(input,select) { width:100%; max-width:min(100%,365px); min-width:0; }
+.paired-local .cicero-counts { grid-template-columns:repeat(auto-fit,minmax(min(100%,138px),1fr)); font-variant-numeric:tabular-nums; }
+.paired-local .cicero-counts span { font-size:17px; }
+.paired-local figure { margin:12px 0; padding:14px 18px; background:#f7fafb; color:#435260; font-size:14px; }
+.paired-local canvas { display:block; height:260px; width:100%; cursor:crosshair; }
+.paired-local .paired-key { display:flex; flex-wrap:wrap; gap:4px 16px; margin:10px 0 2px; }
+.paired-local .paired-key span::before { content:"";display:inline-block;width:10px;height:10px;border-radius:50%;margin-right:6px;background:var(--group); }
+@media(max-width:600px) {
+    .paired-local .cicero-counts { grid-template-columns:repeat(2,minmax(0,1fr)); padding:12px; }
+    .paired-local .cicero-counts span { font-size:15px; }
+    .paired-local figure { padding:10px; }
+}
