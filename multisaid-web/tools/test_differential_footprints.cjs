@@ -7,9 +7,9 @@ const {cohortExample,parseCohort,differentialScores,donorAssignments}=Function(
     source.slice(source.indexOf('    function footprintExample('),source.indexOf('    function footprintCalculator('))+
     source.slice(source.indexOf('    function cohortExample('),source.indexOf('    function differentialFootprints('))+
     'return {cohortExample,parseCohort,differentialScores,donorAssignments};')();
-function reference(input) {
+function reference(input,paired=false) {
     return JSON.parse(execFileSync(process.env.FOOTPRINT_PYTHON||'python3',
-        ['-B',path.join(__dirname,'reference_differential_footprints.py')],{input,encoding:'utf8',maxBuffer:24*1024**2}));
+        ['-B',path.join(__dirname,'reference_differential_footprints.py'),...(paired?['--paired']:[])],{input,encoding:'utf8',maxBuffer:24*1024**2}));
 }
 function fixture(n,k,width,zero=false) {
     const lines=['donor\tgroup\tassembly\tchrom\tposition0\tcorrected'];
@@ -21,7 +21,10 @@ function fixture(n,k,width,zero=false) {
     }
     return lines.join('\n')+'\n';
 }
-module.exports={reference,fixture};
+function matchedFixture(n,width,zero=false) {
+    return fixture(n*2,n,width,zero).replace(/^donor_(\d+)\t/gm,(_,d)=>'P'+(Number(d)%n)+'\t');
+}
+module.exports={reference,fixture,matchedFixture};
 async function test() {
     const empty=fixture(4,2,111,true);
     const sample=cohortExample();
@@ -57,6 +60,38 @@ async function test() {
             if(input===empty) assert.equal(data.p[i],1);
         }
         console.log('PASS',r.sizes,'donors',r.delta.length,'positions',r.draws,r.exact?'exact':'sampled','assignments');
+    }
+    const paired=cohortExample(true);
+    assert.throws(()=>parseCohort(paired),/one group/);
+    for(const bad of [sample,paired.replaceAll('D1\tB','X\tB'),paired.replaceAll('D1\tA','d1\tA'),
+        paired.replace('D1\tA','D1\tB'),paired.replaceAll('D1\tB','D1\tC'),paired.replace('1000','1001'),
+        paired.replaceAll('D1\tB\tSynthetic\tchrExample','D1\tB\tGRCh38\tchrExample'),matchedFixture(1,111),matchedFixture(33,111)])
+        assert.throws(()=>parseCohort(bad,true));
+    for (const k of [2,8,14,15,32]) {
+        const seen=new Set();
+        let n=0;
+        for(const ids of donorAssignments(k*2,k,k<=14,true)){
+            n++;
+            assert.equal(ids.length,k);
+            assert(ids.every((id,j)=>(id>>1)===j));
+            seen.add(ids.join(','));
+        }
+        assert.equal(n,k<=14?2**k:9999);
+        if(k<=14) assert.equal(seen.size,n);
+    }
+    for (const input of [paired,matchedFixture(2,111,true),matchedFixture(3,460),matchedFixture(14,142),
+        matchedFixture(15,156),matchedFixture(32,2060)]) {
+        const data=await differentialScores(input,new AbortController().signal,passthrough,()=>{},true);
+        const r=reference(input,true);
+        assert.equal(data.exact,r.exact);assert.equal(data.draws,r.draws);
+        assert.deepEqual(data.groups,r.labels);assert.deepEqual(data.sizes,r.sizes);
+        assert.deepEqual(data.donors.map(d=>d.id),r.ids);
+        assert.deepEqual(data.donors.map(d=>d.group),r.groups);
+        data.donors.forEach((d,i)=>assert.deepEqual([...d.scores],r.scores[i]));
+        assert.deepEqual([...data.difference],r.delta);
+        assert.deepEqual([...data.p],r.p);
+        assert.deepEqual([...data.adjusted],r.adjusted);
+        console.log('PASS',r.sizes[0],'pairs',r.delta.length,'bases',r.draws,'within-pair permutations');
     }
     const cancel=new AbortController();
     await assert.rejects(differentialScores(sample,cancel.signal,passthrough,(label)=>{

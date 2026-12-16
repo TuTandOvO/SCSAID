@@ -250,3 +250,10 @@
 @media(max-width:480px) {
     .atac-footprints .fp-track .fp-region { grid-template-columns:minmax(0,1fr); }
 }
+
+.fp-groups .atac-controls > label:has(select) { min-width:0; }
+.fp-groups .fp-donors > div { line-height:1.5; }
+@media(max-width:560px) {
+    .fp-groups .atac-controls > label:has(select) { width:100%; }
+    .fp-groups .atac-controls > label > select { width:100%; }
+}

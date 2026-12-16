@@ -1901,26 +1901,40 @@ write_motif_input <- function(counts, matches, background, path) {
             }
             return {name,files,letter};
         });
-        box.append(node('p','Choose one corrected BigWig per independent donor, at least two per group. Each filename without its extension becomes the donor ID in exports. Use unique pseudonyms and comparable processing.','atac-note'),arms,selected,region.box);
+        const guide=node('p',null,'atac-note');
+        function design(paired) {
+            guide.textContent=paired?
+                'For each donor, name the two tracks with __A and __B suffixes, such as D1__A.bw and D1__B.bw. Put each file in its matching group. The text before the suffix is the donor ID.':
+                'Choose one corrected BigWig per independent donor, at least two per group. Each filename without its extension becomes the donor ID in exports. Use unique pseudonyms and comparable processing.';
+        }
+        design(false);
+        box.append(guide,arms,selected,region.box);
         box.hidden=true;region.box.hidden=false;
-        async function read(signal,progress) {
+        async function read(signal,progress,paired=false) {
             const groups=inputs.map(i=>i.name.value.trim()),donors=[],ids=new Set();
             const valid=/^[a-zA-Z0-9][a-zA-Z0-9_.-]{0,63}$/;
             if (!groups.every(g=>valid.test(g))||groups[0].toLowerCase()===groups[1].toLowerCase())
                 throw Error('Use two distinct group names of 1–64 letters, numbers, dots, hyphens or underscores. Start with a letter or number.');
             for(const [idx,arm] of inputs.entries()) {
-                if (arm.files.files.length<2) throw Error('Select at least two independent donor tracks for each group.');
+                if (arm.files.files.length<2) throw Error(paired?'Select tracks for at least two matched donors per group.':'Select at least two independent donor tracks for each group.');
                 for(const file of arm.files.files) {
-                    const id=file.name.replace(/\.(bw|bigwig)$/i,'');
-                    if (!valid.test(id)||id===file.name) throw Error('Use .bw or .bigWig files named with 1–64 letters, numbers, dots, hyphens or underscores. Start with a letter or number.');
-                    if (ids.has(id.toLowerCase())) throw Error('Each donor ID must be unique across both groups.');
-                    ids.add(id.toLowerCase());
+                    const stem=file.name.replace(/\.(bw|bigwig)$/i,'');
+                    if (paired && !stem.endsWith('__'+arm.letter)) throw Error('Group '+arm.letter+' filenames must end in __'+arm.letter+'.bw or __'+arm.letter+'.bigWig.');
+                    const id=paired?stem.slice(0,-3):stem;
+                    if (!valid.test(id)||stem===file.name) throw Error('Use .bw or .bigWig files named with 1–64 letters, numbers, dots, hyphens or underscores. Start with a letter or number.');
+                    if (ids.has(stem.toLowerCase())) throw Error(paired?'Each donor must have only one file in each group.':'Each donor ID must be unique across both groups.');
+                    ids.add(stem.toLowerCase());
                     donors.push({id,group:groups[idx],file});
-                    if (donors.length>64) throw Error('Use up to 64 donors in total.');
+                    if (donors.length>64) throw Error('Use up to 64 profiles in total.');
                 }
             }
             // Match TSV ordering so that the same seed yields the same assignments.
-            donors.sort((a,b)=>a.id<b.id?-1:1);
+            if (paired) orderPairs(donors,[...groups].sort());
+            else {
+                if (donors.some(({id})=>/__A$/i.test(id)&&ids.has(id.slice(0,-3).toLowerCase()+'__b')))
+                    throw Error('These filenames look paired. Choose Matched pairs or use distinct independent donor IDs.');
+                donors.sort((a,b)=>a.id<b.id?-1:1);
+            }
             const span=region.region();
             const prepared=[];
             for (const {id,group,file} of donors) {
@@ -1933,13 +1947,13 @@ write_motif_input <- function(counts, matches, background, path) {
                     throw Error('Chromosome lengths differ across the selected donor tracks. Check the assembly.');
                 prepared.push({id,group,...item});
             }
-            return {groups:groups.sort(),donors:prepared};
+            return {groups:groups.sort(),donors:prepared,paired};
         }
         function clear() {
             for (const {name,files,letter} of inputs) {name.value='Group-'+letter;files.value='';}
             selected.textContent='';region.clear();
         }
-        return {box,read,clear};
+        return {box,read,clear,design};
     }
 
     function footprintCalculator(host) {
@@ -2076,24 +2090,40 @@ write_motif_input <- function(counts, matches, background, path) {
 
     // Compare the same interval across donors. A donor's complete profile moves
     // together on every permutation, retaining the spatial dependence of scores.
-    function cohortExample() {
+    function cohortExample(paired=false) {
         const lines=['donor\tgroup\tassembly\tchrom\tposition0\tcorrected'];
-        for (let d=0;d<10;d++) {
+        const perGroup=paired?8:5;
+        for (let d=0;d<perGroup*2;d++) {
             for (let i=0;i<460;i++) {
                 const x=Math.abs(i-122), y=Math.abs(i-325);
                 const shape=r=>r<14?-1.1:r<38?2.2:0;
-                const value=shape(x)*(d<5?0.4:1.1)+shape(y)*(d<5?1:0.55)
+                const value=shape(x)*(d<perGroup?0.4:1.1)+shape(y)*(d<perGroup?1:0.55)
                     +0.22*Math.sin(1.43*i+d)+0.19*Math.cos(i*0.27+d/3);
-                lines.push(['D'+(d+1),d<5?'A':'B','Synthetic','chrExample',1000+i,value.toFixed(4)].join('\t'));
+                lines.push(['D'+((paired?d%perGroup:d)+1),d<perGroup?'A':'B','Synthetic','chrExample',1000+i,value.toFixed(4)].join('\t'));
             }
         }
         return lines.join('\n')+'\n';
     }
 
-    function parseCohort(text) {
+    // Adjacent profiles form a pair in lexical group order. Never match by upload order.
+    function orderPairs(donors,groups) {
+        const cmp=(a,b)=>a<b?-1:a>b?1:0;
+        donors.sort((a,b)=>cmp(a.id,b.id)||cmp(a.group,b.group));
+        const seen=new Set();
+        if (groups.length!==2 || donors.length<4 || donors.length>64)
+            throw Error('Supply 2–32 donors measured in both groups.');
+        for (let i=0;i<donors.length;i+=2) {
+            const a=donors[i],b=donors[i+1];
+            if (!b || a.id!==b.id || a.group!==groups[0] || b.group!==groups[1] || seen.has(a.id.toLowerCase()))
+                throw Error('Each donor ID must occur once in both groups, with identical spelling. Check '+a.id+'.');
+            seen.add(a.id.toLowerCase());
+        }
+    }
+
+    function parseCohort(text,paired=false) {
         const lines=text.replace(/^\uFEFF/,'').replace(/\r\n/g,'\n').replace(/\n$/,'').split('\n');
         if (lines.shift()!=='donor\tgroup\tassembly\tchrom\tposition0\tcorrected') throw Error('Check the header against the cohort template.');
-        if (lines.length>64*2060) throw Error('The cohort exceeds 64 donors or 2,060 rows per donor.');
+        if (lines.length>64*2060) throw Error('The cohort exceeds 64 profiles or 2,060 rows per profile.');
         const records=new Map(), names=new Set();
         for (const [i,line] of lines.entries()) {
             const [id,group,...base]=line.split('\t');
@@ -2101,15 +2131,16 @@ write_motif_input <- function(counts, matches, background, path) {
                 throw Error('Check donor, group and tab-separated fields on row '+(i+2)+'.');
             }
             names.add(group);
-            if (!records.has(id)) records.set(id,{id,group,lines:[]});
-            const item=records.get(id);
+            const key=paired?id+'\t'+group:id;
+            if (!records.has(key)) records.set(key,{id,group,lines:[]});
+            const item=records.get(key);
             if (item.group!==group) throw Error('Each donor must belong to only one group.');
             item.lines.push(base.join('\t'));
-            if (records.size>64 || item.lines.length>2060) throw Error('Use up to 64 donors and 2,060 bases per donor.');
+            if (records.size>64 || item.lines.length>2060) throw Error('Use up to 64 profiles and 2,060 bases per profile.');
         }
         const groups=[...names].sort(), donors=[];
-        for (const id of [...records.keys()].sort()) {
-            const {group,lines}=records.get(id);
+        for (const key of [...records.keys()].sort()) {
+            const {id,group,lines}=records.get(key);
             let region;
             try {region=parseFootprint('assembly\tchrom\tposition0\tcorrected\n'+lines.join('\n'));}
             catch {throw Error('Check the assembly, positions and corrected signal for '+id+'. Use 111–2,060 consecutive bases in order.');}
@@ -2120,13 +2151,20 @@ write_motif_input <- function(counts, matches, background, path) {
             }
             donors.push({id,group,...region});
         }
-        if (groups.length!==2 || groups.some(g=>donors.filter(d=>d.group===g).length<2)) {
+        if (paired) orderPairs(donors,groups);
+        else if (groups.length!==2 || groups.some(g=>donors.filter(d=>d.group===g).length<2)) {
             throw Error('Supply two groups with at least two independent donors each.');
         }
-        return {groups,donors};
+        return {groups,donors,paired};
     }
 
-    function* donorAssignments(n,k,exact) {
+    function* donorAssignments(n,k,exact,paired=false) {
+        if (paired && exact) {
+            for (let mask=0;mask<2**k;mask++) {
+                yield Array.from({length:k},(_,i)=>2*i+((mask>>>i)&1));
+            }
+            return;
+        }
         if (exact) {
             const ids=Array.from({length:k},(_,i)=>i);
             while (true) {
@@ -2148,6 +2186,10 @@ write_motif_input <- function(counts, matches, background, path) {
         };
         const ids=Array.from({length:n},(_,i)=>i);
         for (let b=0;b<9999;b++) {
+            if (paired) {
+                yield Array.from({length:k},(_,i)=>2*i+Math.floor(2*draw()));
+                continue;
+            }
             for (let i=0;i<n;i++) ids[i]=i;
             for (let i=0;i<k;i++) {
                 const j=i+Math.floor(draw()*(n-i));
@@ -2162,8 +2204,8 @@ write_motif_input <- function(counts, matches, background, path) {
         const n=donors.length, width=donors[0].scores.length;
         const sizes=groups.map(g=>donors.filter(d=>d.group===g).length);
         const k=Math.min(...sizes), other=n-k;
-        let combinations=1;
-        for (let i=1;i<=k;i++) combinations=combinations*(n-i+1)/i;
+        let combinations=cohort.paired?2**k:1;
+        if (!cohort.paired) for (let i=1;i<=k;i++) combinations=combinations*(n-i+1)/i;
         const exact=combinations<=20000, draws=exact?Math.round(combinations):9999;
         const init=()=>new Float64Array(width);
         const means=[init(),init()], difference=init(), total=init(), observed=init(), subset=init();
@@ -2185,7 +2227,7 @@ write_motif_input <- function(counts, matches, background, path) {
         }
         let b=0;
         const chunk=Math.max(8,Math.min(256,Math.floor(1200000/(width*k))));
-        for (const ids of donorAssignments(n,k,exact)) {
+        for (const ids of donorAssignments(n,k,exact,cohort.paired)) {
             if (b%chunk===0) {
                 progress(b,draws);
                 await pause();
@@ -2219,8 +2261,8 @@ write_motif_input <- function(counts, matches, background, path) {
         return {...cohort,sizes,means,difference,p,adjusted,peak,exact,draws};
     }
 
-    async function differentialScores(input,active,pause,progress) {
-        const cohort=typeof input==='string'?parseCohort(input):input;
+    async function differentialScores(input,active,pause,progress,paired=false) {
+        const cohort=typeof input==='string'?parseCohort(input,paired):input;
         for (const [i,d] of cohort.donors.entries()) {
             active.throwIfAborted();
             progress('Scoring donors',i,cohort.donors.length);
@@ -2244,7 +2286,21 @@ write_motif_input <- function(counts, matches, background, path) {
         format.add(new Option('One TSV for all donors','tsv'));
         format.add(new Option('BigWig per donor','bw'));
         choice.append(format);
-        source.append(choice,label,tracks.box,run,demo,clear);
+        const design=node('select'),designField=node('label','Study design'),hint=note('');
+        design.add(new Option('Independent donors','independent'));
+        design.add(new Option('Matched pairs','paired'));
+        designField.append(design);
+        const isPaired=()=>design.value==='paired';
+        function describeDesign() {
+            const paired=isPaired();
+            tracks.design(paired);
+            hint.textContent=paired?
+                'Use 2–32 independent donors with one measurement per condition. In a TSV, repeat each donor ID in both groups. Labels are swapped only within each donor.':
+                'Use different donors in each group, at least two per group. Use matched pairs if each donor has two measurements.';
+        }
+        describeDesign();
+        design.onchange=()=>{reset();describeDesign();};
+        source.append(designField,choice,label,tracks.box,run,demo,clear);
         format.onchange=()=>{
             reset();
             tracks.box.hidden=format.value!=='bw';
@@ -2253,9 +2309,10 @@ write_motif_input <- function(counts, matches, background, path) {
         template.append(example);
         help.append(node('summary','Cohort format and test'),
             note('Start with the corrected signal used in Footprint Scores. Add donor and group as the first two columns. Use letters or digits for the first character of each ID. Dots, underscores and hyphens are also allowed after that. Use up to 64 characters.'),
-            note('Use 2 or more independent donors per group, up to 64 total. Each donor needs the same 111–2,060 consecutive positions in ascending order, including 30 context bases at both ends. Use a TSV up to 16 MiB. Include measured zeros and omit intervals with missing coverage.'),
-            note('Use one assembly across all rows. Supported values are GRCh38, GRCm38, GRCm39 and Synthetic. Positions start at zero. Use comparable depth, normalization and bias correction. Repeated samples, related donors and confounded batches require a different design.'),
-            note('Each donor contributes one TOBIAS-style score at each interior base. We test the absolute difference of the two group means, permuting complete donor profiles at fixed group sizes. This assumes exchangeable group labels under the null.'),
+            note('Use up to 64 profiles in total. Each profile needs the same 111–2,060 consecutive positions in ascending order, including 30 context bases at both ends. Use a TSV up to 16 MiB. Include measured zeros and omit intervals with missing coverage.'),
+            note('Use one assembly across all rows. Supported values are GRCh38, GRCm38, GRCm39 and Synthetic. Positions start at zero. Use comparable depth, normalization and bias correction. Do not treat technical replicates as separate donors. Neither design adjusts for batch or other covariates.'),
+            note('Each profile contributes one TOBIAS-style score per interior base. Independent groups require exchangeable donor profiles under the null. Labels are permuted at fixed group sizes.'),
+            note('Matched pairs require two observations per donor with identical donor IDs and distinct group labels. The absolute mean of the paired changes is tested by swapping the two complete profiles within each donor. This assumes both label orders are equally likely under the null, independently across pairs.'),
             note('Up to 20,000 assignments, all are tested. Larger sets use 9,999 draws with seed 20261216 and a plus-one correction. The interval-adjusted P uses the largest absolute difference anywhere in each permutation. This controls the chance of any false positive under the global null for this interval.'),
             note('Choose the interval before testing. Small groups give coarse P values. A difference in scores cannot establish binding or identify a transcription factor.'),template);
         const progress=node('progress');progress.hidden=true;
@@ -2271,11 +2328,12 @@ write_motif_input <- function(counts, matches, background, path) {
         const readout=node('div',null,'cicero-counts'),donorView=node('details');
         const donorRows=node('div',null,'fp-donors'),actions=controls();
         donorView.append(node('summary','Individual donor scores at this base'),donorRows);
-        actions.append(save,individual);
+        const changes=button('Export paired changes TSV');
+        actions.append(save,individual,changes);
         output.append(direction,plot,readout,donorView,actions);output.hidden=true;
         card.append(node('h3','Compare two donor groups'),
-            note('Test differences in footprint scores at the same positions in two groups. Use independent donors with comparable ATAC processing. Files stay on this device.'+(standalone?'':' The displayed sample is separate from this analysis.')),
-            source,help,progress,message,output);
+            note('Compare footprint scores at the same positions using comparable ATAC processing. Files stay on this device.'+(standalone?'':' The displayed sample is separate from this analysis.')),
+            hint,source,help,progress,message,output);
         host.append(card);
         let task,result;
         const pause=()=>new Promise(resolve=>setTimeout(resolve,0));
@@ -2302,7 +2360,13 @@ write_motif_input <- function(counts, matches, background, path) {
             readout.replaceChildren(...values.map(([key,value])=>{
                 const cell=node('div',key);cell.append(node('span',value));return cell;
             }));
-            donorRows.replaceChildren(...donors.map(d=>node('div',d.group+' · '+d.id+' · '+fmt(d.scores[idx]))));
+            if (result.paired) {
+                donorRows.replaceChildren(...Array.from({length:donors.length/2},(_,i)=>{
+                    const a=donors[2*i+ref],b=donors[2*i+test];
+                    return node('div',a.id+' · '+a.group+' '+fmt(a.scores[idx])+' → '+b.group+' '+fmt(b.scores[idx])+
+                        ' · Change '+fmt(b.scores[idx]-a.scores[idx]));
+                }));
+            } else donorRows.replaceChildren(...donors.map(d=>node('div',d.group+' · '+d.id+' · '+fmt(d.scores[idx]))));
             const ctx=chart.getContext('2d'),w=chart.width,h=chart.height,n=difference.length;
             const max=Math.abs(difference[peak])||1;
             ctx.clearRect(0,0,w,h);
@@ -2328,7 +2392,7 @@ write_motif_input <- function(counts, matches, background, path) {
         async function calculate(synthetic) {
             reset();
             const input=file.files[0];
-            const bw=!synthetic&&format.value==='bw';
+            const bw=!synthetic&&format.value==='bw',paired=isPaired();
             if (!synthetic && !bw && !input) {message.textContent='Choose a donor signals TSV first.';return;}
             task=new AbortController();
             const active=task.signal;
@@ -2337,22 +2401,23 @@ write_motif_input <- function(counts, matches, background, path) {
                 if (!synthetic && !bw && input.size>16*1024**2) throw Error('Use a file up to 16 MiB.');
                 message.textContent='Reading donor profiles…';
                 await pause();active.throwIfAborted();
-                const cohort=synthetic?cohortExample():bw?await tracks.read(active,(i,n)=>{
+                const cohort=synthetic?cohortExample(paired):bw?await tracks.read(active,(i,n)=>{
                     progress.hidden=false;progress.max=n;progress.value=i;
                     message.textContent='Reading donor track '+(i+1)+' of '+n+'…';
-                }):await input.text();
+                },paired):await input.text();
                 active.throwIfAborted();
                 const data=await differentialScores(cohort,active,pause,(stage,i,n)=>{
                     progress.hidden=false;progress.max=n;progress.value=i;
                     if (!i) message.textContent=stage+'…';
-                });
+                },paired);
                 active.throwIfAborted();
                 const {donors,groups,sizes,draws,exact,adjusted,difference,peak}=data;
                 const {assembly,chrom,start}=donors[0];
                 const origin=synthetic?'Synthetic example':bw?'Local BigWigs':'Local file';
                 result={...data,origin};
+                changes.hidden=!paired;
                 message.textContent=origin+' · '+assembly+' · '+chrom+' · '+groups.map((g,i)=>g+' (n = '+sizes[i]+')').join(' vs ')+
-                    ' · '+number.format(draws)+(exact?' exact assignments':' random assignments')+' · '+
+                    (paired?' · '+sizes[0]+' matched pairs':'')+' · '+number.format(draws)+(exact?' exact assignments':' random assignments')+' · '+
                     adjusted.filter(v=>v<=0.05).length+' of '+difference.length+' bases with interval-adjusted P ≤ 0.05.';
                 contrast.replaceChildren(new Option(groups[1]+' − '+groups[0],'0'),new Option(groups[0]+' − '+groups[1],'1'));
                 axis.append(node('span',start),node('span',start+difference.length-1));
@@ -2371,13 +2436,25 @@ write_motif_input <- function(counts, matches, background, path) {
             const anchor=link('Download',href);anchor.download=name;anchor.click();
             setTimeout(()=>URL.revokeObjectURL(href),30000);
         }
-        async function exportTable(perDonor) {
+        async function exportTable(perDonor,pairedChanges=false) {
             const active=task.signal,ref=Number(contrast.value),test=1-ref;
             const finish=window.MultiSAIDLoading?.start('Preparing footprint export…',{signal:active});
             try {
                 await pause();active.throwIfAborted();
-                const {origin,donors,groups,sizes,draws,exact,means,difference,p,adjusted}=result;
+                const {origin,donors,groups,sizes,draws,exact,means,difference,p,adjusted,paired}=result;
                 const {assembly,chrom,start}=donors[0];
+                if (pairedChanges) {
+                    if (!paired) return;
+                    const rows=['source\tdonor\tassembly\tchrom\tposition0\treference\tcomparison\tscore_reference\tscore_comparison\tpaired_change'];
+                    for (let j=0;j<donors.length;j+=2) {
+                        await pause();active.throwIfAborted();
+                        const a=donors[j+ref],b=donors[j+test];
+                        a.scores.forEach((v,i)=>rows.push([origin,a.id,assembly,chrom,start+i,a.group,b.group,
+                            v,b.scores[i],b.scores[i]-v].join('\t')));
+                    }
+                    download('footprint-paired-changes.tsv',rows.join('\n')+'\n');
+                    return;
+                }
                 const lines=[perDonor?'source\tdonor\tgroup\tassembly\tchrom\tposition0\tcorrected\tfootprint_score':
                     'source\tassembly\tchrom\tposition0\treference\tcomparison\tn_reference\tn_comparison\tmean_reference\tmean_comparison\tdifference\tp\tmaxT_p\tmethod\tassignments\tseed'];
                 if (perDonor) {
@@ -2389,11 +2466,16 @@ write_motif_input <- function(counts, matches, background, path) {
                     difference.forEach((v,i)=>lines.push([origin,assembly,chrom,start+i,groups[ref],groups[test],sizes[ref],sizes[test],
                         means[ref][i],means[test][i],ref?-v:v,p[i],adjusted[i],exact?'exact':'Monte Carlo',draws,exact?'NA':20261216].join('\t')));
                 }
-                download(perDonor?'footprint-donors.tsv':'differential-footprints.tsv',lines.join('\n')+'\n');
+                if (paired) {
+                    lines[0]+='\tdesign\tpairs';
+                    for (let j=1;j<lines.length;j++) lines[j]+='\tpaired\t'+sizes[0];
+                }
+                download((paired?'paired-':'')+(perDonor?'footprint-donors.tsv':'differential-footprints.tsv'),lines.join('\n')+'\n');
             } catch (error) {if (!active.aborted) message.textContent='Export failed. Try a smaller cohort.';}
             finally {finish?.();}
         }
-        example.onclick=()=>download('synthetic-donors.tsv',cohortExample());
+        example.onclick=()=>download(isPaired()?'synthetic-pairs.tsv':'synthetic-donors.tsv',cohortExample(isPaired()));
+        changes.onclick=()=>exportTable(false,true);
         save.onclick=()=>exportTable(false);
         individual.onclick=()=>exportTable(true);
         demo.onclick=()=>calculate(true);

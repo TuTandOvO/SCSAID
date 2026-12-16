@@ -96,39 +96,45 @@ do not establish biological validity for any sample.
 
 ## Differential Footprints
 
-[Open the ATAC group comparison](https://skin-multisaid.com/assays/accessibility/?dataset=human%3AGSE312129%3AGSM9338143#differential-footprints)
-and select **Try synthetic cohort** to run the ten-donor example.
-Use **Cohort format and test** to download the input template. This is
-an on-device calculation on user-supplied data. It uses no signals from
-the sample hosting the page.
+[Open the ATAC group comparison](https://skin-multisaid.com/assays/accessibility/?analysis=local#differential-footprints).
+Choose a **Study design** and select **Try synthetic cohort**. The example
+uses ten independent donors or eight matched pairs. Download the corresponding
+template under **Cohort format and test**. Files and calculations stay on the device.
 
-Start from comparable, normalized, bias-corrected signals for two groups
-of independent donors. Choose one interval before testing. Provide a TSV
-with the columns below in this order.
+Start with comparable, normalized, bias-corrected signals for two groups.
+Choose one interval before testing. Provide a TSV with these columns in order.
 
 | Field | Meaning |
 | --- | --- |
-| donor | One unique pseudonym per independent donor |
-| group | One of two labels, constant for a donor |
+| donor | Pseudonym that identifies one donor across all measurements |
+| group | One of two condition labels |
 | assembly | GRCh38, GRCm38, GRCm39 or Synthetic |
 | chrom | Same chromosome for all rows |
-| position0 | Consecutive zero-based coordinates in ascending order for each donor |
+| position0 | Consecutive zero-based coordinates in ascending order per donor and condition |
 | corrected | Finite, signed corrected signal, including measured zeros |
 
-Use 2 or more donors per group, up to 64 donors total, and the same
-111–2,060 bases per donor, including 30 bp of context on either end.
-Each donor's interior scores are computed with the same engine as
-**Footprint Scores**. The downloadable donor table retains those
-interior coordinates, corrected signals and scores. The results table
-reports the second group mean minus the first at each position.
-Reversing the contrast reverses that difference and retains the P values.
+Use the same 111–2,060 bases per profile, including 30 bp of context at each end.
+**Export donor scores TSV** includes the interior coordinates, corrected signals
+and scores computed with the **Footprint Scores** engine. **Difference** chooses
+which group is subtracted from the other. Reversing it changes the sign of the
+estimated difference and retains both two-sided P values.
 
-The test assumes exchangeable donor labels under the global null.
-It moves whole donor profiles between groups at fixed group sizes.
-There is no correction for batch or covariates, normalization between
-libraries, or blocking for repeated samples. Do not use paired data,
-technical replicates as donors, or designs confounded by batch.
-Treat score differences as exploratory. The test does not assign factors
+- **Independent donors** requires at least two donors per group and up to
+  64 total. Each donor belongs to one group. The test permutes whole donor
+  profiles at fixed group sizes, assuming exchangeability under the null.
+- **Matched pairs** requires 2–32 independent donors measured in both
+  conditions. Use the same donor ID in both groups. Each assignment swaps
+  or retains the two complete profiles within each donor. This assumes
+  both label orders are equally likely under the null, independently across
+  donors. The test uses the absolute mean of the within-donor differences.
+  It enumerates all assignments through 14 pairs and samples from 15 pairs on.
+  **Export paired changes TSV** reports both scores and the signed change
+  for each donor at each base. The other paired exports include the design
+  and number of pairs.
+
+Neither design adjusts for batch effects or covariates, or normalizes library
+depth. Avoid designs confounded by batch. Technical replicates do not count as
+independent donors. Score differences are exploratory and cannot assign factors
 or establish occupancy.
 
 For up to 20,000 possible assignments the calculation enumerates all of
@@ -150,6 +156,8 @@ and CHROME_PATH. It disconnects the network before running calculations.
 node tools/test_differential_footprints.cjs
 node tools/check_differential_footprints.cjs "$STAGED_ROOT"
 node tools/check_differential_footprints.cjs
+node tools/check_paired_footprints.cjs "$STAGED_ROOT"
+node tools/check_paired_footprints.cjs
 ```
 
 ## Read local corrected BigWigs
@@ -164,7 +172,13 @@ The browser cannot confirm that the file was corrected or infer the assembly
 from the signal. Verify both against the original processing record.
 
 [Differential Footprints](https://skin-multisaid.com/assays/accessibility/?analysis=local#differential-footprints)
-accepts **BigWig per donor** under **Input format**. Select at least two
+accepts **BigWig per donor** under **Input format**. For **Matched pairs**,
+supply one track per condition for each donor. Use filenames such as
+`D1__A.bw` and `D1__B.bw` in the respective A and B file selectors.
+The donor ID before the suffix must match exactly. File order is irrelevant.
+The suffixes follow the selectors even when group names change.
+
+For **Independent donors**, select at least two
 independent donors in each group, up to 64 in total. Use a different file
 for each donor. The filename without the extension becomes the donor ID in
 the export, so use unique pseudonyms. Names must begin with a letter or
@@ -201,7 +215,9 @@ The test uses four synthetic ATACorrect intervals and checks all 2,826 native
 ScoreBigwig values. A separate five-donor synthetic test reads bedGraph,
 variable-step and fixed-step records, including measured zeros. It verifies
 3,000 donor scores and 600 signed differences with raw and interval-adjusted
-P values in each direction. The test also covers a 20,000-base query across
+P values in each direction. The paired test shuffles file order, checks for
+missing partners and verifies 1,200 per-donor changes in both directions.
+The test also covers a 20,000-base query across
 compressed blocks, missing coverage, cancellation and invalid files.
 These checks establish numerical compatibility on synthetic data. Study
 tracks still require the native input and scientific review described above.

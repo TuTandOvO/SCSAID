@@ -131,6 +131,26 @@ async function check(browser,dir) {
     await run(single,/valid BigWig/);
     await file.setInputFiles(raw);await setRegion(multi);
     assert.match(await multi.innerText(),/Group A · D1, D0/);
+    const {reference}=require('./test_differential_footprints.cjs');
+    const {verifyPairs}=require('./check_paired_footprints.cjs');
+    const pairedInput=fs.readFileSync(local('cohort.tsv'),'utf8').trimEnd().split('\n')
+        .filter(line=>!line.startsWith('D4\t')).map(line=>line.replace(/^D([23])\t/,(_,n)=>'D'+(n-2)+'\t')).join('\n')+'\n';
+    const design=multi.getByRole('combobox',{name:'Study design',exact:true});
+    ['D0__A','D1__A','D0__B','D1__B','D2__B'].forEach((id,i)=>fs.copyFileSync(local('D'+i+'.bw'),local(id+'.bw')));
+    await put(a,'D1__A','D0__A');await put(b,'D0__B','D1__B');
+    await run(multi,/Matched pairs/);
+    await design.selectOption('paired');
+    await put(b,'D1__A','D0__B');await run(multi,/must end/);
+    await put(b,'D2__B','D0__B');await run(multi,/both groups/);
+    await put(b,'D0__B','D1__B');
+    const pairs=reference(pairedInput,true);
+    for(const width of [1440,390,320]){
+        await page.waitForTimeout(1300);await page.setViewportSize({width,height:960});
+        await run(multi);await shot(multi,width,'pairs');
+        await verifyPairs(multi,name=>download(multi,name),pairs,'Local BigWigs',6000,'Synthetic','synthetic');
+        console.log('PASS',width,'shuffled matched BigWigs, 2400 scores, 1200 donor changes, 600 two-sided tests');
+    }
+    await design.selectOption('independent');await put(a,'D1','D0');await put(b,'D2','D3');
     await page.evaluate(()=>{
         const read=Blob.prototype.arrayBuffer;
         Blob.prototype.arrayBuffer=async function(){await new Promise(r=>setTimeout(r,400));return read.call(this);};
