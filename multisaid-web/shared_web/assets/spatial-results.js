@@ -627,49 +627,41 @@
     function markerPanel(entry, kind, key) {
       const panel = add(out, 'div', 'sr-linked-markers');
       grid.after(panel);
-      let turn = 0;
+      const bar = add(panel, 'div', 'sr-line');
+      const group = add(panel, 'div', 'sr-work');
+      const map = add(panel, 'div');
+      const open = gene => linked(gene, map);
+      const title = kind === 'niche' ? 'Niche-associated Markers' : 'Domain-specific Marker Ranking';
+      let turn = 0, highlight;
+      if (kind === 'domain') {
+        const plot = add(pane(group, 'Domain × Marker Gene Dot Plot'), 'div');
+        highlight = window.STDomainDots.mount(plot, {
+          dataset: meta.dataset, signal, open, choose: domain => selection({[key]: domain}),
+        });
+      }
       return async name => {
         const ticket = ++turn;
-        panel.textContent = 'Reading markers…';
+        highlight?.(name);
+        map.replaceChildren();
+        bar.textContent = 'Reading markers…';
+        if (highlight) group.querySelector('.sr-linked-ranking')?.remove();
+        else group.replaceChildren();
         try {
           const d = await result(entry, {['f_'+key]:name,limit:50});
           if (signal.aborted || ticket !== turn) return;
-          panel.replaceChildren();
+          bar.replaceChildren();
           const rows = records(d.columns,d.rows);
-          const title = kind === 'niche' ? 'Niche-associated Markers' : 'Domain-specific Marker Ranking';
-          const bar = add(panel,'div','sr-line');
           add(bar,'strong').textContent = field(key)+' '+name+' · '+rows.length+' of '+d.count+' markers';
           action(bar,'All markers and export',()=>selectOption(entry,{['f_'+key]:name}));
-          const group = add(panel,'div','sr-work'), map = add(panel,'div');
-          const choose = r => { const gene=window.STMeasure.marker(r).gene; if(gene) linked(gene,map); };
-          linkedTable(group,title,rows,['rank','gene','gene_name','symbol','feature','mean_in','mean_out','difference','target_mean','other_mean',
+          const choose = r => { const gene=window.STMeasure.marker(r).gene; if(gene) open(gene); };
+          const ranking = linkedTable(group,title,rows,['rank','gene','gene_id','gene_name','symbol','feature','mean_in','mean_out','difference','target_mean','other_mean',
             'mean_log_normalized_difference','mean_CP10k_in','mean_CP10k_other','log2_ratio_mean_CP10k_plus1','difference_log2_1p_cp10k','selected_cp10k'],choose);
           if(kind==='niche') nicheEffects(group,rows,choose);
           else {
-            const plot=add(pane(group,'Domain × Marker Gene Dot Plot'),'div');
-            const all=await result(entry);
-            if(signal.aborted||ticket!==turn)return;
-            const pool=records(all.projection,all.chart);
-            const marker=window.STMeasure.marker;
-            const domains=uniq([name,...pool.map(r=>marker(r).domain)]).slice(0,14);
-            const names=new Set();
-            for (let rank=0;rank<14 && names.size<14;rank++) {
-              for(const domain of domains) {
-                const row=pool.filter(r=>marker(r).domain===domain)[rank];
-                const gene=row && marker(row).gene;
-                if(gene) names.add(gene);
-                if(names.size===14)break;
-              }
-            }
-            const selected=domains.flatMap(domain=>pool.filter(r=>marker(r).domain===domain && names.has(marker(r).gene)));
-            if(!selected.length) {
-              plot.textContent='No matched domain-by-gene values in the displayed archive subset.';
-              return;
-            }
-            graph(plot,selected,all.projection,choose,'matrix');
-            add(plot,'p','sr-sub').textContent='Up to 14 markers, alternating across displayed domains in archive order. Missing entries remain blank.';
+            ranking.classList.add('sr-linked-ranking');
+            group.prepend(ranking);
           }
-        } catch(e) { if(ticket===turn)report(panel,e); }
+        } catch(e) { if(ticket===turn)report(bar,e); }
       };
     }
     let selection = () => {};

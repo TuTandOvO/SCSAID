@@ -1512,8 +1512,13 @@
       group = (r) => marker(r).domain;
     const cp10k = rows.some(r => r.mean_CP10k_in != null);
     const detections = rows.some(r => valid(marker(r).detected));
-    const metric = cp10k ? 'Mean CP10k in domain' : rows.some(r => r.target_mean != null)
-      ? 'Mean log-normalized expression in domain' : 'Mean expression in domain';
+    // The signed ranking supplies explicit ranks, or descending CP10k
+    // enrichment on the host-only panel. Keep ties in source order.
+    const ranked = new Map(keys.map(key => [key, []]));
+    for (const r of rows) ranked.get(group(r))?.push(r);
+    for (const list of ranked.values()) list.sort((a, b) =>
+      cp10k ? +marker(b).effect - +marker(a).effect : +a.rank - +b.rank);
+    const top = keys.map(k => ranked.get(k).slice(0, 5).map(gene));
     if (!keys.length) return warn(root, 'No spatial domain labels on this observation axis.');
     const pair = div(root, 'dm-top'),
       left = card(pair, 'dm', 'Spatial Domain Map'),
@@ -1531,22 +1536,35 @@
     const below = div(root, 'dm-bottom'),
       ranking = card(below, 'dm', 'Domain-specific Marker Ranking'),
       plot = card(below, 'dm', 'Domain × Marker Gene Dot Plot');
-    const search = input(ranking, 'Search marker', 'Gene name', paint),
-      list = div(ranking),
-      matrix = div(plot),
-      legend = note(
-        plot,
-        (detections ? 'Dot size indicates the recorded detection fraction.' :
-          'Dot size is constant because detection fractions were not reported.') +
-          ' Color shows ' + metric.toLowerCase() + '. Blank cells have no archived marker value.',
-      );
+    const search = input(ranking, 'Search marker', 'Gene name', paint);
+    note(ranking, 'Archived ranking and original within-domain statistics.');
+    const list = div(ranking);
     const open = genePanel(ctx, div(root));
     let current;
+    const highlight = rows.length ? window.STDomainDots.mount(div(plot), {
+      dataset: ctx.id, signal: ctx.signal, choose, open,
+      check: d => d.axis_key === a.axis_key && d.domains.length === keys.length &&
+        keys.every((key, i) => d.domains[i] === key && d.assigned[i] === n.get(key)) &&
+        JSON.stringify(top) === JSON.stringify(d.top),
+    }) : null;
+    if (!highlight) note(plot, 'No marker ranking is available for these domains.');
+    const explanation = details(plot, 'Expression and detection');
+    note(explanation, 'Columns combine the first five ranked markers from each domain, without duplicates. ' +
+      'Color shows the arithmetic mean of ' + (cp10k ? 'host counts per 10,000 host transcripts' :
+        'ln(1 + counts per 10,000)') + ' across all measured observations in each domain, including measured zeros. ' +
+      'Dot area shows the fraction with a positive count. An open circle marks zero detection. ' +
+      'Unmeasured values are not counted as zeros.');
+    if (ctx.id.includes(':S-BIAD2376:')) note(explanation,
+      'This plot uses the original domain cohort, including observations in the supplemental counts matrix. ' +
+      'The spatial gene viewer uses a stricter cell filter.');
+    if (rows.some(r => r.target_mean != null)) note(explanation,
+      'The archived ranking may use a different observation set. This plot uses the current domain assignments.');
     function choose(k) {
       current = k;
+      highlight?.(k);
       map.highlight(k);
       info.replaceChildren();
-      const filtered = rows.filter((r) => group(r) === k);
+      const filtered = ranked.get(k);
       gridTable(
         info,
         [
@@ -1570,7 +1588,11 @@
     }
     function paint() {
       const q = search.value.trim().toLowerCase(),
-        local = rows.filter((r) => group(r) === current && String(gene(r)).toLowerCase().includes(q));
+        local = ranked.get(current).filter(r => String(gene(r)).toLowerCase().includes(q));
+      if (!ranked.get(current).length) {
+        list.replaceChildren();
+        return note(list, 'No markers met the ranking criteria in this domain.');
+      }
       gridTable(
         list,
         local,
@@ -1583,25 +1605,6 @@
           ...(detections ? [['Detected', r => marker(r).detected, fmt]] : []),
         ],
         (r) => open(gene(r)),
-      );
-      const names = unique(
-        [...local.slice(0, 6), ...keys.flatMap((k) => rows.filter((r) => group(r) === k).slice(0, 2))].map(
-          gene,
-        ),
-      ).slice(0, 20);
-      heat(
-        matrix,
-        rows.filter((r) => names.includes(gene(r))),
-        keys,
-        names,
-        group,
-        gene,
-        (r) => marker(r).mean,
-        (r) => {
-          choose(group(r));
-          open(gene(r));
-        },
-        { dot: (r) => marker(r).detected ?? 0.35, title: metric },
       );
     }
     choose(keys[0]);
