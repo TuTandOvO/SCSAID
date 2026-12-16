@@ -67,6 +67,7 @@
 }
 
 .atac-source-report { border-top:1px solid #ddd; padding-top:16px; scroll-margin-top:112px; }
+.atac-source-report :is(select,button,summary) { scroll-margin-top:160px; }
 .atac-source-report summary { cursor:pointer; color:#185978; line-height:1.5; }
 .atac-source-report p { margin:14px 0; line-height:1.6; }
 .atac-source-report .atac-source-caution { padding:10px 14px; border-left:3px solid #966122; background:#fff8eb; color:#634512; }

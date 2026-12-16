@@ -3,10 +3,11 @@ from pathlib import Path
 from tempfile import TemporaryDirectory
 import unittest
 
+import h5py
 import numpy as np
 from scipy.sparse import csr_matrix
 
-from downstream.atac_source_checks import archive_summary, collect, summarize, verified_archives, verify_prefix
+from downstream.atac_source_checks import archive_summary, collect, deposited_counts, summarize, verified_archives, verify_prefix
 from downstream.cicero_fragment_audit import REFERENCE, compare_window
 
 
@@ -31,6 +32,39 @@ class SourceChecks(unittest.TestCase):
                                                 peaks, ["a", "b"], path)
             self.assertEqual(observed.tolist(), [[0, 1], [2, 0]])
             self.assertEqual(summarize(expected, observed)["changedCells"], 0)
+
+    def test_filtered_barcodes(self):
+        from downstream.cicero_hc_inputs import digest
+        with TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            (root / "geo").mkdir()
+            path = root / "geo" / "test.h5"
+            with h5py.File(path, "w") as h:
+                m = h.create_group("matrix")
+                m["barcodes"] = [b"b", b"a"]
+                m["features/feature_type"] = [b"Gene Expression", b"Peaks"]
+                m["features/id"] = [b"test", b"chr1:5-8"]
+                m["shape"] = [2, 2]
+                m["indptr"] = [0, 1, 2]
+                m["indices"] = [0, 1]
+                m["data"] = [4, 2]
+            proof = dict(source_multiome_path=path.name, source_multiome_sha256=digest(path),
+                         source_multiome_barcodes=2)
+            prefix = root / "test.gz"
+            with gzip.open(prefix, "wt") as out:
+                out.write("# reference_fasta_hash=" + REFERENCE + "\n")
+                out.write("chr1 5 7 a 2\nchr1 6 9 b 1\nchr1 1000000 1000010 a 1\n")
+            retained = summarize(np.array([[2]]), np.array([[2]]))
+            args = (root, proof, ["a"], ["chr1:5-8"], prefix, retained)
+            result = deposited_counts(*args)
+            self.assertEqual((result["geoNuclei"], result["geoChangedCells"],
+                              result["geoMatrixInsertions"], result["geoFragmentInsertions"]), (2, 1, 2, 3))
+            retained["changedCells"] = 1
+            with self.assertRaisesRegex(ValueError, "Retained regional"):
+                deposited_counts(*args)
+            proof["source_multiome_sha256"] = "wrong"
+            with self.assertRaisesRegex(ValueError, "drift"):
+                deposited_counts(*args)
 
     def test_wrong_prefix_and_source(self):
         with TemporaryDirectory() as tmp:

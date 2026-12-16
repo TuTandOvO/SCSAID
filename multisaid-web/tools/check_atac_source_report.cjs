@@ -93,6 +93,43 @@ async function run(browser){
             await filter.selectOption(code);
             assert.deepEqual(await table.locator('a').allTextContents(),rows.filter(r=>coverage(r)===code).map(r=>r.label));
         }
+        const scope=report.getByLabel('Nuclei in regional check');
+        await filter.selectOption('All peaks match');
+        for(const key of ['all','excluded','retained']){
+            await scope.focus();
+            await scope.selectOption(key);
+            assert(await scope.evaluate(e=>e===document.activeElement));
+            assert.equal(await filter.inputValue(),'All libraries');
+            assert.equal(await filter.evaluate(e=>e.options[1].disabled && e.options[1].matches(':disabled')),key!=='retained');
+            const scoped=(r,field,geo)=>key==='retained'?r[field]:r[geo]-(key==='excluded'?r[field]:0);
+            const values=r=>[scoped(r,'retained','geoNuclei'),scoped(r,'matrixInsertions','geoMatrixInsertions'),
+                scoped(r,'fragmentInsertions','geoFragmentInsertions'),scoped(r,'changedCells','geoChangedCells')];
+            const [count,...facts]=values(row);
+            assert.deepEqual(await report.locator('[aria-live=polite] dd').allTextContents(),facts.map(fmt));
+            assert((await report.innerText()).includes(fmt(count)+' of '+fmt(row.geoNuclei)));
+            const contents=await table.evaluateAll(rs=>rs.map(r=>Array.from(r.cells,c=>c.textContent)));
+            assert.equal(contents.length,14);
+            for(const [i,r] of rows.entries()){
+                const [n,...numbers]=values(r);
+                const full=key==='retained'&&r.allPeakEntries;
+                assert.deepEqual(contents[i],[r.label,numbers[2]?'Regional mismatch':full?'All peaks match':'Regional match',
+                    fmt(r.nativePeaks),fmt(n),full?fmt(r.allPeakInsertions):'—',...numbers.map(fmt)]);
+            }
+            assert.equal(await cohort.locator('[aria-current=page]').innerText(),row.label);
+            await filter.selectOption('Regional mismatch');
+            assert.deepEqual(await table.locator('a').allTextContents(),['HC3']);
+            await filter.selectOption('All libraries');
+            if(!mock&&row.changedCells&&key==='excluded'){
+                for(const width of [1440,390,320]){
+                    await page.setViewportSize({width,height:width===1440?900:844});
+                    await shot('excluded',width,scope);
+                    assert(await scope.evaluate(e=>{
+                        const box=e.getBoundingClientRect();
+                        return document.elementFromPoint(box.left+8,box.top+4)===e;
+                    }));
+                }
+            }
+        }
         if(!mock||row.changedCells){
             await button.focus();
             const event=page.waitForEvent('download');
@@ -119,7 +156,7 @@ async function run(browser){
         mutate=replace;await page.goto('about:blank');await go(rows[9],'atac-input-checks');assert.equal(await report.count(),0);
     }
     assert.deepEqual(errors,[]);
-    console.log(mode,'PASS filters, links, TSV, keyboard and focus',mock?'plus seven metadata mismatches':'at 1440, 390 and 320');
+    console.log(mode,'PASS three scopes, filters, links, TSV, keyboard and focus',mock?'plus seven metadata mismatches':'at 1440, 390 and 320');
 }
 (async()=>{
     const b=await chromium.launch({headless:true,executablePath:process.env.CHROME_PATH});

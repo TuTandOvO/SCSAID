@@ -4,6 +4,7 @@ import json
 from pathlib import Path
 
 import h5py
+import numpy as np
 
 from .cicero_fragment_audit import compare_window
 from .cicero_hc_inputs import digest, matrix, require, strings
@@ -42,6 +43,28 @@ def verify_prefix(path, accession):
             accession + " fragment prefix drift")
 
 
+def deposited_counts(root, proof, cells, peaks, prefix, retained):
+    """Check all barcodes in the filtered 10x matrix, including those outside ATAC v8."""
+    source = root / "geo" / Path(proof["source_multiome_path"]).name
+    require(digest(source) == proof["source_multiome_sha256"], "Filtered matrix drift")
+    with h5py.File(source, "r") as h:
+        m = h["matrix"]
+        ids = strings(m["barcodes"])
+        take = strings(m["features/feature_type"]) == "Peaks"
+        require(len(set(ids)) == len(ids) == proof["source_multiome_barcodes"] and
+                np.array_equal(strings(m["features/id"])[take], peaks), "Filtered matrix axes differ")
+        x = matrix(m, tuple(m["shape"][:][::-1]))[:, take]
+    keep = np.isin(ids, cells)
+    expected, actual = compare_window(x, peaks, ids, prefix)
+    require(keep.sum() == len(set(cells)) == len(cells) and
+            summarize(expected[keep], actual[keep]) == retained, "Retained regional check differs")
+    # All fields except peak count are additive across disjoint barcode subsets.
+    fields = summarize(expected, actual)
+    fields.pop("peaksChecked")
+    return dict(geoNuclei=len(ids), geoSha256=proof["source_multiome_sha256"],
+                **{"geo" + key[0].upper() + key[1:]: value for key, value in fields.items()})
+
+
 def collect(root, proof):
     sources = root / "fragment_sources" / "sources.json"
     require(digest(sources) == SOURCES and digest(proof) == DIGEST[PAIRED + "/summary.json"],
@@ -70,7 +93,7 @@ def collect(root, proof):
                    retained=full["retained"], nativePeaks=full["native_atac_peaks"],
                    rnaEligible=full["eligible"], producer=full["producer"],
                    sourceSha256=entry["canonical_matrix_sha256"], fragmentPrefixSha256=PREFIXES[fragment],
-                   **counts)
+                   **counts, **deposited_counts(root, by_id[accession], cells, peaks, prefix, counts))
 
 
 # These SHA-256 values pin the reports produced by the independent full-archive
