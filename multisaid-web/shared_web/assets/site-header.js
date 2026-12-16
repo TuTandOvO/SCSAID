@@ -6,7 +6,7 @@
         !document.getElementById('multisaid-assistant-loader')) {
         const script = document.createElement('script');
         script.id = 'multisaid-assistant-loader';
-        script.src = '/assets/research-sidebar.js?v=20261216';
+        script.src = '/assets/research-sidebar.js?v=20261216-cross2';
         document.head.append(script);
     }
 

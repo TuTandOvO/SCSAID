@@ -149,6 +149,12 @@ function range(start, end) {
 
 function display(data, preferredBin) {
     active = data;
+    const sampleLink = document.querySelector('.epi-open-locus');
+    sampleLink.href = epigenomicsViewer.detail({dataset:data.sample, assembly:data.assembly,
+        chrom:data.chrom, start:data.requested_start0, end:data.requested_end0});
+    sampleLink.textContent = data.requested_end0 - data.requested_start0 > 200000
+        ? 'Open this interval in the original 10 kb track'
+        : 'Open corrected single CpGs at this interval';
     selectedBin = binInspector?.update(data, preferredBin) ?? null;
     const {sample, profiles, rows, summaries, support, start0, end0} = data;
     view.region.textContent = `${data.assembly} · ${data.chrom}:${range(start0, end0)}`;
@@ -189,6 +195,12 @@ function display(data, preferredBin) {
 
 function shareLocus() {
     const url = new URL(window.location.href);
+    if (url.searchParams.get('dataset') !== active.sample || url.searchParams.get('chrom') !== active.chrom ||
+        url.searchParams.get('start') !== String(active.requested_start0) || url.searchParams.get('end') !== String(active.requested_end0)) {
+        url.searchParams.delete('gene');
+        url.searchParams.delete('locus');
+    }
+    if (url.searchParams.has('assembly')) url.searchParams.set('assembly',active.assembly);
     const params = {dataset: active.sample, chrom: active.chrom, start: active.requested_start0,
         end: active.requested_end0, support: active.support};
     for (const [key, value] of Object.entries(params)) url.searchParams.set(key, value);
@@ -205,6 +217,8 @@ function validCoordinates(chrom, start, end) {
 }
 
 function sharedLocus(params) {
+    if (params.has('assembly') && (params.getAll('assembly').length !== 1 ||
+        ![catalog.assembly, 'mm10'].includes(params.get('assembly')))) return null;
     const fields = ["chrom", "start", "end", "support", "bin"];
     if (!fields.some(key => params.has(key))) return undefined;
     const [chrom, start, end, support = "common", bin] = fields.map(key => params.getAll(key)[0]);

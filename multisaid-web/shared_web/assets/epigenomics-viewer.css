@@ -1,0 +1,29 @@
+/* Dedicated within-assay comparisons share one compact introduction. */
+.review-page.epi-viewer {padding-top:20px}
+.epi-viewer .epi-viewer-links {
+    display:flex;align-items:center;gap:8px 22px;flex-wrap:wrap;
+    margin-bottom:18px;font-size:14px;
+}
+.epi-viewer .epi-viewer-links .back-link {margin:0}
+.epi-viewer .epi-viewer-title {
+    text-align:left;padding:0 0 16px;margin:0 0 14px;
+    border-bottom:1px solid #d9e3ea;
+}
+.epi-viewer .epi-viewer-title .eyebrow {display:block;margin:0 0 6px;color:#286090}
+.epi-viewer .epi-viewer-title h1 {
+    margin:0 0 7px;font-size:clamp(23px,2.1vw,30px);font-weight:500;line-height:1.25;
+}
+.epi-viewer .epi-viewer-title .lead {margin:0;max-width:none;font-size:15px;line-height:1.55}
+.epi-viewer .review-hold {
+    max-width:none;background:#f4f8fc;border-left-color:#6b99bd;color:#354d63;
+    margin:12px 0;padding:8px 12px;
+}
+.epi-viewer .epi-open-locus {display:inline-block;font-size:14px;margin-bottom:12px}
+.epi-viewer :is(.review-form,.review-results,.review-samples) {min-width:0}
+.epi-viewer .review-form :is(input,select) {min-width:0;max-width:100%}
+.epi-viewer :is(h1,h2,h3,p,dd,dt) {overflow-wrap:anywhere}
+@media(max-width:700px) {
+    .review-page.epi-viewer {padding-top:12px}
+    .epi-viewer .epi-viewer-links {margin-bottom:12px}
+    .epi-viewer .review-form {padding:12px}
+}

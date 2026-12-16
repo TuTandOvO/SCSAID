@@ -101,6 +101,7 @@ window.renderWgbsAnalysis = async function ({r,panels,catalog,masks,signal,read,
     const bookmark=button('Save interval',()=>{if(current) state.bookmark(locText(current));});
     const copyLink=link('Link to this interval','#genome');
     const handoff=link('Compare trimming profiles','/review/wgbs/');
+    genome.id='wg-original-genome';
     const unavailable=note('The mask comparison requires a supported chromosome and at most '+masks?.max_bins+' intersecting bins.');
     const extras=node('div',null,'wg-controls');
     extras.append(bookmark,copyLink);if(mask) extras.append(handoff,unavailable);
@@ -115,11 +116,12 @@ window.renderWgbsAnalysis = async function ({r,panels,catalog,masks,signal,read,
     regions.append(rowsHost);
     let sequence=0;
     function updateLinks(loc) {
-        const share=state.share('track',locText(loc),'genome');
+        const share=state.share('track',locText(loc),'wg-original-genome');
         copyLink.href=share.pathname+share.search+share.hash;
         if (mask) {
             const returnTo=new URL(share);returnTo.hash='';
-            const params=new URLSearchParams({dataset:r.sample,return:returnTo.pathname+returnTo.search});
+            const params=new URLSearchParams({dataset:r.sample,assembly:r.reference,
+                return:returnTo.pathname+returnTo.search,returnSection:'wg-original-genome'});
             const valid=masks.chromosomes[loc.chrom]>=loc.end && Math.ceil(loc.end/masks.bin_width)-Math.floor(loc.start/masks.bin_width)<=masks.max_bins;
             unavailable.hidden=!!valid;
             handoff.hidden=!valid;

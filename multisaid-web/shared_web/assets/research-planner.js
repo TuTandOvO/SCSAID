@@ -628,10 +628,16 @@
     const genes = input.genes.join(',');
     const base = await catalog();
     const source = base?.records?.find(r => r.id === context.dataset);
-    const limits = input.species === 'mouse' || /^(?:mm10|mm39|GRCm3[89])$/.test(context.assembly) ||
+    const onNetwork = ['regulatory','priority'].includes(context.tool);
+    const limits = input.species === 'mouse' || onNetwork && context.species==='mouse' && input.species!=='human' || /^(?:mm10|mm39|GRCm3[89])$/.test(context.assembly) ||
       source && (/^(?:mouse:|EXP__mouse__)/.test(source.id) || /GRCm3[89]/.test(source.description));
     const params = {target:gene,species:limits?'mouse':'human',contrast:context.module==='mirna'?context.contrast:''};
+    if (onNetwork && params.species===context.species) {
+      Object.assign(params,context.params);
+      if (gene && gene!==context.gene) {params.target=gene;delete params.picked;}
+    }
     const matrixParams = {gene,genes,assembly:'GRCh38'};
+    if (context.tool==='integration' && (!gene || gene===context.gene)) Object.assign(matrixParams,context.params);
     // The integration page has a smaller, assembly-specific source index.
     // Never silently map an arbitrary same-species sample to the reference panel.
     if (source && !limits) {
@@ -654,7 +660,7 @@
       ' gene identity, species, assembly and study provenance first. Independent datasets cannot establish paired effects or causality.');
     if (limits) {
       o.say('The integration matrix uses human GRCh38. I did not transfer mouse coordinates or assume orthology.');
-      for (const m of input.asked.length?input.asked:['scrna']) offer(o,m);
+      if (!onNetwork) for (const m of input.asked.length?input.asked:['scrna']) offer(o,m);
     } else if (input.mode === 'integration') routeMatrix();
     if (input.mode === 'priority') priority();
     if (input.mode === 'integration') {
@@ -670,9 +676,9 @@
           'Inspect the matched donor design in the RNA–ATAC workspace before interpreting the association.',
           route('/cross-omics/research/',{mode:'rna-atac',gene}));
     }
-    if (!limits || input.mode !== 'integration' || input.asked.includes('mirna')) network();
+    if (!limits || onNetwork || input.mode !== 'integration' || input.asked.includes('mirna')) network();
     if (!limits) routeMatrix();
-    if (input.mode !== 'integration' || input.asked.includes('mirna')) priority();
+    if (onNetwork || input.mode !== 'integration' || input.asked.includes('mirna')) priority();
     o.suggestions.push('Check expression in scRNA-seq','Inspect ATAC-seq accessibility','Compare expression in spatial studies');
   }
   async function plan({question = '', goal = '', context = {}, previous, history = []}) {

@@ -135,6 +135,7 @@
         }
         return {
             params, update, example,
+            siteWindow: () => windows.sites,
             init(key, fallback) {
                 windows[key] = params.get('wg.'+key) || requested || fallback;
                 for (const listener of listeners) listener();
@@ -350,6 +351,28 @@
                     }
                     const internal = await import('/assets/wgbs-internal.js?v=20261216-gene');
                     await internal.mount({r,panels,signal,node,state});
+                    // Make the diagnostic reachable without expanding the original
+                    // 10 kb track. The two windows can have independent coordinates.
+                    if (masks?.study===r.study && masks.assembly===r.reference &&
+                        masks.libraries.some(x=>x.sample===r.sample)) {
+                        const sites=panels.genome.querySelector('#wg-private-sites');
+                        const tools=sites?.querySelector('form');
+                        const compare=link('Compare read-end masks','#');
+                        compare.title='Open the archived mask comparison for this CpG interval';
+                        tools?.after(compare);
+                        state.listen(()=>{
+                            const loc=state.siteWindow();
+                            const match=/^([\w.-]+):(\d+)-(\d+)$/.exec(loc);
+                            compare.hidden=!match || +match[2]>=+match[3] || +match[3]-Number(match[2])>200000 ||
+                                !(masks.chromosomes[match[1]]>=+match[3]);
+                            if (compare.hidden) {compare.removeAttribute('href');return;}
+                            const shared=state.share('sites',loc,'wg-private-sites');
+                            const target=new URLSearchParams({dataset:r.sample,assembly:r.reference,
+                                chrom:match[1],start:match[2],end:match[3],support:'common',
+                                return:shared.pathname+shared.search,returnSection:'wg-private-sites'});
+                            compare.href='/review/wgbs/?'+target;
+                        });
+                    }
                 } catch (error) {
                     if (!signal.aborted) {
                         qc.append(status('Corrected WGBS results are unavailable. Original QC panels remain usable.'));

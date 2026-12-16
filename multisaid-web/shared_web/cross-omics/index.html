@@ -13,10 +13,10 @@
     <script defer src="/assets/multisaid-loading.js?v=20261203-ux"></script>
     <script defer src="/assets/multisaid-loading-navigation.js?v=20261203-ux"></script>
     <script defer src="/assets/site-header.js?v=20261215-integrated"></script>
-    <script defer src="/assets/cross-omics.js?v=20261215-recovery"></script>
-    <link rel="stylesheet" href="/assets/cross-workspace.css?v=20261215-grid">
+    <script defer src="/assets/cross-omics.js?v=20261216-cross2"></script>
+    <link rel="stylesheet" href="/assets/cross-workspace.css?v=20261216-cross2">
     <script defer src="/assets/atac-sources.js?v=20261215-source"></script>
-    <script defer src="/assets/cross-workspace.js?v=20261215-tracks"></script>
+    <script defer src="/assets/cross-workspace.js?v=20261216-cross2"></script>
 </head>
 <body data-release="public-data">
     <a class="skip" href="#main">Skip to main content</a>
@@ -76,7 +76,7 @@
   <a href="#integration" data-tool="integration">Cross-omics Integration</a>
   <a href="#regulatory" data-tool="regulatory">Regulatory Explorer</a>
   <a href="#priority" data-tool="priority">Target Prioritization</a>
-  <a href="/cross-omics/research/" id="cross-research-link">Research workspace ↗</a>
+  <a href="/cross-omics/research/" id="cross-research-link">Research workspace</a>
 </nav>
 <div id="co-share" hidden><span id="co-copied" role="status"></span><button type="button" id="co-copy">Copy query link</button></div>
 <div id="co-evidence">
@@ -183,7 +183,7 @@
 <section class="cross-width co-view" id="co-integration" hidden>
   <div class="co-heading"><h1>Cross-omics Integration</h1><button id="co-export" disabled>Export matrix</button></div>
   <form id="co-query" class="co-tools">
-    <label class="co-wide">Human genes or Ensembl IDs<input id="co-genes" required maxlength="480" value="KRT14, KRT5, KRT17, STAT3, COL1A1"></label>
+    <label class="co-wide">Human genes or Ensembl IDs (up to 12)<input id="co-genes" required maxlength="480" value="KRT14, KRT5, KRT17, STAT3, COL1A1"></label>
     <label>Flank around TSS<select id="co-flank"><option value="1000">± 1 kb</option><option value="2000" selected>± 2 kb</option><option value="10000">± 10 kb</option><option value="25000">± 25 kb</option></select></label>
     <button class="co-primary">Compare genes</button>
   </form>
@@ -193,7 +193,7 @@
   </details>
   <p id="co-design"></p>
   <article class="co-box"><div class="co-heading"><h2>Multi-omics Evidence Matrix</h2><button id="co-retry" type="button" hidden>Retry failed requests</button></div><p id="co-load" role="status"></p>
-    <div class="co-scroll" id="co-matrix"></div><p>Color intensity follows the scale of each column. Select a gene to inspect its locus. Zero is a measured value. Missing calls and unavailable tracks are labeled separately.</p>
+    <div class="co-scroll" id="co-matrix" tabindex="0" aria-label="Gene evidence matrix" role="region"></div><p>Color intensity follows the scale of each column. Select a gene to inspect its locus. Zero is a measured value. Missing calls and unavailable tracks are labeled separately.</p>
   </article>
   <article class="co-box"><div class="co-heading"><h2>Integrated Genome Browser</h2><button type="button" id="co-track-action" hidden>Pause tracks</button><button id="co-download" disabled>Export tracks</button></div>
     <form class="co-tools" id="co-locus"><label class="co-wide">GRCh38 interval · 0-based, end-exclusive<input id="co-range" required placeholder="chr17:41576894-41596895"></label><button class="co-primary">Go</button>
@@ -211,13 +211,13 @@
   <label>Species<select id="co-species"><option value="human">Human</option><option value="mouse">Mouse</option></select></label>
   <label class="co-wide">microRNA comparison<select id="co-study"></select></label>
   <label>miRNA direction<select id="co-direction"><option value="up">Upregulated</option><option value="down">Downregulated</option></select></label>
-  <label>Evidence<select id="co-kind"><option value="reporter">Reporter assay</option><option value="both">Both sources</option><option value="prediction">Prediction only</option></select></label>
+  <label>Evidence<select id="co-kind"><option value="reporter">Reporter assay</option><option value="both">Reporter + prediction</option><option value="prediction">Prediction</option></select></label>
   <label id="co-cut-label" hidden>Min. miRDB score<input id="co-cut" min="0" max="100" type="number" value="90"></label>
   <button class="co-primary">Load evidence</button>
  </form>
  <div id="co-model"></div><p id="co-feedback" role="status"></p>
  <div id="co-network-work" hidden>
-  <div class="co-tools"><label class="co-wide">Mature miRNA<select id="co-mature"></select></label><label class="co-wide">Target symbol or Entrez ID<input type="search" maxlength="80" id="co-target" placeholder="Filter targets"></label><button id="co-clear">Clear filters</button><button id="co-switch"></button></div>
+  <div class="co-tools"><label class="co-wide">Mature miRNA<select id="co-mature"></select></label><label class="co-wide">Target symbol or Entrez ID<input type="search" maxlength="80" id="co-target" placeholder="Filter targets"></label><button id="co-clear">Clear filters</button></div>
   <div id="co-edges"><div class="co-grid"><article class="co-box"><h2>miRNA–target network</h2><p id="co-network-count"></p><div id="co-network" class="co-scroll"></div></article>
   <article class="co-box"><h2>Interaction evidence</h2><div id="co-detail"></div></article></div></div>
   <article class="co-box">
@@ -225,7 +225,7 @@
     <div id="co-rules" hidden><p>Rank by distinct reporter-supported mature IDs, then predicted IDs, then maximum miRDB score. Publication counts are shown separately. This descriptive ordering does not measure therapeutic efficacy.</p>
     <div class="co-tools"><label>Order by<select id="co-sort"><option value="reporter">Reporter support</option><option value="pubs">Linked publications</option><option value="score">Prediction score</option><option value="name">Gene symbol</option></select></label>
     <label>Minimum distinct miRNAs<input id="co-min" type="number" value="1" min="1" max="1000"></label></div></div>
-    <div id="co-table" class="co-scroll"></div><div id="co-pages" class="co-line"></div>
+    <div id="co-table" class="co-scroll" tabindex="0" aria-labelledby="co-list-title" role="region"></div><div id="co-pages" class="co-line"></div>
   </article>
   <p id="co-credit"></p>
  </div>

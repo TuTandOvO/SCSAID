@@ -81,9 +81,26 @@
             : /^\/(assays|review)\//.test(pathname) ? ({wgbs:'methylation',atac:'accessibility'})[key] || key
             : /^\/(browse|details|gene-|compare|psospotter|featureplot|deg-search|expression|umap)/i.test(pathname) ? 'scrna' : 'general';
         const first = (...keys) => keys.map(k => q.get(k)).find(Boolean) || '';
+        // The integration matrix and regulatory views use different cohorts.
+        // Read the active result, never the hidden gene-search input.
+        if (page==='cross-omics') {
+            const tool = pathname.includes('/research/') ? 'research'
+                : ['#integration','#priority','#regulatory'].includes(hash) ? hash.slice(1) : 'evidence';
+            const network = ['priority','regulatory'].includes(tool);
+            const params = {};
+            const keys = network ? 'contrast species direction kind cut mature target min sort picked'
+                : 'genes flank focus library methylome experiment slide tracks chrom start end assembly';
+            for (const k of keys.split(' ')) if (first(k)) params[k]=first(k);
+            const species = network ? first('species') || document.getElementById('co-species')?.value : '';
+            const gene = network ? first('target') : tool==='research' && first('mode')==='rna-atac' && q.has('panelGene')
+                ? first('panelGene') : first('gene') || (tool==='integration' ? first('genes').split(',')[0] : '');
+            const study = network ? first('contrast').match(/GSE\d+/i)?.[0] || '' : '';
+            return {module:page,tool,params,species,study,gene,path:pathname+search+hash,title:document.title,
+                dataset:'',samples:[],topic:tool,contrast:network?first('contrast'):'',mirna:network?first('mature'):'',
+                assembly:network?'':first('assembly')};
+        }
         const dataset = first('dataset','said','id','datasetId','datasetID','dataset_id','slide','library','sample');
         const gene = first('gene','symbol','geneName','geneSymbol','mr.expression.gene','mr.targets.target')
-            || (page==='cross-omics' && (first('genes').split(',')[0] || first('target')))
             || (document.querySelector('#ov-gene, #cross-gene, #st-cross-gene')?.value || '').trim();
         const study = first('study','mr.expression.study','mr.differential.study') || dataset.match(/GSE\d+/i)?.[0] || '';
         const topics = {
@@ -100,7 +117,7 @@
             assembly:first('assembly','genome'),chrom:first('chrom','chr'),start:first('start'),end:first('end'),
             contrast:first('contrast','comparison','mr.differential.contrast'),mirna:first('mirna','mr.expression.mirna')};
     }
-    const labels = c => [moduleNames[c.module] || 'multiSAID', c.samples.length>1 ? c.samples.length+' samples' : c.dataset.split(':').pop() || c.study, c.gene || c.mirna].filter(Boolean).join(' · ');
+    const labels = c => c.module==='cross-omics' ? [({evidence:'Gene evidence',integration:'Integration',regulatory:'Regulatory Explorer',priority:'Target Prioritization',research:'Research workspace'})[c.tool],c.species,c.study,c.gene||c.mirna].filter(Boolean).join(' · ') : [moduleNames[c.module] || 'multiSAID', c.samples.length>1 ? c.samples.length+' samples' : c.dataset.split(':').pop() || c.study, c.gene || c.mirna].filter(Boolean).join(' · ');
     const el = (tag, text, cls) => {
         const node = document.createElement(tag);
         if (text != null) node.textContent = text;
@@ -169,6 +186,11 @@
     }
     function starters(c) {
         const gene = /^[a-zA-Z][a-zA-Z0-9.-]{1,20}$/.test(c.gene) ? c.gene : 'KRT14';
+        if (['regulatory','priority'].includes(c.tool)) return [
+            'Interpret this result and its limitations',
+            'Prioritize targets in this comparison',
+            'Review this regulatory network'
+        ];
         const local = {
             spatial:'Compare '+gene+' expression across ST studies',
             'cross-study':'Compare cell composition in these spatial samples',
@@ -266,7 +288,7 @@
     function dependency(name) {
         if (!scripts.has(name)) scripts.set(name,new Promise((resolve,reject) => {
             const script = document.createElement('script');
-            script.src='/assets/research-'+name+'.js?v=20261216';
+            script.src='/assets/research-'+name+'.js?v=20261216-cross2';
             script.onload=resolve;
             script.onerror=() => { scripts.delete(name); reject(new Error(name)); };
             document.head.append(script);
@@ -278,6 +300,16 @@
     function explainPage(q,c,previous) {
         if (!/missing|blank|why (?:no|is|are)|not available|unavailable|no (?:data|results?|hits?|significant)|what (?:is|can i|am i) (?:see|shown|looking)|interpret|comparable|limitations?|explain (?:this|these|the grid)|缺失|空白|解读|可比/.test(q.toLowerCase())) return;
         let answer = '';
+        if (['regulatory','priority'].includes(c.tool)) {
+            const status=document.querySelector('#co-feedback')?.textContent || '';
+            const design=document.querySelector('#co-model')?.textContent.trim() || '';
+            const caution=c.tool==='priority'
+                ? 'Ranks reflect database support under the selected filters. They do not measure treatment efficacy.'
+                : 'Direction describes the miRNA. Reporter support and computational predictions do not establish a target response in this tissue.';
+            return {answer:[design.replace('Study results ↗',''),status,caution].filter(Boolean).join('\n\n'),
+                steps:[],memory:{module:'cross-omics',mode:c.tool,species:c.species},
+                suggestions:['Prioritize targets in this comparison','Review this regulatory network']};
+        }
         if (c.module==='cross-study') {
             const grid = [...document.querySelectorAll('#st-cross-result .cp-cell')];
             const ready = grid.filter(el=>el.dataset.state==='ready');

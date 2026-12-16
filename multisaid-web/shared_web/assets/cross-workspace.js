@@ -81,8 +81,59 @@
     if ([...$(key).options].some(o=>o.value===initial.get(key))) $(key).value=initial.get(key);
   }
   if (/^(?:[0-9]{1,2}|100)$/.test(initial.get('cut'))) $('cut').value=initial.get('cut');
+  // Separate the applied GRCh38 query from species-specific target filters.
+  // Keep the inactive workspace in this document only, never in shared URLs.
+  const snapshots = new Map();
+  const panel = () => ['integration','regulatory','priority'].includes(view()) ? view() : 'evidence';
+  const familyKey = id => ['regulatory','priority'].includes(id) ? 'network' : id;
+  const fields = {
+    evidence:'gene assembly chrom start end slide library methylome experiment',
+    integration:'gene genes assembly chrom start end slide library methylome experiment focus tracks flank',
+    network:'species contrast direction kind cut mature target sort min page picked'
+  };
+  function syncLinks() {
+    const here=panel(), group=familyKey(here);
+    const input=new URLSearchParams(location.search), applied=new URLSearchParams();
+    for(const k of fields[group].split(' ')) if(input.has(k)) applied.set(k,input.get(k));
+    snapshots.set(group,applied);
+    for(const a of document.querySelectorAll('.co-tabs a')) {
+      const next=a.dataset.tool;
+      const dest=new URL(next?'/cross-omics/':'/cross-omics/research/',location.origin);
+      const prior=next?snapshots.get(familyKey(next)):applied;
+      const params=new URLSearchParams(prior);
+      if(group!=='network'&&applied.has('gene')&&next&&familyKey(next)!=='network'&&
+         (!prior || next==='evidence'&&here==='integration'&&prior.get('gene')!==applied.get('gene'))) {
+        params.delete('chrom');params.delete('start');params.delete('end');
+        params.set('gene',applied.get('gene'));
+        if(applied.has('assembly'))params.set('assembly',applied.get('assembly'));
+      }
+      dest.search=params.toString();
+      dest.hash=next||'';
+      a.href=dest.href;
+    }
+  }
+  function go(next,extra) {
+    const dest=new URL(document.querySelector('.co-tabs [data-tool="'+next+'"]').href);
+    if(extra)for(const [k,v] of Object.entries(extra)) {
+      if(v==null)dest.searchParams.delete(k);else dest.searchParams.set(k,v);
+    }
+    if(dest.href===location.href)return;
+    history.pushState(null,'',dest);
+    window.dispatchEvent(new PopStateEvent('popstate'));
+    window.scrollTo({top:0,behavior:'instant'});
+  }
+  window.addEventListener('cross-gene-ready',()=>{renderedURL=location.href;syncLinks();});
+  document.querySelector('.co-tabs').addEventListener('click',event=>{
+    const a=event.target.closest('[data-tool]');
+    if(!a||event.button||event.ctrlKey||event.metaKey||event.shiftKey||event.altKey)return;
+    event.preventDefault();
+    if(a.dataset.tool!==panel())go(a.dataset.tool);
+  });
   const putQuery = params => {
     const current=new URL(location.href);
+    for(const key of Object.keys(fields))if(key!==familyKey(panel())) {
+      for(const k of fields[key].split(' ')) if(!fields[familyKey(panel())].split(' ').includes(k))current.searchParams.delete(k);
+    }
     for (const [key,val] of Object.entries(params)) {
       if (val==null||val==='') current.searchParams.delete(key);
       else current.searchParams.set(key,String(val));
@@ -91,6 +142,7 @@
       $('copied').textContent='';
       history.replaceState(history.state,'',current);
       renderedURL=location.href;
+      syncLinks();
     }
   };
   const compactSite = id => {
@@ -724,7 +776,7 @@
       }
       firstNetwork=false;
       $('send').hidden=comparison.species!=='human';
-      $('network-work').hidden=false;$('credit').textContent=loaded.credits+' The prediction archive contains miRDB scores above 80. A lower cutoff cannot recover discarded predictions. The direction applies to the microRNA in the study. Database interactions do not establish repression of a target in that tissue.';
+      $('network-work').hidden=!rows.length;$('credit').textContent=loaded.credits+' The prediction archive contains miRDB scores above 80. A lower cutoff cannot recover discarded predictions. The direction applies to the microRNA in the study. Database interactions do not establish repression of a target in that tissue.';
       paintNetwork();
     } catch(err) {
       if(signal.aborted)return;
@@ -795,7 +847,7 @@
   function send(names) {
     if(!names.length||loaded?.comparison.species!=='human')return;
     $('genes').value=names.join(', ');
-    transferred=true;matrix=[];location.hash='integration';
+    transferred=true;matrix=[];go('integration',{genes:names.join(','),gene:null,focus:null,chrom:null,start:null,end:null});
     window.scrollTo({top:0,behavior:'instant'});
   }
   function groupTargets(rows) {
@@ -831,7 +883,7 @@
   function paintNetwork(){
     const rank=priority();
     $('title').textContent=rank?'Target Prioritization':'Regulatory Explorer';
-    $('switch').textContent=rank?'View network':'Prioritize targets';
+
     $('edges').hidden=rank;$('rules').hidden=!rank;
     $('list-title').textContent=rank?'Candidate targets':'Regulatory interactions';
     if(!loaded)return;
@@ -876,7 +928,7 @@
         name:'Order by target symbol.'
       })[get('sort')]+' A dash indicates an unqueried source or absent score. Counts describe reference support, not therapeutic efficacy.';
     }
-    if(!rank)graph(batch);
+    if(!rank&&batch.length)graph(batch);
     function checkbox(name){
       const box=node('input');box.type='checkbox';box.setAttribute('aria-label','Compare '+name);box.checked=selectedTargets.has(name);
       box.onchange=()=>{
@@ -894,7 +946,7 @@
     table('table',human?['Select',...columns]:columns,batch.map((r,i)=>{
       const name=rank?r.name:geneName(r), fields=values(r).map(x=>x==null||x===''?'—':typeof x==='number'?number(x):x);
       if(rank) {
-        fields[0]=button(name,()=>{selectedTargets.clear();$('target').value=name;location.hash='regulatory';},true);
+        fields[0]=button(name,()=>{selectedTargets.clear();$('target').value=name;go('regulatory',{target:name,page:1,picked:null});},true);
         const bar=node('span',number(r.all.size));
         bar.className='co-support';
         bar.style.setProperty('--share',100*r.all.size/maxSupport+'%');
@@ -908,6 +960,9 @@
       }
       return human?[rank||r.target_symbol?checkbox(name):'—',...fields]:fields;
     }));
+    $('pages').hidden=data.length<=pageSize;
+    $('table').hidden=!batch.length;
+    $('edges').hidden=rank||!batch.length;
     const pager=$('pages'),prev=button('Previous',()=>{page--;paintNetwork();}),next=button('Next',()=>{page++;paintNetwork();});
     prev.disabled=page===0;next.disabled=lo+pageSize>=data.length;
     pager.replaceChildren(prev,node('span',data.length?(lo+1)+'–'+(lo+batch.length)+' of '+number(data.length):'0 results'),next);
@@ -924,7 +979,7 @@
   $('min').required=true;
   $('filter').onsubmit=loadNetwork;
   for(const id of ['target','mature','sort','min'])$(id).oninput=filter;
-  $('switch').onclick=()=>{location.hash=priority()?'regulatory':'priority';};
+
   $('clear').onclick=()=>{$('mature').value='';$('target').value='';$('min').value=1;filter();};
   $('send').onclick=()=>send([...selectedTargets]);
   $('copy').onclick=async()=>{
@@ -937,7 +992,9 @@
   };
   let priorGene;
   function route(){
-    const tab=['integration','regulatory','priority'].includes(view())?view():'evidence';
+    const tab=panel();
+    syncLinks();
+    document.title=document.querySelector('.co-tabs [data-tool="'+tab+'"]').textContent+' | MultiSAID';
     for(const a of document.querySelectorAll('[data-tool]')){
       if(a.dataset.tool===tab)a.setAttribute('aria-current','page');else a.removeAttribute('aria-current');
     }
@@ -980,7 +1037,9 @@
       transferred=false;
     }
     if(!$('regulation').hidden) {
-      page=0;paintNetwork();
+      const savedPage=new URLSearchParams(location.search).get('page');
+      page=loaded&&/^\d{1,5}$/.test(savedPage)?Math.max(0,+savedPage-1):0;
+      paintNetwork();
       if(!loaded&&!activeNetwork&&!allContrasts)loadNetwork();
     }
   }
@@ -995,8 +1054,10 @@
       if(view()==='integration'&&!transferred){
         activeMatrix?.abort();activeTracks?.abort();
         matrix=[];matrixConfig=null;firstMatrix=true;sourceReady=null;
-        const tracks=initial.get('tracks')?.split(',');
-        if(tracks){
+        const tracks=initial.get('tracks')?.split(',') || ['atac','wgbs','chip'];
+        if(!initial.has('genes'))$('genes').value=$('genes').defaultValue;
+        if(!initial.has('flank'))$('flank').value='2000';
+        if(tracks.every(k=>k==='none'||Object.hasOwn(trackNames,k))){
           enabled.clear();
           Object.keys(trackNames).forEach((key,i)=>{
             if(tracks.includes(key))enabled.add(key);
@@ -1005,6 +1066,7 @@
         }
       } else if(view()!=='integration'){
         invalidate();activeNetwork=null;allContrasts=null;firstNetwork=true;
+        $('species').disabled=false;
         for(const key of ['direction','kind']){
           const select=$(key);
           select.value=[...select.options].some(opt=>opt.value===initial.get(key))?initial.get(key):select.options[0].value;

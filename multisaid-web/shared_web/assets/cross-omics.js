@@ -520,7 +520,6 @@
     function renderGene(gene, index, signal) {
         el("symbol").textContent = gene.symbol;
         el("identity").textContent = `Human · ${gene.id} · GRCh38`;
-        const research = el("research-link");
 
         ensure(validCount(index.nuclei) && index.nuclei > 0 && gene.bins.length === index.bins.length &&
             gene.bins.every(validCount) && gene.bins.reduce((sum, n) => sum + n, 0) === index.nuclei &&
@@ -573,7 +572,7 @@
             incoming && !accepted ? "The requested interval was not applied. Use a GRCh38 interval containing the full TSS range and no longer than 500 kb." : ""
         ].filter(Boolean).join(" ");
         scope.hidden = !scope.textContent;
-        if (research) research.href = address("/cross-omics/research/", context);
+        window.dispatchEvent(new Event("cross-gene-ready"));
         el("epigenomic-tracks").hidden = !locus;
         el("window").textContent = locus
             ? `GRCh38 · ${coordinates(locus.region.chrom, locus.region.start, locus.region.end)} · 0-based, end-exclusive · ${custom ? "Selected interval around the annotated TSS range" : "10 kb flanks around the annotated TSS range"}`

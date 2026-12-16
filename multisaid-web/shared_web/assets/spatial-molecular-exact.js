@@ -1237,7 +1237,7 @@
   async function ranking(root, ctx, path) {
     const k = path ? 'sv' : 'sg',
       title = path ? 'Spatially Variable Pathways' : 'SVG';
-    if (!path) methods(root, ctx, title);
+    if (!path && !ctx.entry(title)) methods(root, ctx, title);
     const tools = div(root, path ? 'sv-tools' : 'sg-controls');
     sample(tools, ctx, path ? 'Sample' : 'Sample / Technology');
     const requested = !path && new URL(location.href).searchParams.get('gene')?.trim();
@@ -1424,7 +1424,17 @@
           ...(path ? [['Gene Count', 'detected_members']] : []),
           ['Adjusted P', fdr, probability],
         ],
-        choose,
+        row => {
+          if (!path) {
+            const url=new URL(location.href);
+            url.searchParams.set('gene',key(row));
+            url.searchParams.set('layer','gene');
+            history.replaceState(history.state,'',url);
+            document.dispatchEvent(new CustomEvent('multisaid:spatial-feature',{detail:{gene:key(row)}}));
+            if (queryNote) queryNote.hidden=true;
+          }
+          choose(row);
+        },
         selected,
         1000,
       );

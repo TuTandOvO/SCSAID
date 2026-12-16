@@ -4,7 +4,7 @@
     <meta charset="utf-8">
     <meta name="viewport" content="width=device-width, initial-scale=1">
     
-    <title>DNA methylation by locus | MultiSAID</title>
+    <title>WGBS · Read-end mask comparison | MultiSAID</title>
     <link rel="icon" type="image/svg+xml" sizes="any" href="/assets/multisaid-logo.svg">
     <link rel="stylesheet" href="/assets/site.css?v=20261208">
     <link rel="stylesheet" href="/assets/concept-icons.css">
@@ -13,9 +13,11 @@
     <script defer src="/assets/multisaid-loading-navigation.js?v=20261203-ux"></script>
     <script defer src="/assets/site-header.js?v=20261215-review-search"></script>
     <script defer src="/assets/catalog-return.js?v=20261129-wgbs-sensitivity"></script>
+    <link rel="stylesheet" href="/assets/epigenomics-viewer.css?v=20261216-viewers">
+    <script defer src="/assets/epigenomics-viewer.js?v=20261216-viewers"></script>
     <script defer src="/assets/genome-navigation.js?v=20261129-wgbs-sensitivity"></script>
     <script defer src="/assets/wgbs-bin-inspector.js?v=20261129-wgbs-sensitivity"></script>
-    <script defer src="/assets/wgbs-review.js?v=20261203-ux"></script>
+    <script defer src="/assets/wgbs-review.js?v=20261216-viewers"></script>
 </head>
 <body data-release="public-data">
     <a class="skip" href="#main">Skip to main content</a>
@@ -70,15 +72,15 @@
         </dialog>
     </header>
     <main id="main">
-    <section class="wrap review-page wgbs-review">
-        <a class="back-link" href="/assays/methylation/">← DNA methylation</a>
-        <div class="wgbs-viewer-hero">
-            <p class="eyebrow ruled">Whole-genome bisulfite sequencing · Mouse GRCm38</p>
-            <h1><svg class="concept-icon" width="24" height="24" aria-hidden="true" focusable="false"><use href="/assets/vellum-icons.svg#methylation-track"></use></svg>DNA methylation by locus</h1>
-            <p class="lead">Compare methylation and coverage across read-end masks applied to the same library.</p>
+    <section class="wrap review-page epi-viewer wgbs-review">
+        <a class="back-link" href="/assays/methylation/">← WGBS Sample Browser</a>
+        <div class="wgbs-viewer-hero epi-viewer-title">
+            <p class="eyebrow">Whole-genome bisulfite sequencing · Mouse GRCm38</p>
+            <h1><svg class="concept-icon" width="24" height="24" aria-hidden="true" focusable="false"><use href="/assets/vellum-icons.svg#methylation-track"></use></svg>WGBS · Read-end mask comparison</h1>
+            <p class="lead">Inspect how trimming changes coverage and methylation in 10 kb bins. Open the sample analysis for corrected single-CpG results.</p>
         </div>
         <p class="review-hold"><strong>Archived mask comparison.</strong> Three libraries have baseline and alternate read-end masks. Check coverage and the selected CpG support when interpreting methylation.</p>
-        <p id="wgbs-catalog" class="muted" role="status">Loading the WGBS review catalog…</p>
+        <p id="wgbs-catalog" class="muted" role="status">Loading the mask comparison…</p>
         <form id="wgbs-form" class="review-form" aria-label="Inspect DNA methylation at a locus" hidden>
             <div class="review-samples">
                 <label>Library<select id="wgbs-sample"></select></label>
@@ -96,6 +98,7 @@
         <p id="wgbs-status" role="status"></p>
         <section class="review-results" id="wgbs-result" aria-labelledby="wgbs-region" hidden>
             <h2 id="wgbs-region"></h2>
+            <a class="epi-open-locus"></a>
             <p id="wgbs-description" class="muted"></p>
             <p><a id="wgbs-geo"></a></p>
             <dl class="library-summaries wgbs-summaries" id="wgbs-summaries"></dl>

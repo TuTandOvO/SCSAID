@@ -75,17 +75,16 @@ window.renderAtacAnalysis = async function ({record, panels, evidenceIndex, embe
             dest.searchParams.set('assembly',record.reference);
         }
         dest.searchParams.set('return',back.pathname+back.search);
-        for (const {a,here} of comparisonLinks) {
+        for (const a of comparisonLinks) {
             a.href=dest.pathname+dest.search;
-            a.hidden=here && !compatible;
-            a.textContent=here?'Compare cCREs here':range && !compatible ?
-                'Open cCRE viewer at default locus' : 'Open cCRE comparison viewer';
+            a.textContent=!compatible ?
+                'Open cCRE comparison at example locus' : 'Compare shared cCREs at this locus';
         }
     }
-    function focusedLink(here=false) {
+    function focusedLink() {
         const a=link('Open cCRE comparison viewer','#');
         a.dataset.focusedAnalysis='';
-        comparisonLinks.push({a,here});
+        comparisonLinks.push(a);
         syncComparisonLinks();
         a.addEventListener('click',syncComparisonLinks);
         return a;
@@ -187,8 +186,8 @@ window.renderAtacAnalysis = async function ({record, panels, evidenceIndex, embe
         controls.append(button('Pan left',()=>move(-.5,1)),button('Pan right',()=>move(.5,1)),
             button('Zoom in',()=>move(0,.5)),button('Zoom out',()=>move(0,2)),bookmark);
         if (focused) {
-            controls.append(focusedLink(true));
-            regionCard.append(note('For the same locus in the cCRE viewer, choose a primary GRCh38 interval of at most 500 kb.'));
+            controls.append(link('Native peaks and cCRE comparison', '#regions'));
+            regionCard.append(note('The cCRE comparison counts fragment endpoints at shared ENCODE elements. It supports primary GRCh38 intervals up to 500 kb.'));
         }
         browser.append(controls);
         form.addEventListener('submit',e=>{e.preventDefault();draw(parse(input.value));});
@@ -315,7 +314,7 @@ window.renderAtacAnalysis = async function ({record, panels, evidenceIndex, embe
     const landscape=card('landscape','Nuclear accessibility QC');
     const cells=card('cells','Retained nuclei');
     cells.append(factList([['Retained nuclei',int(record.metrics['Retained nuclei'])],['Native peaks',int(record.metrics['Native peaks'])],['Archived visualization QC',gate]],'mi-facts'));
-    if (focused) cells.append(focusedLink());
+    if (focused && !regionTool) cells.append(focusedLink());
     const matrix=card('matrix','Peak-by-cell counts');
     const embedding=card('clustering','UMAP embedding');
     function identity(entry) {

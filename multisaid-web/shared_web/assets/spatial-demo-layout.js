@@ -83,7 +83,9 @@ window.trackDatasetSections = function (sidebar, sectionLinks = sidebar.querySel
     event.preventDefault();
     if (location.hash !== anchor.hash) history.pushState(null, '', anchor.hash);
     pin(target,matchMedia('(prefers-reduced-motion: reduce)').matches ? 'instant' : 'smooth');
+    document.dispatchEvent(new CustomEvent('st:section',{detail:target.id}));
     const heading = target.querySelector('h1,h2');
+    if (!heading) return;
     heading.tabIndex = -1;
     heading.focus({preventScroll:true});
   });
@@ -267,6 +269,19 @@ sub:'<path d="M5 4v8h14m-4-4 4 4-4 4"/>'
     }
 
     let selectedSlide;
+    const catalog = new URL(location.href);
+    const direct = catalog.searchParams;
+    // Resolve historical links before any of the live panels choose a sample.
+    if (!direct.get('dataset') && !direct.get('id') && direct.get('slide')) {
+        direct.set('dataset',direct.get('slide'));
+        history.replaceState(history.state,'',catalog);
+    }
+    const chapter=Object.entries(groups).find(([,group])=>group[1].some(([id])=>'#'+id===catalog.hash));
+    if (chapter && chapter[0]!==page) {
+        catalog.pathname=base+chapter[0]+'.html';
+        location.replace(catalog.href);
+        return;
+    }
     function updateLinks() {
         const url = new URL(location.href);
         const currentDataset = selectedSlide ?? url.searchParams.get('dataset') ?? url.searchParams.get('id');
@@ -279,17 +294,39 @@ sub:'<path d="M5 4v8h14m-4-4 4 4-4 4"/>'
         }
         for (const {anchor, destination, section} of routes) {
             if (destination === page) {
-                anchor.href = '#' + section;
+                if (!url.hash.startsWith('#cross-study-comparison?')) anchor.href = '#' + section;
+                else anchor.href=url.href;
                 continue;
             }
             if (destination === 'browser') {
-                const browser = returnUrl || new URL(base,url);
+                const browser = returnUrl ? new URL(returnUrl) : new URL(base,url);
                 for (const key of ['gene','assembly','chrom','start','end','library','experiment','methylome','compare','slide','layer']) {
                     if (url.searchParams.has(key)) browser.searchParams.set(key,url.searchParams.get(key));
                 }
-                anchor.href = browser.pathname + browser.search + '#dataset-preview';
+                // A comparison may exceed the request-line limit. Its full
+                // ordered selection lives in the URL fragment in that case.
+                const ids=url.hash.startsWith('#cross-study-comparison?')
+                    ? new URLSearchParams(url.hash.split('?')[1]).getAll('sample')
+                    : url.searchParams.getAll('sample');
+                browser.searchParams.delete('picked');
+                if (page==='cross-study') browser.searchParams.delete('compare');
+                for (const id of ids) browser.searchParams.append('picked',id);
+                browser.hash='dataset-preview';
+                if (browser.search.length>5500 && ids.length) {
+                    browser.searchParams.delete('picked');
+                    browser.hash='dataset-preview?'+new URLSearchParams(ids.map(id=>['picked',id]));
+                }
+                anchor.href = browser.pathname + browser.search + browser.hash;
                 continue;
             }
+            if (page==='cross-study' && !currentDataset) {
+                anchor.removeAttribute('href');
+                anchor.setAttribute('aria-disabled','true');
+                anchor.title='Select a sample in the catalog first.';
+                continue;
+            }
+            anchor.removeAttribute('aria-disabled');
+            anchor.removeAttribute('title');
             const target = new URL(`${base}${destination}.html`, url);
             if (currentDataset) target.searchParams.set('dataset', currentDataset);
             if (gene) target.searchParams.set('gene', gene);
@@ -325,13 +362,18 @@ sub:'<path d="M5 4v8h14m-4-4 4 4-4 4"/>'
         history.replaceState(history.state, '', url);
     }
     updateLinks();
+    document.addEventListener('st:section', updateLinks);
+    document.addEventListener('st:clear-selection',()=>{ selectedSlide=undefined; updateLinks(); });
     if (compareLinks.length) {
         window.addEventListener('hashchange', updateLinks);
         document.addEventListener('st:review-ready', updateLinks);
         // A clicked SVG or marker opens a local expression panel without navigating.
-        const observer = new MutationObserver(updateLinks);
+        const observer = new MutationObserver(mutations => {
+            if (mutations.some(m => m.type==='attributes' || [...m.addedNodes].some(node =>
+                node.nodeType===1 && (node.matches('a[href*="details.html"]') || node.querySelector('a[href*="details.html"]'))))) updateLinks();
+        });
         for (const {section} of compareLinks) {
-            observer.observe(document.getElementById(section), {attributes: true, attributeFilter: ['href'], subtree: true});
+            observer.observe(document.getElementById(section), {attributes: true, attributeFilter: ['href'], childList:true, subtree: true});
         }
     }
     document.addEventListener('multisaid:spatial-slide', event => {

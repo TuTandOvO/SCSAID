@@ -370,8 +370,11 @@
             }
             history.replaceState(history.state, '', url);
             if (picked[0] && picked[0] !== lastFirst) {
-                document.dispatchEvent(new CustomEvent('multisaid:spatial-slide', {detail:{sample: picked[0].id}}));
+                document.dispatchEvent(new CustomEvent('multisaid:spatial-slide', {detail:{sample: picked[0]?.id}}));
             }
+            const sources=section.querySelector('[data-panel="cross-study-comparison"]')?.closest('details');
+            if (sources) sources.hidden=!picked.length;
+            if (!picked.length) document.dispatchEvent(new Event('st:clear-selection'));
             lastFirst = picked[0];
             document.dispatchEvent(new CustomEvent('multisaid:spatial-feature', {detail:{gene: feature}}));
         }

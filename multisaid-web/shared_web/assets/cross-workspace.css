@@ -2,12 +2,29 @@
 .co-home [hidden] {display:none!important}
 .co-tabs {display:flex; flex-wrap:wrap; align-items:center; gap:0 24px;border-bottom:1px solid var(--line);padding-top:14px}
 .co-tabs a {display:block;text-decoration:none;padding:12px 0; border-bottom:3px solid transparent; color:#405468;font-size:15px;font-weight:600}
-.co-tabs a:last-child {margin-left:auto;color:var(--accent)}
+.co-tabs a:last-child {margin-left:auto}
 .co-tabs a:is(:hover,[aria-current]) {border-color:#2e7cb7;text-decoration:none;color:var(--accent)}
 .co-home .cross-hero {padding:26px 0 20px;background:white}
 .co-home .cross-hero h1,.co-view h1 {font-size:26px;font-weight:600;letter-spacing:-.45px;color:#23384b;line-height:1.25;margin:0 0 6px}
 .co-home .cross-search {margin-top:14px}
 .co-home .cross-workspace {padding-top:20px}
+.co-home .research-hero {text-align:left;padding-bottom:16px}
+.co-home .research-workspace {padding-top:18px}
+.co-home .research-workflows button {font-size:15px}
+.co-home .research-workspace .research-fields select {max-width:100%}
+.co-home #co-model p {margin-top:12px}
+#co-filter .co-primary {white-space:nowrap}
+#co-list-title {scroll-margin-top:75px}
+#co-pages:empty, #co-table:empty {display:none}
+#co-pages {flex-wrap:wrap}
+.co-home .co-tabs {row-gap:0}
+.co-home .co-tabs a {white-space:nowrap}
+@media (max-width:540px) {
+  .co-home .co-tabs {display:grid;grid-template-columns:1fr 1fr;column-gap:10px}
+  .co-home .co-tabs a {white-space:normal;line-height:1.4;width:fit-content}
+  .co-home .co-tabs a:last-child {grid-column:1/-1}
+  #co-filter .co-wide {min-width:0}
+}
 .co-view {padding-block:26px 55px; font-size:15px;line-height:1.45}
 .co-view h2 {font-size:18px;margin:0;font-weight:600;color:#223f58}
 .co-view h3 {font-size:16px;margin:8px 0}

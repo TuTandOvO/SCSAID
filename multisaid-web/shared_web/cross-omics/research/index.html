@@ -8,8 +8,9 @@
     <link rel="icon" type="image/svg+xml" sizes="any" href="/assets/multisaid-logo.svg">
     <link rel="stylesheet" href="/assets/site.css?v=20261208">
     <link rel="stylesheet" href="/assets/concept-icons.css">
-    <link rel="stylesheet" href="/assets/cross-omics.css?v=20261130-cross-omics-research-v1">
+    <link rel="stylesheet" href="/assets/cross-omics.css?v=20261215-integrated">
     <link rel="stylesheet" href="/assets/cross-omics-live-spatial.css?v=20261215-research1">
+    <link rel="stylesheet" href="/assets/cross-workspace.css?v=20261216-cross2">
     <link rel="stylesheet" href="/assets/cross-omics-research.css?v=20261215-ranges">
     <link rel="stylesheet" href="/assets/multisaid-loading.css?v=20261203-ux">
     <script defer src="/assets/multisaid-loading.js?v=20261203-ux"></script>
@@ -18,7 +19,7 @@
     <script defer src="/assets/cross-omics-spatial-analysis.js?v=20261215-research1"></script>
     <script defer src="/assets/cross-omics-paired-analysis.js?v=20261215-omissions"></script>
     <script defer src="/assets/cross-omics-live-spatial.js?v=20261215-research1"></script>
-    <script defer src="/assets/cross-omics-research.js?v=20261215-omissions"></script>
+    <script defer src="/assets/cross-omics-research.js?v=20261216-cross2"></script>
 </head>
 <body data-release="public-data">
     <a class="skip" href="#main">Skip to main content</a>
@@ -72,11 +73,17 @@
             <ul class="header-search-results"></ul>
         </dialog>
     </header>
-    <main id="main">
+    <main id="main" class="co-home">
+<nav class="co-tabs cross-width" aria-label="Cross-omics tools">
+  <a href="/cross-omics/#evidence" data-tool="evidence">Gene evidence</a>
+  <a href="/cross-omics/#integration" data-tool="integration">Cross-omics Integration</a>
+  <a href="/cross-omics/#regulatory" data-tool="regulatory">Regulatory Explorer</a>
+  <a href="/cross-omics/#priority" data-tool="priority">Target Prioritization</a>
+  <a href="/cross-omics/research/" aria-current="page">Research workspace</a>
+</nav>
 <section class="cross-hero research-hero" aria-labelledby="research-title">
     <div class="cross-width">
-        <a class="research-return" href="/cross-omics/">← Cross-omics gene search</a>
-        <h1 id="research-title">Cross-omics research</h1>
+        <h1 id="research-title">Research workspace</h1>
         <p>Explore paired molecular measurements, compare spatial regions or examine gene programs across cohorts.</p>
     </div>
 </section>

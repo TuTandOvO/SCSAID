@@ -285,11 +285,22 @@
             return {chrom, start, end:start+width};
         }
         let locusGene = '';
-        function reviewer() {
-            const query = new URLSearchParams({dataset:exp.id, assembly:exp.assembly, ...locus});
-            query.set('return', location.pathname + location.search);
-            return '/review/chromatin/?' + query;
+        // Keep one comparison link with the interval table. It must follow
+        // signal library, paired track and mark changes even without a peak reload.
+        const original = link('Inspect archived peaks and comparisons', '#');
+        original.dataset.focusedAnalysis = '';
+        original.hidden = true;
+        peaks.append(original);
+        function refreshComparison() {
+            if (!validShare) return;
+            const query = new URLSearchParams({dataset:exp.id, assembly:exp.assembly, ...locus,
+                return:location.pathname + location.search});
+            if (['#regions', '#genome'].includes(location.hash)) query.set('returnSection',location.hash.slice(1));
+            if (locusGene) query.set('gene',locusGene);
+            original.href = '/review/chromatin/?' + query;
+            original.hidden = false;
         }
+        original.addEventListener('click',refreshComparison);
         function displayPeaks(rows, offset, page) {
             const items = rows.map(row => [row.name, metric(row.start0), metric(row.end0), metric(row.summit0), metric(row.signal_value),
                 metric(row.minus_log10_p), metric(row.minus_log10_q)]);
@@ -298,7 +309,7 @@
             prev.disabled = !offset;
             next.disabled = page.next_offset == null;
             const pager = el('div', null, 'chip-actions');
-            pager.append(prev, next, link('Open original archive peak viewer',reviewer()));
+            pager.append(prev, next);
             pagePane.replaceChildren(note(exp.assembly+' · '+locusName(locus)+' · '+exp.peak_type),
                 items.length ? table(corrected?'Reviewed peak calls':'Native peak calls',['Peak','Start','End','Summit','Signal','−log₁₀ P','−log₁₀ q'],items)
                     : note('No peaks in this set overlap the displayed interval.'), pager);
@@ -408,8 +419,7 @@
             if (updateAddress) history.replaceState(history.state,'',url);
             url.hash='genome';
             bookmark.href=url.href;
-            const original = document.querySelector('[data-chip-browser] [data-focused-analysis]');
-            if (original) original.href = reviewer();
+            refreshComparison();
         }
         function draw(region, share=true, gene='') {
             if (!exp.replicates.includes(library.value)) {

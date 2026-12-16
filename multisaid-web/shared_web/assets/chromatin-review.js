@@ -56,6 +56,10 @@ function cell(tag, content) {
 function renderPage(data) {
     const branch = peakOptions.get(data.peak_set)?.label ?? (data.peak_set === "matched_input" ? "Matched input" : "Archive");
     elements.region.textContent = `${data.assembly} · ${data.chrom}:${number.format(data.start0)}–${number.format(data.end0)} · ${branch}`;
+    const sampleLink = document.querySelector('.epi-open-locus');
+    sampleLink.textContent = 'Open this locus in Histone signal tracks';
+    sampleLink.href = epigenomicsViewer.detail({dataset:data.experiment, assembly:data.assembly,
+        chrom:data.chrom, start:data.start0, end:data.end0});
     elements.rows.replaceChildren(...data.rows.map(peak => {
         const row = document.createElement("tr");
         const name = cell("th", peak.name);
@@ -81,6 +85,11 @@ function renderPage(data) {
 function updateAddress() {
     const url = new URL(window.location.href);
     const {experiment, chrom, start, end, peak_set: peakSet} = submitted;
+    if (url.searchParams.get('dataset') !== experiment || url.searchParams.get('chrom') !== chrom ||
+        url.searchParams.get('start') !== String(start) || url.searchParams.get('end') !== String(end)) {
+        url.searchParams.delete('gene');
+        url.searchParams.delete('locus');
+    }
     const params = {dataset: experiment, assembly: selection.assembly, peak_set: peakSet, compare_peak_set: elements["compare-set"]?.value,
         chrom, start, end, offset: displayedPage.offset};
     for (const [key, value] of Object.entries(params)) {

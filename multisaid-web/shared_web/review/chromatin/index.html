@@ -4,7 +4,7 @@
     <meta charset="utf-8">
     <meta name="viewport" content="width=device-width, initial-scale=1">
     
-    <title>Native chromatin peaks | MultiSAID</title>
+    <title>Histone · Archived peak comparison | MultiSAID</title>
     <link rel="icon" type="image/svg+xml" sizes="any" href="/assets/multisaid-logo.svg">
     <link rel="stylesheet" href="/assets/site.css?v=20261208">
     <link rel="stylesheet" href="/assets/concept-icons.css">
@@ -13,9 +13,11 @@
     <script defer src="/assets/multisaid-loading-navigation.js?v=20261203-ux"></script>
     <script defer src="/assets/site-header.js?v=20261215-review-search"></script>
     <script defer src="/assets/catalog-return.js?v=20261129-chromatin-overlap-v2"></script>
+    <link rel="stylesheet" href="/assets/epigenomics-viewer.css?v=20261216-viewers">
+    <script defer src="/assets/epigenomics-viewer.js?v=20261216-viewers"></script>
     <script defer src="/assets/genome-navigation.js?v=20261129-chromatin-overlap-v2"></script>
     <script defer src="/assets/chromatin-overlap.js?v=20261203-ux"></script>
-    <script defer src="/assets/chromatin-review.js?v=20261215-context"></script>
+    <script defer src="/assets/chromatin-review.js?v=20261216-viewers"></script>
 </head>
 <body data-release="public-data">
     <a class="skip" href="#main">Skip to main content</a>
@@ -70,12 +72,12 @@
         </dialog>
     </header>
     <main id="main">
-    <section class="wrap review-page chromatin-review">
-        <a class="back-link" href="/assays/chromatin/">← Chromatin profiling</a>
-        <div class="chromatin-viewer-hero">
-            <p class="eyebrow ruled">ChIP-seq · CUT&amp;Tag · CUT&amp;RUN</p>
-            <h1><svg class="concept-icon" width="24" height="24" aria-hidden="true" focusable="false"><use href="/assets/vellum-icons.svg#peak-track"></use></svg>Native chromatin peaks</h1>
-            <p class="lead">Inspect called peaks at a genomic interval and compare compatible peak sets from the same library.</p>
+    <section class="wrap review-page epi-viewer chromatin-review">
+        <a class="back-link" href="/assays/chromatin/">← Histone ChIP/CUT Sample Browser</a>
+        <div class="chromatin-viewer-hero epi-viewer-title">
+            <p class="eyebrow">ChIP-seq · CUT&amp;Tag · CUT&amp;RUN</p>
+            <h1><svg class="concept-icon" width="24" height="24" aria-hidden="true" focusable="false"><use href="/assets/vellum-icons.svg#peak-track"></use></svg>Histone · Archived peak comparison</h1>
+            <p class="lead">Compare compatible peak sets in the same experiment. Sample analyses also include signal tracks and study-specific results.</p>
         </div>
         <p class="review-hold"><strong>Archived peak sets.</strong> Check the control and duplicate policies for the selected profile.</p>
         <p id="chromatin-catalog" class="notice" role="status">Loading the experiment archive…</p>
@@ -117,6 +119,7 @@
         <p id="chromatin-status" role="status"></p>
         <section id="chromatin-result" class="review-results" aria-labelledby="chromatin-region" hidden>
             <h2 id="chromatin-region"></h2>
+            <a class="epi-open-locus"></a>
             <section id="chromatin-overlap" class="chromatin-overlap" aria-labelledby="chromatin-overlap-heading" hidden>
                 <h3 id="chromatin-overlap-heading"><svg class="concept-icon" width="20" height="20" aria-hidden="true" focusable="false"><use href="/assets/vellum-icons.svg#peak-overlap"></use></svg>Peak-set overlap</h3>
                 <p id="chromatin-overlap-status" role="status"></p>

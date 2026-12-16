@@ -1086,14 +1086,18 @@
     if (/^[A-Za-z0-9][A-Za-z0-9_.-]{0,63}$/.test(initialGene)) {
         el("modules").value = `Selected gene: ${initialGene}`;
         el("genes").value = initialGene;
-        const returnLink = document.querySelector(".research-return");
-        if (returnLink) {
-            const context = new URLSearchParams({gene: initialGene});
-            for (const key of ["assembly", "chrom", "start", "end", "slide", "library", "methylome", "experiment"]) {
-                if (query.has(key)) context.set(key, query.get(key));
-            }
-            returnLink.href = "/cross-omics/?" + context;
-        }
+    }
+    // Reuse the originating query only in a compatible tool. Local research
+    // inputs and uploaded data never enter outgoing links.
+    for (const a of document.querySelectorAll(".co-tabs [data-tool]")) {
+        const tool = a.dataset.tool;
+        const fields = ["regulatory", "priority"].includes(tool)
+            ? "species contrast direction kind cut mature target sort min page picked"
+            : tool === "integration" ? "gene assembly genes flank slide library methylome experiment focus tracks chrom start end"
+            : "gene assembly slide library methylome experiment chrom start end";
+        const url = new URL(a.href);
+        for (const key of fields.split(" ")) if (query.has(key)) url.searchParams.set(key, query.get(key));
+        a.href = url.href;
     }
     restoreMode();
 })();

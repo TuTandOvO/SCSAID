@@ -256,13 +256,14 @@ function render(page, preferredId) {
         const source = atacSources.info(library);
         summary.append(node('dt', `${atacSources.label(library)} · ${library.study}`), node('dd', `${format.format(library.nuclei)} nuclei`));
         if (source.matrix) summary.append(node('dd', 'ATAC fragments · ' + source.atac + ' / Paired matrix · ' + source.matrix));
-        const details = node('a', 'Open ATAC dataset');
+        const details = node('a', 'Open this locus in ATAC-seq');
         const range = {chrom:page.chrom, start:page.start0, end:page.end0};
-        const gene = atacSources.geneAt(range,page.assembly);
-        const params = new URLSearchParams({dataset:library.accession, assembly:page.assembly,
-            ...range, locus:page.chrom+':'+page.start0+'-'+page.end0});
-        if (gene) params.set('gene',gene);
-        details.href = '/assays/accessibility/?' + params + '#genome';
+        const aliases = [library.accession, source.atac].filter(Boolean);
+        details.href = epigenomicsViewer.detail({
+            dataset:library.accession, assembly:page.assembly, ...range,
+            aliases:[...aliases, ...aliases.map(id => ['human',library.study,id].join(':'))],
+            gene:atacSources.geneAt(range,page.assembly)
+        });
         summary.append(details);
         const labels = library.gross_calls === null ? 'Paired scSAID labels unavailable' :
             `${format.format(library.gross_calls)} broad · ${format.format(library.fine_calls)} fine scSAID candidate calls`;

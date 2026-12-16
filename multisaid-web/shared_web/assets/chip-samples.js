@@ -65,8 +65,21 @@
         return raw === 'human' ? 'Human' : raw === 'mouse' ? 'Mouse' : raw;
     }
 
+    // Retry an interrupted read once. Never retry a rejected accession, a
+    // rate limit, malformed JSON or a scientific consistency check.
     async function json(path) {
-        const response = await fetch(path, {headers: {Accept: 'application/json'}, signal});
+        const get = () => fetch(path, {headers: {Accept: 'application/json'}, signal});
+        let response;
+        try {
+            response = await get();
+        } catch (error) {
+            if (signal.aborted || !(error instanceof TypeError)) throw error;
+        }
+        if (!response || ([408, 502, 503, 504].includes(response.status) && !response.headers.has('Retry-After'))) {
+            await new Promise(resolve => setTimeout(resolve, 950));
+            signal.throwIfAborted();
+            response = await get();
+        }
         if (!response.ok) throw new Error('The archive could not serve this request.');
         return response.json();
     }
@@ -750,15 +763,9 @@
                     'The retention percentage shows how many of those reads passed filtering. Each mate counts separately in paired libraries.',
                     'mi-field-source'), libraryTable(libraries));
             } else overview.append(el('p', 'The per-library QC measurements could not be loaded.', 'mi-field-source'));
-            const focused = new URL('/review/chromatin/', location.origin);
-            focused.searchParams.set('dataset', id);
-            focused.searchParams.set('return', location.pathname + location.search);
-            const reviewer = link('Open original peak viewer', focused.pathname + focused.search);
-            reviewer.dataset.focusedAnalysis = '';
             if (window.paperReview?.relevant(record.study,experiment.replicates)) {
                 overview.append(link('View paper comparison','#paper-comparison'),el('br'));
             }
-            overview.append(reviewer);
             const concordance=el('div',null,'chip-analysis');
             concordance.id='library-concordance';
             overview.append(concordance);

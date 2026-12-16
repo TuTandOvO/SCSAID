@@ -54,6 +54,7 @@
             const value = current.searchParams.get(key) || state.get(key);
             if (value) parameters.set(key, value);
         }
+        for (const sample of current.searchParams.getAll('sample')) parameters.append('sample',sample);
         if (state.size) parameters.set('return', address(folder, state));
         const hash = (current.searchParams.has('dataset') || current.searchParams.has('id')) && ['#spatial-map','#metadata-qc','#region-markers','#study-information'].includes(location.hash)
             ? location.hash : '#sample-overview';
@@ -226,6 +227,8 @@
         }
         const initial = browserState(current.searchParams);
         const requested = current.searchParams.getAll(current.searchParams.has('dataset') ? 'dataset' : 'id');
+        if (!requested.length && current.searchParams.get('slide') && location.hash !== '#dataset-preview')
+            requested.push(current.searchParams.get('slide'));
         if (requested.length === 1 && requested[0]) {
             const target = new URL(detailsLink(requested[0], initial), current);
             const section = location.hash.slice(1);
@@ -263,6 +266,25 @@
             ? value.toLowerCase() : value;
         const pageSize = 10;
         const chosen = new Set();
+        const resetSelection = button('Clear selection', () => { chosen.clear(); draw(); });
+        resetSelection.hidden = true;
+        const selection = element('div');
+        selection.className = 'st-catalog-actions';
+        selectedLink.replaceWith(selection);
+        selection.append(resetSelection,selectedLink);
+        // Keep filters separate from the comparison. A changed query should not
+        // remove samples already selected on another page or in another study.
+        function persistSelection() {
+            const url = new URL(location.href);
+            url.searchParams.delete('picked');
+            for (const id of chosen) url.searchParams.append('picked',id);
+            if (url.hash.startsWith('#dataset-preview?')) url.hash='dataset-preview';
+            if (url.search.length>5500 && chosen.size) {
+                url.searchParams.delete('picked');
+                url.hash='dataset-preview?'+new URLSearchParams([...chosen].map(id=>['picked',id]));
+            }
+            if (url.href!==location.href) history.replaceState(history.state,'',url);
+        }
         const sampleMetadata = new Map();
         let records = [];
         let published;
@@ -311,6 +333,8 @@
         }
 
         function syncSelection() {
+            resetSelection.hidden = !chosen.size;
+            persistSelection();
             const count = visible.filter(row => chosen.has(row.id)).length;
             selectPage.disabled = !visible.length;
             selectPage.checked = count > 0 && count === visible.length;
@@ -321,10 +345,18 @@
                 link.pathname = folder + 'cross-study.html';
                 link.hash = 'cross-study-comparison';
                 link.searchParams.delete('compare');
+                link.searchParams.delete('sample');
                 for (const sample of chosen) link.searchParams.append('sample', sample);
+                if (link.search.length>5500) {
+                    link.searchParams.delete('sample');
+                    link.hash='cross-study-comparison?'+new URLSearchParams([...chosen].map(id=>['sample',id]));
+                }
                 selectedLink.href = link.href;
-            } else if (chosen.size === 1) selectedLink.href = detailsLink(id, currentFilters());
-            else selectedLink.removeAttribute('href');
+            } else if (chosen.size === 1) {
+                const target=new URL(detailsLink(id,currentFilters()), current);
+                target.searchParams.set('sample',id);
+                selectedLink.href=target.href;
+            } else selectedLink.removeAttribute('href');
             selectedLink.textContent = chosen.size > 1 ? `Compare ${chosen.size} samples` : 'View Dataset Details';
             selectedLink.setAttribute('aria-disabled', String(!chosen.size));
             selectedLink.title = chosen.size > 1 ? 'Compare across studies' :
@@ -460,7 +492,6 @@
         }
 
         function applyFilters() {
-            chosen.clear();
             page = 1;
             draw();
         }
@@ -519,6 +550,12 @@
                     viewerUnavailable = !catalog;
                     published = metadata;
                     records = rows.map(record => recordFields(record, reviewSlide(catalog, record), published.get(record.id)));
+                    const restored=current.hash.startsWith('#dataset-preview?')
+                        ? new URLSearchParams(current.hash.split('?')[1]).getAll('picked')
+                        : current.searchParams.getAll('picked');
+                    const known = new Set(records.map(record=>record.id));
+                    for (const id of [...requested,...restored]) if (known.has(id)) chosen.add(id);
+                    if (current.hash.startsWith('#dataset-preview?')) byId('dataset-preview').scrollIntoView();
                     for (const key of facetKeys) {
                         const control = form.elements[key];
                         const labels = new Map();
@@ -760,7 +797,9 @@
                 for (const key of contextKeys) {
                     if (context.get(key)) next.searchParams.set(key, context.get(key));
                 }
-                next.searchParams.set('return', query);
+                for (const id of context.getAll('sample')) next.searchParams.append('sample',id);
+                if (context.has('topic')) next.searchParams.set('topic',context.get('topic'));
+                next.searchParams.set('return', context.get('return') || query);
                 next.hash = 'sample-overview';
                 location.assign(next);
             });
@@ -916,9 +955,7 @@
                 document.dispatchEvent(new CustomEvent('multisaid:spatial-slide',{detail:{sample:initial}}));
             }
             const [id] = ids;
-            const browserUrl = `${address(folder, returnState())}#dataset-preview`;
-            const back = document.querySelector('[data-st-navigation] .sample-browser-back');
-            if (back) back.href = browserUrl;
+
             if (ids.length !== 1 || !id) {
                 status.textContent = 'Choose a sample in the Sample Browser to open its overview.';
                 return;
