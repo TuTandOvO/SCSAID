@@ -110,6 +110,62 @@ async function test(browser) {
     await label('Assembly').selectOption('Synthetic');await label('Bin size (bp)').fill('200');
     await btn('Segment chromosome').click();await idle();
     assert.equal(await download('Export chromosome BED'),beds[1]);
+    await btn('Clear').click();
+    await label('Fit from peak files').check();
+    assert(await label('Model file').isHidden());
+    await demo.click();await idle();
+    assert.match(await training.innerText(),/2 chromosomes .*480 bins/);
+    assert.match(await panel.innerText(),/Last 15 bp omitted/);
+    const peakModel=await download('Download fitted model'),generated=[],peakBeds=[];
+    for (let i=0;i<2;i++) {
+        if(i) {await label('Display chromosome').selectOption('1');await idle();}
+        generated.push(await download('Export binary table'));
+        peakBeds.push(await download('Export chromosome BED'));
+        assert(generated[i].startsWith('Demo\t'+names[i]+'\nMarkA\tMarkB\n'));
+    }
+    native(peakModel,generated,peakBeds);
+    await label('Assembly').selectOption('Synthetic');await label('Bin size (bp)').fill('200');
+    await label('Sample').fill('Demo');
+    await label('Chromosome sizes').setInputFiles(file('sizes','chrSecond\t48000\nchrExample\t48015\n'));
+    await btn('Add mark').click();assert(await label('Mark 3').isVisible());
+    await btn('Remove last mark').click();assert(await label('Mark 3').count()===0);
+    await label('Mark 1').fill('MarkA');await label('Mark 2').fill('MarkA');
+    const first='chrExample\t2000\t6000\nchrExample\t20000\t24000\nchrSecond\t0\t1801\n';
+    const second='chrExample\t4000\t8000\nchrExample\t20000\t22000\n';
+    await label('Peak file 1').setInputFiles(file('one',first));
+    await label('Peak file 2').setInputFiles(file('two',second));
+    await run.click();await idle();assert.match(await status.innerText(),/unique mark/);
+    await label('Mark 2').fill('MarkB');
+    await run.click();await idle();assert.match(await status.innerText(),/confirm absence/);
+    const confirm=panel.getByLabel(/I confirm/);
+    await confirm.check();await run.click();await idle();
+    assert(await training.isVisible());
+    await label('Peak file 2').setInputFiles({name:'two.bed.gz',mimeType:'application/gzip',
+        buffer:require('node:zlib').gzipSync(second+'chrSecond\t1600\t8000\n')});
+    assert(!await confirm.isChecked());assert(await training.isHidden());
+    assert(await run.evaluate(e=>{
+        e.focus();e.click();
+        const sp=document.querySelector('.multisaid-loading'),r=sp?.getBoundingClientRect();
+        const ok=e===document.activeElement&&e.textContent==='Cancel training'&&
+            Math.abs(r.x+r.width/2-innerWidth/2)<2&&Math.abs(r.y+r.height/2-innerHeight/2)<2;
+        e.click();return ok;
+    }));
+    await idle();assert.match(await status.innerText(),/cancelled/i);
+    await run.click();await idle();
+    assert.equal(await download('Download fitted model'),peakModel);
+    for (const width of [1440,390,320]) {
+        await page.setViewportSize({width,height:950});
+        await panel.locator('.chip-state-modes').evaluate(e=>e.scrollIntoView({block:'start',behavior:'instant'}));
+        await page.waitForTimeout(250);
+        assert(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth));
+        assert(await panel.locator('.chip-fit-peaks input').evaluateAll(es=>es.every(e=>e.getBoundingClientRect().right<=innerWidth)));
+        if(process.env.QA_DIR) await page.screenshot({path:path.join(process.env.QA_DIR,(stage?'fitStage':'fitLive')+width+'.png')});
+    }
+    await btn('Clear').click();
+    assert(await training.isHidden());
+    assert.equal(await label('Peak file 1').inputValue(),'');
+    assert.equal(await label('Chromosome sizes').inputValue(),'');
+    console.log('PASS peak file training, native segmentation, gzip, absent marks, cancel, keyboard and responsive controls');
     assert.deepEqual(errors,[]);assert.deepEqual(requests,[]);
     console.log('PASS offline input, cancel, invalid tables, refit, parameter reset and model reuse');
 }

@@ -185,6 +185,16 @@ mark probabilities, switch chromosomes and export the fitted model, training
 trace and each chromosome's segmentation. Reuse the model with **Binary table**
 or **Peak files**.
 
+To start with BED or narrowPeak files, choose **Fit from peak files**.
+Provide one file per named mark and a headerless, tab-separated list of
+chromosomes and lengths in bp. Use one sample and assembly. Files may
+be gzipped and must fit within 128 MiB each before and after decompression.
+Use plain text for chromosome sizes (64 KiB maximum).
+One overlapping base makes a complete bin positive. Terminal partial bins
+are omitted. Confirm missing coverage only if absence is known. For unknown
+measurements, use binary tables with missing bits. **Export binary table**
+saves the displayed chromosome.
+
 The browser fits an independent Bernoulli HMM with batch Baum–Welch.
 Each chromosome has a separate start. A missing bit (2) contributes no
 emission evidence. The initial state distribution is uniform, self-transition
@@ -198,8 +208,8 @@ bin. State numbers apply only to that fit. Check sensitivity to state count.
 Initialization and results can differ from ChromHMM LearnModel. Native
 MakeSegmentation can read the exported model.
 
-Use 2–12 states, 1–24 marks, 1–100 iterations and up to 64 files or
-128 MiB combined. The limits are 2.5 million bins and 100,000 patterns
+Use 2–12 states, 1–24 marks, 1–100 iterations and up to 64 chromosome tables
+with a combined size of at most 128 MiB. The limits are 2.5 million bins and 100,000 patterns
 per chromosome, 16 million bins and 150,000 patterns summed across
 chromosomes, and 6 billion for bins × states² × (iterations + 1).
 Each mark needs measurements and the number of observed patterns must

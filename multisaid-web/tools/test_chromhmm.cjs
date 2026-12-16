@@ -164,3 +164,28 @@ test('training validates units and limits, rejects ambiguous inputs and can be c
     const ctl=new AbortController();
     await assert.rejects(fitStateModel(files,2,5,200,ctl.signal,async()=>{},i=>{if(i===1)ctl.abort();}),{name:'AbortError'});
 });
+
+const {peakTrainingTables}=Function(source+';return {peakTrainingTables};')();
+const blob=s=>new Blob([s]);
+const trainingPeaks={sample:'Demo',sizes:blob('chr1\t601\nchr2\t800\n'),names:['A','B'],
+    files:[blob('chr1\t200\t400\nchr1\t200\t400\nchr2\t399\t401\nchr1\t600\t601\n'),
+        blob('chr2\t1\t800\nchr1\t399\t600\n')]};
+const generate=(changes={},task=signal)=>peakTrainingTables({...trainingPeaks,...changes},200,3,2,task,()=>{});
+test('peak training preserves chromosome boundaries with duplicates, overlaps and terminal fragments',async()=>{
+    const bins=await generate();
+    assert.equal(await bins.get('chr1').table.text(),'Demo\tchr1\nA\tB\n0\t0\n1\t1\n0\t1\n');
+    assert.equal(await bins.get('chr2').table.text(),'Demo\tchr2\nA\tB\n0\t1\n1\t1\n1\t1\n0\t1\n');
+    assert.equal(bins.get('chr1').remainder,1);
+});
+test('peak training rejects ambiguous names, incomplete lengths, unsupported sizes and silent absence',async()=>{
+    for(const [change,re] of [
+        [{sample:'bad sample'},/sample name/],[{names:['A','A']},/unique mark/],
+        [{sizes:blob('chr1\t600\nchr1\t600')},/Duplicate/],[{sizes:blob('chr1\t100')},/two tab/],
+        [{sizes:blob('chr1\t601')},/Missing length/],[{sizes:blob('chr1\t500\nchr2\t800')},/exceeds/],
+        [{sizes:blob('chr1\t2000000000')},/limit exceeded/],[{files:[]},/each mark/],
+        [{files:[blob('chr1\t600\t601'),trainingPeaks.files[1]],allowAbsent:true},/across/],
+        [{files:[blob('chr1\t0\t1'),trainingPeaks.files[1]]},/confirm absence/]
+    ]) await assert.rejects(generate(change),re);
+    const ctrl=new AbortController();ctrl.abort();
+    await assert.rejects(generate({},ctrl.signal),{name:'AbortError'});
+});

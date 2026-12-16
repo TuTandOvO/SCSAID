@@ -152,3 +152,10 @@
     .chip-agreement .agreement-totals span { font-size:17px; }
     .chip-agreement :is(td,th) { padding:6px; }
 }
+
+.chip-fit-peaks .chip-state-inputs { display:grid; grid-template-columns:minmax(140px,1fr) minmax(200px,2fr); gap:12px; margin:12px 0; }
+.chip-fit-peaks .chip-field { min-width:0; }
+.chip-fit-peaks .chip-field input { width:100%; max-width:100%; }
+@media (max-width:600px) {
+    .chip-fit-peaks .chip-state-inputs { grid-template-columns:minmax(0,1fr); gap:6px; }
+}
