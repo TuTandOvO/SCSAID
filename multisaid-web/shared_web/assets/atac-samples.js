@@ -1295,11 +1295,41 @@ write_cicero_aggregates <- function(cds, penalty, assembly, path, window=500000L
         return ranked;
     }
 
-    function motifExample() {
+    function compareMotifRanks(reference,current) {
+        if (reference.origin!==current.origin)
+            throw Error('Use two local libraries or two synthetic examples.');
+        if (reference.draws!==current.draws)
+            throw Error('Use the same number of background draws in both libraries.');
+        const a=new Map(reference.rows.map(row=>[row.name,row]));
+        const b=new Map(current.rows.map(row=>[row.name,row]));
+        const rows=[];
+        for (const name of new Set([...a.keys(),...b.keys()])) {
+            const first=a.get(name),second=b.get(name);
+            const state=!first?'Current only':!second?'Reference only':
+                first.sd===null||second.sd===null?'Insufficient scores':'Comparable';
+            const delta=state==='Comparable'?second.sd-first.sd:null;
+            rows.push({name,first,second,state,delta});
+        }
+        return rows.sort((x,y)=>Number(x.delta===null)-Number(y.delta===null)||
+            Math.abs(y.delta)-Math.abs(x.delta)||(x.name<y.name?-1:x.name>y.name?1:0));
+    }
+
+    function motifComparisonTSV(rows,origin,draws) {
+        const fields=r=>r?[r.sd,r.rank,r.mean,r.n,r.missing,r.hits].map(x=>x===null?'NA':x):Array(6).fill('Absent');
+        const names=['sd_z','rank','mean_z','scored_cells','unscored_cells','matching_peaks'];
+        const header=['source','motif','status','current_minus_reference_sd_z','background_draws',
+            ...['reference','current'].flatMap(prefix=>names.map(name=>prefix+'_'+name))];
+        const lines=[header.join('\t')];
+        for (const r of rows) lines.push([origin,r.name,r.state,r.delta??'NA',draws,
+            ...fields(r.first),...fields(r.second)].join('\t'));
+        return lines.join('\n')+'\n';
+    }
+
+    function motifExample(second=false) {
         // Fixed artificial counts, incidence and draws for learning the file format.
         const cells=Array.from({length:36},(_,j)=>'Cell'+String(j+1).padStart(2,'0'));
         const rows=['cells\t'+cells.join('\t'),'motifs\tDemo-A\tDemo-B\tDemo-C','index\tpeak\tmotifs\tbackground\tfragments'];
-        let seed=1771;
+        let seed=second?2349:1771;
         function draw(n) {
             seed=(Math.imul(seed,1664525)+1013904223)>>>0;
             return Math.floor(n*seed/4294967296);
@@ -1403,14 +1433,98 @@ write_motif_input <- function(counts, matches, background, path) {
         pages.append(back,more,rankPage);
         ranking.setAttribute('aria-label','Motif variability');
         ranking.append(node('h4','Motif variability'),
-            note('Ranked by the sample standard deviation of Z-scores across scored cells. Larger values indicate more variation within this library. At least two scored cells are needed. Choose a motif to see its cells below.'),
+            note('Ranked by the sample standard deviation of Z-scores across scored cells. Larger values indicate more variation within this library. At least two scored cells are needed. Choose a motif to see its cells below. Save this ranking as a reference to compare a second library.'),
             rankTools,rankList,pages);
         let batch,ranked=[],start=0;
+        const keep=button('Save as reference'),drop=button('Remove reference'),second=button('Try second example');
+        const pair=node('section',null,'motif-pair'),pairTools=controls(),pairMessage=status('');
+        const difference=node('section',null,'motif-difference'),comparisonList=node('div');
+        const needle=node('input'),exportPair=button('Export comparison TSV'),pairSearch=controls();
+        const previousPair=button('Previous comparisons'),nextPair=button('Next comparisons');
+        const pairPage=status(''),pairPages=controls(),referenceLabel=note('');
+        let reference,comparison=[],pairOffset=0,libraryName='',sourceKind='';
+        pair.hidden=difference.hidden=true;
+        pair.setAttribute('aria-label','Library comparison');
+        pairTools.append(second,drop);
+        pair.append(node('h4','Compare motif variability'),referenceLabel,pairTools,pairMessage,difference);
+        needle.type='search';needle.maxLength=150;needle.placeholder='Motif ID';
+        pairSearch.append(field('Find comparison',needle),exportPair);
+        pairPages.append(previousPair,nextPair,pairPage);
+        difference.append(note('Change is current SD minus reference SD. Rows with both scores are ordered by absolute change. Only exact motif IDs are matched. Confirm the same motif definitions, assembly and preparation in both libraries. These descriptive differences do not test a group effect.'),
+            pairSearch,comparisonList,pairPages);
+        rankTools.append(keep);
+        function drawPairs() {
+            const term=needle.value.trim().toLowerCase();
+            const filtered=comparison.filter(r=>r.name.toLowerCase().includes(term));
+            comparisonList.replaceChildren();
+            const max=comparison.reduce((n,r)=>Math.max(n,r.first?.sd||0,r.second?.sd||0),0)||1;
+            for (const r of filtered.slice(pairOffset,pairOffset+8)) {
+                const item=node('div',null,'motif-comparison-row');
+                const value=r.delta===null?r.state:(r.delta>0?'+':'')+r.delta.toPrecision(4)+' SD';
+                item.append(node('span',r.name),node('span',value));
+                for (const [label,stat] of [['Reference',r.first],['Current',r.second]]) {
+                    const line=node('div'),track=node('span',null,'motif-track'),bar=node('span');
+                    const text=!stat?'Absent':stat.sd===null?'Unscored':stat.sd.toPrecision(4);
+                    bar.style.width=100*(stat?.sd||0)/max+'%';
+                    track.append(bar);
+                    line.append(node('span',label),track,node('span',text));
+                    item.append(line);
+                }
+                comparisonList.append(item);
+            }
+            previousPair.disabled=!pairOffset;nextPair.disabled=pairOffset+8>=filtered.length;
+            pairPage.textContent=filtered.length?(pairOffset+1)+'–'+Math.min(pairOffset+8,filtered.length)+' of '+filtered.length+' motifs':'No matching motifs.';
+        }
+        needle.oninput=()=>{pairOffset=0;drawPairs();};
+        previousPair.onclick=()=>{pairOffset-=8;drawPairs();};
+        nextPair.onclick=()=>{pairOffset+=8;drawPairs();};
+        function updatePair() {
+            comparison=[];pairOffset=0;needle.value='';
+            comparisonList.replaceChildren();difference.hidden=true;
+            pair.hidden=!reference;second.hidden=reference?.origin!=='synthetic';
+            keep.textContent=reference?'Replace reference':'Save as reference';
+            referenceLabel.textContent=pairMessage.textContent='';
+            if (!reference) return;
+            referenceLabel.textContent='Reference · '+reference.name+' · '+reference.rows.length+' motifs · '+reference.cells+' cells';
+            if (!ranked.length || ranked===reference.rows) {
+                pairMessage.textContent=(libraryName && !ranked.length?'Choose Rank all motifs to compare this library.':'Load a second library and choose Rank all motifs.')+
+                    ' The reference summary stays in this tab until you clear it.';
+                return;
+            }
+            try {
+                comparison=compareMotifRanks(reference,{origin:sourceKind,draws:library.draws,rows:ranked});
+            } catch (e) {
+                pairMessage.textContent=e.message;
+                return;
+            }
+            const matched=comparison.filter(r=>r.delta!==null).length;
+            pairMessage.textContent='Current · '+libraryName+' · '+library.cells.length+' cells · '+matched+' of '+comparison.length+' motifs comparable.';
+            if (comparison.every(r=>r.first&&r.second&&r.first.sd===r.second.sd&&r.first.mean===r.second.mean&&r.first.n===r.second.n))
+                pairMessage.textContent+=' These summaries are identical. Check that you selected two distinct libraries.';
+            difference.hidden=false;
+            drawPairs();
+        }
+        keep.onclick=()=>{
+            reference={rows:ranked,name:libraryName,origin:sourceKind,draws:library.draws,cells:library.cells.length};
+            updatePair();
+        };
+        drop.onclick=()=>{reference=null;updatePair();};
+        second.onclick=()=>{input.value='';calculate(new Blob([motifExample(true)]),'B');};
+        exportPair.onclick=async()=>{
+            const snapshot=comparison;
+            const finish=window.MultiSAIDLoading?.start('Preparing motif comparison…');
+            try {
+                await new Promise(resolve=>setTimeout(resolve,0));
+                if (comparison!==snapshot||!snapshot.length) return;
+                save('chromvar-comparison-'+sourceKind+'.tsv',motifComparisonTSV(snapshot,sourceKind,library.draws));
+            } finally {finish?.();}
+        };
         function resetRanks() {
             batch?.abort();batch=null;ranked=[];start=0;
             rankStatus.textContent=find.value='';
             rankProgress.hidden=ranking.hidden=true;
             rankList.replaceChildren();rankButton.textContent='Rank all motifs';
+            updatePair();
         }
         function renderRanks() {
             const term=find.value.trim().toLowerCase();
@@ -1465,6 +1579,7 @@ write_motif_input <- function(counts, matches, background, path) {
                 const complete=await rankMotifs(library,active,update);
                 active.throwIfAborted();
                 ranked=complete;
+                updatePair();
                 renderRanks();
                 ranking.hidden=false;
                 rankStatus.textContent=ranked.filter(r=>r.sd!==null).length+' of '+ranked.length+' motifs ranked.';
@@ -1508,11 +1623,12 @@ write_motif_input <- function(counts, matches, background, path) {
         card.append(node('h3','Calculate motif deviations'),
             note('Measure how accessible motif-bearing peaks are in each cell, relative to matched backgrounds. This measures accessibility and cannot establish transcription factor binding.'),
             note('Your library stays on this device.'+(standalone?'':' No data from the displayed sample enter the calculation.')),
-            source,help,progress,message,selection,rankProgress,rankStatus,ranking,results);
+            source,help,progress,message,selection,rankProgress,rankStatus,pair,ranking,results);
         host.append(card);
 
         let task, library, rows=[], visible=[], offset=0, origin='', resultName='';
         function reset() {
+            libraryName=sourceKind='';
             resetRanks();
             task?.abort();task=null;library=null;rows=[];visible=[];offset=0;origin='';resultName='';
             progress.hidden=selection.hidden=results.hidden=true;
@@ -1601,16 +1717,25 @@ write_motif_input <- function(counts, matches, background, path) {
             try {
                 if (file) {
                     origin=example?'synthetic':'local';
+                    sourceKind=origin;
+                    libraryName=example?'Synthetic example '+example:file.name;
+                    if (!example && file.size<=65536) {
+                        const text=(await file.text()).replaceAll('\r\n','\n').trim();
+                        active.throwIfAborted();
+                        if (text===motifExample().trim()||text===motifExample(true).trim()) sourceKind='synthetic';
+                    }
                     progress.value=0;progress.hidden=false;
                     message.textContent='Reading fragment counts and matched backgrounds…';
-                    library=await readMotifLibrary(file,active,f=>{progress.value=f;});
+                    const parsed=await readMotifLibrary(file,active,f=>{progress.value=f;});
                     active.throwIfAborted();
+                    library=parsed;
+                    updatePair();
                     progress.hidden=true;
                     motifs.replaceChildren(...library.motifs.map((name,i)=>new Option(name,String(i))));
                     selection.hidden=false;
                 }
                 const index=motifs.selectedIndex;
-                const label=(origin==='synthetic'?'Synthetic example':'Local library')+' · '+
+                const label=(origin==='synthetic'?libraryName:'Local library')+' · '+
                     library.peaks.length.toLocaleString('en-US')+' peaks · '+library.cells.length.toLocaleString('en-US')+
                     ' cells · '+library.motifs.length.toLocaleString('en-US')+' motifs · '+library.draws+' background draws';
                 message.textContent=label;
@@ -1643,9 +1768,9 @@ write_motif_input <- function(counts, matches, background, path) {
                 item.setAttribute('aria-pressed',String(item.children[1].textContent===library.motifs[motifs.selectedIndex]));
             calculate();
         };
-        demo.onclick=()=>calculate(new Blob([motifExample()]),true);
-        clear.onclick=()=>{reset();input.value='';message.textContent='Library and results cleared.';};
-        signal.addEventListener('abort',reset,{once:true});
+        demo.onclick=()=>{input.value='';calculate(new Blob([motifExample()]),'A');};
+        clear.onclick=()=>{reference=null;reset();input.value='';message.textContent='Library, reference and results cleared.';};
+        signal.addEventListener('abort',()=>{reference=null;reset();},{once:true});
     }
 
     function footprintExample() {

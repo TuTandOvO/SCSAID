@@ -40,3 +40,32 @@ test('a failed motif rejects the entire batch',async()=>{
         return score(lib,i);
     }),/unavailable/);
 });
+
+const {compare,write}=Function(code.slice(begin,end)+
+    ';return {compare:compareMotifRanks,write:motifComparisonTSV};')();
+function pack(data) {
+    return {origin:'local',draws:50,rows:data.map(([name,sd],i)=>({
+        name,sd,rank:sd===null?null:i+1,mean:0,n:sd===null?1:2,missing:sd===null?1:0,hits:14}))};
+}
+test('exact motif union distinguishes zero, unscored and absent in both directions',()=>{
+    const a=pack([['MA1.1',5],['MA2.1',2],['MA3.1',0],['MA4.1',null],['MA5.1',0]]);
+    const b=pack([['MA1.2',8],['MA2.1',0],['MA4.1',1],['MA3.1',1],['MA5.1',0]]);
+    const r=compare(a,b);
+    assert.deepEqual(r.map(v=>[v.name,v.delta,v.state]),[
+        ['MA2.1',-2,'Comparable'],['MA3.1',1,'Comparable'],['MA5.1',0,'Comparable'],
+        ['MA1.1',null,'Reference only'],['MA1.2',null,'Current only'],['MA4.1',null,'Insufficient scores']]);
+    const rows=write(r,'local',50).trim().split('\n').map(x=>x.split('\t'));
+    assert(rows.every(row=>row.length===17));
+    assert.equal(rows[1][11],'0');
+    assert.equal(rows[4][11],'Absent');
+    assert.equal(rows[5][5],'Absent');
+    assert.equal(rows[6][5],'NA');
+    assert.equal(rows[6][8],'1');
+    assert.deepEqual(compare(b,a).map(r=>r.delta),[2,-1,0,null,null,null]);
+});
+test('incompatible provenance or background counts fail before joining',()=>{
+    const a=pack([['X',1]]);
+    assert.throws(()=>compare(a,{...a,origin:'synthetic'}),/two local/);
+    assert.throws(()=>compare(a,{...a,draws:40}),/background draws/);
+    assert.equal(compare(a,pack([['x',1]])).filter(r=>r.delta!==null).length,0);
+});

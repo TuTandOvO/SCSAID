@@ -206,3 +206,28 @@
 .atac-cicero .cicero-saved span:first-child { color:#246ba5; }
 .atac-cicero .cicero-saved button { justify-self:start; }
 .atac-cicero .atac-controls .cicero-saved button:first-of-type:not(:disabled) { color:#245a85; background:white; }
+
+.atac-motif-local .motif-pair {
+    margin:16px 0 20px;
+    border-block:1px solid #dbe4ea;
+    padding:14px 0 4px;
+}
+.motif-pair h4 { margin:0; color:#274c63; font-size:17px; font-weight:300; }
+.motif-pair .motif-comparison-row {
+    display:grid; grid-template-columns:minmax(0,1fr) auto;
+    gap:5px 12px; padding:12px 10px; border-top:1px solid #e1e8ee;
+    color:#274c63; font-size:15px; overflow-wrap:anywhere;
+}
+.motif-comparison-row > div {
+    grid-column:1/-1; display:grid;
+    grid-template-columns:6em minmax(0,1fr) 6em;
+    align-items:center; gap:10px; font-size:13px; color:#445766;
+}
+.motif-comparison-row > div > span:last-child { text-align:right; }
+.motif-comparison-row .motif-track { height:7px; background:#e4ecf1; }
+.motif-comparison-row .motif-track span { display:block; height:100%; background:#8295a4; }
+.motif-comparison-row > div:last-child .motif-track span { background:#316a97; }
+@media (max-width:600px) {
+    .motif-pair .motif-comparison-row { padding-inline:0; font-size:14px; }
+    .motif-comparison-row > div { gap:5px; grid-template-columns:5em minmax(0,1fr) 5.2em; }
+}

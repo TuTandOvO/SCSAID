@@ -226,3 +226,38 @@ All 3,676,552 cell–motif combinations agreed within 1e-8, including
 205 missing values. Maximum absolute errors were below 5.06e-12 for
 Z-scores and 1.46e-14 for deviations. Sample-specific outputs remain on
 HOLD pending scientific review.
+
+### SSc3 numerical replay on 16 December 2026
+
+Both complete count matrices agreed for all 76,330,748 cell–peak positions.
+The eligible set had 1,998 cells, 35,572 peaks and 1,019 motifs. Independent
+replay matched all 1,778,600 background indices and 36,247,868 motif entries.
+The browser engine matched 2,035,962 scores, with maximum errors below
+9.87e-13 for Z and 1.17e-14 for deviations. Study results remain on HOLD.
+
+## Compare motif variability
+
+Open [chromVAR Deviations](https://skin-multisaid.com/assays/accessibility/?analysis=local#motif-deviations).
+Choose **Try synthetic example**, **Rank all motifs**, then **Save as reference**.
+Choose **Try second example** and **Rank all motifs** again. For local data,
+calculate and rank each library from its own input TSV. The reference retains
+summary statistics in the current tab. **Remove reference** discards those
+statistics and **Clear** also removes the active library and its scores.
+
+Rows match on the exact, case-sensitive motif identifier, including its
+version. Use the same assembly, motif definitions and preprocessing in both
+inputs. The calculator checks the background draw count and rejects mixing
+a recognized synthetic example with local data. It cannot verify the genome
+or the upstream motif definitions in a user-supplied file.
+
+The signed difference is current minus reference sample SD of Z over
+scored cells. A constant score has SD zero. A motif needs at least two
+scored cells for an SD. The export uses NA for unavailable statistics and
+Absent for a motif missing from one input. Export includes every motif,
+even when a search is active. Cell composition, peak choice and depth can
+affect variability. A difference does not establish binding or a group effect.
+
+From multisaid-web run `node --test tools/check_motif_ranking.cjs` and
+`node tools/check_motif_comparison.cjs`. The latter uses CHROME_PATH,
+Playwright and native R with chromVAR. Pass a staged site root as the first
+argument for local checks. Both synthetic examples are verified against R.
