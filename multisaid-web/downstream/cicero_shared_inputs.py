@@ -13,7 +13,7 @@ import sklearn
 
 from cicero_depth import thin
 from cicero_hc_inputs import MANIFEST, coordinates, descriptor, digest, require, tsv
-from cicero_shared_counts import PROTOCOL, design
+from cicero_shared_counts import design
 from cicero_shared_verify import read_matrix
 
 
@@ -87,7 +87,7 @@ def freeze(folder, parent, x, cells, plan, provenance, arm, stats, lengths):
                    count_unit='insertions', count_provenance=plan['count_provenance'],
                    coordinate_provenance=plan['coordinate_provenance'], qc_provenance=plan['qc'],
                    genome_release='GRCh38 primary nuclear chromosomes', partition_provenance=plan['partition'],
-                   parameters=plan['parameters'], protocol_sha256=PROTOCOL, source=provenance, stats=stats,
+                   parameters=plan['parameters'], protocol_sha256=plan['protocol_sha256'], source=provenance, stats=stats,
                    files=axes, donors=[dict(donor_id=donor, library_id=gsm, partition='independent', files=files)],
                    scientific_status='HOLD', release_eligible=False, candidate_group=plan['population'],
                    arm=arm, sampling_seed=plan['arms'][arm],
@@ -98,15 +98,16 @@ def freeze(folder, parent, x, cells, plan, provenance, arm, stats, lengths):
 
 
 def prepare(args):
-    plan = design()
     verified = args.matrix/'verified.json'
     require(digest(verified) == args.pin and not args.output.exists(), 'Verification changed or output exists')
     evidence = json.loads(verified.read_text())
-    require(evidence['schema'] == 'multisaid-ccre-replay-v1' and evidence['protocol_sha256'] == PROTOCOL and
+    plan = design(evidence['protocol_sha256'])
+    require(evidence['schema'] == 'multisaid-ccre-replay-v1' and
             evidence['scientific_status'] == 'HOLD' and evidence['release_eligible'] is False and
             evidence['verifier_source'] == digest(Path(__file__).with_name('cicero_shared_verify.cpp')),
             'Need an independent replay of this matrix')
     r, x = read_matrix(args.matrix, evidence['matrix_sha256'])
+    require(r['protocol_sha256'] == evidence['protocol_sha256'], 'Replay protocol mismatch')
     gsm = r['accession']
     totals = evidence['totals']
     require(evidence['library'] == gsm and x.shape == (totals['cells'], totals['elements']) and
@@ -126,7 +127,7 @@ def prepare(args):
     source = dict(donor=r['donor'], replay_sha256=args.pin, matrix_receipt_sha256=evidence['matrix_sha256'],
                   labels_sha256=annotation, genome_catalog_sha256=digest(args.catalog),
                   candidate_cells=int(selected.sum()), depth_eligible_cells=int(chosen.sum()))
-    report = dict(source=source, arms={}, protocol_sha256=PROTOCOL, scientific_status='HOLD', release_eligible=False)
+    report = dict(source=source, arms={}, protocol_sha256=plan['protocol_sha256'], scientific_status='HOLD', release_eligible=False)
     with TemporaryDirectory(dir=args.output.parent) as temp:
         root = Path(temp)/'fits'
         root.mkdir()

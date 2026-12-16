@@ -12,12 +12,37 @@ from cicero_hc_inputs import digest, require, tsv
 from paired_fragment_replay import CHROMS, replay, update
 
 PROTOCOL = '67d50992d3be68b91e630b31467eb44aa293f06fb97ebbb272b3db18367c9ca6'
+COHORT = 'f59cedffbf01b8364099fbca7f925b1b4a7bfcc7932eb560ac38fc537f4cac2a'
 
 
-def design():
+def extension():
+    path = Path(__file__).with_name('cicero_cohort_protocol.json')
+    require(digest(path) == COHORT, 'Unexpected cohort extension')
+    extra = json.loads(path.read_text())
+    require(extra['base_sha256'] == PROTOCOL and extra['scientific_status'] == 'HOLD' and
+            extra['release_eligible'] is False, 'Unverified cohort extension')
+    return extra
+
+
+def design(pin=PROTOCOL):
     path = Path(__file__).with_name('cicero_shared_protocol.json')
-    require(digest(path) == PROTOCOL, 'Unexpected shared-coordinate design')
-    return json.loads(path.read_text())
+    require(digest(path) == PROTOCOL and pin in (PROTOCOL, COHORT), 'Unexpected shared-coordinate design')
+    plan = json.loads(path.read_text())
+    if pin == COHORT:
+        extra = extension()
+        plan['libraries'] = extra['libraries']
+        plan['partition'] = extra['partition']
+        plan['qc'] = extra['qc']
+    return dict(plan, protocol_sha256=pin)
+
+
+def donor_plan(donor):
+    base = design()
+    if donor in base['libraries']:
+        return base
+    cohort = design(COHORT)
+    require(donor in cohort['libraries'], 'Donor outside the approved input sets')
+    return cohort
 
 
 class Chromosomes:
@@ -61,7 +86,8 @@ class Chromosomes:
 
 
 def build(args):
-    accession = design()['libraries'][args.donor]
+    plan = donor_plan(args.donor)
+    accession = plan['libraries'][args.donor]
     require(not args.output.exists(), 'Output exists')
     blocks = Chromosomes()
     checked = replay(args.reference, args.fragments, args.proof, args.native, args.pilot, args.aggregate,
@@ -73,7 +99,7 @@ def build(args):
         folder.mkdir()
         blocks.write(folder, accession, report)
         receipt = dict(schema='multisaid-ccre-reconstruction-v1', scientific_status='HOLD', release_eligible=False,
-                       donor=args.donor, accession=accession, assembly='GRCh38', protocol_sha256=PROTOCOL,
+                       donor=args.donor, accession=accession, assembly='GRCh38', protocol_sha256=plan['protocol_sha256'],
                        archive_sha256=digest(args.fragments), aggregate_checks=checked,
                        files={p.name:digest(p) for p in sorted(folder.iterdir())})
         (folder/'matrix.json').write_text(json.dumps(receipt, indent=2)+'\n')
@@ -85,5 +111,5 @@ if __name__ == '__main__':
     parser = argparse.ArgumentParser(description=__doc__)
     for field in ('reference','fragments','proof','native','pilot','aggregate','public','output'):
         parser.add_argument(field, type=Path)
-    parser.add_argument('donor', choices=design()['libraries'])
+    parser.add_argument('donor', choices=sorted(set(design()['libraries']) | set(design(COHORT)['libraries'])))
     build(parser.parse_args())

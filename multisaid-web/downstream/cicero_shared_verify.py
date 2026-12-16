@@ -9,7 +9,7 @@ import numpy as np
 from scipy import sparse
 
 from cicero_hc_inputs import digest, require
-from cicero_shared_counts import PROTOCOL, design
+from cicero_shared_counts import donor_plan
 from paired_fragment_replay import REPORT
 
 
@@ -17,8 +17,9 @@ def read_matrix(root, pin):
     path = root/'matrix.json'
     require(digest(path) == pin, 'Matrix receipt changed')
     r = json.loads(path.read_text())
-    require(r['schema'] == 'multisaid-ccre-reconstruction-v1' and r['protocol_sha256'] == PROTOCOL and
-            r['accession'] == design()['libraries'][r['donor']] and r['assembly'] == 'GRCh38' and
+    plan = donor_plan(r['donor'])
+    require(r['schema'] == 'multisaid-ccre-reconstruction-v1' and r['protocol_sha256'] == plan['protocol_sha256'] and
+            r['accession'] == plan['libraries'][r['donor']] and r['assembly'] == 'GRCh38' and
             r['scientific_status'] == 'HOLD' and r['release_eligible'] is False, 'Invalid matrix receipt')
     require(set(r['files']) == {'counts.npz','cells.tsv','elements.tsv'} and
             all(digest(root/name) == value for name,value in r['files'].items()), 'Matrix file changed')
@@ -57,7 +58,7 @@ def verify(args):
             result['nonzero_entries'] == item['nonzero_entries'] and result['cells'] == item['cells'] and
             result['elements'] == item['features'], 'Independent totals disagree with the release')
     receipt = dict(schema='multisaid-ccre-replay-v1', scientific_status='HOLD', release_eligible=False,
-                   matrix_sha256=args.pin, protocol_sha256=PROTOCOL, library=r['accession'],
+                   matrix_sha256=args.pin, protocol_sha256=r['protocol_sha256'], library=r['accession'],
                    verifier_source=digest(Path(__file__).with_suffix('.cpp')), verifier_binary=digest(args.counter),
                    totals=result)
     with args.output.open('x') as out:

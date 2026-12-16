@@ -1,0 +1,15 @@
+{
+  "base_sha256": "67d50992d3be68b91e630b31467eb44aa293f06fb97ebbb272b3db18367c9ca6",
+  "libraries": {
+    "SSc3": "GSM9338147", "SSc4": "GSM9338149", "SSc5": "GSM9338151",
+    "SSc6": "GSM9338153", "SSc7": "GSM9338155", "SSc8": "GSM9338157",
+    "SSc9": "GSM9338159", "SSc10": "GSM9338161", "HC1": "GSM9338163",
+    "HC2": "GSM9338165", "HC4": "GSM9338169"
+  },
+  "excluded": {"HC3": "GSM9338167"},
+  "reason": "HC3 has an unresolved discrepancy between fragment-derived and deposited peak counts.",
+  "partition": "Exploratory extension after the SSc1 and SSc2 checks. Assess each additional library independently on the same SCREEN v3 axis. Compare exact unordered pairs only. No pooled fit or case-control inference.",
+  "qc": "Keep the original candidate label, depth, support thresholds and both thinning seeds. Require 500 eligible cells per library. Report failed arms without dropping cells, changing thresholds or imputing scores.",
+  "scientific_status": "HOLD",
+  "release_eligible": false
+}

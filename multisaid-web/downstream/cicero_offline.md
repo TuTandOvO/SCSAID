@@ -506,3 +506,28 @@ prefixes `s1` and `s2`. The test disables networking before loading the
 private files. The two runs yielded 6,876 distinct peak pairs. Each pair's
 category and available scores matched the native references at the
 default 0.1 threshold. This check leaves the scientific hold in place.
+
+### Screening additional paired libraries
+
+Run this private check from the downstream directory with the same manifest,
+GEO matrices and reference inventory used for shared-element reconstruction.
+Place the 14 checksum-matched `libraries/<accession>/final_cells.tsv.gz`
+tables under `$INPUTS`. Use a fresh output path outside the web root.
+
+```sh
+python3 cicero_cohort_audit.py "$INPUTS" "$PROOF" \
+  "$REFERENCE/atac-GRCh38-ccre-expansion.json" "$RUN/cohort-screen.json"
+```
+
+The report matches candidate cell identities to the paired RNA quality
+filter. It counts the overlap separately so the original ATAC selection
+remains reproducible. A sufficient candidate count still requires checking
+insertion depth, supported elements and coverage after thinning.
+
+The first two libraries retain their original protocol and checksums.
+The [extension](cicero_cohort_protocol.json) pins that protocol and lists
+the remaining libraries. Use the donor name in the final argument of
+`cicero_shared_counts.py`. The verifier checks the donor, accession and
+protocol together. HC3 is excluded from fitting pending fragment
+reconciliation. SSc7 has only 36 provisional keratinocytes, below the
+500-cell threshold. Keep the audit and all donor results on scientific hold.
