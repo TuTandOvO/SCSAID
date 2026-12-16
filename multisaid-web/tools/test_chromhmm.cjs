@@ -104,45 +104,7 @@ const chromosome=(rows,i,sample='Demo',marks='A\tB')=>new Blob([
 const files=tables.map((t,i)=>chromosome(t,i));
 const train=(input=files,n=2,limit=1)=>fitStateModel(input,n,limit,200,signal,async()=>{},()=>{});
 test('training matches exact path sums, separating chromosomes and omitting unmeasured bits',async()=>{
-    const close=(x,y)=>assert(Math.abs(x-y)<1e-10,x+' versus '+y);
-    const initial=[0,0],transition=[0,0,0,0],emission=Array(8).fill(0);
-    function likelihood(pi,trans,emit,collect) {
-        let log=0;
-        for(const obs of tables) {
-            const paths=Array.from({length:2**obs.length},(_,p)=>{
-                const states=obs.map((_,t)=>(p>>t)&1);
-                let prob=pi[states[0]];
-                states.forEach((s,t)=>{
-                    if(t) prob*=trans[2*states[t-1]+s];
-                    obs[t].forEach((bit,j)=>{if(bit!==2) prob*=emit[4*s+2*j+bit];});
-                });
-                return {states,prob};
-            });
-            const sum=paths.reduce((a,b)=>a+b.prob,0);
-            log+=Math.log(sum);
-            if(collect) for(const {states,prob} of paths) {
-                const w=prob/sum;
-                initial[states[0]]+=w;
-                states.forEach((s,t)=>{
-                    if(t) transition[2*states[t-1]+s]+=w;
-                    obs[t].forEach((bit,j)=>{if(bit!==2) emission[4*s+2*j+bit]+=w;});
-                });
-            }
-        }
-        return log;
-    }
-    const {model:m,trace}=await train();
-    close(trace[0],likelihood([.5,.5],[.9,.1,.1,.9],[.9,.1,.9,.1,.1,.9,.1,.9],true));
-    for(const [counts,values] of [[initial,m.initial],[transition,m.transitions],[emission,m.emissions]]) {
-        for(let i=0;i<counts.length;i+=2) {
-            const sum=counts[i]+counts[i+1]+2e-12;
-            for(const k of [i,i+1]) {
-                counts[k]=(counts[k]+1e-12)/sum;
-                close(values[k],counts[k]);
-            }
-        }
-    }
-    close(trace[1],likelihood(initial,transition,emission,false));
+    checkExact(tables,await train());
     const a=await train(files,2,30),b=await train([...files].reverse(),2,30);
     assert.deepEqual(a.trace,b.trace);
     assert(a.trace.every((v,i)=>!i||v>=a.trace[i-1]-1e-10));
@@ -188,4 +150,88 @@ test('peak training rejects ambiguous names, incomplete lengths, unsupported siz
     ]) await assert.rejects(generate(change),re);
     const ctrl=new AbortController();ctrl.abort();
     await assert.rejects(generate({},ctrl.signal),{name:'AbortError'});
+});
+
+function checkExact(tables,fit) {
+    const close=(x,y)=>assert(Math.abs(x-y)<1e-10,x+' versus '+y);
+    const initial=[0,0],transition=[0,0,0,0],emission=Array(8).fill(0);
+    function likelihood(pi,trans,emit,collect) {
+        let log=0;
+        for(const obs of tables) {
+            const paths=Array.from({length:2**obs.length},(_,p)=>{
+                const states=obs.map((_,t)=>(p>>t)&1);
+                let prob=pi[states[0]];
+                states.forEach((s,t)=>{
+                    if(t) prob*=trans[2*states[t-1]+s];
+                    obs[t].forEach((bit,j)=>{if(bit!==2) prob*=emit[4*s+2*j+bit];});
+                });
+                return {states,prob};
+            });
+            const sum=paths.reduce((a,b)=>a+b.prob,0);
+            log+=Math.log(sum);
+            if(collect) for(const {states,prob} of paths) {
+                const w=prob/sum;
+                initial[states[0]]+=w;
+                states.forEach((s,t)=>{
+                    if(t) transition[2*states[t-1]+s]+=w;
+                    obs[t].forEach((bit,j)=>{if(bit!==2) emission[4*s+2*j+bit]+=w;});
+                });
+            }
+        }
+        return log;
+    }
+    const {model:m,trace}=fit;
+    close(trace[0],likelihood([.5,.5],[.9,.1,.1,.9],[.9,.1,.9,.1,.1,.9,.1,.9],true));
+    for(const [counts,values] of [[initial,m.initial],[transition,m.transitions],[emission,m.emissions]]) {
+        for(let i=0;i<counts.length;i+=2) {
+            const sum=counts[i]+counts[i+1]+2e-12;
+            for(const k of [i,i+1]) {
+                counts[k]=(counts[k]+1e-12)/sum;
+                close(values[k],counts[k]);
+            }
+        }
+    }
+    close(trace[1],likelihood(initial,transition,emission,false));
+}
+
+// The same two emission seeds as the single-sample enumeration, with a reversed second sample.
+const {jointExample,compareJointStates,jointStateText}=Function(source+';return {jointExample,compareJointStates,jointStateText};')();
+const sharedFit=(input,n=2,limit=1,active=signal)=>fitStateModel(input,n,limit,200,active,async()=>{},()=>{},true);
+const otherFiles=tables.map((t,i)=>chromosome(t.slice().reverse(),i,'Other'));
+test('shared model treats each sample and chromosome as an independent sequence',async()=>{
+    const input=[...files,...otherFiles];
+    const joint=await sharedFit(input);
+    const again=await sharedFit(input.slice().reverse());
+    assert.equal(stateModelText(joint.model,joint.trace),stateModelText(again.model,again.trace));
+    const expected=await train([...tables,...tables.map(t=>t.slice().reverse())].map((t,i)=>chromosome(t,i)));
+    assert.equal(stateModelText(joint.model,joint.trace),stateModelText(expected.model,expected.trace));
+    checkExact([...tables,...tables.map(t=>t.slice().reverse())],joint);
+});
+test('shared fit rejects incompatible panels or a missing sample',async()=>{
+    for(const [input,err] of [
+        [files,/at least two/],
+        [[...files,...otherFiles,files[1]],/Duplicate/],
+        [[...files,otherFiles[0]],/same chromosomes/],
+        [[files[0],chromosome(tables[1],0,'Other')],/Bin counts/],
+        [[files[0],chromosome(tables[0],0,'Other','B\tA')],/order/],
+        [[files[0],chromosome(tables[0].map(t=>[2,t[1]]),0,'Other')],/measured bins/]
+    ]) await assert.rejects(sharedFit(input),err);
+});
+test('joint counts exclude incomplete observations, keep zeros, respect orientation and cancellation',async()=>{
+    const fit=await sharedFit(jointExample().map(t=>new Blob([t])),3,7);
+    const run=(a,b,s=signal)=>compareJointStates(fit,a,b,s,async()=>{});
+    for (const [a,b] of [['SampleA','SampleB'],['SampleC','SampleB'],['SampleA','SampleC']]) {
+        const x=await run(a,b),y=await run(b,a);
+        assert.equal(x.totals.measured+x.totals.omitted,480);
+        assert(x.totals.omitted>0&&x.totals.same>0&&x.totals.same<x.totals.measured);
+        for(let i=0;i<9;i++)assert.equal(x.totals.counts[i],y.totals.counts[i%3*3+Math.floor(i/3)]);
+        assert.equal(jointStateText({...fit,build:'Synthetic',source:'synthetic',bin:200},x).trim().split('\n').length,19);
+    }
+    await assert.rejects(run('SampleA','SampleA'),/different/);
+    const ctl=new AbortController();
+    await assert.rejects(compareJointStates(fit,'SampleA','SampleB',ctl.signal,async()=>ctl.abort()),{name:'AbortError'});
+    const none=await sharedFit([chromosome([[1,2],[2,0]],0,'S1'),chromosome([[1,0],[1,1]],0,'S2')]);
+    const x=await compareJointStates(none,'S1','S2',signal,async()=>{});
+    assert.equal(x.totals.measured,0);
+    assert.equal(x.totals.omitted,2);
 });

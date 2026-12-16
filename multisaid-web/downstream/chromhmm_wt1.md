@@ -316,3 +316,36 @@ lengths, record counts and base totals. The output remains on HOLD even
 after all file checks pass. Matching names, treatments and mouse counts
 alone cannot establish that the samples came from the same tissue pool.
 The inventory leaves the fitted models and public controls unchanged.
+
+## Local joint state model
+
+Open [Fit samples jointly](https://skin-multisaid.com/assays/chromatin/?analysis=local&fit=joint#chromhmm).
+Choose **Try synthetic example** to fit three simulated samples on two chromosomes.
+Select a sample and chromosome under **Display chromosome** and choose the second
+sample under **Compare with sample**. **Export binary table** saves the selected
+input. **Export state counts (TSV)** saves every state pair for each chromosome.
+
+Use one binary table per sample and chromosome. The first row contains the
+sample and chromosome separated by a tab. Row two lists marks in the same order
+for all samples. Each bin starts where the previous one ended, beginning at zero.
+Use 0 for absence, 1 for presence and 2 for a missing observation. Verify sample
+matching, assembly, bin width and reference lengths before fitting. Tables alone
+cannot establish them. Every sample must cover the same chromosomes with identical
+bin counts and some observations for each mark. Existing limits on total bytes,
+bins, iterations and state count apply across all inputs, up to 64 tables.
+
+The batch Baum–Welch fit pools sufficient statistics across independent sequences.
+Each sample and chromosome starts again from the shared initial distribution.
+Unobserved bits contribute no emission factor. State labels use the highest
+posterior probability. Bins with any missing observation in either sample are
+excluded from the comparison. The denominator and excluded counts are repeated
+on each row of the same chromosome. Sum unique chromosome denominators once.
+Agreement is descriptive. Sample-specific models and study results require
+separate scientific review.
+
+Run `node --test tools/test_chromhmm.cjs` to check a training update by exact
+enumeration. Set CHROME_PATH, NODE_PATH for playwright-core, and CHROMHMM_JAR
+for the pinned reference. Run `node tools/check_joint_states.cjs "$STAGED_ROOT"`
+to compare the six segmentations against native MakeSegmentation using the
+exported shared model. This checks decoding under the fitted parameters.
+Initialization and training can differ from native LearnModel.

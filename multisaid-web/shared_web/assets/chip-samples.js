@@ -695,7 +695,96 @@
         return chromosomes;
     }
 
-    async function fitStateModel(files,n,limit,bin,task,pause,report) {
+    // Each sample/chromosome is an independent sequence with shared model parameters.
+    function matchedStateSamples(sequences,marks) {
+        const samples=new Map(),lengths=new Map();
+        for (const seq of sequences) {
+            const {sample,chrom,codes}=seq;
+            if (!samples.has(sample)) samples.set(sample,new Map());
+            const byChrom=samples.get(sample);
+            if (byChrom.has(chrom)) throw Error('Duplicate chromosome for '+sample+'.');
+            if (lengths.has(chrom)&&lengths.get(chrom)!==codes.length)
+                throw Error('Bin counts differ for '+chrom+'. Check the assembly, bin width and chromosome extent.');
+            byChrom.set(chrom,seq);
+            lengths.set(chrom,codes.length);
+        }
+        if (samples.size<2) throw Error('Joint fitting requires at least two sample names on line 1.');
+        for (const [sample,byChrom] of samples) {
+            if (byChrom.size!==lengths.size) throw Error('Include the same chromosomes for every sample. Check '+sample+'.');
+            const seen=new Set();
+            for (const seq of byChrom.values()) {
+                for (const row of seq.patterns) {
+                    for (let m=0;m<marks;m++) if (row[2*m]!=='2') seen.add(m);
+                }
+            }
+            if (seen.size!==marks) throw Error('Each mark needs measured bins in '+sample+'.');
+        }
+        return samples;
+    }
+
+    async function compareJointStates(fit,left,right,active,pause) {
+        const {model,samples}=fit,n=model.n;
+        if (left===right||!samples.has(left)||!samples.has(right)) throw Error('Choose two different samples from this fit.');
+        const totals={counts:new Uint32Array(n*n),measured:0,same:0,omitted:0};
+        const rows=[];
+        for (const [chrom,a] of samples.get(left)) {
+            const b=samples.get(right).get(chrom);
+            const counts=new Uint32Array(n*n);
+            let measured=0,same=0;
+            for (const seq of [a,b]) {
+                active.throwIfAborted();
+                // Keep one byte per bin for repeated comparisons. Zero marks incomplete observations.
+                if (!seq.measuredLabels) {
+                    const {labels}=await decodeStateBins(model,seq,active,pause);
+                    const missing=seq.patterns.map(row=>row.includes('2'));
+                    for (let i=0;i<labels.length;i++) if (missing[seq.codes[i]]) labels[i]=0;
+                    seq.measuredLabels=labels;
+                }
+            }
+            for (let i=0;i<a.codes.length;i++) {
+                if (i%262144===0) {await pause();active.throwIfAborted();}
+                const x=a.measuredLabels[i],y=b.measuredLabels[i];
+                if (!x||!y) continue;
+                counts[(x-1)*n+y-1]++;
+                measured++;
+                if (x===y) same++;
+            }
+            const omitted=a.codes.length-measured;
+            for (let i=0;i<counts.length;i++) totals.counts[i]+=counts[i];
+            totals.measured+=measured;totals.same+=same;totals.omitted+=omitted;
+            rows.push({chrom,counts,measured,same,omitted});
+        }
+        return {left,right,rows,totals};
+    }
+
+    function jointStateText(fit,pair) {
+        const {source,build,bin,model:{n,prefix}}=fit;
+        const lines=[['source','assembly','bin_bp','sample_a','sample_b','chrom','state_a','state_b','bins','bp',
+            'comparable_bins_on_chrom','excluded_bins_on_chrom']];
+        for (const row of pair.rows) {
+            for (let i=0;i<n;i++) for (let j=0;j<n;j++) {
+                const count=row.counts[i*n+j];
+                lines.push([source,build,bin,pair.left,pair.right,row.chrom,prefix+(i+1),prefix+(j+1),
+                    count,count*bin,row.measured,row.omitted]);
+            }
+        }
+        return lines.map(r=>r.join('\t')).join('\n')+'\n';
+    }
+
+    function jointExample() {
+        const first=stateExample().observations.trimEnd().split('\n');
+        const observations=first.slice(2);
+        return ['SampleA','SampleB','SampleC'].flatMap((sample,i)=>['chrExample','chrSecond'].map((chrom,j)=>{
+            const rows=observations.map((_,k)=>{
+                const shifted=(k+i*8+j*23)%observations.length;
+                return observations[j?observations.length-1-shifted:shifted];
+            });
+            return [sample+'\t'+chrom,first[1],...rows].join('\n')+'\n';
+        }));
+    }
+
+
+    async function fitStateModel(files,n,limit,bin,task,pause,report,joint=false) {
         if (!Number.isInteger(n)||n<2||n>12||!Number.isInteger(limit)||limit<1||limit>100)
             throw Error('Use 2–12 states and 1–100 training iterations.');
         if (!files.length||files.length>64||files.reduce((s,f)=>s+f.size,0)>128*1024*1024)
@@ -711,16 +800,18 @@
         let size=0,patterns=0;
         for (const file of files) {
             const seq=await readStateBins(file,model,task);
-            if (sequences.length&&seq.sample!==sequences[0].sample) throw Error('Use one sample per fit.');
-            if (sequences.some(s=>s.chrom===seq.chrom)) throw Error('Duplicate chromosome. Use one complete table per chromosome.');
+            if (!joint&&sequences.length&&seq.sample!==sequences[0].sample) throw Error('Use one sample per fit or choose Fit samples jointly.');
+            if (!joint&&sequences.some(s=>s.chrom===seq.chrom)) throw Error('Duplicate chromosome. Use one complete table per chromosome.');
             if (seq.codes.length*bin>2147483647) throw Error('Check chromosome length and bin size.');
             size+=seq.codes.length;patterns+=seq.patterns.length;
             if (size>16000000||patterns>150000||size*n*n*(limit+1)>6000000000)
                 throw Error('Training limit exceeded. Use fewer iterations, states or complete chromosomes.');
+            if (joint) seq.table=file;
             sequences.push(seq);
         }
         if (size===sequences.length) throw Error('Include adjacent bins to learn transitions.');
-        sequences.sort((a,b)=>a.chrom<b.chrom?-1:1);
+        sequences.sort((a,b)=>a.sample!==b.sample?(a.sample<b.sample?-1:1):a.chrom<b.chrom?-1:a.chrom===b.chrom?0:1);
+        const samples=joint?matchedStateSamples(sequences,marks):null;
         initializeStates(model,sequences);
         const trace=[];
         for (let step=0;step<=limit;step++) {
@@ -737,7 +828,7 @@
             const gain=step?(stats.logLikelihood-trace.at(-1))/size:Infinity;
             if (!Number.isFinite(stats.logLikelihood)||gain < -1e-8) throw Error('The fit became unstable. Try fewer states.');
             trace.push(stats.logLikelihood);
-            if (step===limit||gain<1e-7) return {model,sequences,trace,size,converged:gain<1e-7};
+            if (step===limit||gain<1e-7) return {model,sequences,samples,trace,size,converged:gain<1e-7};
             updateStateModel(model,stats);
         }
     }
@@ -1144,7 +1235,10 @@
         const fitMode=box('radio'),modelField=field('Model file',modelFile);
         fitMode.name='chip-source';
         modes.append(choice(fitMode,'Fit from binary tables'));
-        const peakFit=box('radio'),isFit=()=>fitMode.checked||peakFit.checked;
+        const joint=box('radio'),multi=()=>fitMode.checked||joint.checked;
+        joint.name='chip-source';
+        modes.append(choice(joint,'Fit samples jointly'));
+        const peakFit=box('radio'),isFit=()=>multi()||peakFit.checked;
         peakFit.name='chip-source';
         modes.append(choice(peakFit,'Fit from peak files'));
         const fitPeaks=el('div',null,'chip-fit-peaks'),sizes=box('file'),absence=box('checkbox');
@@ -1188,7 +1282,9 @@
         const stateCount=box('number'),iterations=box('number');
         stateCount.min='2';stateCount.max='12';stateCount.value='3';
         iterations.min='1';iterations.max='100';iterations.value='20';
-        const fitSettings=controls(),fitHint=text('Choose complete chromosomes from one sample with identical mark columns. A local Baum–Welch fit starts a separate sequence per chromosome. Its initialization and state numbering can differ from ChromHMM LearnModel.');
+        const fitSettings=controls(),fitHint=text('');
+        const singleHint='Choose complete chromosomes from one sample with identical mark columns. A local Baum–Welch fit starts a separate sequence per chromosome. Its initialization and state numbering can differ from ChromHMM LearnModel.';
+        const jointHint='Select binary tables for two or more samples with the same assembly, bin width, chromosomes and mark order. Each sample and chromosome starts a separate sequence in one shared model. The example has three samples and two chromosomes.';
         fitHint.hidden=fitSettings.hidden=true;
         fitSettings.append(field('Number of states',stateCount),field('Maximum iterations',iterations));
         const training=el('div',null,'chip-training'),fitSummary=text(''),fitControls=controls();
@@ -1198,6 +1294,57 @@
         fitControls.append(field('Display chromosome',selectedChrom),modelExport,traceExport);
         training.hidden=true;
         training.append(fitSummary,fitControls,text('Estimated probability of observing each mark by state. Darker cells indicate higher probabilities. State numbers identify this fit only.'),heatmap);
+        const pairPanel=el('div',null,'chip-joint'),other=el('select');
+        const pairDetails=text(''),pairNote=text(''),pairView=el('div',null,'chip-table-wrap');
+        const pairControls=controls(),pairExport=button('Export state counts (TSV)');
+        pairPanel.hidden=true;
+        pairView.tabIndex=0;
+        pairView.setAttribute('role','region');
+        pairView.setAttribute('aria-label','State counts for the displayed chromosome');
+        pairDetails.setAttribute('aria-live','polite');
+        pairControls.append(field('Compare with sample',other),pairExport);
+        pairPanel.append(el('h4','Shared state comparison'),pairControls,pairDetails,pairNote,pairView,
+            text('A bin counts only when every mark was measured in both samples. The TSV includes each chromosome and all state pairs, including zeros. Counts describe the fitted samples and do not test a group effect.'));
+        training.append(pairPanel);
+        let pair;
+        function clearPair() {
+            pair=null;pairExport.disabled=true;
+            pairView.replaceChildren();pairDetails.textContent=pairNote.textContent='';
+        }
+        function renderPair(chrom) {
+            const {model:{n,prefix}}=fitted;
+            const row=pair.rows.find(r=>r.chrom===chrom);
+            const describe=r=>r.measured?number.format(r.same)+' of '+number.format(r.measured)+' bins agree ('+
+                (100*r.same/r.measured).toFixed(1)+'%)':'No fully measured bins';
+            pairDetails.textContent=chrom+' · '+describe(row)+' · '+number.format(row.omitted)+' excluded. All chromosomes · '+
+                describe(pair.totals)+' · '+number.format(pair.totals.omitted)+' excluded.';
+            pairNote.textContent='Rows show '+pair.left+' and columns show '+pair.right+' on '+chrom+'. Diagonal cells count matching states.';
+            const table=el('table'),head=table.createTHead().insertRow(),body=table.createTBody();
+            const max=Math.max(1,...row.counts);
+            for (let i=0;i<=n;i++) {
+                const th=el('th',i?prefix+i:'Bins');th.scope='col';head.append(th);
+            }
+            for (let i=0;i<n;i++) {
+                const tr=body.insertRow(),th=el('th',prefix+(i+1));th.scope='row';tr.append(th);
+                for (let j=0;j<n;j++) {
+                    const count=row.counts[i*n+j],cell=tr.insertCell();
+                    cell.textContent=number.format(count);
+                    cell.style.backgroundColor='rgba(51,122,183,'+(0.38*count/max)+')';
+                }
+            }
+            pairView.replaceChildren(table);
+            pairExport.disabled=false;
+        }
+        pairExport.onclick=async()=>{
+            if (!pair) return;
+            const active=request.signal;
+            const finish=window.MultiSAIDLoading?.start('Preparing comparison…',{signal:active});
+            try {
+                await wait();
+                if (!active.aborted&&pair) save('joint-'+pair.left+'-vs-'+pair.right+'.tsv',[jointStateText(fitted,pair)]);
+            } finally {finish?.();}
+        };
+
         panel.append(modelField,binaryField,
             field('Assembly',assembly),field('Bin size (bp)',width),sizeField);
         const segment=button('Segment chromosome',true),demo=button('Try synthetic example'),clear=button('Clear');
@@ -1216,7 +1363,9 @@
         extra.onclick=()=>save('Demo_chrSecond_binary.txt',[secondExample()]);
         samples.append(extra);
         help.append(el('summary','Input format and assumptions'),
-            text('Choose Fit from peak files to build chromosome tables from BED intervals. Each complete bin with at least one overlapping base is marked present. Switch chromosomes to export each table. For existing tables, choose Fit from binary tables. Use a single sample, assembly and bin size. Each chromosome starts at zero. Both fitting examples use two chromosomes of 240 bins each.'),
+            text('Choose Fit from peak files to build chromosome tables from BED intervals. Each complete bin with at least one overlapping base is marked present. Switch chromosomes to export each table. For existing tables, choose Fit from binary tables. For single-sample fits use a single assembly and bin size. Each chromosome starts at zero.'),
+            text('Choose Fit samples jointly for a shared state definition. Supply one binary table per sample and chromosome, up to 64 tables in total. Use distinct sample names in the first column of line 1. Switch the displayed chromosome to export each example table. You can also export these tables from individual peak fits. Verify the assembly and bin width yourself.'),
+            text('The fit uses the available marks in each bin. Missing values do not count as absence. State comparisons exclude bins with any missing mark. Joint examples use three simulated samples with two chromosomes of 240 bins each.'),
             text('Fitting supports 2–12 states, 1–24 marks and up to 64 chromosomes or 128 MiB combined. Start with fewer states for sparse data. The model starts from frequent patterns and stops when the log likelihood gain per bin falls below 0.0000001 or the iteration limit is reached. A fit may be locally optimal. Check results across model sizes before interpreting states.'),
             text('Choose an uncompressed model_N.txt from ChromHMM LearnModel. For binary input, add one uncompressed chromosome_binary.txt. The first data header gives the sample and chromosome. The second lists marks in model order. Each tab-separated row is one bin starting at the first base of the chromosome.'),
             text('Use 0 for absent, 1 for present and 2 for unobserved. Supply the assembly and width used for binarization. The tool cannot infer either value or check specimen matching. It reports complete bins without trimming the last interval.'),
@@ -1257,7 +1406,7 @@
         const color=k=>colors[k-1]||'hsl('+((k*137.5)%360)+' 45% 43%)';
         function reset() {
             request?.abort();request=null;
-            fitted=null;training.hidden=true;selectedChrom.replaceChildren();heatmap.replaceChildren();
+            fitted=null;clearPair();pairPanel.hidden=true;other.replaceChildren();training.hidden=true;selectedChrom.replaceChildren();heatmap.replaceChildren();
             segment.textContent=isFit()?'Fit and segment':'Segment chromosome';
             data=null;filtered=[];offset=0;output.hidden=true;
             for (const e of [focusState,summary,message,grid,tally,caption,legend]) e.replaceChildren();
@@ -1352,7 +1501,7 @@
                     }
                     parts.push(lines.join('\n')+'\n');
                 }
-                save('chromhmm-'+source+'-'+assembly+'-'+chrom+(asBed?'.bed':'.tsv'),parts);
+                save('chromhmm-'+source+'-'+assembly+'-'+(fitted?.samples?sample+'-':'')+chrom+(asBed?'.bed':'.tsv'),parts);
             } catch (error) {
                 if (!active.aborted) message.textContent='Export failed. '+error.message;
             } finally {finish?.();}
@@ -1366,8 +1515,12 @@
         }
         function describeFit() {
             const {model,sequences,trace,size,converged}=fitted;
-            selectedChrom.replaceChildren(...sequences.map((seq,i)=>new Option(seq.chrom,String(i))));
-            fitSummary.textContent=sequences.length+' chromosome'+(sequences.length===1?'':'s')+' · '+number.format(size)+
+            const shared=fitted.samples;
+            pairPanel.hidden=!shared;
+            selectedChrom.replaceChildren(...sequences.map((seq,i)=>new Option((shared?seq.sample+' · ':'')+seq.chrom,String(i))));
+            const scope=shared?shared.size+' samples · '+shared.get(sequences[0].sample).size+' chromosomes per sample':
+                sequences.length+' chromosome'+(sequences.length===1?'':'s');
+            fitSummary.textContent=scope+' · '+number.format(size)+
                 ' bins · '+(trace.length-1)+' iterations · '+(converged?'Converged':'Iteration limit reached')+
                 ' · Log likelihood '+trace[0].toFixed(3)+' → '+trace.at(-1).toFixed(3);
             const table=el('table'),head=table.createTHead().insertRow(),body=table.createTBody();
@@ -1388,8 +1541,8 @@
         }
         function showResult(result,bins,model,bin,build,source,generated) {
             const {sample,chrom}=bins;
-            data={...result,bin,sample,chrom,model,assembly:build,source,table:generated?.table};
-            exportBins.hidden=!generated;
+            data={...result,bin,sample,chrom,model,assembly:build,source,table:generated?.table||bins.table};
+            exportBins.hidden=!data.table;
             message.textContent=(source==='synthetic'?'Synthetic example':'Local segmentation')+' · '+build+' · '+sample+' · '+
                 chrom+' · '+number.format(result.labels.length)+' bins of '+bin+' bp · '+number.format(result.boundaries.length-1)+' segments';
             summary.textContent=model.n+' states · '+model.names.join(', ')+' · '+number.format(bins.missing)+' bins with missing observations';
@@ -1407,13 +1560,27 @@
             const {model,sequences,bin,build,source}=fitted;
             const bins=sequences[selectedChrom.selectedIndex];
             data=null;output.hidden=true;grid.replaceChildren();
+            if (fitted.samples) {
+                const prior=other.value;
+                const choices=[...fitted.samples.keys()].filter(name=>name!==bins.sample);
+                other.replaceChildren(...choices.map(name=>new Option(name,name)));
+                if (choices.includes(prior)) other.value=prior;
+                clearPair();
+            }
             message.textContent='Segmenting '+bins.chrom+'…';
             await wait();active.throwIfAborted();
             const result=await decodeStateBins(model,bins,active,wait);
             active.throwIfAborted();
+            if (fitted.samples) {
+                message.textContent='Comparing '+bins.sample+' and '+other.value+'…';
+                const compared=await compareJointStates(fitted,bins.sample,other.value,active,wait);
+                active.throwIfAborted();
+                pair=compared;
+                renderPair(bins.chrom);
+            }
             showResult(result,bins,model,bin,build,source,fitted.generated?.get(bins.chrom));
         }
-        selectedChrom.onchange=async()=>{
+        other.onchange=selectedChrom.onchange=async()=>{
             request?.abort();
             const active=(request=new AbortController()).signal;
             const finish=window.MultiSAIDLoading?.start('Segmenting chromosome…',{signal:active});
@@ -1429,6 +1596,13 @@
                 if (active.aborted) return;
                 const {model,trace,bin,build,source,sequences,size}=fitted;
                 if (!log) {save('model_'+model.n+'.txt',[stateModelText(model,trace)]);return;}
+                if (fitted.samples) {
+                    const logRows=[['source','assembly','bin_bp','samples','chromosomes_per_sample','bins','states','iteration','log_likelihood','gain_per_bin']];
+                    trace.forEach((v,i)=>logRows.push([source,build,bin,[...fitted.samples.keys()].join(','),sequences.length/fitted.samples.size,size,model.n,i,v,
+                        i?(v-trace[i-1])/size:'NA']));
+                    save('joint-training-'+source+'.tsv',[logRows.map(r=>r.join('\t')).join('\n')+'\n']);
+                    return;
+                }
                 const header='source\tassembly\tbin_bp\tchromosomes\tbins\tstates\titeration\tlog_likelihood\tgain_per_bin\n';
                 save('training-'+source+'.tsv',[header,...trace.map((v,i)=>[source,build,bin,sequences.length,size,model.n,i,v,
                     i?(v-trace[i-1])/size:'NA'].join('\t')+'\n')]);
@@ -1451,10 +1625,12 @@
                     generated=await peakTrainingTables(trainingPeaks(example),bin,stateCount.valueAsNumber,iterations.valueAsNumber,active,
                         name=>{message.textContent='Binning peaks for '+name+'…';});
                     files=Array.from(generated.values(),entry=>entry.table);
-                } else files=example?[new Blob([stateExample().observations]),new Blob([secondExample()])]:Array.from(observationFile.files);
+                } else if (example) {
+                    files=(joint.checked?jointExample():[stateExample().observations,secondExample()]).map(text=>new Blob([text]));
+                } else files=Array.from(observationFile.files);
                 message.textContent='Checking chromosome tables…';
                 const fit=await fitStateModel(files,stateCount.valueAsNumber,iterations.valueAsNumber,bin,active,wait,
-                    (step,max)=>{message.textContent='Fitting model · '+step+' of '+max+' updates';});
+                    (step,max)=>{message.textContent='Fitting model · '+step+' of '+max+' updates';},joint.checked);
                 active.throwIfAborted();
                 fitted={...fit,generated,bin,build,source:example?'synthetic':'local'};
                 segment.textContent='Fit and segment';
@@ -1480,10 +1656,11 @@
             modelField.hidden=isFit();
             fitHint.hidden=fitSettings.hidden=!isFit();
             absence.checked=false;
-            if (observationFile.multiple!==fitMode.checked) {
-                observationFile.value='';observationFile.multiple=fitMode.checked;
+            fitHint.textContent=joint.checked?jointHint:singleHint;
+            if (observationFile.multiple!==multi()) {
+                observationFile.value='';observationFile.multiple=multi();
             }
-            binaryField.firstChild.textContent=fitMode.checked?'Chromosome tables':'Binary file';
+            binaryField.firstChild.textContent=multi()?'Chromosome tables':'Binary file';
             markHint.textContent='Choose a model to see its marks.';
             const file=modelFile.files[0];
             if (!peaks.checked || !file) return;
@@ -1555,7 +1732,7 @@
                 if (!active.aborted) message.textContent='Segmentation failed. '+error.message;
             } finally {finish?.();}
         }
-        binary.onchange=peaks.onchange=fitMode.onchange=peakFit.onchange=modelFile.onchange=showMarks;
+        binary.onchange=peaks.onchange=fitMode.onchange=joint.onchange=peakFit.onchange=modelFile.onchange=showMarks;
         stateCount.oninput=iterations.oninput=reset;
         chromosome.oninput=specimen.oninput=length.oninput=assembly.onchange=width.oninput=resetPeaks;
         observationFile.onchange=allowAbsent.onchange=reset;
@@ -1572,6 +1749,9 @@
             showMarks();
             message.textContent='Files and results cleared.';
         };
+        if (standalone&&url.searchParams.get('fit')==='joint') {
+            binary.checked=false;joint.checked=true;showMarks();
+        }
         signal.addEventListener('abort',()=>{mapping?.abort();reset();},{once:true});
     }
 
@@ -1756,7 +1936,7 @@
         const hero = el('header', null, 'mi-hero');
         const inner = el('div', null, 'mi-inner'), intro = el('div');
         intro.append(el('div', 'Histone ChIP/CUT', 'mi-eyebrow'), el('h1', 'Local analysis'),
-            el('p', 'Identify chromatin states along a chromosome. Train a model, segment chromosomes or compare two state maps. All calculations stay in this tab.', 'mi-subtitle'));
+            el('p', 'Train a model for one sample or across matched samples, segment chromosomes or compare two state maps. All calculations stay in this tab.', 'mi-subtitle'));
         inner.append(intro);
         hero.append(inner);
         const content = el('div', null, 'mi-content');
