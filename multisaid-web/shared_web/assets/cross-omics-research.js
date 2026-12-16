@@ -1100,4 +1100,7 @@
         a.href = url.href;
     }
     restoreMode();
+    // Do not accept mode changes or submit the form before deferred scripts are ready.
+    form.removeAttribute("inert");
+    tabs.forEach(tab => { tab.disabled = false; });
 })();

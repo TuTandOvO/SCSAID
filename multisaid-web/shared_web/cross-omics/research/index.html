@@ -11,7 +11,7 @@
     <link rel="stylesheet" href="/assets/cross-omics.css?v=20261215-integrated">
     <link rel="stylesheet" href="/assets/cross-omics-live-spatial.css?v=20261215-research1">
     <link rel="stylesheet" href="/assets/cross-workspace.css?v=20261216-cross2">
-    <link rel="stylesheet" href="/assets/cross-omics-research.css?v=20261215-ranges">
+    <link rel="stylesheet" href="/assets/cross-omics-research.css?v=20261216-workflows">
     <link rel="stylesheet" href="/assets/multisaid-loading.css?v=20261203-ux">
     <script defer src="/assets/multisaid-loading.js?v=20261203-ux"></script>
     <script defer src="/assets/multisaid-loading-navigation.js?v=20261203-ux"></script>
@@ -19,7 +19,7 @@
     <script defer src="/assets/cross-omics-spatial-analysis.js?v=20261215-research1"></script>
     <script defer src="/assets/cross-omics-paired-analysis.js?v=20261215-omissions"></script>
     <script defer src="/assets/cross-omics-live-spatial.js?v=20261215-research1"></script>
-    <script defer src="/assets/cross-omics-research.js?v=20261216-cross2"></script>
+    <script defer src="/assets/cross-omics-research.js?v=20261216-workflows"></script>
 </head>
 <body data-release="public-data">
     <a class="skip" href="#main">Skip to main content</a>
@@ -89,10 +89,10 @@
 </section>
 <div class="cross-width research-workspace" data-research-workspace>
     <nav class="research-workflows" aria-label="Research workflows">
-        <button type="button" data-research-mode="compartment" aria-pressed="true">Tissue regions</button>
-        <button type="button" data-research-mode="rna-atac" aria-pressed="false">RNA–ATAC contrasts</button>
-        <button type="button" data-research-mode="neighborhood" aria-pressed="false">Spatial neighborhoods</button>
-        <button type="button" data-research-mode="shared-program" aria-pressed="false">Shared programs</button>
+        <button type="button" disabled data-research-mode="compartment" aria-pressed="true">Tissue regions</button>
+        <button type="button" disabled data-research-mode="rna-atac" aria-pressed="false">RNA–ATAC contrasts</button>
+        <button type="button" disabled data-research-mode="neighborhood" aria-pressed="false">Spatial neighborhoods</button>
+        <button type="button" disabled data-research-mode="shared-program" aria-pressed="false">Shared programs</button>
     </nav>
     <noscript><p>Enable JavaScript to run the comparisons.</p></noscript>
     <div id="research-pair-controls" class="research-source" hidden>
@@ -110,7 +110,7 @@
             <div id="research-paired-catalog"></div>
         </div>
     </section>
-    <form class="cross-panel" id="research-form" novalidate>
+    <form class="cross-panel" id="research-form" inert novalidate>
         <header class="cross-panel-heading"><h2 id="research-mode-title">Tissue regions</h2></header>
         <div class="cross-panel-body research-body">
             <p class="research-description" id="research-mode-description"></p>

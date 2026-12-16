@@ -3,6 +3,7 @@
 .research-workspace { padding-block: 24px 56px; }
 .research-workflows { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 7px; margin-bottom: 17px; }
 .research-workflows button { min-height: 44px; padding: 8px; border: 1px solid #ccc; border-radius: 4px; background: white; color: #23527c; cursor: pointer; }
+.research-workflows button:disabled { cursor: wait; opacity: .65; }
 .research-workflows button[aria-pressed="true"] { background: #eaf3fc; border-color: #7ca9ce; font-weight: 700; }
 .research-workspace h2 { margin: 0; font-size: 1.23rem; font-weight: 500; }
 .research-workspace h3 { margin: 15px 0 7px; font-size: 1rem; }
