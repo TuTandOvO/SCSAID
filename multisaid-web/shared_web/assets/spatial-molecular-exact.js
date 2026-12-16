@@ -2061,6 +2061,8 @@
     draw();
     methods(root, ctx, 'Cell-type Mapping', 'Precomputed / On-demand / Required Data');
   }
+  // Cross-study uses the same keyed axes, registered tissue and display scales.
+  window.STSpatialViews = Object.freeze({context, spatialMap, geometry, expression, layer, readAbundance});
   let controller;
   function mount(meta) {
     if (!meta) return;

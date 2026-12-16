@@ -316,10 +316,19 @@
             selectPage.checked = count > 0 && count === visible.length;
             selectPage.indeterminate = count > 0 && count < visible.length;
             const [id] = chosen;
-            if (chosen.size === 1) selectedLink.href = detailsLink(id, currentFilters());
+            if (chosen.size > 1) {
+                const link = new URL(detailsLink(id, currentFilters()), location.href);
+                link.pathname = folder + 'cross-study.html';
+                link.hash = 'cross-study-comparison';
+                link.searchParams.delete('compare');
+                for (const sample of chosen) link.searchParams.append('sample', sample);
+                selectedLink.href = link.href;
+            } else if (chosen.size === 1) selectedLink.href = detailsLink(id, currentFilters());
             else selectedLink.removeAttribute('href');
-            selectedLink.setAttribute('aria-disabled', String(chosen.size !== 1));
-            selectedLink.title = chosen.size === 1 ? `View ${id}` : 'Select one dataset to open its details';
+            selectedLink.textContent = chosen.size > 1 ? `Compare ${chosen.size} samples` : 'View Dataset Details';
+            selectedLink.setAttribute('aria-disabled', String(!chosen.size));
+            selectedLink.title = chosen.size > 1 ? 'Compare across studies' :
+                chosen.size === 1 ? `View ${id}` : 'Select one sample for details or several for comparison';
         }
 
         function compare(left, right) {
@@ -932,6 +941,7 @@
         }
     }
 
+    if (shell?.dataset.stShell === 'cross-study') window.STPublicSamples = Object.freeze({publishedMetadata});
     if (shell?.dataset.stShell === 'browser') browser();
     if (shell?.dataset.stShell === 'details') details();
 })();

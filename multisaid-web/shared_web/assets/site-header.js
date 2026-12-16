@@ -1,6 +1,15 @@
 (() => {
     'use strict';
 
+    // One assistant per top-level workspace, including the scRNA JSP gateway.
+    if (window.top === window && !/^\/(?:index\.html)?$/.test(location.pathname) &&
+        !document.getElementById('multisaid-assistant-loader')) {
+        const script = document.createElement('script');
+        script.id = 'multisaid-assistant-loader';
+        script.src = '/assets/research-sidebar.js?v=20261216';
+        document.head.append(script);
+    }
+
     // Keep the server-rendered links as a no-script fallback. Every interactive
     // route uses this menu, including pages supplied by the scRNA gateway.
     const header = document.querySelector('header.inventory-topbar, header[data-st-demo-header]');

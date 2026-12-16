@@ -232,6 +232,40 @@ sub:'<path d="M5 4v8h14m-4-4 4 4-4 4"/>'
     window.styleAnalysesSidebar(sidebar);
     document.body.classList.add('st-expanded-index');
 
+    // Keep the active analytical context on sample-to-comparison transitions.
+    const topics = {
+        'spatial-map': 'expression', 'region-markers': 'architecture', 'roi-selection': 'expression',
+        'svg-go': 'molecular', pathways: 'molecular', domains: 'architecture',
+        niches: 'microenvironment', 'cell-distribution': 'microenvironment',
+        neighborhood: 'interactions', cci: 'interactions', gradients: 'interactions',
+    };
+    const compareLinks = [];
+    for (const section of Object.keys(topics)) {
+        const heading = document.querySelector(`#${section} > h2, #${section} > .analysis-panel__header h2`);
+        if (!heading) continue;
+        const anchor = document.createElement('a');
+        anchor.className = 'st-compare-link';
+        anchor.textContent = 'Compare across studies';
+        heading.classList.add('st-with-compare');
+        heading.append(anchor);
+        compareLinks.push({anchor, section});
+    }
+    function carryComparison(target, url, sample, section) {
+        const params = target.searchParams;
+        const input = url.searchParams;
+        const source = document.getElementById(section);
+        const selected = source?.querySelector('.sg-card a[href*="details.html"][href*="gene="]');
+        const symbol = selected && new URL(selected.href).searchParams.get('gene');
+        if (symbol) params.set('gene', symbol);
+        const layer = document.getElementById('ov-layer')?.value || input.get('layer');
+        const mapTopic = layer === 'domain' ? 'architecture' :
+            ['cell','fine','niche'].includes(layer) ? 'microenvironment' : 'expression';
+        params.set('topic', section === 'spatial-map' ? mapTopic : topics[section] || input.get('topic') || 'expression');
+        if (topics[section]) params.set('from', section);
+        const cohort = new Set([sample, ...input.getAll('sample'), input.get('compare')].filter(Boolean));
+        for (const member of cohort) params.append('sample', member);
+    }
+
     let selectedSlide;
     function updateLinks() {
         const url = new URL(location.href);
@@ -263,8 +297,22 @@ sub:'<path d="M5 4v8h14m-4-4 4 4-4 4"/>'
                 if (url.searchParams.has(key)) target.searchParams.set(key,url.searchParams.get(key));
             }
             if (returnUrl) target.searchParams.set('return', returnUrl.pathname + returnUrl.search);
+            if (destination === 'cross-study') {
+                carryComparison(target, url, currentDataset, url.hash.slice(1));
+            } else {
+                for (const sample of url.searchParams.getAll('sample')) target.searchParams.append('sample', sample);
+                if (url.searchParams.has('topic')) target.searchParams.set('topic', url.searchParams.get('topic'));
+            }
             target.hash = section;
             anchor.href = target.href;
+        }
+        for (const {anchor, section} of compareLinks) {
+            const target = new URL(routes.find(r => r.destination === 'cross-study').anchor.href);
+            target.searchParams.delete('sample');
+            target.searchParams.delete('gene');
+            if (gene) target.searchParams.set('gene', gene);
+            carryComparison(target, url, currentDataset, section);
+            if (anchor.href !== target.href) anchor.href = target.href;
         }
     }
 
@@ -277,6 +325,15 @@ sub:'<path d="M5 4v8h14m-4-4 4 4-4 4"/>'
         history.replaceState(history.state, '', url);
     }
     updateLinks();
+    if (compareLinks.length) {
+        window.addEventListener('hashchange', updateLinks);
+        document.addEventListener('st:review-ready', updateLinks);
+        // A clicked SVG or marker opens a local expression panel without navigating.
+        const observer = new MutationObserver(updateLinks);
+        for (const {section} of compareLinks) {
+            observer.observe(document.getElementById(section), {attributes: true, attributeFilter: ['href'], subtree: true});
+        }
+    }
     document.addEventListener('multisaid:spatial-slide', event => {
         selectedSlide = event.detail?.sample || undefined;
         updateLinks();

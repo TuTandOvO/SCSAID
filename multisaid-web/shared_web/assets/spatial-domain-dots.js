@@ -155,5 +155,5 @@
     start();
     return key => { selected = key; highlight?.(key); };
   }
-  window.STDomainDots = {mount};
+  window.STDomainDots = {mount, load, render};
 })();

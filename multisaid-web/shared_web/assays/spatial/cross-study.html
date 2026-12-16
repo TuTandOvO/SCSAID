@@ -17,12 +17,21 @@
     <script defer src="/assets/multisaid-loading.js?v=20261203-ux"></script>
     <script defer src="/assets/multisaid-loading-navigation.js?v=20261203-ux"></script>
     <script defer src="/assets/site-header.js?v=20261215-integrated"></script>
-    <script defer src="/assets/spatial-demo-layout.js?v=20261215-query3"></script>
-    <script defer src="/assets/spatial-demo-compare.js?v=20261215-query3"></script>
+    <script defer src="/assets/spatial-demo-layout.js?v=20261216-comparison"></script>
+    <script defer src="/assets/spatial-overview-metadata.js?v=20261214-study2"></script>
+    <script defer src="/assets/spatial-samples.js?v=20261216-comparison"></script>
+    <script defer src="/assets/spatial-results.js?v=20261216-comparison"></script>
+    <script defer src="/assets/spatial-domain-dots.js?v=20261216-comparison"></script>
+    <script defer src="/assets/spatial-molecular-exact.js?v=20261216-comparison"></script>
+    <script defer src="/assets/spatial-compare-plots.js?v=20261216-comparison"></script>
+    <script defer src="/assets/spatial-demo-compare.js?v=20261216-comparison"></script>
     <script defer src="/assets/spatial-demo-live.js?v=20261215-query3"></script>
-    <script defer src="/assets/spatial-results.js?v=20261215-support2"></script>
     <link rel="stylesheet" href="/assets/multisaid-header.css?v=20261208">
-    <link rel="stylesheet" href="/assets/spatial-reference.css?v=20261214-st1">
+    <link rel="stylesheet" href="/assets/spatial-reference.css?v=20261216-comparison">
+    <link rel="stylesheet" href="/assets/spatial-domain-dots.css?v=20261216-comparison">
+    <link rel="stylesheet" href="/assets/spatial-molecular-exact.css?v=20261216-comparison">
+    <link rel="stylesheet" href="/assets/spatial-compare-plots.css?v=20261216-comparison">
+    <link rel="stylesheet" href="/assets/spatial-compare.css?v=20261216-comparison">
 </head>
 <body class="st-expanded-index st-analysis-page" data-omics="spatial" data-module="cross-study">
 <a class="skip-link" href="#main-content">Skip to main content</a>
@@ -30,50 +39,82 @@
 <main class="details-page" id="main-content" tabindex="-1" data-st-shell="cross-study">
     <aside class="details-sidebar" data-st-navigation aria-label="Spatial transcriptomics navigation"></aside>
     <div class="details-content">
-        <section class="dataset-hero st-module-heading"><div class="dataset-hero__inner"><h1 class="dataset-hero__title">Cross-study Explorer</h1><p class="dataset-hero__subtitle" data-st-demo-context>Spatial Transcriptomics</p></div></section>
+
 <div id="app">
  <section aria-labelledby="cross-study-comparison-heading" class="st-analysis-section" id="cross-study-comparison">
-  <h2 id="cross-study-comparison-heading">
-   Cross-study Comparison
-  </h2>
-  <div>
-   <div class="toolbar">
-    <label>
-     First sample
-     <select class="filter-select" id="st-cross-first">
-     </select>
-    </label>
-    <label>
-     Second sample
-     <select class="filter-select" id="st-cross-second">
-     </select>
-    </label>
-    <label>
-     Measured gene
-     <select class="filter-select" id="st-cross-gene" aria-label="Measured gene"></select>
-    </label>
-   </div>
-   <form id="st-feature-search" hidden>
-    <label>Gene symbol or feature ID <input type="search" id="st-cross-query" maxlength="512" required></label>
-    <button type="submit" class="btn">Show expression</button>
-   </form>
-   <div id="st-cross-result">
-    <p>
-     Loading spatial study catalog…
-    </p>
-   </div>
+  <div class="sc-title">
+   <h1 id="cross-study-comparison-heading">Cross-study Comparison</h1>
+   <span data-st-demo-context role="status">Loading spatial datasets…</span>
+  </div>
+  <div id="st-comparison-workspace" hidden>
+   <section class="sc-step" aria-labelledby="sc-select">
+    <div class="sc-controls">
+     <h2 id="sc-select"><span>1</span> Select Samples</h2>
+     <button type="button" id="st-edit-samples" aria-expanded="false" aria-controls="st-picker">Edit samples</button>
+     <button type="button" id="st-clear-samples" class="sc-link">Clear selection</button>
+    </div>
+    <p class="sc-notice" id="sc-notice" role="status"></p>
+    <ol id="st-picked" aria-label="Selected samples in display order"></ol>
+    <div id="st-picker" hidden>
+     <form id="sc-filters">
+      <label>Search samples<input type="search" id="st-sample-search" placeholder="Sample, study or condition" maxlength="128"></label>
+      <label>Species<select name="species"><option value="">All species</option></select></label>
+      <label>Study<select name="study"><option value="">All studies</option></select></label>
+      <label>Platform<select name="platform"><option value="">All platforms</option></select></label>
+      <label>Condition<select name="condition"><option value="">All conditions</option></select></label>
+      <label>Tissue<select name="tissue"><option value="">All tissues</option></select></label>
+      <button type="reset" class="sc-link">Clear filters</button>
+     </form>
+     <div class="sc-table" tabindex="0" role="region" aria-label="Available spatial datasets">
+      <table>
+       <thead><tr><th scope="col">Sample</th><th scope="col">Study</th><th scope="col">Species</th><th scope="col">Platform</th><th scope="col">Condition</th><th scope="col">Tissue</th><th scope="col">Observations</th></tr></thead>
+       <tbody id="st-sample-rows"></tbody>
+      </table>
+      <p id="sc-no-match" hidden>No samples match these filters.</p>
+     </div>
+     <div class="sc-controls sc-foot">
+      <span role="status" id="sc-count"></span>
+      <button type="button" class="sc-primary" id="st-use-samples">Use selected samples</button>
+     </div>
+    </div>
+   </section>
+   <section class="sc-step" aria-labelledby="sc-choose">
+    <h2 id="sc-choose"><span>2</span> Choose Comparison Topic</h2>
+    <div class="sc-topics" role="group" aria-label="Comparison topic">
+     <button type="button" data-topic="expression">Gene Expression<small>Spatial expression maps</small></button>
+     <button type="button" data-topic="molecular">Molecular Patterns<small>SVG, GO and pathways</small></button>
+     <button type="button" data-topic="architecture">Tissue Architecture<small>Domains and markers</small></button>
+     <button type="button" data-topic="microenvironment">Cellular Microenvironment<small>Cell types, deconvolution and niches</small></button>
+     <button type="button" data-topic="interactions">Spatial Interactions<small>Neighborhood, CCI and gradients</small></button>
+    </div>
+   </section>
+   <section class="sc-step" aria-labelledby="sc-visualize">
+    <div class="sc-controls">
+     <h2 id="sc-visualize"><span>3</span> Comparative Visualization</h2>
+     <form id="sc-gene-form">
+      <label>Gene <input required type="search" id="st-cross-gene" maxlength="512" autocomplete="off" list="sc-gene-options" placeholder="Symbol or feature ID"></label>
+      <datalist id="sc-gene-options"></datalist>
+      <button type="submit" class="sc-primary">Apply to all</button>
+     </form>
+     <button type="button" class="sc-link" id="sc-share">Copy link</button>
+    </div>
+    <div id="sc-pages" class="sc-controls" hidden>
+     <button type="button" id="sc-prev">Previous columns</button>
+     <span id="sc-page-info"></span>
+     <button type="button" id="sc-next">Next columns</button>
+    </div>
+    <p id="sc-shared"></p>
+    <p id="st-cross-status" role="status"></p>
+   </section>
+   <div id="st-cross-result"></div>
   </div>
   <details class="st-method">
-   <summary>
-    Precomputed / On-demand / Required Data
-   </summary>
-   <p>
-    The measured panels, coordinates and annotations come from the selected samples. The viewer matches unambiguous feature names within species. Each map uses its own source values and scale. Gray marks missing measurements. Cell percentages describe annotated observations in the displayed field. Comparable tissue, assay, normalization and independent biological replicates are required for inference. Registered slide comparisons use a separate shared scale.
-   </p>
+   <summary>Comparison methods and limitations</summary>
+   <p>Columns show individual datasets. Rows show the same analysis. Plots use archived results and measured features. A missing value does not indicate zero expression. Tissue sampling, assay panels, normalization and annotation can differ. Local domain numbers do not identify matching tissue regions across samples.</p>
+   <p>Inspect scales before comparing intensities. Only registered slides from the same panel use a shared scale in the registered tissue view. Labels and percentages describe the selected fields. A side-by-side display cannot establish statistical significance or replace independent biological replicates.</p>
   </details>
  </section>
 </div>
-
     </div>
 </main>
 </body>

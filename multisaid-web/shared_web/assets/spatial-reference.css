@@ -85,3 +85,13 @@ body.st-analysis-page main .st-module-heading h1 {letter-spacing:normal}
 .sx .sx-expression .st-value-scale .st-ticks span { font-size:11px; }
 .mx .mx-chart-readout + .dg-legend { margin-top:0; }
 .mx .dg-card:has(> .dg-grid) { scroll-margin-top:72px; }
+
+body[data-omics="spatial"] main h2.st-with-compare {
+  display:flex;align-items:center;flex-wrap:wrap;justify-content:space-between;gap:6px 12px;
+}
+.st-with-compare .st-compare-link {
+  color:#245d91;font-size:13px;line-height:1.6;letter-spacing:normal;text-transform:none;
+  text-decoration:none;white-space:nowrap;
+}
+.st-with-compare .st-compare-link::after {content:" →"}
+.st-with-compare .st-compare-link:hover {text-decoration:underline}

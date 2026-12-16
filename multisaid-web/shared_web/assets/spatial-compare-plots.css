@@ -1,0 +1,73 @@
+/* One scroll surface keeps every analysis row aligned to its sample. */
+.cp-intro,.cp-head,.cp-caption { display:flex; align-items:center; gap:8px; }
+.cp-intro { flex-wrap:wrap; margin:6px 0 12px; }
+.cp-intro .cp-note { flex:1 1 290px; }
+.cp-scroll { max-width:100%; overflow-x:auto; border:1px solid #d6e0e7; border-radius:4px; }
+.cp-grid { display:grid; grid-template-columns:repeat(var(--cp-columns),minmax(362px,1fr)); }
+.cp-grid,.cp-dialog,.cp-composition { color:#344958; font-size:13px; line-height:1.45; }
+.cp-sample,.cp-cell { min-width:0; padding:12px 14px; border-left:1px solid #e1e8ed; }
+.cp-sample:first-child,.cp-heading + .cp-cell { border-left:none; }
+.cp-sample { padding-block:14px; overflow-wrap:anywhere; }
+.cp-sample a { color:#215b92; font-size:16px; font-weight:600; }
+.cp-sample span { color:#526877; display:block; font-size:12px; margin-top:3px; }
+.cp-grid .cp-heading { grid-column:1 / -1; font-size:14px; font-weight:600; line-height:1.5; background:#f3f7fa; border-block:1px solid #dbe5ec; color:#25435f; margin:0; padding:8px 14px; }
+.cp-heading span { position:sticky; left:14px; display:inline-block; max-width:min(70vw,540px); overflow-wrap:anywhere; }
+.cp-head { padding:0 0 8px; color:#4d6070; }
+.cp-head span { overflow:hidden; text-overflow:ellipsis; white-space:nowrap; margin-right:auto; }
+.cp-head strong { margin-right:auto; overflow-wrap:anywhere; }
+.cp-grid .cp-button,.cp-intro .cp-button,.cp-cell .cp-select select {
+  font:inherit; font-size:13px; color:#275f90; background:white; border:1px solid #bdcad5;
+  border-radius:4px; padding:5px 10px; line-height:1.5; cursor:pointer;
+}
+.cp-grid .cp-button:disabled,.cp-intro .cp-button:disabled { opacity:.45; cursor:default; }
+.cp-grid button:not(:disabled):hover,.cp-intro button:not(:disabled):hover { background:#eef5fb; border-color:#6696be; color:#1b5286; }
+.cp-head .cp-button,.cp-readout .cp-button { padding:3px 7px; font-size:12px; }
+.cp-readout .cp-button { margin:0 7px 4px 0; }
+.cp-cell:not([data-state]) .cp-body:empty::before { content:"Reading results…"; color:#526877; }
+.cp-cell[data-state=unavailable] .cp-head .cp-button,.cp-cell[data-state=error] .cp-head .cp-button { display:none; }
+.cp-cell .cp-body { max-width:100%; overflow-wrap:anywhere; }
+.cp-cell .cp-note,.cp-intro .cp-note,.cp-composition .cp-note,.cp-map.mx .mx-note { margin:7px 0; color:#536a7b; font-size:12px; line-height:1.55; }
+.cp-cell .cp-missing { padding:18px 12px; color:#546776; background:#f7f9fa; border-left:2px solid #b8cbd9; }
+.cp-cell[data-state=error] .cp-missing { background:#fff9ec; border-color:#d0ac67; }
+.cp-method { font-size:12px; margin:10px 0 0; }
+.cp-method summary { color:#245c91; cursor:pointer; font-size:13px; }
+.cp-dialog { background:white; width:min(1060px,95vw); max-height:90vh; border:0; border-radius:5px; padding:0 22px 18px; margin:auto; }
+.cp-dialog::backdrop { background:rgba(26,41,53,.5); }
+.cp-dialog .cp-head { position:sticky; top:0; z-index:3; background:white; padding:12px 0; margin-bottom:10px; border-bottom:1px solid #dce4eb; font-size:17px; }
+.cp-select { display:flex; gap:8px; align-items:center; margin:6px 0; font-size:12px; }
+.cp-select select { min-width:0; flex:1; }
+.cp-map.mx { display:flex; flex-direction:column; align-items:stretch; margin:0; }
+.cp-map.mx .mx-row { gap:5px; margin:0 0 5px; align-items:center; }
+.cp-map.mx .mx-row button,.cp-map.mx .mx-legend button,.cp-map.mx select { font:inherit; font-size:12px; min-width:0; width:auto; min-height:0; line-height:1.4; padding:3px 6px; border:1px solid #ccd9e4; color:#34556a; background:#fff; border-radius:4px; max-width:100%; cursor:pointer; }
+.cp-map.mx .mx-legend button[aria-pressed=true] { border-color:#3782bb; background:#eaf4fc; }
+.cp-map.mx .mx-legend { gap:5px; margin:7px 0; }
+.cp-map.mx .mx-read { min-height:20px; font-size:12px; margin:2px 0; color:#285880; }
+.cp-map.mx label { font-size:12px; display:flex; align-items:center; gap:6px; max-width:100%; margin:0 0 3px; }
+#st-cross-result .cp-map.mx canvas { order:-1; margin:0 0 10px; background:white; aspect-ratio:1.35; height:auto; width:100%; border:1px solid #e2e9ee; }
+#st-cross-result .cp-dialog .cp-map.mx canvas { aspect-ratio:1.6; max-height:60vh; }
+.cp-composition:empty { display:none; }
+.cp-composition h4 { color:#25435f; font-size:15px; margin:14px 0 4px; }
+.cp-table-wrap { max-height:300px; overflow:auto; }
+.cp-composition table { width:100%; border-collapse:collapse; }
+.cp-composition :is(th,td) { text-align:right; padding:6px 9px; border-bottom:1px solid #e3e9ee; white-space:nowrap; font-variant-numeric:tabular-nums; }
+.cp-composition th:first-child { text-align:left; }
+.cp-composition thead th { position:sticky; top:0; background:#f1f6fa; }
+.cp-caption { color:#456171; font-size:12px; margin:4px 0; justify-content:space-between; }
+.cp-cell .cp-bars button { display:grid; width:100%; align-items:center; grid-template-columns:1.4fr 1fr 67px; padding:5px 2px; text-align:right; font-size:12px; font-variant-numeric:tabular-nums; gap:6px; border:none; background:transparent; cursor:pointer; border-radius:0; color:#344958; border-bottom:1px solid #eef2f5; }
+.cp-cell .cp-fdr button { grid-template-columns:1.5fr .85fr 58px 72px; }
+.cp-cell .cp-bars button[aria-pressed=true] { background:#eef6fc; }
+.cp-bars .cp-name { text-align:left; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
+.cp-track { position:relative; background:#edf2f6; height:10px; }
+.cp-track i { position:absolute; height:100%; top:0; background:#3985bb; }
+.cp-track .cp-negative { background:#bd7134; }
+.cp-centered::after { content:''; position:absolute; left:50%; top:-3px; bottom:-3px; width:1px; background:#91a8b7; }
+.cp-pass { color:#007664; font-weight:600; }
+.cp-readout .cp-note { color:#245a81; }
+.cp-curve { display:block; width:100%; fill:#495e6d; font-size:12px; }
+.cp-dialog .cp-curve { max-height:55vh; }
+.cp-curve circle:hover,.cp-curve circle:focus { fill:#df8133; }
+@media(max-width:540px) {
+  .cp-grid { grid-template-columns:repeat(var(--cp-columns),minmax(310px,1fr)); }
+  .cp-cell,.cp-sample { padding:10px; }
+  .cp-dialog { padding:0 12px 14px; }
+}
