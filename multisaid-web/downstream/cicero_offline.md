@@ -521,7 +521,7 @@ is 400,000 pair entries after removing identical duplicates within each run.
 An alert identifies runs with exactly the same pairs and scores. Confirm
 library identities before interpreting agreement.
 
-Every pair is matched by exact coordinates in either order. **Minimum runs
+The default comparison matches exact coordinates in either order. **Minimum runs
 present** counts reported rows, including unscored rows. Select all runs to
 restrict the table to their intersection. The comparison uses this priority.
 
@@ -544,6 +544,36 @@ s3.tsv with the native BED0 reference tables from the three provisional
 fits. The script requires offline staging for these inputs. The independent
 reference join yielded 12,057 unique pairs, including 1,162 present in all
 three runs. This is a computational check. All three fits remain on HOLD.
+
+### Compare shifted peak boundaries
+
+Choose **Try shifted peaks** or compare two saved fits or TSV files. Under
+**Peak matching**, choose 80% or 90% reciprocal overlap. For each endpoint,
+the overlap must cover at least that percentage of both peaks on the same
+chromosome. Each peak must have exactly one qualifying partner in both
+directions. The check uses all distinct peaks in the supplied pair tables
+before applying display filters. Removing rows before import can change
+which matches qualify.
+
+A matched pair is **Exact** or **Shifted**. Multiple candidates on either
+side make the mapping **Ambiguous**, even when one candidate is exact.
+**No peak match** means at least one endpoint lacks a qualifying partner.
+**Pair absent** means both endpoints map uniquely but the other table
+does not report that pair. Unmatched observations remain separate. The
+TSV preserves both native coordinate pairs, the threshold, original scores
+and mapping status. Search works on either coordinate pair.
+
+Use this as a sensitivity check. The calculation does not refit models
+or establish that two peaks regulate the same gene. Switch back to
+**Exact boundaries** to recover the original comparison.
+
+Run `node tools/check_cicero_overlap.cjs` with CHROME_PATH and playwright-core.
+Supply an optional staged site root for offline checks. For independent
+verification, place two unique BED0 pair tables in a private directory as
+`first.tsv` and `second.tsv` with columns `peak1`, `peak2`, `coaccess`.
+Run `Rscript --vanilla tools/check_cicero_overlap.R "$PRIVATE"` with
+GenomicRanges, then set `CICERO_OVERLAP="$PRIVATE"` for the staged test.
+Use a fresh directory for each run. Private inputs require offline staging.
 
 ### Screening additional paired libraries
 

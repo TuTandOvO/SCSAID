@@ -905,6 +905,76 @@ write_cicero_aggregates <- function(cds, penalty, assembly, path, window=500000L
         return {scores,synthetic:input.source==='synthetic'};
     }
 
+    // Match only the peak axes actually present in the supplied score tables.
+    // Count candidates on both sides before accepting any match, even an exact one.
+    async function ciceroOverlap(rows,percent,task) {
+        if (![80,90].includes(percent)) throw Error('Choose 80% or 90% reciprocal overlap.');
+        const axes=[new Map(),new Map()],chromosomes=new Map(),other=new Map();
+        const pause=async()=>{await new Promise(resolve=>setTimeout(resolve,0));task.throwIfAborted();};
+        function addPeak(id,side) {
+            if (axes[side].has(id)) return;
+            const [chrom,a,b]=id.split(/[:-]/);
+            const peak={id,side,start:+a,end:+b,count:0,match:null};
+            axes[side].set(id,peak);
+            if (!chromosomes.has(chrom)) chromosomes.set(chrom,[]);
+            chromosomes.get(chrom).push(peak);
+        }
+        for (let i=0;i<rows.length;i++) {
+            if (i%4000===0) await pause();
+            const {key,scores}=rows[i],ids=key.split('\t');
+            if (scores[1]!==undefined) other.set(key,scores[1]);
+            for (let side=0;side<2;side++) if (scores[side]!==undefined)
+                for (const id of ids) addPeak(id,side);
+        }
+        let scanned=0;
+        for (const peaks of chromosomes.values()) {
+            const active=[new Set(),new Set()];
+            peaks.sort((a,b)=>a.start-b.start);
+            for (let i=0;i<peaks.length;i++) {
+                if (i%10000===0) await pause();
+                const p=peaks[i],opposite=active[1-p.side];
+                for (const q of opposite) {
+                    if (++scanned%25000===0) await pause();
+                    if (scanned>5000000) throw Error('Too many overlapping intervals. Split both inputs by chromosome or use exact boundaries.');
+                    if (q.end<=p.start) {opposite.delete(q);continue;}
+                    const bp=Math.min(q.end,p.end)-p.start;
+                    if (100*bp<percent*Math.max(q.end-q.start,p.end-p.start)) continue;
+                    p.count++;q.count++;p.match=q;q.match=p;
+                }
+                active[p.side].add(p);
+            }
+        }
+        function translate(key,side) {
+            const ends=key.split('\t').map(id=>axes[side].get(id));
+            if (ends.some(p=>p.count>1||p.match?.count>1)) return {kind:'Ambiguous'};
+            if (ends.some(p=>!p.count)) return {kind:'No peak match'};
+            const mapped=ends.map(p=>p.match).sort((a,b)=>a.start-b.start||a.end-b.end);
+            return {mate:mapped[0].id+'\t'+mapped[1].id,kind:'Pair absent'};
+        }
+        const result=[];
+        let exact=0,shifted=0;
+        for (let i=0;i<rows.length;i++) {
+            if (i%4000===0) await pause();
+            const {key,scores:[a]}=rows[i];
+            if (a===undefined) continue;
+            const {kind,mate}=translate(key,0);
+            if (!other.has(mate)) {
+                result.push({key,kind,scores:[a],present:1});continue;
+            }
+            const b=other.get(mate);
+            other.delete(mate);
+            if (key===mate) exact++;else shifted++;
+            result.push({key,mate,kind:key===mate?'Exact':'Shifted',scores:[a,b],present:2,
+                unscored:a===null||b===null,min:Math.min(Math.abs(a),Math.abs(b)),mixed:Math.sign(a)!==Math.sign(b)});
+        }
+        let n=0;
+        for (const [mate,b] of other) {
+            if (++n%4000===0) await pause();
+            result.push({key:'',mate,kind:translate(mate,1).kind,scores:[undefined,b],present:1});
+        }
+        return {rows:result,exact,shifted};
+    }
+
     function ciceroComparison(host) {
         const card=node('article',null,'atac-card atac-cicero');
         const note=text=>node('p',text,'atac-note');
@@ -961,13 +1031,15 @@ write_cicero_aggregates <- function(cds, penalty, assembly, path, window=500000L
         const help=node('details');
         help.append(node('summary','File format and interpretation'),
             note('Choose 2–32 tab-separated Cicero results with Peak1, Peak2 and coaccess columns. Add TSV runs fills empty slots first. Compare up to 400,000 distinct pair entries summed across runs. Each file can contain up to 200,000 rows and 16 MiB. Use primary chromosome names such as chr1 and chrX. Enter NA or leave a score empty for an unscored pair.'),
-            note('Use inclusive ends for 1-based coordinates and exclusive ends for 0-based coordinates. Confirm all runs use the same genome assembly and coordinate convention. The tool matches exact boundaries in either order and combines identical duplicates. It checks assembly and synthetic labels in MultiSAID score exports. Verify the origin of files without these labels yourself.'),
+            note('Use inclusive ends for 1-based coordinates and exclusive ends for 0-based coordinates. Confirm all runs use the same genome assembly and coordinate convention. By default, the tool matches exact boundaries in either order and combines identical duplicates. It checks assembly and synthetic labels in MultiSAID score exports. Verify the origin of files without these labels yourself.'),
             note('A missing pair has no row in at least one run. Among pairs present everywhere, check for unscored values first, then measured zeros, then scores below the cutoff. Only the remaining pairs receive a sign comparison. Agreement describes these runs only and does not establish physical contact.'),
+            note('For two runs, choose 80% or 90% reciprocal overlap to check sensitivity to peak boundaries. The overlap must cover that share of each interval. Ambiguous means multiple candidates on either side, even for an exact match. No peak match means an endpoint lacks a partner. Pair absent means both endpoints map but the corresponding pair is missing. Only peaks in the supplied rows are considered. Filtering files before import can change matches.'),
             note('Use one distinct library per run with comparable processing. In comparisons of three or more runs, the export uses run numbers in the displayed order and omits filenames.'));
         const output=node('div'), filters=controls(), grid=node('div',null,'atac-grid');
         const cutoff=node('input'); cutoff.type='number'; cutoff.min='0';cutoff.max='1';cutoff.step='any';cutoff.value='0.1';
         const query=node('input');query.type='search';query.placeholder='chr1:100-200';query.maxLength=60;
         const pairLabels=['Same sign','Opposite signs','Below cutoff','Measured zero','Unscored','First run only','Second run only'];
+        const overlapLabels=[...pairLabels.slice(0,5),'Unmatched in first','Unmatched in second'];
         const groupLabels=['Same sign','Mixed signs','Below cutoff','Measured zero','Unscored','Missing in some runs'];
         const category=select([]),coverage=select([]),support=field('Minimum runs present',coverage);
         const threshold=field('Minimum |score| in both runs',cutoff);
@@ -978,13 +1050,59 @@ write_cicero_aggregates <- function(cds, penalty, assembly, path, window=500000L
         filters.append(threshold,field('Comparison',category),support,field('Find peak',query),download);
         paging.append(prev,next,tally);
         output.hidden=true;
-        output.append(legend,filters,counts,grid,paging);
+        const overlap=select([['','Exact boundaries'],['80','≥80% reciprocal overlap'],['90','≥90% reciprocal overlap']]);
+        const peakMatch=select([['','All mappings'],...['Exact','Shifted','Ambiguous','No peak match','Pair absent'].map(s=>[s,s])]);
+        const overlapControls=controls(),matchField=field('Mapping status',peakMatch);
+        const overlapNote=note('For two runs, compare shifted boundaries using reciprocal overlap. Each peak must have one unique partner in both directions among the peaks in these files. Both endpoints must match. Scores stay unchanged.');
+        overlapControls.append(field('Peak matching',overlap),matchField);
+        const shiftedDemo=button('Try shifted peaks');
+        actions.insertBefore(shiftedDemo,trio);
+        let original,overlapJob;
+        function switchRows(view) {
+            const previous=category.value;
+            data=view;
+            category.replaceChildren(new Option('All pairs',''),...data.labels.map(k=>new Option(k,k)));
+            if (data.labels.includes(previous)) category.value=previous;
+            message.textContent=view.summary;
+            matchField.hidden=!view.percent;
+            peakMatch.value='';
+            filter();
+        }
+        async function changeOverlap() {
+            overlapJob?.abort();
+            if (!original) return;
+            const percent=Number(overlap.value);
+            if (!percent) {switchRows(original);return;}
+            const task=(overlapJob=new AbortController()).signal;
+            const finish=window.MultiSAIDLoading?.start('Matching peak boundaries…',{signal:task});
+            message.textContent='Matching peak boundaries… Previous results remain visible.';
+            try {
+                const {rows,exact,shifted}=await ciceroOverlap(original.rows,percent,task);
+                task.throwIfAborted();
+                const summary=(original.source==='synthetic'?'Synthetic example':'Local comparison')+' · '+original.assembly+
+                    ' · '+percent+'% reciprocal overlap · '+exact+' exact and '+shifted+' shifted pairs. '+
+                    'Unmatched pairs stay on separate rows. Coordinates are 0-based with exclusive ends.';
+                switchRows({...original,rows,percent,summary,labels:overlapLabels});
+            } catch (error) {
+                if (!task.aborted) {
+                    overlap.value='';
+                    switchRows(original);
+                    message.textContent=error.message+' Showing exact boundaries.';
+                }
+            } finally {finish?.();}
+        }
+        overlap.onchange=changeOverlap;
+        peakMatch.onchange=filter;
+        const overlapPanel=node('div');
+        overlapPanel.append(overlapControls,overlapNote);
+        output.append(legend,filters,overlapPanel,counts,grid,paging);
         card.append(node('h3','Compare co-accessibility runs'),
             note('Compare 2–32 saved fits or TSV files. Select several files with Add TSV runs. Files stay in this tab. Keep synthetic runs separate from study data.'+(standalone?'':' This comparison is independent of the displayed sample.')),
             form,extras,actions,help,message,output);
         host.append(card);
         let job, data, matching=[], offset=0;
         function reset() {
+            overlapJob?.abort();overlapJob=null;original=null;overlap.value=peakMatch.value='';
             job?.abort(); job=null;data=null;matching=[];offset=0;
             output.hidden=true;grid.replaceChildren();counts.replaceChildren();legend.replaceChildren();message.textContent='';tally.textContent='';
             cutoff.value='0.1';cutoff.removeAttribute('aria-invalid');category.value='';query.value='';
@@ -1037,6 +1155,7 @@ write_cicero_aggregates <- function(cds, penalty, assembly, path, window=500000L
             return confirmation+(inputAt(0)&&inputAt(1)?' Open Cicero Comparison to compare runs.':' Fit another library or choose a TSV for the other run.');
         }
         function classify(row,n,t) {
+            if (row.kind && row.present===1) return row.key?'Unmatched in first':'Unmatched in second';
             if (row.present<n) return n>2?'Missing in some runs':row.scores[0]===undefined?'Second run only':'First run only';
             if (row.unscored) return 'Unscored';
             if (row.min===0) return 'Measured zero';
@@ -1044,11 +1163,14 @@ write_cicero_aggregates <- function(cds, penalty, assembly, path, window=500000L
             return row.mixed?(n>2?'Mixed signs':'Opposite signs'):'Same sign';
         }
         const value=x=>x===undefined?'Absent':x===null?'NA':String(x);
-        const cells=(row,active,t)=>[...row.key.split('\t'),...(active.n>2?[row.present]:[]),
+        const coordinates=key=>key?key.split('\t'):['Absent','Absent'];
+        const cells=(row,active,t)=>[...coordinates(row.key),...(active.percent?[...coordinates(row.mate),row.kind]:[]),
+            ...(active.n>2?[row.present]:[]),
             ...active.columns.map((_,i)=>value(row.scores[i])),classify(row,active.n,t)];
         function showPage() {
             const table=node('table'),head=table.createTHead().insertRow(),body=table.createTBody();
-            const headings=['Peak 1','Peak 2',...(data.n>2?['Runs present']:[]),...data.columns,'Comparison'];
+            const peaks=data.percent?['Run 1 peak A','Run 1 peak B','Run 2 peak A','Run 2 peak B','Mapping']:['Peak 1','Peak 2'];
+            const headings=[...peaks,...(data.n>2?['Runs present']:[]),...data.columns,'Comparison'];
             for (const text of headings) {
                 const th=node('th',text);th.scope='col';head.append(th);
             }
@@ -1070,7 +1192,8 @@ write_cicero_aggregates <- function(cds, penalty, assembly, path, window=500000L
             const term=query.value.trim().toLowerCase();
             matching=[];offset=0;
             if (valid) for (const row of data.rows) {
-                if (term && !row.key.toLowerCase().includes(term)) continue;
+                if (data.percent && peakMatch.value && row.kind!==peakMatch.value) continue;
+                if (term && !row.key.toLowerCase().includes(term) && !row.mate?.toLowerCase().includes(term)) continue;
                 if (row.present<Number(coverage.value)) continue;
                 const label=classify(row,data.n,min);
                 total.set(label,total.get(label)+1);
@@ -1095,8 +1218,9 @@ write_cicero_aggregates <- function(cds, penalty, assembly, path, window=500000L
             const finish=window.MultiSAIDLoading?.start('Preparing the comparison…',{signal:job.signal});
             try {
                 const fields=active.n>2 ? ['runs_present',...active.columns.map((_,i)=>'run_'+(i+1))] : ['first','second'];
-                const parts=['source\tassembly\tcoordinates\tminimum_abs_score\tpeak1\tpeak2\t'+fields.join('\t')+'\tcomparison\n'];
-                const prefix=[active.source,active.assembly,'BED0',min].join('\t')+'\t';
+                const peaks=active.percent?['minimum_reciprocal_percent','first_peak1','first_peak2','second_peak1','second_peak2','mapping']:['peak1','peak2'];
+                const parts=[['source','assembly','coordinates','minimum_abs_score',...peaks,...fields,'comparison'].join('\t')+'\n'];
+                const prefix=[active.source,active.assembly,'BED0',min,...(active.percent?[active.percent]:[])].join('\t')+'\t';
                 for (let i=0;i<rows.length;i+=5000) {
                     await new Promise(resolve=>setTimeout(resolve,0));
                     if (active!==data) return;
@@ -1104,23 +1228,24 @@ write_cicero_aggregates <- function(cds, penalty, assembly, path, window=500000L
                 }
                 const href=URL.createObjectURL(new Blob(parts,{type:'text/tab-separated-values'}));
                 const anchor=link('Download',href);
-                anchor.download='cicero-'+active.source+'-'+active.assembly+'.tsv';
+                anchor.download='cicero-'+(active.percent?'overlap-'+active.percent+'-':'')+active.source+'-'+active.assembly+'.tsv';
                 anchor.click();
                 setTimeout(()=>URL.revokeObjectURL(href),30000);
             } finally {finish?.();}
         };
-        function example(scores,reverse) {
+        function example(scores,reverse,shift=false) {
             const rows=['Peak1\tPeak2\tcoaccess'];
             scores.forEach((score,i)=>{
                 if (score===undefined) return;
-                const a='chr1_101_200',b='chr1_'+(301+i*200)+'_'+(400+i*200);
+                const delta=shift?[0,15,10,8,12,0,0][i]:0;
+                const a='chr1_101_200',b='chr1_'+(301+i*200+delta)+'_'+(400+i*200+delta);
                 rows.push([reverse?b:a,reverse?a:b,score].join('\t'));
             });
             return new Blob([rows.join('\n')]);
         }
-        async function run(synthetic,triple=false) {
+        async function run(synthetic,triple=false,shift=false) {
             reset();
-            const inputs=synthetic ? [example([0.6,0.4,0.01,0.3,'NA',-0.3]),example([0.4,-0.5,0.7,0,0.3,undefined,0.9],true)] : saved.map((_,i)=>inputAt(i));
+            const inputs=synthetic ? [example([0.6,0.4,0.01,0.3,'NA',-0.3]),example([0.4,-0.5,0.7,0,0.3,undefined,0.9],true,shift)] : saved.map((_,i)=>inputAt(i));
             if (triple) inputs.push(example([0.1,0.2,-0.5,0.6,0,0.4,undefined,-0.2]));
             if (inputs.some(f=>!f) || (!synthetic && !assembly.value)) {
                 message.textContent='Choose at least two runs and their shared assembly.';return;
@@ -1182,11 +1307,17 @@ write_cicero_aggregates <- function(cds, penalty, assembly, path, window=500000L
                 message.textContent=(source==='synthetic'?'Synthetic example':'Local comparison')+' · '+build+' · '+n+' runs · '+rows.length+
                     ' unique pairs · '+common+' present in all runs. Coordinates are 0-based with exclusive ends. Counts reflect the peak and coverage filters.';
                 if (duplicates.length) message.textContent+=' Runs with identical pairs and scores include '+duplicates.join(', ')+'. Check for repeated inputs before interpreting agreement.';
+                original=data;
+                original.summary=message.textContent;
+                overlapPanel.hidden=n!==2;
+                matchField.hidden=true;
                 filter();output.hidden=false;
+                if (shift) {overlap.value='80';await changeOverlap();}
             } catch (error) {
                 if (!task.aborted) message.textContent=where+' — '+error.message;
             } finally {finish?.();}
         }
+        shiftedDemo.onclick=()=>run(true,false,true);
         trio.onclick=()=>run(true,true);
         for (const control of [...files,format,assembly]) control.onchange=reset;
         compare.onclick=()=>run(false);

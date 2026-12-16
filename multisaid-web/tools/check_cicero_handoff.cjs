@@ -82,6 +82,11 @@ async function check(browser) {
         assert.equal(rows.length,107);
         assert(rows.every(r=>r[0]==='synthetic'&&r[1]==='GRCh38'&&r[2]==='BED0'));
         assert(rows.some(r=>r[6]!==r[7]));
+        const matching=comparison.getByRole('combobox',{name:'Peak matching'});
+        await matching.selectOption('80');await idle();
+        assert.equal(await comparison.locator('tbody tr').count(),20);
+        await matching.selectOption('');await idle();
+        assert.equal(await comparison.locator('thead th').count(),5);
         await button(comparison,'Remove second run').click();
         assert(await files.nth(1).evaluate(e=>document.activeElement===e));
         assert.equal(await comparison.locator('tbody tr').count(),0);
