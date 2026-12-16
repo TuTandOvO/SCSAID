@@ -51,7 +51,7 @@ window.renderWgbsAnalysis = async function ({r,panels,catalog,masks,signal,read,
         const el=node('div',null,'wg-legend');el.append('β  0',node('i'),'1',' · — no qualifying calls');return el;
     }
     const genome=card(panels.genome,'Original genome tracks · '+r.reference);
-    const regions=card(panels.regions,'Methylation regions in the current window');
+    const regions=card(panels.regions,'Original 10 kb bins in the original track window');
     const saved=card(panels.saved,'Saved genomic intervals');
     const mask=masks?.study===r.study && masks.assembly===r.reference && masks.libraries.some(x=>x.sample===r.sample);
     const requested=state.params;
@@ -73,6 +73,10 @@ window.renderWgbsAnalysis = async function ({r,panels,catalog,masks,signal,read,
         try {localStorage.setItem(storeKey,JSON.stringify(values));renderSaved();return true;}
         catch {bookmarks.append(status('Storage is unavailable in this browser. Use the link to this interval.'));return false;}
     }
+    state.bookmark = value => {
+        if (!parseLocus(value)) return false;
+        return save([...new Set([...readSaved(),value])]);
+    };
     function renderSaved() {
         const list=readSaved();
         bookmarks.replaceChildren();
@@ -94,7 +98,7 @@ window.renderWgbsAnalysis = async function ({r,panels,catalog,masks,signal,read,
     inp.name='interval';inp.required=true;inp.placeholder='chr1:1000000-1100000';
     form.append(field('Genomic interval · '+r.reference,inp),node('button','View interval'));
     const step=node('div',null,'wg-controls'), charts=node('div'), rowsHost=node('div'), summary=status('');
-    const bookmark=button('Save interval',()=>{if(current) save([...new Set([...readSaved(),locText(current)])]);});
+    const bookmark=button('Save interval',()=>{if(current) state.bookmark(locText(current));});
     const copyLink=link('Link to this interval','#genome');
     const handoff=link('Compare trimming profiles','/review/wgbs/');
     const unavailable=note('The mask comparison requires a supported chromosome and at most '+masks?.max_bins+' intersecting bins.');
@@ -197,11 +201,24 @@ window.renderWgbsAnalysis = async function ({r,panels,catalog,masks,signal,read,
             finishLoading?.();
         }
     }
-    function jump(loc){location.hash='genome';return draw(loc);}
+    function jump(loc){
+        const fold=genome.closest('details');
+        if(fold) fold.open=true;
+        const live=panels.genome.querySelector('#wg-private-sites form');
+        if(live){
+            const target=live.querySelector('input');
+            target.value=locText(loc);
+            target.setCustomValidity('');
+            state.update({'wg.highlight':null});
+            live.requestSubmit();
+        }
+        location.hash='genome';
+        return draw(loc);
+    }
     // A gene or DMR visit submits both panels. Only the initiating panel owns the anchor.
     form.onsubmit=e=>{e.preventDefault();draw(parseLocus(inp.value),false,e.submitter?'genome':null);};
     renderSaved();
-    const first=tool ? parseLocus(state.init('track',locText(tool.example))) : null;
+    const first=tool ? parseLocus(state.init('track',state.geneInterval ? locText(state.geneInterval) : state.example.locus)) : null;
     state.listen(()=>{if(current) updateLinks(current);});
     const firstDraw=draw(first,true);
     const geneCard=card(panels.genes,'Find a reference gene');

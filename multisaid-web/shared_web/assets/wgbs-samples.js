@@ -8,10 +8,10 @@
     const release = 'strict_release_20261120';
     const api = '/api/inventory/wgbs/';
     const sections = [
-        ['overview', 'Overview'], ['genome', 'Genome Browser'], ['landscape', 'Methylation Landscape'],
-        ['matrix', 'CpG Methylation Matrix'], ['regions', 'Methylation Regions & Annotation'],
-        ['differential', 'Differential Regions'], ['genes', 'Gene-associated Methylation'],
-        ['enrichment', 'Functional Enrichment'], ['saved', 'Saved Regions']
+        ['overview', 'Overview'], ['genes', 'Gene Methylation'], ['genome', 'Genome Browser'],
+        ['differential', 'Differential Regions'], ['enrichment', 'Functional Enrichment'],
+        ['landscape', 'Methylation Landscape'], ['regions', 'Genomic Context'],
+        ['matrix', 'CpG Methylation Matrix'], ['saved', 'Saved Regions']
     ];
     const icons = {
         overview:'specimen-card', genome:'methylation-track', landscape:'accessibility-track',
@@ -21,8 +21,8 @@
     function analysisNavigation(nav, links) {
         links.setAttribute('aria-label','Sample analyses');
         nav.append(link('← Sample Browser',backHref(),'mi-back'),links);
-        for (const [name,items] of [['Data exploration', sections.slice(0,4)],
-                ['Downstream analysis', sections.slice(4,8)], ['Workspace', sections.slice(8)]]) {
+        for (const [name,items] of [['Explore a gene', sections.slice(0,3)],
+                ['Compare groups', sections.slice(3,5)], ['Sample profiles', sections.slice(5,8)], ['Workspace', sections.slice(8)]]) {
             const group=node('div',null,'wg-nav-group'),heading=node('h3',name);
             group.setAttribute('role','group');
             group.setAttribute('aria-label',name);
@@ -102,6 +102,11 @@
         const region = bounds.some(key=>params.has(key))
             ? params.get('chrom')+':'+params.get('start')+'-'+params.get('end') : '';
         const requested = params.get('locus') || region;
+        // A compact keratin locus with coverage in each species. A shared
+        // query, including a separate original-track window, takes precedence.
+        const example = alias === 'mm10'
+            ? {symbol:'Krt14',locus:'chr11:100201161-100209548'}
+            : {symbol:'KRT14',locus:'chr17:41580278-41588896'};
         const windows = {};
         const listeners = new Set();
         let search = location.search;
@@ -129,7 +134,7 @@
             if (match) bounds.forEach((name,i)=>target.set(name,match[i+1]));
         }
         return {
-            params, update,
+            params, update, example,
             init(key, fallback) {
                 windows[key] = params.get('wg.'+key) || requested || fallback;
                 for (const listener of listeners) listener();
@@ -183,13 +188,43 @@
                 description:'Explore methylation, coverage and gene profiles across '+all.length+' WGBS libraries from '+new Set(all.map(r=>r.study)).size+' skin studies.',
                 columns:{sample:'Sample',study:'Study',species:'Species',assembly:'Assembly',tissue:'Tissue',condition:'Condition',bias:'Read-2 QC',mask:'Mask comparison'},
                 facets:{species:'Species',study:'Studies',assembly:'Assemblies',tissue:'Tissues',condition:'Conditions',bias:'Read-2 QC',mask:'Mask results'},
-                secondaryFacets:['assembly'],defaultSort:'sample',unit:'samples',searchText:r=>[r.id,r.study,r.species,r.reference,r.title,r.tissue,r.condition].join(' ')});
+                secondaryFacets:['assembly','bias','mask'],defaultSort:'sample',unit:'samples',searchText:r=>[r.id,r.study,r.species,r.reference,r.title,r.tissue,r.condition].join(' ')});
+            // A gene is sample-specific. Let users choose an explicit library
+            // without silently pooling tissues or translating gene symbols.
+            const entry=node('form',null,'wg-entry');
+            const term=node('input'),library=node('select'),submit=node('button','View methylation');
+            term.required=true;
+            term.placeholder='e.g. KRT14 or SOX9';
+            term.maxLength=100;
+            term.value=url.searchParams.get('gene') || '';
+            library.required=true;
+            library.add(new Option('Choose a sample',''));
+            for (const v of records) library.add(new Option(
+                [v.id,v.species,v.study,v.tissue].filter(Boolean).join(' · '),v.id));
+            const geneLabel=node('label','Gene symbol or Ensembl ID'),sampleLabel=node('label','WGBS sample');
+            geneLabel.append(term);
+            sampleLabel.append(library);
+            entry.append(geneLabel,sampleLabel,submit);
+            entry.onsubmit=e=>{
+                e.preventDefault();
+                if (!term.value.trim()) { term.focus(); return; }
+                const target=new URL(location.href);
+                for (const key of [...target.searchParams.keys()])
+                    if (key.startsWith('wg.') || ['locus','chrom','start','end','depth'].includes(key))
+                        target.searchParams.delete(key);
+                target.searchParams.set('dataset',library.value);
+                target.searchParams.set('gene',term.value.trim());
+                const matching=records.find(v=>v.id===library.value);
+                if (target.searchParams.get('assembly')!==matching.reference) target.searchParams.delete('assembly');
+                target.hash='genes';
+                location.assign(target);
+            };
             const original=node('details',null,'wg-catalog-note');
             original.append(node('summary','QC and corrected counts'),node('p',
                 'The original scientific assessment is HOLD.'+
                 (qc?' '+records.filter(v=>v.bias==='Unresolved R2 M-bias').length+' libraries have a read-2 bias flag in the original archive.':'')+
                 ' Open a library for corrected single-CpG calls, TSS profiles and applicable comparisons. The original QC and mask diagnostics remain available.'));
-            host.querySelector('.table-card__header')?.after(original);
+            host.querySelector('.table-card__header')?.after(entry,original);
             if (location.hash==='#catalog-search') document.querySelector('#inventory-find-dataset')?.click();
         } finally {
             finishLoading?.();
@@ -207,7 +242,11 @@
             const nav=node('aside',null,'mi-index'), links=node('nav');
             analysisNavigation(nav,links);
             const content=node('div',null,'mi-content');
-            window.appendEpigenomicsStudy(content, {study, accession:r.study, sample:r.sample});
+            const start=node('section',null,'wg-start');
+            const studyInfo=node('details',null,'wg-fold');
+            studyInfo.append(node('summary','Study introduction and publication'));
+            window.appendEpigenomicsStudy(studyInfo, {study, accession:r.study, sample:r.sample});
+            content.append(start,studyInfo);
             const qc=node('section',null,'mi-qc'); qc.append(node('h2','Metadata & QC'));
             qc.id='wg-library-qc';
             const entries=Object.entries(m).map(([key,v])=>[key,typeof v==='number' ? v.toLocaleString('en-US',{maximumFractionDigits:3}) : v]);
@@ -217,7 +256,9 @@
                 for (const t of s.characteristics) ul.append(node('li',t));
                 extra.append(node('summary','Submitted sample characteristics'),ul);qc.append(extra);
             }
-            content.append(qc);
+            const quality=node('details',null,'wg-fold');
+            quality.append(node('summary','Sample metadata, QC and review history'),qc);
+            content.append(quality);
             const panels={};
             for (const [key,title] of sections.slice(1)) {
                 const panel=node('section',null,'wg-panel');panel.id=key; panel.append(node('h2',title));content.append(panel);panels[key]=panel;
@@ -236,7 +277,7 @@
             const decisions=node('div');
             decisions.append(node('p','Scientific use decisions are unavailable.'));
             review.append(heading,decisions);
-            hero.querySelector('.mi-hero-facts').after(review);
+            qc.querySelector('h2').after(review);
             host.classList.add('wg-detail');host.replaceChildren(hero,nav,content);
             window.renderWgbsQuality?.(qc,r,decisions);
             document.title=r.sample+' · '+r.study+' | MultiSAID';
@@ -257,11 +298,57 @@
             window.addEventListener('scroll',update,{passive:true,signal});
             window.addEventListener('resize',update,{passive:true,signal});
             highlight();
+            // The comparison supplement arrives independently. Keep its original
+            // nodes and event handlers, including the direct validation anchor.
+            if (r.study==='GSE231658') {
+                const observer=new MutationObserver(()=>{
+                    const validation=panels.differential.querySelector('#wg-validation');
+                    if (!validation) return;
+                    observer.disconnect();
+                    const fold=node('details',null,'wg-fold');
+                    fold.append(node('summary','Validation and sensitivity'));
+                    validation.before(fold);
+                    fold.append(validation);
+                    if (location.hash==='#wg-validation') {
+                        fold.open=true;
+                        validation.scrollIntoView({block:'start'});
+                    }
+                });
+                observer.observe(panels.differential,{childList:true});
+                signal.addEventListener('abort',()=>observer.disconnect(),{once:true});
+            }
             const state=queryState(r,panels.genome);
+            const params=state.params;
+            if (params.has('gene') && !['wg.sites','locus','chrom','start','end'].some(k=>params.has(k))) {
+                const found=await window.WgbsReference.find(r.reference,params.get('gene')).catch(()=>[]);
+                if (found.length===1 && found[0].chrom!=='chrM') {
+                    const g=found[0], lo=Math.max(0,g.start0-2000),hi=g.end0+2000;
+                    const start=g.strand==='-' ? Math.max(lo,hi-200000) : lo;
+                    state.geneInterval={chrom:g.chrom,start,end:Math.min(start+200000,hi)};
+                }
+            }
             await window.renderWgbsAnalysis({r,panels,catalog,masks,signal,read,node,link,status,release,state});
             {
                 try {
-                    const internal = await import('/assets/wgbs-internal.js?v=20261215-paired-cpg');
+                    // Keep the earlier archive available alongside corrected calls.
+                    const earlier = {
+                        genome:['Original 10 kb tracks, bin details and saved intervals','bin'],
+                        genes:['Reference search and original marker panel','reference','promoter'],
+                        landscape:['Original coverage and TSS profiles','profile'],
+                        matrix:['Original marker matrix by library','matrix','columns'],
+                        regions:['Original 10 kb bin counts and chromosome tables'],
+                        differential:['Original differential summaries'],
+                        enrichment:['Original enrichment summaries'],
+                    };
+                    for (const [id,[label,...fields]] of Object.entries(earlier)) {
+                        const panel=panels[id], old=[...panel.children].filter(v=>v.matches('.wg-card,.wg-pair') || id==='landscape' && v.tagName!=='H2');
+                        if (!old.length) continue;
+                        const fold=node('details',null,'wg-fold wg-original');
+                        fold.append(node('summary',label),...old);
+                        fold.open=fields.some(k=>state.params.has('wg.'+k));
+                        panel.append(fold);
+                    }
+                    const internal = await import('/assets/wgbs-internal.js?v=20261216-gene');
                     await internal.mount({r,panels,signal,node,state});
                 } catch (error) {
                     if (!signal.aborted) {
@@ -272,7 +359,15 @@
                     }
                 }
             }
-            const initial=document.getElementById(location.hash.slice(1));
+            const reveal = () => {
+                const target=document.getElementById(location.hash.slice(1));
+                if (!target || !host.contains(target)) return;
+                for (let e=target;e && e!==host;e=e.parentElement)
+                    if (e.tagName==='DETAILS') e.open=true;
+                return target;
+            };
+            window.addEventListener('hashchange', reveal, {signal});
+            const initial=reveal();
             if (initial && host.contains(initial)) initial.scrollIntoView({block:'start'});
             highlight();
         } finally {

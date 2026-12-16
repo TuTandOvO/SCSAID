@@ -174,23 +174,22 @@ export async function mount({ r, panels, signal, node, state }) {
   function card(key, title, id) {
     const box = node('article', null, 'wg-card');
     box.id = 'wg-private-' + id;
-    box.append(node('h3', title), note(r.sample + ' · ' + assembly + ' · Corrected counts · 2 Dec 2026'));
-    const overview = document.querySelector('.wg-detail .study-supplement') || document.querySelector('.wg-detail .mi-study');
-    if (overview) {
-      let links = overview.querySelector('.wg-quick-links');
-      if (!links) {
-        const summary = node('p', 'Corrected calls at ≥5× depth · ' + fmt(data.sample.new_ge5)
-          + ' CpGs · ' + fmt(data.sample.new_weighted_pct) + '% weighted methylation. The original QC results below use the earlier counting and masking rules.', 'wg-inline-info');
-        links = node('div', null, 'wg-quick-links');
-        overview.append(summary, links);
+    box.append(node('h3', title));
+    const overview = document.querySelector('.wg-start');
+    if (overview && !overview.childElementCount) {
+      const links=node('div',null,'wg-quick-links');
+      const summary = node('p',fmt(data.sample.new_ge5)+' CpGs at ≥5× depth · '+
+        fmt(data.sample.new_weighted_pct)+'% weighted methylation · Corrected counts');
+      for (const [anchor,label] of [['genes','Find a gene'],['genome','Inspect CpGs'],
+          ...(data.comparisons.length ? [['differential','Compare groups']] : []),['landscape','View TSS profiles']]) {
+        const a=node('a',label);
+        a.href='#'+anchor;
+        links.append(a);
       }
-      const label = {sites:'Single CpGs', tss:'TSS profiles', genes:'Gene regions',
-        diff:'Differential methylation', terms:'GO and KEGG', distribution:'Distribution and PCA', context:'Genomic context', matrix:'CpG matrix'}[id];
-      if (label && (data.comparisons.length || !['diff','terms'].includes(id))) {
-        const shortcut = node('a',label);
-        shortcut.href = '#' + box.id;
-        links.append(shortcut);
-      }
+      overview.append(summary,links);
+      const provenance=disclosure('Counting method and limitations',
+        note('These sample profiles use corrected, strand-collapsed CpG calls. The original tracks and QC reports use different counting and read-end masking rules. Review sample QC before comparing libraries. A change in methylation alone does not establish a change in expression.'));
+      overview.append(provenance);
     }
     panels[key].querySelector('h2').after(box);
     return box;
@@ -319,11 +318,20 @@ export async function mount({ r, panels, signal, node, state }) {
       state.save('sites', p.locus, changes, section);
       return;
     }
-    if (p.view === 'genes') changes.gene = p.q;
+    if (p.view === 'genes') {
+      changes.gene = p.q;
+      // A profile search does not replace an independently selected browser interval.
+      if (!query.has('locus') && !query.has('wg.sites')) changes['wg.sites']=initialLocus;
+    }
     else for (const [k,v] of Object.entries(p)) {
       if (k !== 'view') changes['wg.' + p.view + '.' + k] = v;
     }
     state.update(changes, section);
+  }
+  function disclosure(title, ...children) {
+    const fold = node('details', null, 'wg-fold');
+    fold.append(node('summary',title), ...children);
+    return fold;
   }
   function paged(box, name, params, render) {
     const out = node('div');
@@ -404,15 +412,17 @@ export async function mount({ r, panels, signal, node, state }) {
             return;
           }
         }
-        const v = await load({ ...p, offset }, request.signal);
-        if (token !== revision || signal.aborted) return;
+        const applied = p.view === 'diff' && p.q ? {...p, q:await annotationQuery(p.q)} : p;
+        request.signal.throwIfAborted();
+        const v = await load({ ...applied, offset }, request.signal);
+        if (token !== revision || signal.aborted || request.signal.aborted) return;
         if (offset && !v.rows?.length) return show(0, linked);
         if (!initial) record(p, offset, linked || location.hash !== entryHash ? null : box.id);
         out.replaceChildren();
         if (v.credit) out.append(sourceNote(v));
         if (v.group) {
-          let g = v.group;
-          out.append(
+          const g = v.group;
+          out.append(disclosure('Background, multiple testing and sensitivity',
             note(
               'Background ' +
                 fmt(g.background) +
@@ -427,10 +437,14 @@ export async function mount({ r, panels, signal, node, state }) {
                 '. Across this collection in the selected panel, ' + fmt(g.q_resource_hits) +
                 ' pass BH and ' + fmt(g.q_stress_resource_hits) + ' pass stress BH for this selection.',
             ),
-          );
+          ));
         }
         if (!v.rows?.length) {
           out.append(note(messages[v.state] || 'No rows on this page.'));
+          if (p.view==='sites' && v.state==='no_covered_sites')
+            out.append(...render([], () => {}, p, v, request.signal));
+          if (v.state==='no_significant_terms' && p.view==='terms' && p.cutoff!=='all')
+            out.append(button('Show all tested terms', () => { cutoff.value='all'; showTerms(); }));
           if (v.group?.status==='no_linked_genes') out.append(note('No candidate overlaps the selected gene regions.'));
           if (v.group?.status==='no_mapped_genes') out.append(note('No linked gene maps to this collection.'));
           return;
@@ -454,7 +468,7 @@ export async function mount({ r, panels, signal, node, state }) {
             ),
           ),
         );
-        if (v.total > v.rows.length) completeExport(bar,p,v,offset);
+        if (v.total > v.rows.length) completeExport(bar,applied,v,offset);
         let details = node('details');
         details.append(node('summary', 'Inspect all fields for this row'));
         const detail = node('div');
@@ -473,7 +487,13 @@ export async function mount({ r, panels, signal, node, state }) {
           details.open = open;
         };
         inspect(v.rows[0], false);
-        out.append(bar, ...render(v.rows, inspect, p), details);
+        const results=render(v.rows, inspect, p, v, request.signal);
+        if (p.view==='sites' || p.view==='genes') {
+          const lead=results.shift();
+          const tablePanel=disclosure(p.view==='sites' ? 'Single CpG table and downloads' : 'Matching genes and downloads',bar,...results);
+          tablePanel.open=!!offset || (p.view==='genes' && p.q && !lead.matches('.wg-gene-strip'));
+          out.append(lead,tablePanel,details);
+        } else out.append(bar,...results,details);
       } catch (e) {
         if (token === revision && !signal.aborted) out.replaceChildren(note(e.message));
       } finally {
@@ -492,7 +512,7 @@ export async function mount({ r, panels, signal, node, state }) {
     };
     for (let e of form.querySelectorAll('select')) e.addEventListener('change', () => loadPage());
   }
-    // This release holds summaries only. Counts for individual sites always
+  // This release holds summaries only. Counts for individual sites always
   // come from the same read-only CpG service used by the genome browser.
   const cohortURL = '/data/assay-supplement/20261215-v1/wgbs.json';
   const supporting = fetch(cohortURL, { signal }).then(response => {
@@ -507,14 +527,35 @@ export async function mount({ r, panels, signal, node, state }) {
   }).catch(() => null);
   function contextView(lib) {
     const box = card('regions', 'CpG islands and gene annotations', 'context');
-    box.append(note('Each partition covers all reference CpGs at ≥5×. A CpG appears once in each partition. β is weighted by depth.'),
+    const groups=node('div',null,'wg-context-chart');
+    for (const [kind,title,order] of [
+      ['gene','Gene features',['promoter','exon','intron','intergenic']],
+      ['island','Distance from a CpG island',['island','shore','shelf','open_sea']],
+    ]) {
+      const group=node('div');
+      group.append(node('h4',title));
+      for (const key of order) {
+        const x=lib.context.find(z=>z.partition===kind && z.category.replace(' ','_')===key);
+        if (!x) continue;
+        const entry=node('div'), bar=node('meter');
+        bar.max=1;
+        bar.hidden=!(+x.n5>0 && Number.isFinite(+x.beta) && x.beta!==null && x.beta!=='');
+        if (!bar.hidden) bar.value=+x.beta;
+        bar.setAttribute('aria-label',key.replace('_',' ')+' methylation');
+        entry.append(node('span',key.replace('_',' ')),bar,node('span',bar.hidden?'—':(100*x.beta).toFixed(1)+'%'));
+        group.append(entry);
+      }
+      if (group.childElementCount>1) groups.append(group);
+    }
+    box.append(note('Depth-weighted methylation at ≥5×. Each CpG contributes once to each grouping.'),groups,
+      disclosure('Assignment rules and read counts',
       note('Shore · 0–2 kb from an island. Shelf · 2–4 kb. Open sea · beyond 4 kb. Gene assignment takes the first applicable category, starting with promoters, then exons, introns and intergenic sequence.'),
       table('Corrected methylation by genomic context', [
         ['Partition', x => x.partition === 'island' ? 'CpG island' : 'Gene'],
         ['Annotation', x => x.category.replace('_', ' ')],
         ['CpGs', x => fmt(x.n5)], ['Methylated', x => fmt(x.m)],
         ['Unmethylated', x => fmt(x.u)], ['Weighted β', x => heat(x.beta)],
-      ],lib.context), button('Export annotation TSV', () => save('genomic-context', lib.context)));
+      ],lib.context)), button('Export annotation TSV', () => save('genomic-context', lib.context)));
   }
   function distributionView(lib) {
     const panel = card('landscape','Genome-wide methylation and coverage','distribution');
@@ -554,7 +595,7 @@ export async function mount({ r, panels, signal, node, state }) {
         ['Weighted β at ≥5×',x => heat(+x.ge5 ? +x.m5/(+x.m5 + +x.u5) : null)],
       ],lib.chromosomes),button('Export chromosome TSV', () => save('chromosomes',lib.chromosomes)));
     panel.append(note(fmt(data.sample.new_ge5)+' CpGs at ≥5× · '+fmt(data.sample.new_weighted_pct)+'% depth-weighted methylation. The histogram counts each CpG once. β bins include the lower boundary. The final bin includes 1.'),
-      hist,detail,button('Export distribution TSV', () => save('beta-bins',bins)),methods,chr);
+      hist,detail,button('Export distribution TSV', () => save('beta-bins',bins)),disclosure('Conversion controls',methods),chr);
     return panel;
   }
   function cohortView(panel, cohort, d, matrix) {
@@ -632,6 +673,7 @@ export async function mount({ r, panels, signal, node, state }) {
         ...ids.map(id => [id, x => +x.n_shared>=10 ? heat(x[id]) : 'Low support']),
       ],d.markers),button('Export marker regions TSV',() => save('human-markers',d.markers.map(x => ({...x,eligible:+x.n_shared>=10})))),regionTable);
   }
+  let openMatrix;
   function matrixView(d, cohort) {
     const box = card('matrix','Matched CpGs · current library and optional comparator','matrix');
     const options = [['','Current library only']];
@@ -747,6 +789,13 @@ export async function mount({ r, panels, signal, node, state }) {
       status.replaceChildren(note('Matrix canceled.'));
     };
     form.oninput=()=>{ cancel(); status.replaceChildren(note('Build the matrix to apply these settings.')); };
+    openMatrix=(range,level)=>{
+      address.value=range;
+      threshold.value=level;
+      form.dispatchEvent(new Event('input'));
+      form.requestSubmit();
+      box.scrollIntoView({block:'start'});
+    };
     if (prior && other.value!==prior) status.replaceChildren(note('The linked comparator does not belong to this cohort. Select an available library to rebuild the matrix.'));
     else if (query.has('wg.pair.locus')) build(true);
     return box;
@@ -766,11 +815,16 @@ export async function mount({ r, panels, signal, node, state }) {
     else panel.append(note('Only one skin library is available in this study. Between-library PCA and correlation require other samples.'));
   }
   const coordinates = (x) => x.chrom + ':' + x.start0 + '-' + x.end0;
-  const site = card('genome', 'Single CpG query · corrected counts', 'sites');
+  const site = card('genome', 'Gene annotations, CpG methylation and read depth', 'sites');
   const legacy = document.querySelector('#genome input[name=interval]');
-  const defaultLocus = assembly === 'mm10' ? 'chr1:3000000-3005000' : 'chr1:10000-15000';
-  const locus = input(state.init('sites', defaultLocus)),
-    depth = input(query.get('depth') || '1');
+  const hasInterval=['locus','wg.sites','chrom','start','end'].some(k=>query.has(k));
+  const initialName=query.get('gene') || (hasInterval ? '' : state.example.symbol);
+  let defaultLocus=state.example.locus;
+  if (state.geneInterval) {
+    const {chrom,start,end}=state.geneInterval;
+    defaultLocus=chrom+':'+start+'-'+Math.min(end,data.sizes[chrom]);
+  }
+  const locus = input(state.init('sites', defaultLocus)), depth = input(query.get('depth') || '5');
   locus.required = true;
   depth.required = true;
   depth.type = 'number';
@@ -778,28 +832,19 @@ export async function mount({ r, panels, signal, node, state }) {
   depth.max = 100000;
   const siteForm = node('form', null, 'wg-controls');
   siteForm.append(field('Interval · 0-based, end exclusive', locus), field('Minimum depth', depth));
-  site.append(
-    note(
-      'Strand-collapsed reference C anchors · primary chromosomes · up to 200 kb per query. β = methylated / total. Read-end masking follows the archived tissue-specific QC rules.',
-    ),
-    note(
-      fmt(data.sample.new_ge5) +
-        ' sites at ≥5× · weighted methylation ' +
-        fmt(data.sample.new_weighted_pct) +
-        '%.',
-    ),
-    siteForm,
-  );
-  if (legacy)
-    siteForm.append(
-      button('Use current genome interval', () => {
-        locus.value = legacy.value;
-        locus.setCustomValidity('');
-        siteForm.requestSubmit();
-      }),
-    );
+  const archiveNotes=[
+    note('Primary chromosomes only, up to 200 kb per query. Corrected counts use tissue-specific read-end masking. Original bins use separate counting rules.'),
+    note('Library '+r.sample+' · '+assembly+' · Corrected archive, 2 Dec 2026.')];
+  if (!hasInterval && initialName && initialName!==state.example.symbol && !state.geneInterval)
+    site.append(note('No unique reference locus was found for this query. Showing the '+state.example.symbol+' example. Select a gene above to inspect its region.'));
+  site.append(siteForm);
+  if (legacy) archiveNotes.push(button('Use original track interval', () => {
+    locus.value = legacy.value;
+    locus.setCustomValidity('');
+    siteForm.requestSubmit();
+  }));
   const trackTools = row();
-  const initialLocus = locus.value;
+  const initialLocus = locus.value, initialDepth=depth.value;
   let detachLink;
   function move(shift, factor) {
     const match = /^([\w.-]+):(\d+)-(\d+)$/.exec(locus.value.trim().replaceAll(',', ''));
@@ -817,7 +862,7 @@ export async function mount({ r, panels, signal, node, state }) {
   locus.oninput = () => locus.setCustomValidity('');
   trackTools.append(button('Pan left ½', () => move(-0.5,1)), button('Pan right ½', () => move(0.5,1)),
     button('Zoom in 2×', () => move(0,0.5)), button('Zoom out 2×', () => move(0,2)),
-    button('Reset CpG view', () => { locus.setCustomValidity(''); locus.value = initialLocus; depth.value = '1'; siteForm.requestSubmit(); }));
+    button('Reset CpG view', () => { locus.setCustomValidity(''); locus.value = initialLocus; depth.value = initialDepth; siteForm.requestSubmit(); }));
   const entry = node('a', 'Find a gene or promoter');
   entry.href = '#wg-private-genes';
   trackTools.append(entry);
@@ -826,53 +871,15 @@ export async function mount({ r, panels, signal, node, state }) {
     site,
     'sites',
     () => ({ view: 'sites', locus: locus.value.trim().replaceAll(',', ''), depth: depth.value }),
-    (rows, inspect, p) => {
-      const [a,b] = p.locus.split(':')[1].split('-').map(Number);
-      const settings=layers(), holder=node('div',null,'wg-site-chart');
-      const s = svg('svg',{viewBox:'0 0 900 275',class:'wg-chart',role:'group','aria-label':'Single CpG β and depth on this page'});
-      const maxDepth = Math.max(...rows.map(x => +x.depth),1);
-      const xCoord = pos => 76 + 766 * (pos - a) / (b - a);
-      const tracks = [['CpG β',1,122,92,'#247b75'],['Depth ×',maxDepth,226,70,'#427ca4']];
-      for (const [label,limit,y,height] of tracks) {
-        s.append(svg('text',{x:10,y:y-height-9},label));
-        for (const k of [0,0.5,1]) {
-          const yy = y-height*k;
-          s.append(svg('line',{x1:76,x2:842,y1:yy,y2:yy,stroke:'#dce6ed'}),
-            svg('text',{x:65,y:yy+4,'text-anchor':'end'},fmt(limit*k)));
-        }
-      }
-      for (let i=0;i<=4;i++) {
-        const pos = Math.round(a+(b-a)*i/4);
-        s.append(svg('text',{x:xCoord(pos),y:251,'text-anchor':'middle'},fmt(pos)));
-      }
-      const out = node('div',null,'wg-inline-info');
-      out.setAttribute('role','status');
-      const marker = svg('line',{y1:20,y2:228,stroke:'#94714a','stroke-dasharray':'3 3','pointer-events':'none'});
-      s.append(marker);
-      function describe(x) {
-        return x.chrom + ':' + x.start0 + ' · β ' + fmt(x.beta) + ' · depth ' + fmt(x.depth) + '× · ' +
-          fmt(x.m) + ' methylated · ' + fmt(x.u) + ' unmethylated';
-      }
-      function focus(x,open) {
-        marker.setAttribute('x1',xCoord(x.start0)); marker.setAttribute('x2',xCoord(x.start0));
-        out.textContent=describe(x);
-        if (open) inspect(x);
-      }
-      for (const x of rows) {
-        const px=xCoord(x.start0), h=70*x.depth/maxDepth;
-        const point=svg('g',{});
-        point.append(svg('title',{},describe(x)),
-          svg('rect',{x:px-1.3,y:226-h,width:2.6,height:h,fill:'#427ca4',class:'wg-depth'}),
-          svg('circle',{cx:px,cy:122-92*x.beta,r:3.2,fill:'#247b75',class:'wg-beta'}));
-        point.onpointerenter=point.onfocus=()=>focus(x,false);
-        activate(point,describe(x),()=>focus(x,true));
-        s.append(point);
-      }
-      for (const [label,cls,color] of [['CpG methylation (β)','wg-beta','#247b75'],['Read depth','wg-depth','#427ca4']]) {
-        toggle(settings,label,color,checked=>{
-          for(const mark of s.querySelectorAll('.'+cls)) mark.setAttribute('visibility',checked?'visible':'hidden');
-        });
-      }
+    (rows, inspect, p, v, pageSignal) => {
+      const track = window.WgbsLocus.render({
+        assembly, locus:p.locus, depth:+p.depth, rows, total:v.total, limit:v.limit, offset:v.offset,
+        inspect, signal:pageSignal, onRegion:visit, gene:query.get('gene') || initialName,
+        highlight:markedRegion(p.locus),
+        onGene:g => openGene(g.id),
+        fullRows:onProgress => collectWgbsRows(p, v, v.offset, data.scope, load, pageSignal, onProgress),
+      });
+      const {focus} = track;
       const link=node('a','Link to this CpG interval');
       detachLink?.();
       detachLink = state.listen(() => {
@@ -880,12 +887,23 @@ export async function mount({ r, panels, signal, node, state }) {
         target.searchParams.set('depth',p.depth);
         link.href=target.href;
       });
-      settings.append(link);
-      holder.append(s);
-      focus(rows[0],false);
+      const definitions=track.element.querySelector('details');
+      if (definitions) definitions.append(...archiveNotes);
+      track.controls.append(link);
+      const bookmark=button('Save region',()=>{
+        bookmark.textContent=state.bookmark(p.locus)?'Region saved':'Unable to save';
+      });
+      track.controls.append(bookmark);
+      const [lo,hi]=p.locus.split(':')[1].split('-').map(Number);
+      if (hi-lo<=10000) {
+        const compare=button('CpG matrix',()=>openMatrix(p.locus,p.depth));
+        supporting.then(d=>{ if (d && openMatrix && !pageSignal.aborted) track.controls.append(compare); });
+      }
+      if (data.comparisons.length)
+        track.controls.append(button('DMRs in this interval',()=>openDifferential('',p.locus)));
+      if (!rows.length) return [track.element];
       return [
-        settings, note(p.locus+' · Only sites on this page are plotted. Select a point or a depth bar to inspect its counts.'),
-        holder, out,
+        track.element,
         table(
           'Single CpG sites',
           [
@@ -901,19 +919,33 @@ export async function mount({ r, panels, signal, node, state }) {
     },
   );
   submit(siteForm, 'Query CpGs', showSites);
+
+
+  function markedRegion(current) {
+    const value=query.get('wg.highlight');
+    if (!value) return;
+    const [chrom,a,b,label] = value.split('|');
+    if (!(Object.hasOwn(data.sizes,chrom) && /^\d+$/.test(a) && /^\d+$/.test(b)
+        && +a<+b && +b<=data.sizes[chrom] && current.startsWith(chrom+':'))) return;
+    return {chrom,start0:+a,end0:+b,label:label?.slice(0,60) || 'Selected region'};
+  }
   function visit(x) {
-    let b = Math.min(Number(x.end0), Number(x.start0) + 200000);
+    const start=Number(x.start0), end=Number(x.end0);
+    const lo=x.strand==='-' ? Math.max(start,end-200000) : start;
+    if (!Number.isInteger(lo) || !Number.isInteger(end) || lo<0 || end<=lo || end>data.sizes[x.chrom]) return;
     locus.setCustomValidity('');
-    locus.value = x.chrom + ':' + x.start0 + '-' + b;
+    locus.value = x.chrom + ':' + lo + '-' + Math.min(end,lo+200000);
+    if (x.depth) depth.value=String(x.depth);
+    const mark=x.label ? [x.chrom,start,end,x.label].join('|') : null;
+    state.update({'wg.highlight':mark},'wg-private-sites');
     if (legacy) {
       legacy.value = locus.value;
       legacy.form.requestSubmit();
     }
-    location.hash = 'wg-private-sites';
-    siteForm.requestSubmit();
-    site.scrollIntoView({ block: 'center' });
+    showSites(0,true);
+    site.scrollIntoView({block:'start'});
   }
-  const tss = card('landscape', 'Transcription start sites · all annotated genes', 'tss');
+  const tss = card('landscape', 'Methylation around transcription start sites', 'tss');
   const sets = [
     ['all_5', 'All genes · ≥5×'],
     ['coding_5', 'Coding · ≥5×'],
@@ -964,73 +996,139 @@ export async function mount({ r, panels, signal, node, state }) {
     matrix.push({ title, rows });
   }
   tss.append(
-    note(
-      'Coverage-weighted β by strand-oriented 100 bp bin. Hover for the archived contributing count. Darker cells indicate higher methylation. Missing bins show a dash.',
-    ),
+    note('All genes are aligned in transcriptional order. Each point shows read-weighted methylation in a 100 bp bin. Hover for the contributing count.'),
     legend,
     curves,
-    table(
+    disclosure('TSS heatmap and bin values', table(
       'TSS heatmap',
       [
         ['Gene set', (x) => x.title],
         ...matrix[0].rows.map((z, i) => [z.offset + ' bp', (x) => heat(x.rows[i].beta)]),
       ],
       matrix,
-    ),
+    )),
     button('Export TSS TSV', () => save('tss', data.tss)),
   );
-  const gene = card('genes', 'Promoter and gene-body methylation · archived genes', 'genes'),
-    geneForm = node('form', null, 'wg-controls'),
-    symbol = input(query.get('gene') || '');
+  const gene = card('genes', 'Methylation by gene region', 'genes');
+  const geneForm = node('form', null, 'wg-controls wg-gene-query');
+  const symbol = input(initialName, 'Gene symbol or Ensembl ID');
+  symbol.maxLength=100;
   geneForm.append(field('Gene symbol or Ensembl prefix', symbol));
-  const profile=node('div',null,'wg-gene-strip');
-  function describeGene(x) {
-    profile.replaceChildren(node('h4',(x.symbol || x.gene_id)+' · '+x.chrom+' · '+x.strand+' strand'));
-    const segments=node('div',null,'wg-segments');
-    for (const [key,name] of [['promoter','Promoter'],['body','Gene body'],['downstream','Downstream']]) {
-      const start=x[key+'_start0'], end=x[key+'_end0'];
-      const segment=button(name,()=>visit({chrom:x.chrom,start0:start,end0:end}));
-      segment.disabled=!/^\d+$/.test(start)||!/^\d+$/.test(end)||Number(end)<=Number(start);
-      segment.append(node('small',segment.disabled?'No genomic interval':x.chrom+':'+start+'–'+end),
-        heat(x[key+'_beta']), node('small',fmt(x[key+'_n5'])+' CpGs at ≥5×'));
-      segments.append(segment);
-    }
-    profile.append(segments);
+  const examples=row();
+  examples.classList.add('wg-examples');
+  examples.append(node('span','Skin genes'));
+  for (const name of assembly==='hg38' ? ['KRT14','KRT5','COL1A1','EGFR'] : ['Krt14','Krt5','Col1a1','Egfr'])
+    examples.append(button(name,()=>openGene(name)));
+  gene.append(geneForm,examples);
+  function openGene(name) {
+    symbol.value=name;
+    state.update({},'wg-private-genes');
+    showGenes(0,true);
+    gene.scrollIntoView({block:'start'});
   }
-  gene.append(note('β uses sites at ≥5×. Select a gene to compare its three archived regions. Select a region to view its individual CpGs. Intervals longer than 200 kb open at the lower genomic coordinate.'), geneForm);
+  // Reference starts are inclusive, ends exclusive. A minus-strand gene
+  // starts transcription at body_end0 - 1, so the upstream window is on the right.
+  function describeGene(x,pageSignal) {
+    const profile=node('div',null,'wg-gene-strip');
+    const name=x.symbol||x.gene_id, reverse=x.strand==='-';
+    const left=+x.body_start0, right=+x.body_end0, chrom=x.chrom;
+    const from=Math.max(left-2000,0), to=Math.min(right+2000,data.sizes[chrom]);
+    const title=node('div',null,'wg-gene-title');
+    title.append(node('h4',name),node('span',x.gene_id+' · '+chrom+' · '+(reverse?'← minus strand':'→ plus strand')+' · '+r.reference));
+    const controls=row(), segments=node('div',null,'wg-segments');
+    const span=to-from;
+    const go=button(span>200000?'View TSS window':'View gene in Genome Browser',
+      ()=>visit({chrom,start0:from,end0:to,strand:x.strand,depth:5}));
+    controls.append(go);
+    if (data.comparisons.length) controls.append(button('Find linked DMRs',()=>openDifferential(x.gene_id)));
+    const values=[];
+    const download=button('Export profile TSV',()=>save('gene-profile',values));
+    download.disabled=true;
+    controls.append(download);
+    profile.append(title, note('Read-weighted methylation at ≥5× depth. Select a region to inspect individual CpGs. The promoter overlaps upstream and gene body intervals.'),segments,controls);
+    if (span>200000) profile.append(note('The browser opens the first 200 kb in transcriptional order. The gene body summary includes the entire gene.'));
+    const definitions=disclosure('Region definitions and interpretation',
+      note('The promoter spans −2,000 to +500 bp relative to the transcription start site, including both endpoints. Upstream and downstream extend up to 2 kb outside the annotated gene, in transcriptional order. The promoter overlaps the upstream interval and part of the gene body. These values are not independent.'),
+      note('β = methylated reads / total reads at qualifying CpGs. Promoter, body and downstream use archived summaries. Upstream uses the same corrected CpG calls across all result pages. A dash indicates missing coverage. Methylation alone does not establish a change in gene expression.'));
+    profile.append(definitions);
+    for (const [key,label] of [['upstream','Upstream'],['promoter','Promoter'],['body','Gene body'],['downstream','Downstream']]) {
+      const up=key==='upstream';
+      const start0=up ? (reverse?right:from) : +x[key+'_start0'];
+      const end0=up ? (reverse?to:left) : +x[key+'_end0'];
+      const range={chrom,start0,end0};
+      const target=button(label,()=>visit({...range,strand:x.strand,label:name+' · '+label,depth:5}));
+      target.dataset.region=key;
+      target.disabled=!Number.isSafeInteger(start0)||!Number.isSafeInteger(end0)||start0<0||end0<=start0||end0>data.sizes[chrom];
+      const pct=node('strong','…'), count=node('small','Reading CpGs…'), bar=node('meter');
+      bar.max=1;
+      bar.hidden=true;
+      bar.setAttribute('aria-label',label+' methylation');
+      target.append(pct,bar,count);
+      segments.append(target);
+      const result={gene_id:x.gene_id,symbol:name,strand:x.strand,region:key,...range,minimum_depth:5};
+      values.push(result);
+      const fill=(n,m,u,beta)=>{
+        const covered=n>0 && Number.isFinite(beta) && beta>=0 && beta<=1 && m+u>0;
+        pct.textContent=covered ? (100*beta).toLocaleString('en-US',{maximumSignificantDigits:3})+'%' : '—';
+        count.textContent=covered ? fmt(n)+' CpGs' : (n===0?'No CpGs at ≥5×':'Unavailable');
+        if (covered) {
+          bar.hidden=false;
+          bar.value=beta;
+          target.title='β '+fmt(beta)+' · '+fmt(m)+' of '+fmt(m+u)+' reads methylated';
+        }
+        Object.assign(result,{n5:n,m:covered?m:'NA',u:covered?u:'NA',beta:covered?beta:'NA'});
+      };
+      if (target.disabled) {
+        pct.textContent='—';
+        count.textContent='No genomic interval';
+        Object.assign(result,{n5:'NA',m:'NA',u:'NA',beta:'NA'});
+        if (up) download.disabled=false;
+      } else if (!up) {
+        const beta=x[key+'_beta'];
+        fill(+x[key+'_n5'],+x[key+'_m'],+x[key+'_u'],beta==null||beta==='' ? NaN : +beta);
+      } else {
+        readCpGColumn({view:'sites',sample:r.sample,assembly,locus:coordinates(range),depth:5},data.scope,load,pageSignal)
+          .then(calls=>{
+            if (pageSignal.aborted) return;
+            let m=0,u=0;
+            for (const call of calls.values()) {m+=call.m;u+=call.u;}
+            fill(calls.size,m,u,m/(m+u));
+            download.disabled=false;
+          }).catch(()=>{
+            if (pageSignal.aborted) return;
+            pct.textContent='—';
+            count.textContent='Query failed';
+            controls.append(button('Retry profile',()=>openGene(x.gene_id)));
+          });
+      }
+    }
+    return profile;
+  }
   const showGenes = paged(
-    gene,
-    'genes',
-    () => ({ view: 'genes', q: symbol.value.trim() }),
-    (rows, inspect) => {
-      describeGene(rows[0]);
-      return [profile, table(
-        'Archived genes',
-        [
-          ['Gene', (x) => button(x.symbol || x.gene_id, () => { describeGene(x); inspect(x); })],
-          ['Ensembl', (x) => x.gene_id],
-          ['Strand', (x) => x.strand],
-          [
-            'Promoter',
-            (x) =>
-              button(x.chrom + ':' + x.promoter_start0 + '-' + x.promoter_end0, () =>
-                visit({ chrom: x.chrom, start0: x.promoter_start0, end0: x.promoter_end0 }),
-              ),
-          ],
-          ['Promoter β', (x) => heat(x.promoter_beta)],
-          ['Body β', (x) => heat(x.body_beta)],
-          ['Downstream β', (x) => heat(x.downstream_beta)],
-        ],
-        rows,
-      ),
-      ];
+    gene,'genes',
+    () => ({view:'genes',q:symbol.value.trim().replace(/^(ENS(?:MUS)?G\d+)\.\d+$/i,'$1')}),
+    (rows, inspect, p, v, pageSignal) => {
+      const term=p.q.toUpperCase();
+      const exact=rows.filter(x=>[x.symbol,x.gene_id].some(value=>value?.toUpperCase()===term));
+      const selected=exact.length===1 && !v.offset && (rows.length===v.total || exact[0].gene_id===term);
+      const lead=selected ? describeGene(exact[0],pageSignal)
+        : note(exact.length>1 ? 'Several genes share this symbol. Choose a gene by Ensembl ID below.'
+          : p.q ? 'Choose a matching gene below to view its methylation profile.' : 'Enter a gene above or select one on the annotation track.');
+      if (selected) inspect(exact[0],false);
+      return [lead,table('Archived genes',[
+        ['Gene', x=>button(x.symbol||x.gene_id,()=>openGene(x.gene_id))],
+        ['Ensembl', x=>x.gene_id],['Strand', x=>x.strand],
+        ['Promoter',x=>button('Inspect on '+x.chrom,()=>visit({chrom:x.chrom,start0:x.promoter_start0,end0:x.promoter_end0,depth:5,label:(x.symbol||x.gene_id)+' promoter'}))],
+        ['Promoter β', x=>heat(x.promoter_beta)],['Body β', x=>heat(x.body_beta)],
+        ['Downstream β', x=>heat(x.downstream_beta)],
+      ],rows)];
     },
   );
   submit(geneForm, 'Find genes', showGenes);
   const extra = appendProfiles().catch(() => {
     if (!signal.aborted) panels.landscape.append(note('Some cohort summaries are unavailable.'));
   });
-  const diff = card('differential', 'Differential methylation · archived comparisons', 'diff'),
+  const diff = card('differential', 'Differential methylation by comparison', 'diff'),
     terms = card('enrichment', 'GO Biological Process and KEGG', 'terms');
   if (!data.comparisons.length) {
     for (let box of [diff, terms])
@@ -1066,13 +1164,15 @@ export async function mount({ r, panels, signal, node, state }) {
     return n[k]+' male mice · '+role+(k==='dorsal_Dox_Old'
       ? ' Read-end bias and processing differences limit treatment interpretation.' : '');
   }
-  const contrasts = [...new Set(data.comparisons.map((x) => x.contrast))].map((k) => [
-    k,
-    k
-      .split('_')
-      .join(' · ')
-      .replace(/ · ([^·]+)$/, ' minus $1'),
-  ]);
+  const groupLabels = {
+    dorsal_Dox_Old: ['Old + OSKM', 'Old'],
+    dorsal_Old_Young: ['Old', 'Young'],
+    tail_Old_Young: ['Old', 'Young'],
+  };
+  function contrastLabel(k) {
+    return (k.startsWith('dorsal_') ? 'Dorsal' : 'Tail') + ' · ' + groupLabels[k].join(' vs ');
+  }
+  const contrasts = [...new Set(data.comparisons.map(x => x.contrast))].map(k => [k, contrastLabel(k)]);
   const scales = Object.entries(labels);
   const preferred = contrasts.find(([k]) => participates(k))?.[0];
   const contrast = select(contrasts, preferred),
@@ -1088,7 +1188,7 @@ export async function mount({ r, panels, signal, node, state }) {
       ['hypo', 'Lower'],
     ]);
   const region = input('', 'chr1:3000000-3100000'),
-    geneFilter = input('', 'Nearest symbol or linked ID');
+    geneFilter = input('', 'Symbol or Ensembl ID');
   restore({
     'wg.diff.contrast': contrast, 'wg.diff.feature': feature, 'wg.diff.subset': subset,
     'wg.diff.direction': direction, 'wg.diff.locus': region, 'wg.diff.q': geneFilter,
@@ -1100,17 +1200,22 @@ export async function mount({ r, panels, signal, node, state }) {
     field('Feature', feature),
     field('Archive subset', subset),
     field('Direction', direction),
-    field('Interval', region),
     field('Gene annotation', geneFilter),
+    field('Interval', region),
   );
-  diff.append(
-    note(
-      'Exploratory GSE231658 results for this tissue. Mice are independent units. Δβ is first group minus reference. The two dorsal contrasts share older controls. An association does not establish causality.',
-    ),
+  const coverage = node('details'), totals = node('div', null, 'wg-call-counts');
+  const clearRegion = button('Clear gene & interval', () => {
+    geneFilter.value = region.value = '';
+    showDiff();
+  });
+  coverage.append(
+    node('summary', 'Methods and coverage across comparisons'),
+    note('Exploratory GSE231658 results. Mice are independent units. The dorsal contrasts share older controls. Associations do not establish causality. Coordinates start at zero and exclude the end.'),
+    summary,
     table(
       'Comparison coverage',
       [
-        ['Comparison', (x) => x.contrast],
+        ['Comparison', x => contrastLabel(x.contrast)],
         ['This mouse', x => participates(x.contrast)?'Included':'Outside group'],
         ['Feature', (x) => labels[x.feature]],
         ['Tested', (x) => fmt(x.tested)],
@@ -1119,10 +1224,8 @@ export async function mount({ r, panels, signal, node, state }) {
       ],
       data.comparisons,
     ),
-    dForm,
-    participation,
-    summary,
   );
+  diff.append(dForm, participation, totals, coverage);
   const rules = {
     dmr: 'Each mouse contributes once. The primary limma model uses transformed counts at common autosomal CpGs with 5–100× depth. Calls require genome-wide BH ≤ 0.05 and |Δβ| ≥ 0.10. Strict calls also pass the alternate β model, retain direction on leave-one-out and avoid blacklisted regions. All archived calls are searchable. Non-calls have counts only.',
     region:
@@ -1142,6 +1245,18 @@ export async function mount({ r, panels, signal, node, state }) {
       summary.textContent =
         rules[feature.value] +
         ' Annotations are available for calls. The plot shows the current page. Exports use the applied filters.';
+      const counts = data.comparisons.find(x => x.contrast === contrast.value && x.feature === feature.value);
+      totals.replaceChildren();
+      if (counts) {
+        totals.append(node('strong', 'Whole comparison'), node('span', fmt(counts.tested) + ' tested'),
+          node('span', fmt(counts.calls) + ' screened calls'));
+        if (counts.hyper != null && counts.hypo != null) {
+          totals.append(node('span', fmt(counts.hyper) + ' higher', 'wg-higher'),
+            node('span', fmt(counts.hypo) + ' lower', 'wg-lower'));
+        }
+        totals.append(node('span', fmt(counts.stable) + ' strict'));
+      }
+      if (region.value.trim() || geneFilter.value.trim()) totals.append(clearRegion);
       return {
         view: 'diff',
         contrast: contrast.value,
@@ -1165,37 +1280,119 @@ export async function mount({ r, panels, signal, node, state }) {
         top,
         true,
       );
-      for (let x of rows) {
-        let pt = svg('circle', {
+      const box = node('div', null, 'wg-effect-pair'),
+        left = node('div'), info = node('div', null, 'wg-selection');
+      const dots = new Map(), refs = new Map();
+      const called = value => String(value).toLowerCase() === 'true';
+      const kind = x => !called(x.call) ? 'Outside calls' : block ? 'Called' : called(x.stable) ? 'Strict' : 'Screened';
+      const color = x => !called(x.call) ? '#788792' : x.delta > 0 ? '#b84c31' : '#3479ac';
+      const featureLabel = {dmr:'DMR', dmc:'CpG', region:'50 kb region', block:'Block'}[p.feature];
+      const group = groupLabels[p.contrast];
+      const nearest = x => x.annotation?.nearest_tss_symbol || x.annotation?.nearest_tss_gene;
+      const asList = str => (str || '').split(';').filter(id => id && id !== 'NA');
+      function geneLink(id, symbol) {
+        const b = button(symbol || id, () => openGene(id || symbol));
+        b.title = 'View gene methylation · ' + (id || symbol);
+        if (!symbol) {
+          if (!refs.has(id)) refs.set(id, geneMatch(id));
+          refs.get(id).then(g => { if (g?.symbol) b.textContent = g.symbol; });
+        }
+        return b;
+      }
+      function overlaps(x, column) {
+        const a = x.annotation;
+        const ids = asList(a?.[column]);
+        if (!ids.length) return node('span', '—');
+        const links = node('span', null, 'wg-gene-links');
+        for (const id of ids) links.append(geneLink(id, id === a.nearest_tss_gene ? a.nearest_tss_symbol : null));
+        return ids.length > 6 ? disclosure(fmt(ids.length) + ' genes', links) : links;
+      }
+      function viewSites(x) {
+        visit({chrom:x.chrom, start0:x.start0, end0:x.end0, symbol:nearest(x), label:featureLabel});
+      }
+      function effect(x) {
+        return (x.delta > 0 ? '+' : '') + fmt(x.delta);
+      }
+      const list = table('Differential results', [
+        ...(rows.some(nearest) ? [
+          ['Nearest TSS', x => nearest(x) ? geneLink(x.annotation.nearest_tss_gene, nearest(x)) : '—'],
+          ['Context', x => contextName(x.annotation?.gene_context)],
+        ] : []),
+        ['Δβ', x => button(effect(x), () => {
+          choose(x);
+          if (info.getBoundingClientRect().top < 90) box.scrollIntoView({block:'center'});
+        })],
+        [metric, x => stat(score(x))],
+        ['Call', kind],
+        ['Interval', x => button(coordinates(x), () => viewSites(x))],
+      ], rows);
+      const entries = list.querySelectorAll('tbody tr');
+      function choose(x) {
+        inspect(x, false);
+        const a = x.annotation || {};
+        const status = x.delta > 0 ? 'Higher' : x.delta < 0 ? 'Lower' : 'Unchanged';
+        const title = node('h4', called(x.call) ? status + ' methylation in ' + group[0] : 'Below the calling criteria');
+        const lead = node('div', null, 'wg-delta-line');
+        lead.append(node('strong', 'Δβ ' + effect(x), called(x.call) ? (x.delta > 0 ? 'wg-higher' : 'wg-lower') : ''),
+          node('span', metric + ' ' + stat(score(x))), node('span', kind(x)));
+        info.replaceChildren(title, lead);
+        if (x.case != null && x.ref != null) {
+          const values = node('div', null, 'wg-beta-bars');
+          [x.case, x.ref].forEach((beta, i) => {
+            if (!Number.isFinite(Number(beta)) || beta === '') return;
+            const track = node('span'), bar = node('i');
+            bar.style.width = 100 * beta + '%';
+            track.append(bar);
+            values.append(node('span', group[i]), track, node('span', (100 * beta).toFixed(1) + '%'));
+          });
+          info.append(values);
+        }
+        info.append(note(coordinates(x) + (a.gene_context ? ' · ' + contextName(a.gene_context)
+          + ' · ' + contextName(a.island_context) : '')));
+        if (nearest(x)) {
+          const context = node('div', null, 'wg-overlap');
+          context.append(node('span', 'Nearest TSS'), geneLink(a.nearest_tss_gene, nearest(x)),
+            node('span', 'Promoter overlap'), overlaps(x, 'overlap_promoter_gene_ids'),
+            node('span', 'Body overlap'), overlaps(x, 'overlap_gene_body_ids'));
+          info.append(context);
+        } else {
+          info.append(note('No gene annotation is recorded for this interval.'));
+        }
+        const actions = row();
+        actions.append(button(x.end0 - x.start0 > 200000 ? 'View CpGs · first 200 kb' : 'View CpGs', () => viewSites(x)));
+        if (!block) actions.append(button('GO & KEGG for comparison', () => openTerms(p)));
+        else info.append(note('Variable blocks have no separate enrichment test.'));
+        info.append(actions);
+        dots.forEach((dot, item) => dot.setAttribute('aria-pressed', String(item === x)));
+        const active = dots.get(x);
+        for (const key of ['cx', 'cy']) marker.setAttribute(key, active.getAttribute(key));
+        entries.forEach((tr, i) => tr.classList.toggle('wg-chosen', rows[i] === x));
+      }
+      s.setAttribute('role', 'group');
+      for (const x of rows) {
+        const pt = svg('circle', {
           cx: 345 + (285 * x.delta) / cap,
           cy: 166 - (144 * y(x)) / top,
-          r: 3,
-          fill: x.call.toLowerCase() !== 'true' ? '#888' : x.delta > 0 ? '#b84c31' : '#3479ac',
+          r: 4, fill: color(x),
         });
-        pt.append(svg('title', {}, coordinates(x) + ' · Δβ ' + fmt(x.delta)));
-        activate(pt,coordinates(x)+' · Δβ '+fmt(x.delta),() => inspect(x));
+        const label = [nearest(x), coordinates(x), 'Δβ ' + effect(x), metric + ' ' + stat(score(x))]
+          .filter(Boolean).join(' · ');
+        pt.append(svg('title', {}, label));
+        activate(pt, label, () => choose(x));
+        dots.set(x, pt);
         s.append(pt);
       }
-      return [
-        note(
-          'Horizontal Δβ · vertical −log₁₀(' +
-            metric +
-            ') · red higher, blue lower, grey outside call set. Select a point or effect for all fields.',
-        ),
-        s,
-        table(
-          'Differential results',
-          [
-            ['Interval', (x) => button(coordinates(x), () => visit(x))],
-            ['Δβ', (x) => button(fmt(x.delta), () => inspect(x))],
-            [metric, (x) => stat(score(x))],
-            ['Call', (x) => x.call],
-            ['Strict', (x) => x.stable ?? x.call],
-            ['Nearest TSS', (x) => x.annotation.nearest_tss_symbol || '—'],
-          ],
-          rows,
-        ),
-      ];
+      const marker = svg('circle', {r:6, fill:'none', stroke:'#183e59', 'stroke-width':1.5,
+        'aria-hidden':'true', 'pointer-events':'none'});
+      s.append(marker);
+      info.setAttribute('aria-live', 'polite');
+      left.append(node('h4', group.join(' minus ') + ' · ' + labels[p.feature]),
+        s, note('Current page · Δβ vs −log₁₀(' + metric + '). Red indicates higher methylation, blue lower and grey outside the call set. Select a point or Δβ to inspect the region.'));
+      box.append(left, info);
+      choose(rows[0]);
+      return [box, note(rows.some(nearest)
+        ? 'Select a gene to view methylation or an interval to inspect CpGs. The nearest transcription start site (TSS) can belong to a different gene than the one overlapping the region.'
+        : 'Select an interval to inspect CpGs. The archive provides gene annotations only for called regions.'), list];
     },
   );
   const eContrast = select(contrasts, contrast.value),
@@ -1243,14 +1440,77 @@ export async function mount({ r, panels, signal, node, state }) {
     ['Term or ID', term],
   ])
     eForm.append(field(label, el));
-  terms.append(
-    note(
-      'Enrichment uses the tested gene background, matched by tested feature count. BH is within comparison, feature, mapping, direction and collection. Stress BH checks removal of a dense 1 Mb cluster. Collection-wide values pool tests for the same resource within the screened or strict panel. Variable blocks have no independent enrichment. Select a term for the available statistics and supporting information.',
-    ),
-    note('These are exploratory screens. No GO or KEGG finding passed all sensitivity checks. The two remaining GO terms in tail epidermis did not survive the multiple-testing correction for spatial shifts.'),
-    eForm,
-    enrichmentDesign,
-  );
+  const method = node('details');
+  method.append(node('summary', 'Gene mapping, background and statistical tests'),
+    note('The tested gene background is matched by tested feature count. BH correction is within comparison, feature, mapping, direction and collection. Stress BH tests sensitivity to removing a dense 1 Mb cluster. Collection-wide values pool tests for the same resource in the screened or strict panel. Variable blocks have no independent enrichment.'),
+    note('The two remaining GO terms in tail epidermis did not survive multiple-testing correction for spatial shifts. Full test statistics are available in the selected row and TSV exports.'));
+  const returnLinks = row();
+  returnLinks.append(button('Explore source calls', () => sourceCalls()), note('Enrichment uses gene overlaps across the comparison. Source calls include all regions before gene mapping.'));
+  terms.append(eForm, returnLinks, enrichmentDesign,
+    note('Exploratory results. No GO or KEGG finding passed all sensitivity checks.'), method);
+
+  function contextName(text) {
+    if (!text || text === 'NA') return '—';
+    const words = text.replaceAll('_', ' ').toLowerCase();
+    return words[0].toUpperCase() + words.slice(1);
+  }
+  async function geneMatch(q) {
+    try {
+      const matches = await window.WgbsReference.find(assembly, q);
+      return matches.length === 1 ? matches[0] : null;
+    } catch {
+      // Reference unavailable. The results service also supports literal IDs and nearest symbols.
+      return null;
+    }
+  }
+  async function annotationQuery(q) {
+    // A nearest-symbol search alone misses body overlaps when another TSS is closer.
+    if (!q || /^ENSMUSG\d+$/.test(q)) return q;
+    return (await geneMatch(q))?.id || q;
+  }
+  function focusResults(box) {
+    state.update({}, box.id);
+    box.scrollIntoView({block:'start'});
+  }
+  function openDifferential(symbol, interval = '') {
+    if (data.comparisons.length) {
+      feature.value = 'dmr';
+      subset.value = 'calls';
+      direction.value = 'both';
+      region.value = interval;
+      geneFilter.value = symbol;
+      showDiff(0, true);
+    }
+    focusResults(diff);
+  }
+  function openTerms(p) {
+    eContrast.value = p.contrast;
+    eFeature.value = p.feature;
+    panel.value = p.subset === 'stable' ? 'stable' : 'masked';
+    dir.value = p.direction === 'both' ? 'all' : p.direction;
+    rule.value = 'any';
+    term.value = '';
+    showTerms(0, true);
+    focusResults(terms);
+  }
+  let fromTerms = false;
+  function sourceCalls(gene = '') {
+    contrast.value = eContrast.value;
+    feature.value = eFeature.value;
+    subset.value = panel.value === 'stable' ? 'stable' : 'calls';
+    direction.value = dir.value === 'all' ? 'both' : dir.value;
+    region.value = '';
+    geneFilter.value = gene;
+    // Also refresh the external sensitivity panel bound to this control.
+    fromTerms = true;
+    contrast.dispatchEvent(new Event('change'));
+    fromTerms = false;
+    focusResults(diff);
+  }
+  function termName(x) {
+    if (!x.term || x.pathway_url) return x.term_id;
+    return contextName(x.term.replace(/^GOBP_/, ''));
+  }
   function termPlot(rows, inspect, stress) {
     const values = rows.slice(0, 12),
       metric = stress ? 'q_stress' : 'q';
@@ -1260,23 +1520,21 @@ export async function mount({ r, panels, signal, node, state }) {
     const chart = svg('svg', {
       class: 'wg-chart',
       viewBox: '0 0 720 ' + (44 + values.length * 24),
-      role: 'img',
+      role: 'group',
       'aria-label': 'Adjusted enrichment results on this page',
     });
     chart.append(
       svg(
         'text',
         { x: 12, y: 17 },
-        'First ' +
-          values.length +
-          ' displayed terms · −log₁₀(' +
+        'Displayed terms (' + values.length + ') · −log₁₀(' +
           (stress ? 'stress BH' : 'BH') +
           ') · dot area increases with hits',
       ),
     );
     values.forEach((x, i) => {
       let y = 40 + i * 24;
-      let label = x.term.replace(/^GOBP_/, '').replaceAll('_', ' ');
+      let label = termName(x);
       let g = svg('g', {});
       g.append(
         svg('title', {}, x.term_id + ' · ' + label + ' · ' + x.hits + ' hits'),
@@ -1312,26 +1570,78 @@ export async function mount({ r, panels, signal, node, state }) {
         q: term.value.trim(),
       };
     },
-    (rows, inspect, p) => [
-      termPlot(rows, inspect, p.cutoff === 'stress'),
-      table(
-        'Enrichment results',
-        [
-          ['Term', (x) => button(x.term_id, () => inspect(x))],
-          ['Description', (x) => x.pathway_url ? pathway(x.term_id) : x.term],
-          ['Hits', (x) => fmt(x.hits)],
-          ['Expected', (x) => fmt(x.expected)],
-          ['P', (x) => stat(x.p)],
-          ['BH q', (x) => stat(x.q)],
-          ['Stress BH q', (x) => stat(x.q_stress)],
-          ['Collection BH q', (x) => stat(x.q_resource)],
-          ['Collection stress BH q', (x) => stat(x.q_stress_resource)],
-        ],
-        rows,
-      ),
-    ],
+    (rows, inspect, p) => {
+      const pair = node('div', null, 'wg-effect-pair'),
+        graph = node('div'), info = node('div', null, 'wg-selection');
+      graph.append(termPlot(rows, choose, p.cutoff === 'stress'));
+      info.setAttribute('aria-live', 'polite');
+      pair.append(graph, info);
+      const list = table('Enrichment results', [
+        ['Term', x => button(x.term_id, () => {
+          choose(x);
+          if (info.getBoundingClientRect().top < 90) info.scrollIntoView({block:'center'});
+        })],
+        ['Description', x => x.pathway_url ? pathway(x.term_id) : termName(x)],
+        ['Hits', x => fmt(x.hits)],
+        ['Expected', x => fmt(x.expected)],
+        ['BH q', x => stat(x.q)],
+        ['Stress BH q', x => stat(x.q_stress)],
+      ], rows);
+      const entries = list.querySelectorAll('tbody tr');
+      function choose(x) {
+        inspect(x, false);
+        info.replaceChildren(node('h4', termName(x)),
+          note(fmt(x.hits) + ' mapped genes · ' + fmt(x.expected) + ' expected'),
+          note('BH q ' + stat(x.q) + ' · stress BH q ' + stat(x.q_stress)));
+        entries.forEach((tr, i) => tr.classList.toggle('wg-chosen', rows[i] === x));
+        graph.querySelectorAll('g[role="button"]').forEach((g, i) =>
+          g.setAttribute('aria-pressed', String(rows[i] === x)));
+        if (x.pathway_url) {
+          info.append(pathway(x.term_id));
+        } else if (x.members_retained || x.members_removed) {
+          info.append(note('Select a gene to trace its annotated differential calls.'));
+          const groups = node('div', null, 'wg-members');
+          for (const [label, members] of [['Retained in stress test', x.members_retained],
+            ['Removed in stress test', x.members_removed]]) {
+            if (!members) continue;
+            const links = node('div', null, 'wg-gene-links');
+            for (const symbol of members.split(';').filter(s => s && s !== 'NA'))
+              links.append(button(symbol, () => sourceCalls(symbol)));
+            if (links.childElementCount) groups.append(node('strong', label + ' (' + links.childElementCount + ')'), links);
+          }
+          const genes = groups.querySelectorAll('button');
+          if (genes.length > 16) {
+            const filter = input('', 'Find a member gene');
+            const count = node('span');
+            filter.setAttribute('aria-label', filter.placeholder);
+            count.setAttribute('aria-live', 'polite');
+            filter.oninput = () => {
+              const q = filter.value.trim().toUpperCase();
+              let matches = 0;
+              genes.forEach(b => {
+                b.hidden = !b.textContent.toUpperCase().includes(q);
+                if (!b.hidden) matches++;
+              });
+              count.textContent = q ? ' ' + matches + ' of ' + genes.length : '';
+              groups.scrollTop = 0;
+            };
+            info.append(filter, count);
+          }
+          info.append(groups);
+        } else if (+x.hits) {
+          info.append(note('Gene membership is unavailable for this term.'));
+        }
+        const details = node('details');
+        details.append(node('summary', 'Additional statistics'),
+          note('P ' + stat(x.p) + ' · collection BH q ' + stat(x.q_resource) + ' · collection stress BH q ' + stat(x.q_stress_resource)));
+        info.append(details);
+      }
+      choose(rows[0]);
+      return [pair, list];
+    },
   );
   contrast.addEventListener('change', () => {
+    if (fromTerms) return;
     eContrast.value = contrast.value;
     showTerms(0, true);
   });

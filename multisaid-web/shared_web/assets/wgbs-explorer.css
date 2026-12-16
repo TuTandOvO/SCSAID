@@ -1,0 +1,70 @@
+/* Follow the assay detail typography and navigation without changing other assays. */
+.wg-detail .wg-start { margin:0 0 16px; }
+.wg-detail .wg-start p { color:#344c60; font-size:15px; margin:0 0 10px; }
+.wg-detail .wg-start a { color:#236298; text-decoration:underline; text-underline-offset:3px; }
+.wg-detail .wg-fold { min-width:0; max-width:100%; margin:0 0 10px; }
+.wg-detail .wg-fold>summary,.wg-detail .wg-card details>summary {
+    color:#315e83; font-size:14px; line-height:1.55; padding:7px 0; overflow-wrap:anywhere;
+}
+.wg-detail .mi-content>.wg-fold, .wg-detail .wg-panel>.wg-fold {
+    background:#f7f9fb; border:1px solid #dce4eb; border-radius:4px; padding:3px 16px;
+}
+.wg-detail .wg-fold[open]>.wg-card, .wg-detail .wg-fold[open]>.mi-qc { background:white; margin-top:12px; }
+#main .wg-detail .mi-qc .wg-review-status { color:#374d60; padding:0; margin:12px 0; border:0; }
+#main .mi-qc .wg-review-status summary:focus-visible {outline-color:#337ab7}
+.wg-detail #genes { margin-top:30px; }
+.wg-detail .wg-gene-query { align-items:end; margin-bottom:8px; }
+.wg-detail .wg-gene-query input { width:320px; }
+.wg-detail .wg-controls.wg-examples { margin:6px 0 16px; gap:5px 14px; align-items:center; color:#5a7080; font-size:13px; }
+.wg-detail .wg-controls.wg-examples button { min-height:26px; border:0; padding:1px 0; color:#216299; border-radius:0; }
+.wg-detail .wg-controls.wg-examples button:hover { text-decoration:underline; background:white; }
+.wg-detail .wg-gene-strip { border-top:1px solid #dfe6ec; margin-top:8px; padding-top:15px; }
+.wg-detail .wg-gene-title { display:flex; align-items:baseline; flex-wrap:wrap; gap:4px 14px; }
+.wg-detail .wg-gene-title h4 { color:#214b6e; font-size:20px; margin:0; overflow-wrap:anywhere; }
+.wg-detail .wg-gene-title span { color:#536576; font-size:14px; }
+.wg-detail .wg-gene-strip .wg-segments { display:grid; grid-template-columns:repeat(4,minmax(0,1fr)); gap:10px; }
+.wg-detail .wg-segments button[data-region] { background:#f8fbfd; color:#3f5669; border:1px solid #d6e1ea; border-radius:4px; padding:12px 14px; }
+.wg-detail .wg-segments button[data-region]:is(:hover,:focus-visible) { background:#eef6fc; border-color:#3981bd; }
+.wg-detail .wg-segments strong { display:block; font-size:21px; font-weight:500; color:#214c70; font-variant-numeric:tabular-nums; }
+.wg-detail .wg-segments meter { width:100%; height:7px; margin:4px 0 9px; vertical-align:middle; appearance:none; background:#e0eaf3; border:none; border-radius:2px; }
+.wg-detail .wg-segments meter::-webkit-meter-bar { background:#e0eaf3; border:none; border-radius:2px; height:7px; }
+.wg-detail .wg-segments meter::-webkit-meter-optimum-value { background:#337ab7; }
+.wg-detail .wg-segments meter::-moz-meter-bar { background:#337ab7; }
+.wg-detail .wg-card .wg-fold { margin:3px 0; }
+.wg-detail .wg-fold>.wg-controls { margin:8px 0; }
+.wg-detail .wg-fold>summary:hover { color:#194466; }
+.wg-detail #wg-private-sites form input[type=number] { width:110px; }
+.wg-detail :is(.wg-fold, .wg-card) { overflow-wrap:anywhere; }
+.wg-detail .wg-panel :is(summary, a, button):focus-visible { outline:2px solid #337ab7; outline-offset:2px; }
+@media(max-width:860px) {
+  .wg-detail .wg-gene-strip .wg-segments { grid-template-columns:repeat(2,minmax(0,1fr)); }
+  .wg-detail .wg-segments button[data-region] { padding:9px; }
+  .wg-detail .wg-controls.wg-examples { gap:4px 10px; }
+}
+.wg-entry {
+    display:flex; align-items:end; flex-wrap:wrap; gap:12px 18px; padding:16px 32px;
+    background:#fff; border-bottom:1px solid #ddd;
+}
+.wg-entry label { display:grid; gap:5px; font-size:14px; color:#425769; min-width:0; flex:1 1 220px; }
+.wg-entry label:nth-child(2) { flex-grow:2; }
+.wg-entry :is(input,select,button) {
+    font:inherit; font-size:14px; width:100%; min-width:0; padding:6px 10px; height:36px;
+    background:white; border:1px solid #b9c6d1; border-radius:4px; color:#30465c;
+}
+.wg-entry button { color:white; border-color:#2e6da4; background:#337ab7; width:auto; cursor:pointer; }
+.wg-entry button:hover { background:#286090; }
+.wg-detail .wg-context-chart { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:10px 36px; margin-bottom:18px; }
+.wg-detail .wg-context-chart>div>div {
+    display:grid; grid-template-columns:6em minmax(0,1fr) 4em; align-items:center; gap:8px;
+    margin:9px 0; font-size:14px; font-variant-numeric:tabular-nums;
+}
+.wg-context-chart span:first-child { text-transform:capitalize; }
+.wg-context-chart span:last-child { text-align:right; }
+.wg-detail .wg-context-chart meter { width:100%; min-width:0; appearance:none; border:0; height:12px; background:#ecf1f7; }
+.wg-context-chart meter::-webkit-meter-bar { height:12px; background:#ecf1f7; border:0; border-radius:2px; }
+.wg-context-chart meter::-webkit-meter-optimum-value { background:#377eb3; }
+.wg-context-chart meter::-moz-meter-bar { background:#377eb3; }
+@media(max-width:800px) {
+    .wg-entry { padding:12px 16px; }
+    .wg-detail .wg-context-chart { grid-template-columns:1fr; }
+}

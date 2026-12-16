@@ -1,0 +1,67 @@
+/* Linked methylation comparisons, gene annotations and enrichment. */
+.wg-detail :is(#wg-private-diff,#wg-private-terms) {
+    container-type:inline-size;
+    font-size:14px;
+}
+.wg-detail :is(#wg-private-diff,#wg-private-terms) form.wg-controls {
+    display:grid;
+    grid-template-columns:repeat(4,minmax(0,1fr));
+}
+.wg-detail #wg-private-diff form.wg-controls {
+    grid-template-columns:minmax(225px,1.5fr) 1fr 1fr minmax(96px,.8fr);
+}
+.wg-detail :is(#wg-private-diff,#wg-private-terms) form.wg-controls :is(input,select) {width:100%;min-width:0}
+.wg-detail :is(#wg-private-diff,#wg-private-terms) form.wg-controls button {justify-self:start}
+.wg-detail :is(#wg-private-diff,#wg-private-terms) details {margin:10px 0;color:#405361}
+.wg-detail :is(#wg-private-diff,#wg-private-terms) summary {color:#286090}
+.wg-detail :is(.wg-call-counts,.wg-delta-line,.wg-gene-links) {
+    display:flex;gap:4px 14px;align-items:center;flex-wrap:wrap;
+}
+.wg-detail .wg-call-counts {margin:10px 0}
+.wg-detail .wg-higher {color:#a63d25}
+.wg-detail .wg-lower {color:#256397}
+.wg-detail .wg-effect-pair {
+    display:grid;grid-template-columns:minmax(0,1.6fr) minmax(330px,1fr);
+    gap:18px;margin:16px 0 10px;align-items:start;
+}
+.wg-detail .wg-effect-pair > div {min-width:0;overflow:auto}
+.wg-detail .wg-effect-pair h4 {margin:0 0 8px;font-weight:600}
+.wg-detail .wg-effect-pair svg {min-width:490px}
+.wg-detail .wg-effect-pair [role=button] {cursor:pointer}
+.wg-detail .wg-effect-pair circle:is(:hover,:focus-visible,[aria-pressed=true]),
+.wg-detail .wg-effect-pair g:is(:hover,:focus-visible,[aria-pressed=true]) circle {
+    stroke:#132e43;stroke-width:2;
+}
+.wg-detail .wg-effect-pair g[aria-pressed=true] text {fill:#1d5480;font-weight:600}
+.wg-detail .wg-selection {border-left:1px solid #d8e0e6;padding-left:18px;overflow-wrap:anywhere}
+.wg-detail .wg-selection .wg-controls {margin:10px 0 0}
+.wg-detail .wg-selection button {padding:4px 8px}
+.wg-detail .wg-selection .wg-gene-links {margin:3px 0 9px}
+.wg-detail .wg-members {margin-top:8px;max-height:195px;overflow:auto}
+.wg-detail .wg-members [hidden] {display:none}
+.wg-detail .wg-beta-bars,.wg-detail .wg-overlap {
+    display:grid;gap:4px 12px;align-items:center;margin:8px 0;justify-items:start;
+}
+.wg-detail .wg-beta-bars {grid-template-columns:auto 1fr auto;font-variant-numeric:tabular-nums}
+.wg-detail .wg-beta-bars span:nth-child(3n+2) {width:100%;height:8px;background:#eef1f5}
+.wg-detail .wg-beta-bars i {display:block;height:100%;background:#337ab7}
+.wg-detail .wg-beta-bars span:nth-child(5) i {background:#8394a3}
+.wg-detail .wg-overlap {grid-template-columns:auto 1fr}
+.wg-detail .wg-overlap .wg-gene-links {margin:0;max-height:120px;overflow:auto}
+.wg-detail .wg-overlap button,.wg-detail .wg-call-counts button {
+    background:none;border:none;padding:1px 0;color:#286090;text-decoration:underline;text-underline-offset:2px;
+}
+.wg-detail .wg-scroll .wg-chosen td {background:#ecf5fb}
+.wg-detail #wg-private-terms .wg-scroll td:nth-child(2) {white-space:normal;min-width:230px}
+@container (max-width: 855px) {
+    .wg-detail .wg-effect-pair {grid-template-columns:minmax(0,1fr);gap:10px}
+    .wg-detail .wg-selection {border-left:none;padding-left:0}
+    .wg-detail :is(#wg-private-diff,#wg-private-terms) form.wg-controls {
+        grid-template-columns:repeat(2,minmax(0,1fr));
+    }
+}
+@container (max-width: 495px) {
+    .wg-detail :is(#wg-private-diff,#wg-private-terms) form.wg-controls {
+        grid-template-columns:minmax(0,1fr);
+    }
+}

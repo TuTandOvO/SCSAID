@@ -1,0 +1,35 @@
+.wg-locus { min-width:0; color:#354e60; }
+.wg-detail .wg-locus .wl-controls { align-items:center; gap:7px 18px; font-size:14px; }
+.wg-locus .wl-controls label { cursor:pointer; }
+.wg-locus .wl-controls a { margin-left:auto; }
+.wg-locus :is(.wl-summary,.wl-hint,.wl-readout) {
+  display:flex; align-items:center; flex-wrap:wrap; gap:4px 14px; line-height:1.5;
+}
+.wg-locus :is(.wl-summary,.wl-hint,.wl-notes) { color:#4d6475; font-size:13px; }
+.wg-locus .wl-summary { margin:10px 0 6px; min-height:24px; }
+.wg-locus .wl-region { color:#763b98; border-left:4px solid #ab79c8; padding-left:6px; }
+.wg-locus .wl-alert,.wg-locus .wl-summary.wl-partial { color:#865609; }
+.wg-detail .wg-locus .wl-action { font-size:13px; padding:4px 9px; border-color:#9fbad2; color:#245d91; }
+.wg-detail .wg-locus .wl-action:hover { background:#ecf4fa; }
+.wg-detail .wg-locus .wg-site-chart { width:100%; min-width:0; background:#fbfcfd; border-block:1px solid #dfe7ed; }
+.wg-detail .wg-locus .wg-site-chart svg {
+  display:block; width:100%; min-width:0; max-height:none; font:12px var(--multisaid-font);
+  font-variant-numeric:tabular-nums; user-select:none; -webkit-user-select:none;
+}
+.wg-locus .wl-title,.wg-locus .wl-symbol { font-size:13px; font-weight:600; }
+.wg-locus .wl-gene:is(:hover,:focus-visible) .wl-symbol { text-decoration:underline; }
+.wg-locus .wl-overlay { touch-action:pan-y; cursor:crosshair; }
+.wg-locus .wl-overlay:focus-visible,.wg-locus .wl-gene:focus-visible { outline:2px solid #24618f; }
+.wg-locus .wl-hint:not(:empty) { margin-top:7px; }
+.wg-locus .wl-readout { font-variant-numeric:tabular-nums; overflow-wrap:anywhere; }
+.wg-locus .wl-hit { color:#196d63; }
+.wg-locus .wl-notes { margin-bottom:12px; }
+.wg-locus .wl-notes summary { color:#286090; }
+.wg-locus .wl-notes p { margin:5px 0; line-height:1.55; }
+@media(max-width:650px) {
+  .wg-locus .wl-controls a { margin-left:0; }
+  .wg-detail .wg-locus .wg-site-chart svg { font-size:11px; }
+}
+.wg-locus .wl-band-key { color:#83540d; border-left:4px solid #f2bf67; padding-left:6px; }
+.wg-detail .wg-locus .wl-overlay:focus:not(:focus-visible) { outline:none; }
+#main .wg-locus .wg-site-chart :is(.wl-title,.wl-symbol) { --multisaid-role-weight:500; }
