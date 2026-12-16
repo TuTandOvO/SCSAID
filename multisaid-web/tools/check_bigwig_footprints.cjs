@@ -44,6 +44,7 @@ async function check(browser,dir) {
         }
     };
     const download=async(p,name)=>{
+        console.log('Export',Date.now(),page.viewportSize().width,name);
         const [d]=await Promise.all([page.waitForEvent('download'),button(p,name).click()]);
         await idle();
         return fs.readFileSync(await d.path(),'utf8').trim().split('\n').slice(1).map(r=>r.split('\t'));
@@ -92,6 +93,8 @@ async function check(browser,dir) {
         });
     };
     for(const width of [1440,390,320]) {
+        // Separate each four-download burst to avoid browser throttling across viewports.
+        await page.waitForTimeout(1200);
         await page.setViewportSize({width,height:960});
         await one(cases[0]);await shot(single,width,'single');
         await run(multi);await shot(multi,width,'group');await verify();
