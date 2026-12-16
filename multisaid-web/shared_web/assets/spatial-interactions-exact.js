@@ -284,6 +284,164 @@
     a.click();
     setTimeout(() => URL.revokeObjectURL(url), 5000);
   }
+  const regionMetrics = ['Observations','Measured','Missing','Mean','Median','Above zero (%)'];
+  function regionStats(r,shared,exclude,vector) {
+    const values = [];
+    let n = 0;
+    for (let j = 0; j < r.indices.length; j++) {
+      if (exclude && shared.has(r.indices[j])) continue;
+      n++;
+      const v = vector ? vector[r.indices[j]] : num(r.rows[j][6]);
+      if (v != null) values.push(v);
+    }
+    values.sort((x, y) => x - y);
+    const k = values.length;
+    return [n, k, n-k,
+      k ? values.reduce((sum,x) => sum+x, 0)/k : null,
+      k ? (values[Math.floor((k-1)/2)] + values[Math.floor(k/2)])/2 : null,
+      k ? 100*values.filter(v => v>0).length/k : null];
+  }
+  function regionPanel(c) {
+    const box = document.createElement('div');
+    box.className = 'sx-gene-panel';
+    box.innerHTML = '<h3>Compare a gene panel</h3>' +
+      help('Use the same two regions for up to 20 measured genes. Separate gene names with spaces, commas or line breaks.') +
+      '<form class="sx-tools"><label>Gene names<textarea rows="2" maxlength="2400"></textarea></label>' +
+      '<button type="submit">Compare genes</button></form>' +
+      '<p role="status"></p><div data-results hidden>' +
+      '<div class="sx-tools"><label>Show<select><option value="3">Mean</option><option value="4">Median</option>' +
+      '<option value="5">Above zero (%)</option><option value="1">Measured</option><option value="2">Missing</option></select></label>' +
+      '<button type="button" data-panel-csv>Download gene panel (CSV)</button></div>' +
+      '<div class="sx-table-wrap" role="region" aria-label="Gene panel comparison" tabindex="0"></div>' +
+      help('Values use each gene’s measured observations, including zeros. A dash means no measurement. Differences are A minus B, in percentage points for above zero. The CSV contains all metrics.') + '</div>';
+    const input = $(box,'textarea'), run = $(box,'button'), status = $(box,'[role=status]');
+    const results = $(box,'[data-results]'), metric = $(box,'select'), grid = $(box,'.sx-table-wrap');
+    const download = $(box,'[data-panel-csv]');
+    let pair, task, records;
+
+    function reset(message='') {
+      task?.abort();
+      task = records = null;
+      run.textContent = 'Compare genes';
+      status.textContent = message;
+      results.hidden = true;
+      grid.replaceChildren();
+      download.onclick = null;
+    }
+    function draw() {
+      if (!records) return;
+      const {a,b,shared,exclude} = pair;
+      const ids = [a,b].map(r=>'ROI '+(selections.indexOf(r)+1));
+      const left = exclude ? a.indices.length-shared.size : a.indices.length;
+      const right = exclude ? b.indices.length-shared.size : b.indices.length;
+      const valid = records.filter(r=>r.stats);
+      status.textContent = valid.length+' of '+records.length+' genes loaded · '+ids[0]+' (A) '+left+' observations · '+
+        ids[1]+' (B) '+right+' observations · '+shared.size+' shared '+(exclude?'excluded':'included')+
+        ' · '+a.source+' · Review status '+a.review;
+      const index = Number(metric.value);
+      const rows = records.map(r=>{
+        if (!r.stats) return [r.gene,r.error,'—','—'];
+        const [x,y] = r.stats[Number(exclude)];
+        return [r.gene,fmt(x[index]),fmt(y[index]),fmt(x[index]==null || y[index]==null ? null : x[index]-y[index])];
+      });
+      grid.innerHTML = table(['Gene',ids[0],ids[1],'A − B'],rows);
+      if (valid.length!==records.length) {
+        status.textContent += '. Check unavailable gene names or retry. Mismatched measurements are excluded.';
+        records.forEach((r,i)=>{
+          if (!r.error) return;
+          const row = grid.querySelector('tbody').rows[i];
+          row.cells[1].colSpan = 3;
+          row.deleteCell(3);
+          row.deleteCell(2);
+        });
+      }
+      download.disabled = !valid.length;
+      download.onclick = () => {
+        const header = ['Sample','Gene','Result','Axis','Source','Review status','Version','A','B','Shared observations',
+          'Shared policy','A field','B field','A polygon','B polygon'];
+        for (const name of regionMetrics) header.push('A '+name,'B '+name,'Difference '+name);
+        save('spatial-region-genes.csv',[header,...records.map(r=>{
+          const row = [a.dataset,r.gene,r.error || 'Loaded',a.axis,a.source,a.review,a.version,...ids,
+            shared.size,exclude?'Exclude':'Include',a.fov,b.fov,JSON.stringify(a.poly),JSON.stringify(b.poly)];
+          if (!r.stats) return [...row,...Array(regionMetrics.length*3).fill(null)];
+          const [x,y] = r.stats[Number(exclude)];
+          x.forEach((v,i)=>row.push(v,y[i],v==null || y[i]==null ? null : v-y[i]));
+          return row;
+        })]);
+      };
+      results.hidden = false;
+    }
+    input.oninput = () => reset();
+    metric.onchange = draw;
+    $(box,'form').onsubmit = async event => {
+      event.preventDefault();
+      if (task) return reset('Gene comparison cancelled.');
+      const names = unique(input.value.split(/[\s,;]+/).filter(Boolean));
+      reset();
+      if (!names.length || names.length>20 || names.some(s=>s.length>110)) {
+        status.textContent = 'Enter 1 to 20 distinct gene names, each up to 110 characters.';
+        return;
+      }
+      const {a,b,shared} = pair;
+      task = new AbortController();
+      const {signal} = task;
+      const finish = window.MultiSAIDLoading?.start('Comparing genes across regions…',{signal});
+      run.textContent = 'Cancel comparison';
+      status.textContent = 'Loading '+names.length+' genes…';
+      const output = [];
+      let next = 0;
+      async function worker() {
+        while (!signal.aborted && next<names.length) {
+          const i = next++, gene = names[i];
+          try {
+            const data = await window.STReview.api({view:'overview-gene',dataset:a.dataset,target:gene},signal);
+            if (signal.aborted) return;
+            if (data.dataset!==a.dataset || data.axis_key!==a.axis || data.version!==a.version ||
+                data.review_status!==a.review || data.target!==gene || !Array.isArray(data.values) ||
+                data.values.length!==a.axisLength || !data.values.every(v=>v===null || Number.isFinite(v))) {
+              output[i] = {gene,error:'Mismatch'};
+              continue;
+            }
+            output[i] = {gene,stats:[false,true].map(omit=>
+              [a,b].map(r=>regionStats(r,shared,omit,data.values)))};
+          } catch {
+            output[i] = {gene,error:'Unavailable'};
+          }
+        }
+      }
+      try {
+        await Promise.all([worker(),worker()]);
+        if (signal.aborted) return;
+        records = output;
+        draw();
+      } finally {
+        if (!signal.aborted) {
+          task = null;
+          run.textContent = 'Compare genes';
+        }
+        finish?.();
+      }
+    };
+    c.ctrl.signal.addEventListener('abort',()=>reset(),{once:true});
+    return function attach(form,a,b,exclude) {
+      if (!a || !b || a===b || !a.axis || a.dataset!==b.dataset || a.axis!==b.axis ||
+          a.axisLength!==b.axisLength || a.version!==b.version || a.source!==b.source || a.review!==b.review) {
+        reset();
+        pair = null;
+        box.remove();
+        return;
+      }
+      if (pair?.a!==a || pair?.b!==b) {
+        reset();
+        const indices = new Set(a.indices);
+        pair = {a,b,shared:new Set(b.indices.filter(i=>indices.has(i)))};
+        input.placeholder = a.dataset.startsWith('mouse:') ? 'Krt14, Col1a1, Krt5' : 'KRT14, COL1A1, KRT5';
+      }
+      pair.exclude = exclude;
+      if (form.nextElementSibling!==box) form.after(box);
+      draw();
+    };
+  }
   // Observation indices are meaningful only on the exact reviewed sample axis.
   function compareRegions(root, a, b) {
     const output = $(root, '[data-differences]');
@@ -301,25 +459,8 @@
     const overlap = new Set(a.indices);
     const shared = new Set(b.indices.filter(i => overlap.has(i)));
     const exclude = $(root, '[data-exclude]').checked;
-    function stats(r) {
-      const values = [];
-      let n = 0;
-      for (let j = 0; j < r.indices.length; j++) {
-        if (exclude && shared.has(r.indices[j])) continue;
-        n++;
-        const v = num(r.rows[j][6]);
-        if (v != null) values.push(v);
-      }
-      values.sort((x, y) => x - y);
-      const k = values.length;
-      return [n, k, n-k,
-        k ? values.reduce((sum,x) => sum+x, 0)/k : null,
-        k ? (values[Math.floor((k-1)/2)] + values[Math.floor(k/2)])/2 : null,
-        k ? 100*values.filter(v => v>0).length/k : null];
-    }
-    const left = stats(a), right = stats(b);
-    const names = ['Observations','Measured','Missing','Mean','Median','Above zero (%)'];
-    const records = names.map((name,i) => [name,left[i],right[i],
+    const left = regionStats(a,shared,exclude), right = regionStats(b,shared,exclude);
+    const records = regionMetrics.map((name,i) => [name,left[i],right[i],
       left[i] == null || right[i] == null ? null : left[i]-right[i]]);
     const ids = [a,b].map(r=>'ROI '+(selections.indexOf(r)+1));
     const headers = ['Metric', ...ids, 'A − B'];
@@ -338,7 +479,8 @@
         ...row,a.fov,b.fov,JSON.stringify(a.poly),JSON.stringify(b.poly)]),
     ]);
   }
-  function regionControls(root, refresh, redraw) {
+  function regionControls(root, refresh, redraw, panel) {
+    if (selections.length < 2) panel();
     if (!selections.length) return;
     const rows = root.querySelectorAll('tbody tr');
     const head = document.createElement('th');
@@ -383,6 +525,7 @@
       const a=selections[left.selectedIndex], b=selections[right.selectedIndex];
       root._regionPair = {a,b,exclude:exclude.checked};
       compareRegions(form,a,b);
+      panel(form,a,b,exclude.checked);
     }
     form.onchange = update;
     root.querySelector('.sx-table-wrap').after(form);
@@ -796,7 +939,9 @@
   function roi(c) {
     const box = shell('roi-selection'),
       comparison = shell('region-comparison');
+    const panel = regionPanel(c);
     function summary() {
+      const focused = comparison.querySelector('.sx-gene-panel :focus');
       const focusKey = ['data-left','data-right','data-exclude','data-compare-csv'].find(
         key => comparison.contains(document.activeElement) && document.activeElement.hasAttribute(key));
       if (!selections.length) delete comparison._regionPair;
@@ -834,7 +979,8 @@
           ),
         ),
       );
-      regionControls(comparison, summary, () => viewer?.draw());
+      regionControls(comparison, summary, () => viewer?.draw(), panel);
+      if (focused?.isConnected) focused.focus({preventScroll:true});
       if (focusKey) $(comparison,'['+focusKey+']')?.focus({preventScroll:true});
     }
     let viewer;
@@ -916,6 +1062,7 @@
               dataset: c.ds,
               axis: m.axis_key,
               axisLength: m.ids.length,
+              version: m.version,
               source: m.notes?.gene || 'Source units',
               review: m.review_status || 'Unspecified',
               indices: ids,

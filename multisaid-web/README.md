@@ -330,6 +330,8 @@ Drag or tap two corners, or choose **Enter region coordinates** to type rectangl
 
 **Download comparison** exports both polygons, sample, gene, observation axis, source, review status, overlap policy and full precision summaries. **Download all selected ROIs** exports the observation rows. The differences are descriptive. Regions from one sample cannot establish replicated differential expression.
 
+Under **Compare a gene panel**, enter up to 20 exact gene names. For the SSC1 example, try `KRT14, COL1A1, KRT5, KRT10, DCN, ACTA2`. Choose **Compare genes** and select mean, median, percent above zero, measured count or missing count. Changing the overlap policy reuses the loaded measurements. Changing the region pair clears the panel results. **Download gene panel (CSV)** saves all metrics, both polygons, source and review status. Unavailable or mismatched vectors have blank metrics. A measured zero is included in the calculation.
+
 Run the browser regression offline with Playwright Core and a Chromium executable configured via `CHROME_PATH`.
 
 ```sh
