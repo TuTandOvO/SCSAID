@@ -638,3 +638,39 @@ These scores describe separation of provisional labels within a donor.
 Depth can still confound the comparison. Sparse subtypes, cross-donor
 generalization and biological identity require separate evidence.
 Keep the report on scientific hold. It contains no cell identifiers.
+
+## Compare provisional labels across libraries
+
+Run the private cross-library check after the paired label readback. Use the
+same pinned native matrices, label tables, paired expression proof and
+reference audit. The matching readback is required. Keep both reports outside
+the public site.
+
+```sh
+python3 downstream/paired_label_transfer.py "$WORK" "$REPORTS" \
+    "$PRIVATE/label-check.json" "$PRIVATE/transfer.json"
+```
+
+The analysis excludes HC3 because of the source discrepancy. It checks both
+directions of each remaining pair at 80% and 90% reciprocal overlap of
+autosomal, X and Y peaks. Exact coordinate matches are counted separately.
+Each native axis must contain disjoint intervals within chromosomes. A
+reciprocal majority contains the first interval's midpoint and can match only
+one interval on the other axis. Counts come from the respective native peaks.
+The matched intervals may cover different bases.
+
+Use binary L2-normalized profiles on matched peaks. Exclude cells with no
+accessible peak on that axis. Within each library require 30 target and 30
+other called cells after projection. Compare broad calls to other broad calls
+and subtypes only to called siblings. Record unavailable comparisons. Train
+two unit centroids in the first library and rank cells in the other by the
+difference in cosine similarity. The depth-only baseline uses native peak
+insertion totals oriented by the training group means. Ties receive half credit.
+
+For the sensitivity analysis compute AUROC within each doubling of test-cell
+depth. Retain bands with at least five cells on each side and weight each
+by its smaller group count. Report missing support as null. Shared donors,
+repeated labels and overlapping regions make the results dependent. This
+check measures discrimination of provisional calls, without establishing
+cell identity or validating a disease effect. The report contains aggregate
+comparisons only and stays on scientific HOLD.
