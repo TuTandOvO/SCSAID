@@ -91,6 +91,26 @@ async function check(browser) {
         assert.deepEqual(rows.map(r=>+r[6]),[3,3,3,3,3,2,1,1]);
         assert.deepEqual(rows[4].slice(7,10),['NA','0.3','0']);
         assert.deepEqual(rows[7].slice(7,10),['Absent','Absent','-0.2']);
+        const same=panel.getByRole('combobox',{name:'Minimum same-sign runs'});
+        const direction=panel.getByRole('combobox',{name:'Direction',exact:true});
+        await same.selectOption('2');assert.equal(await table.count(),3);
+        await direction.selectOption('unopposed');assert.equal(await table.count(),2);
+        await direction.selectOption('positive');assert.equal(await table.count(),3);
+        await direction.selectOption('negative');assert.equal(await table.count(),0);
+        await direction.selectOption('opposed');assert.equal(await table.count(),1);
+        const [subset]=await Promise.all([page.waitForEvent('download'),button('Export filtered TSV').click()]);
+        const [columns,record]=parse(fs.readFileSync(await subset.path(),'utf8'));
+        assert.deepEqual(columns.slice(4,11),['minimum_same_sign_runs','direction','peak1','peak2','runs_present','positive_runs','negative_runs']);
+        assert.deepEqual(record.slice(4),['2','opposed','chr1:100-200','chr1:500-600','3','2','1','0.4','-0.5','0.2','Mixed signs']);
+        assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth),width);
+        if(out){
+            await same.evaluate(e=>e.scrollIntoView({block:'center',behavior:'instant'}));
+            await page.waitForTimeout(250);
+            await page.screenshot({path:path.join(out,(stage?'stage':'live')+'signs'+width+'.png')});
+        }
+        await same.selectOption('0');assert(await direction.isHidden());
+        assert.equal(await table.count(),8);
+        console.log('PASS',width,'same-sign support, opposition and full score export');
         await coverage.selectOption('3');assert.equal(await table.count(),5);
         await category.selectOption('Same sign');assert.equal(await table.count(),1);
         await min.fill('0.11');assert.equal(await table.count(),0);
@@ -136,18 +156,25 @@ async function check(browser) {
         await assembly.selectOption('GRCh38');
         const rows=Array.from({length:250000},(_,i)=>'chr2_11_20\tchr2_'+(301+i)+'_'+(350+i)+'\t0.3\n');
         const large=(id,count)=>({...file(id),buffer:Buffer.from('Peak1\tPeak2\tcoaccess\n'+rows.slice(0,count).join(''))});
-        const exact=[large(1,250000),large(2,149999),file(3)];
+        const exact=[large(1,250000),large(2,250000),large(3,250000),large(4,250000)];
         const timed=async()=>{
             await button('Compare files').press('Enter');await spin.waitFor();
             await spin.waitFor({state:'hidden',timeout:90000});
         };
-        await add(exact);await timed();assert.match(await status.innerText(),/250000 unique pairs · 1 present in all/);
-        await add([file(4)]);await timed();assert.match(await status.innerText(),/400,000/);
+        await add(exact);await timed();assert.match(await status.innerText(),/250000 unique pairs · 250000 present in all/);
+        const support=panel.getByRole('combobox',{name:'Minimum same-sign runs'});
+        await support.focus();await support.selectOption('4');
+        assert(await focused(support));assert(await button('Clear').isEnabled());await idle();
+        assert.match(await panel.getByRole('status').last().innerText(),/250000 pairs/);
+        await min.fill('0.4');await min.fill('0.2');await idle();
+        assert.match(await panel.getByRole('status').last().innerText(),/250000 pairs/);
+        await support.selectOption('2');await idle();
+        await add([file(5)]);await timed();assert.match(await status.innerText(),/1,000,000/);
         assert.equal(await table.count(),0);await press('Clear');
         await assembly.selectOption('GRCh38');
         await add([file(1),file(2),{...file(3),buffer:Buffer.alloc(32*1024**2+1)}]);
         await run();assert.match(await status.innerText(),/32 MiB/);await press('Clear');
-        console.log('PASS 400000 entries, rejection at 400001, file size and no partial tables');
+        console.log('PASS 1000000 entries, rejection at 1000001, overlapping filters, file size and no partial tables');
     }
     if (native) {
         const sources=[1,2,3].map(i=>path.join(native,'s'+i+'.tsv'));

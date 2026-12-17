@@ -3,7 +3,7 @@ const assert=require('node:assert/strict'),test=require('node:test');
 const fs=require('node:fs'),path=require('node:path');
 const js=fs.readFileSync(path.join(__dirname,'../shared_web/assets/atac-samples.js'),'utf8');
 const code=js.slice(js.indexOf('async function ciceroTable('),js.indexOf('function ciceroComparison('));
-const {ciceroTable,ciceroRetention,retentionExport}=Function(code+';return {ciceroTable,ciceroRetention,retentionExport};')();
+const {ciceroTable,ciceroRetention,retentionExport,ciceroCohort,ciceroSupported}=Function(code+';return {ciceroTable,ciceroRetention,retentionExport,ciceroCohort,ciceroSupported};')();
 const header='peak1\tpeak2\tcoaccess\n';
 const file=(...scores)=>new Blob([header,...scores.map((x,i)=>'chr1:0-10\tchr1:'+(20+i)+'-'+(30+i)+'\t'+x+'\n')]);
 const active=new AbortController().signal;
@@ -60,5 +60,30 @@ test('comparison row and byte limits are independent of duplicate and combined-p
     assert.equal((await read(repeated,1)).scores.size,1);
     await assert.rejects(read(new Blob([repeated,row])),/400,000 rows/);
     await assert.rejects(read({size:32*1024**2+1}),/32 MiB/);
-    await assert.rejects(read(file(.1,.2),1),/400,000 pair entries/);
+    await assert.rejects(read(file(.1,.2),1),/1,000,000 pair entries/);
+});
+
+test('cohort values preserve sparse runs, NA, zero and exact threshold ties across blocks',()=>{
+    const store=ciceroCohort(),row={head:0};
+    for(let i=0;i<16382;i++) store.append({head:0},1,.2,new Set());
+    const values=new Array(32);
+    for (const [i,v] of [[1,null],[3,0],[7,.1],[13,-.1],[15,.01],[29,-.5],[31,.1]]) {
+        values[i]=v;
+        const prior=new Set(Array.from({length:i},(_,j)=>j));
+        store.append(row,i,v,prior);
+        assert.deepEqual([...prior],i===31?[7]:[]);
+    }
+    assert.deepEqual(store.scores(row,32),values);
+    assert.deepEqual(store.support(row,.1),[2,2]);
+    assert.deepEqual(store.support(row,0),[3,2]);
+    assert.deepEqual(store.support(row,.11),[0,1]);
+});
+test('cohort support distinguishes opposing evidence from missing values',()=>{
+    for (const [p,n] of [[2,1],[1,2],[0,2],[3,0],[0,0],[1,1],[2,2]]) {
+        assert.equal(ciceroSupported(p,n,2,'positive'),p>=2);
+        assert.equal(ciceroSupported(p,n,2,'negative'),n>=2);
+        assert.equal(ciceroSupported(p,n,2,'either'),p>=2||n>=2);
+        assert.equal(ciceroSupported(p,n,2,'unopposed'),(p>=2&&!n)||(n>=2&&!p));
+        assert.equal(ciceroSupported(p,n,2,'opposed'),(p>=2&&n>0)||(n>=2&&p>0));
+    }
 });

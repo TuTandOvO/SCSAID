@@ -544,7 +544,7 @@ Remove a run to correct the input list, then compare again.
 
 Use 2–32 distinct libraries with comparable processing and the same genome
 assembly. The limit per file is 32 MiB and 400,000 rows. The combined limit
-is 400,000 pair entries after removing identical duplicates within each run.
+is 1,000,000 pair entries after removing identical duplicates within each run.
 An alert identifies runs with exactly the same pairs and scores. Confirm
 library identities before interpreting agreement.
 
@@ -557,6 +557,23 @@ restrict the table to their intersection. The comparison uses this priority.
 3. A measured zero in any run takes precedence over the cutoff.
 4. A pair falls below the cutoff if any absolute score is smaller.
 5. The remaining pairs have matching signs or mixed signs across runs.
+
+With three or more runs, choose **Minimum same-sign runs** to find support
+in a subset. This optional filter counts positive and negative scores separately.
+A score contributes only when nonzero and at or above the absolute cutoff.
+Absent rows, unscored rows and zeros contribute to neither count.
+A minimum of two with scores 0.4, −0.5 and 0.2 at a cutoff of 0.1 gives two
+positive runs and one negative run. **Opposing score present** includes that
+pair. **No opposing score** excludes it. **Either sign** accepts the threshold
+in either direction. The positive and negative filters can both include a pair
+when enough runs support each direction.
+
+The original all-run comparison label remains visible. For example, an absent
+run still yields a missing label even if three other runs agree. With the
+filter active, the TSV adds the selected minimum and direction and both sign
+counts. Turning it off restores the original export layout. Count each input
+once and check the repeated-file warning. Runs from the same donor cannot
+provide independent evidence across donors.
 
 The TSV includes all filtered rows across pages in zero-based, half-open
 coordinates. For three or more runs it adds the number present and one
