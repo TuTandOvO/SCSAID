@@ -1,7 +1,7 @@
 'use strict';
 
 function renderAssayCatalog({host, records, title, description, columns, facets, secondaryFacets,
-    defaultSort, unit, searchText, signal}) {
+    defaultSort, unit, searchText, signal, formatCell}) {
     const url = new URL(location.href);
     const isMirna = host.matches('[data-mirna-catalog]');
     host.classList.add('assay-demo-catalog');
@@ -286,7 +286,7 @@ function renderAssayCatalog({host, records, title, description, columns, facets,
                     td.append(studyLink);
                 } else {
                     if (key === defaultSort) td.className = 'cell-id';
-                    td.textContent = labelFor(key, record[key]);
+                    td.textContent = formatCell?.(record, key) ?? labelFor(key, record[key]);
                 }
             }
             const link = make('a', 'cell-link', 'View');

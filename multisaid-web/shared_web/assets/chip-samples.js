@@ -98,6 +98,29 @@
             new Set(ids).size === ids.length && libraries.every(gsm => ids.includes(gsm));
     }
 
+    const curationIndex = () => json('/assets/epigenomics-metadata-json.txt').catch(() => null);
+    function metadataDownload() {
+        const a = link('Download ATAC and Histone metadata (TSV)', '/assets/epigenomics-metadata-tsv.txt');
+        a.download = 'epigenomics-metadata.tsv';
+        return a;
+    }
+
+    function curatedExperiment(index, experiment) {
+        const row = index?.chromatin?.[experiment.id];
+        if (!row || row.study !== experiment.study || row.species !== experiment.species ||
+            row.assay !== assayNames[experiment.assay] || row.target !== experiment.target ||
+            !matchesLibraries(row.members, experiment.replicates) ||
+            !matchesLibraries(Object.keys(row.libraries || {}), experiment.replicates) ||
+            row.members.some(gsm => !row.libraries[gsm]) ||
+            ![row.condition, row.tissue].every(values =>
+                Array.isArray(values) && values.every(value => typeof value === 'string'))) return null;
+        return row;
+    }
+
+    function targetLabel(experiment, curated) {
+        return curated?.mark === null ? experiment.target + ' (conflicting records)' : experiment.target;
+    }
+
     function loadCatalog() {
         return json('/api/review/chromatin/catalog').then(data => {
             const entries = data.experiments;
@@ -123,29 +146,33 @@
     async function browse() {
         const finishLoading = window.MultiSAIDLoading?.start("Loading chromatin datasets…");
         try {
-            const [catalog, metadata] = await Promise.all([
-                loadCatalog(), json('/assets/chip-evidence/catalog.json').catch(() => null),
+            const [catalog, metadata, index] = await Promise.all([
+                loadCatalog(), json('/assets/chip-evidence/catalog.json').catch(() => null), curationIndex(),
             ]);
             const records = catalog.experiments.map(exp => {
                 const candidate = metadata?.experiments?.[exp.id];
                 const meta = candidate && candidate.study === exp.study && candidate.assembly === exp.assembly &&
                     candidate.target === exp.target && candidate.assay === exp.assay && candidate.species === exp.species &&
                     matchesLibraries(candidate.samples, exp.replicates) ? candidate : null;
+                const curated = curatedExperiment(index, exp);
                 return {
                     id: exp.id, sample: exp.replicates, study: exp.study, species: exp.species,
                     platform: assayNames[exp.assay] || exp.assay, target: exp.target,
-                    condition: meta?.conditions || [], tissue: meta?.tissues || [], titles: meta?.titles || [],
+                    curated, condition: curated?.condition || meta?.conditions || [], tissue: curated?.tissue || meta?.tissues || [],
+                    titles: meta?.titles || [], annotations: Object.values(curated?.libraries || {}).flatMap(lib =>
+                        [lib.identity, lib.disease, lib.treatment, lib.genotype, lib.stage, lib.site, lib.composition, lib.replicate]),
                 };
             });
             const listing = el('div');
             root.replaceChildren(listing);
-            if (!metadata) {
-                const note = el('p', 'Specimen metadata could not be loaded. Tissue and condition filters are temporarily unavailable.', 'chip-status');
+            const complete = records.every(row => row.curated);
+            if (!complete) {
+                const note = el('p', 'Curated metadata is unavailable for some experiments. Showing submitted values where available.', 'chip-status');
                 note.setAttribute('role', 'status');
                 root.prepend(note);
             }
             const facets = {species: 'Species', platform: 'Assays', target: 'Targets'};
-            if (metadata) Object.assign(facets, {condition: 'Conditions', tissue: 'Tissues'});
+            if (metadata || records.some(row => row.curated)) Object.assign(facets, {condition: 'Conditions', tissue: 'Tissues'});
             facets.study = 'Studies';
             const studies = new Set(records.map(item => item.study)).size;
             renderAssayCatalog({
@@ -158,8 +185,11 @@
                 secondaryFacets: ['study'],
                 defaultSort: 'sample',
                 unit: 'experiments',
-                searchText: r => [r.id, r.sample, r.study, r.platform, r.target, r.condition, r.tissue, r.titles].flat().join(' '),
+                formatCell: (r, key) => key === 'target' ? targetLabel(r, r.curated) : null,
+                searchText: r => [r.id, r.sample, r.study, r.species, r.platform, targetLabel(r, r.curated),
+                    r.condition, r.tissue, r.titles, r.annotations].flat().join(' '),
             });
+            if (complete) listing.querySelector('.page-hero__description').append(' ', metadataDownload());
             const focused = document.activeElement === shortcut;
             listing.querySelector('.page-hero__inner').append(shortcut);
             if (focused) shortcut.focus({preventScroll: true});
@@ -1851,19 +1881,23 @@
         signal.addEventListener('abort',()=>{mapping?.abort();reset();},{once:true});
     }
 
-    function libraryTable(libraries) {
+    function libraryTable(libraries, curated, withQC = true) {
         const table = el('table');
         const header = table.createTHead().insertRow();
         const formatNumber = x => number.format(x);
         const formatPercent = x => percent.format(x) + '%';
         const columns = [
             ['Library', 'gsm', geo], ['Submitted sample', 'title'],
-            ['Source', 'source'], ['Tissue', 'tissue'], ['Condition', 'condition'], ['Layout', 'layout'],
+            ['Source', 'source'], ['Tissue', 'tissue'], ['Condition', 'condition'],
+            ...(curated ? [['Disease status', 'disease'], ['Treatment', 'treatment'], ['Genotype', 'genotype'],
+                ['Developmental stage', 'stage'], ['Anatomical site', 'site'], ['Histone mark', 'mark'], ['Sample composition', 'composition']] : []),
+            ['Layout', 'layout'],
             ['Post-trim reads', 'rawReads', formatNumber], ['Mapped after trimming', 'rawMappingPercent', formatPercent],
             ['Filtered reads', 'finalReads', formatNumber], ['Reads retained', 'retainedPercent', formatPercent],
             ['FRiP', 'FRiP', x => formatPercent(x * 100)],
             ['Processing warnings', 'warnings'],
         ];
+        if (!withQC) columns.splice(columns.findIndex(([, key]) => key === 'layout'));
         columns.forEach(([name]) => {
             const th = el('th', name);
             th.scope = 'col';
@@ -1876,6 +1910,14 @@
                 Number.isSafeInteger(finalReads) && finalReads >= 0 && finalReads <= rawReads
                 ? 100 * finalReads / rawReads : null;
             const lib = {...source, retainedPercent};
+            // Overlay display fields by accession only. The archived evidence
+            // object sent to the analysis panels retains its original QC.
+            if (curated) {
+                const matched = curated.libraries[source.gsm];
+                for (const field of ['tissue', 'condition', 'disease', 'treatment', 'genotype', 'stage', 'site', 'mark', 'composition']) {
+                    lib[field] = matched[field];
+                }
+            }
             const row = body.insertRow();
             for (const [, key, format] of columns) {
                 const v = lib[key];
@@ -1914,9 +1956,9 @@
     async function detail(id) {
         const finishLoading = window.MultiSAIDLoading?.start("Loading the chromatin dataset…");
         try {
-            const [catalog, record, publications] = await Promise.all([
+            const [catalog, record, publications, index] = await Promise.all([
                 loadCatalog(), json('/api/inventory/chromatin/detail?' + new URLSearchParams({dataset: id})),
-                json('/assets/chip-study-publications.json').catch(() => null),
+                json('/assets/chip-study-publications.json').catch(() => null), curationIndex(),
             ]);
             const experiment = catalog.experiments.find(entry => entry.id === id);
             if (!experiment || record.id !== id || record.study !== experiment.study ||
@@ -1937,6 +1979,7 @@
                 studyError = err.message;
             }
             const libraries = studyEvidence?.experiments[id].libraries || [];
+            const curated = curatedExperiment(index, experiment);
             const nav = makeNavigation();
             const title = assayNames[experiment.assay] || record.platform;
             const content = el('div', null, 'mi-content');
@@ -1951,17 +1994,34 @@
             experiment.replicates.forEach((gsm, i) => { if (i) samples.append(', '); samples.append(geo(gsm)); });
             overview.append(factList([
                 ['GEO study', geo(record.study)], ['Source libraries', samples],
+                ...(curated ? [['Condition', curated.condition.join(' · ') || null], ['Tissue', curated.tissue.join(' · ') || null],
+                    ['Disease status', curated.disease], ['Treatment', curated.treatment], ['Genotype', curated.genotype],
+                    ['Developmental stage', curated.stage], ['Anatomical site', curated.site], ['Histone mark', curated.mark],
+                    ['Sample composition', curated.composition]] : []),
                 ['Peak format', experiment.peak_type], ['Archive', record.metrics?.Archive || catalog.archive], ['Archive method', experiment.method],
                 ['Control policy', experiment.control_policy], ['Archived public-use review', catalog.summary?.public_status],
             ], 'mi-facts'));
             const identifier = el('details', null, 'chip-identifier');
             identifier.append(el('summary', 'Experiment ID'), el('code', record.id));
             overview.append(identifier);
+            if (curated?.mark === null) {
+                overview.append(el('p', 'The submitted histone mark and antibody records disagree. The archived target is shown for reference.', 'mi-field-source'));
+            }
+            if (curated) overview.append(metadataDownload());
+            else overview.append(el('p', 'Curated metadata is unavailable. Showing submitted values where available.', 'mi-field-source'));
             if (libraries.length) {
                 overview.append(el('p', 'Post-trim reads include mapped and unmapped reads in the initial alignment. ' +
                     'The retention percentage shows how many of those reads passed filtering. Each mate counts separately in paired libraries.',
-                    'mi-field-source'), libraryTable(libraries));
-            } else overview.append(el('p', 'The per-library QC measurements could not be loaded.', 'mi-field-source'));
+                    'mi-field-source'), libraryTable(libraries, curated));
+            } else {
+                overview.append(el('p', 'The per-library QC measurements could not be loaded.', 'mi-field-source'));
+                if (curated) {
+                    const specimens = curated.members.map(gsm => ({
+                        gsm, title: curated.libraries[gsm].identity, source: curated.libraries[gsm].source,
+                    }));
+                    overview.append(libraryTable(specimens, curated, false));
+                }
+            }
             if (window.paperReview?.relevant(record.study,experiment.replicates)) {
                 overview.append(link('View paper comparison','#paper-comparison'),el('br'));
             }
@@ -1973,7 +2033,7 @@
             const sections = {};
             const hero = window.makeEpigenomicsOverview({
                 nav, id: experiment.replicates.join(' · '), species: speciesName(record.species),
-                accession: record.study, study, title: experiment.target + ' — ' + title,
+                accession: record.study, study, title: targetLabel(experiment, curated) + ' — ' + title,
                 technology: title, sampleTitle: libraries[0]?.title || record.label,
                 facts: [['Archived peaks', number.format(experiment.peaks)],
                     ['Source libraries', experiment.replicates.length], ['Assembly', record.reference]],
