@@ -487,8 +487,8 @@ async function verifyChromatinBrowse(page, origin, width, isPrivate) {
     await catalog.locator('#previous').click();
     assert.equal(await rows.first().locator('.cell-id').textContent(), first);
     if (width === 1440) {
-        await catalog.getByLabel('Tissue', {exact: true}).selectOption('skin epidermis');
-        await catalog.getByLabel('Condition', {exact: true}).selectOption('diagnosis: Hurley II');
+        await catalog.getByLabel('Tissue', {exact: true}).selectOption('Epidermis');
+        await catalog.getByLabel('Condition', {exact: true}).selectOption('Hidradenitis suppurativa (Hurley II)');
         await page.locator('#inventory-find-dataset').click();
         await catalog.getByRole('searchbox').fill('GSM7074769');
         assert.equal(await rows.count(), 1);

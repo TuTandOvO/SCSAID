@@ -1,0 +1,184 @@
+// Run against a local build with the inventory and review APIs enabled.
+// BASE_URL=http://127.0.0.1:8000 node metadata/verify_ui.cjs
+'use strict';
+const assert = require('node:assert/strict');
+const fs = require('node:fs/promises');
+const path = require('node:path');
+const {chromium} = require(process.env.PLAYWRIGHT_PATH || 'playwright-core');
+const origin = new URL(process.env.BASE_URL).origin;
+const asset = kind => path.join(__dirname, '../assets/epigenomics-metadata-' + kind + '.txt');
+const downloadLink = 'a[download="epigenomics-metadata.tsv"]';
+const show = value => (Array.isArray(value) ? value.join(' · ') : value) || 'Not reported';
+const normalize = value => value.trim().toLowerCase();
+const route = assay => origin + '/assays/' + (assay === 'atac' ? 'accessibility' : 'chromatin') + '/';
+
+async function checkWidth(page) {
+    await page.evaluate(() => document.fonts.ready);
+    const overflow = await page.evaluate(() => document.documentElement.scrollWidth - innerWidth);
+    assert.ok(overflow <= 1, page.url() + ' overflows by ' + overflow + 'px');
+}
+
+async function verifyCatalog(page, assay, rows) {
+    await page.goto(route(assay), {waitUntil: 'domcontentloaded'});
+    const catalog = page.locator('.assay-demo-catalog');
+    await catalog.locator('tbody a.cell-link').first().waitFor();
+    await checkWidth(page);
+    const [file] = await Promise.all([page.waitForEvent('download'), catalog.locator(downloadLink).click()]);
+    assert.equal(file.suggestedFilename(), 'epigenomics-metadata.tsv');
+    assert.ok((await fs.readFile(await file.path())).equals(await fs.readFile(asset('tsv'))));
+
+    // Capture the full, paged catalog before testing the facet controls.
+    const visible = await catalog.evaluate(host => {
+        const records = [];
+        const next = host.querySelector('#next');
+        for (let n = 0; n < 1000; n++) {
+            for (const tr of host.querySelectorAll('tbody tr')) {
+                const id = new URL(tr.querySelector('a.cell-link').href).searchParams.get('dataset');
+                const cells = Object.fromEntries([...tr.cells].map(td => [td.dataset.label, td.textContent]));
+                records.push({id, ...cells});
+            }
+            if (next.disabled) break;
+            next.click();
+        }
+        return records;
+    });
+    assert.deepEqual(visible.map(r => r.id).sort(), Object.keys(rows).sort());
+    const facets = {};
+    for (const record of visible) {
+        const row = rows[record.id];
+        assert.equal(record.Study, row.study);
+        assert.equal(record.Assay, row.assay);
+        assert.equal(record.Condition, show(row.condition), record.id);
+        assert.equal(record.Tissue, show(row.tissue), record.id);
+        if (assay === 'chromatin') {
+            assert.equal(record.Target, row.target + (row.mark === null ? ' (conflicting records)' : ''));
+            assert.deepEqual(record['Source libraries'].split(' · ').sort(), [...row.members].sort());
+        }
+        const values = {species:row.species, study:row.study, platform:record.Assay, assembly:record.Assembly,
+            umap:record.UMAP, target:row.target, condition:row.condition, tissue:row.tissue};
+        for (const [field, value] of Object.entries(values)) {
+            const terms = Array.isArray(value) && value.length ? value : [show(value)];
+            const counts = facets[field] ||= {};
+            for (const term of new Set(terms.map(normalize))) counts[term] = (counts[term] || 0) + 1;
+        }
+    }
+    await catalog.locator('#previous').click();
+    assert.equal(+await catalog.locator('#page-number').inputValue(), Math.ceil(visible.length / 10) - 1);
+    const compare = new Intl.Collator('en', {numeric:true, sensitivity:'base'}).compare;
+    for (const field of ['condition', 'tissue']) {
+        for (const order of [1, -1]) {
+            await catalog.locator('th button').filter({hasText: new RegExp(field, 'i')}).click();
+            const expected = Object.keys(rows).sort((a,b) => order * compare(rows[a][field] || '', rows[b][field] || '') || compare(a,b));
+            const actual = await catalog.locator('tbody a.cell-link').evaluateAll(links =>
+                links.map(a => new URL(a.href).searchParams.get('dataset')));
+            assert.deepEqual(actual, expected.slice(0,10));
+        }
+    }
+    await page.locator('#inventory-find-dataset').click();
+    const observed = await catalog.evaluate(host => {
+        const counts = {};
+        for (const field of host.querySelectorAll('select')) {
+            const entries = counts[field.name] = {};
+            for (const option of [...field.options].slice(1)) {
+                field.value = option.value;
+                field.dispatchEvent(new Event('change', {bubbles:true}));
+                entries[option.value.trim().toLowerCase()] = parseInt(host.querySelector('.catalog-status').textContent, 10);
+            }
+            field.value = '';
+            field.dispatchEvent(new Event('change', {bubbles:true}));
+        }
+        return counts;
+    });
+    for (const field of assay === 'atac' ? ['species','study','assembly','condition','tissue'] :
+        ['species','study','platform','target','condition','tissue']) assert.ok(observed[field], field);
+    for (const [field, counts] of Object.entries(observed)) assert.deepEqual(counts, facets[field], field);
+    console.log(assay, visible.length, 'rows and download verified, options tested',
+        Object.fromEntries(Object.entries(observed).map(([key,v]) => [key, Object.keys(v).length])));
+}
+
+async function verifyDetail(page, assay, rows, query) {
+    const [id, row] = Object.entries(rows).find(([,r]) => r.study === query || r.members.includes(query));
+    await page.goto(route(assay), {waitUntil:'domcontentloaded'});
+    const catalog = page.locator('.assay-demo-catalog');
+    await catalog.locator('tbody a.cell-link').first().waitFor();
+    await page.locator('#inventory-find-dataset').click();
+    const search = catalog.locator('#inventory-search');
+    for (const key of ['condition','tissue']) {
+        const value = Array.isArray(row[key]) ? row[key][0] : row[key];
+        await catalog.locator('select[name=' + key + ']').selectOption(value || 'Not reported');
+    }
+    const keyword = row.stage || row.disease || row.site || row.genotype || row.treatment || row.assay;
+    await search.fill(keyword.toLowerCase());
+    assert.ok(await catalog.locator('tbody a.cell-link').count(), keyword);
+    await search.fill(query.toLowerCase());
+    const links = catalog.locator('tbody a.cell-link');
+    assert.equal(await links.count(), 1);
+    assert.equal(new URL(await links.first().getAttribute('href'),origin).searchParams.get('dataset'), id);
+    await checkWidth(page);
+    await links.first().click();
+    const qc = page.locator('.mi-qc').first();
+    await qc.locator('.mi-facts').first().waitFor();
+    await page.locator(downloadLink).first().waitFor();
+    const facts = await qc.locator('.mi-facts').first().evaluate(dl =>
+        Object.fromEntries([...dl.children].map(pair => [pair.querySelector('dt').textContent, pair.querySelector('dd').textContent])));
+    for (const [key, label] of Object.entries({condition:'Condition', tissue:'Tissue', disease:'Disease status',
+        treatment:'Treatment', genotype:'Genotype', stage:'Developmental stage', site:'Anatomical site'})) {
+        assert.equal(facts[label], show(row[key]), id + ' ' + key);
+    }
+    for (const gsm of row.members) assert.ok(await qc.locator('a[href$="acc=' + gsm + '"]').count(), gsm);
+    if (assay === 'chromatin') {
+        assert.equal(facts['Archived public-use review'], 'HOLD');
+        assert.equal(facts['Histone mark'], show(row.mark));
+        const libs = qc.locator('.mi-qc-scroll tbody tr');
+        assert.equal(await libs.count(), row.members.length);
+        for (const tr of await libs.all()) {
+            const cells = await tr.locator('td').allTextContents();
+            const lib = row.libraries[cells[0]];
+            assert.equal(cells[3], show(lib.tissue));
+            assert.equal(cells[4], show(lib.condition));
+        }
+    } else assert.match(await qc.innerText(), /HOLD/);
+    await checkWidth(page);
+    console.log(assay, page.viewportSize().width, query, 'metadata, links, layout and HOLD verified');
+}
+
+async function verifyMismatchFallback(page, assay, data) {
+    // An otherwise valid record with unrelated members must not supply a label.
+    const query = assay === 'atac' ? 'GSM4156597' : 'GSM7074769';
+    const copy = structuredClone(data);
+    const changed = Object.values(copy[assay]).find(r => r.members.includes(query));
+    changed.members = ['GSM0'];
+    changed.condition = assay === 'atac' ? 'Mismatched' : ['Mismatched'];
+    await page.route('**/assets/epigenomics-metadata-json.txt', route => route.fulfill({json:copy}));
+    await page.goto(route(assay) + '?q=' + query, {waitUntil:'domcontentloaded'});
+    const row = page.locator('.browse-table tbody tr');
+    await row.locator('.cell-link').waitFor();
+    assert.notEqual(await row.locator('[data-label="Condition"]').textContent(), 'Mismatched');
+    assert.equal(await page.locator(downloadLink).count(), 0);
+    assert.ok(await page.getByText(/Curated metadata is unavailable/).isVisible());
+    console.log(assay, 'mismatched GSM rejected');
+}
+
+async function main() {
+    const data = JSON.parse(await fs.readFile(asset('json'), 'utf8'));
+    const browser = await chromium.launch({executablePath:process.env.CHROME_PATH ||
+        (process.platform === 'darwin' ? '/Applications/Google Chrome.app/Contents/MacOS/Google Chrome' : undefined)});
+    try {
+        for (const assay of ['atac', 'chromatin']) {
+            const page = await browser.newPage({viewport:{width:1440,height:960}});
+            page.setDefaultTimeout(30000);
+            await verifyCatalog(page, assay, data[assay]);
+            const queries = assay === 'atac' ? ['GSM4156597', 'GSM9338166', 'GSM8057288'] :
+                ['GSM7074762','GSM7074769','GSM5048191'];
+            for (const [i, query] of queries.entries()) {
+                if (i === 2) await page.setViewportSize({width:390,height:844});
+                await verifyDetail(page, assay, data[assay], query);
+            }
+            await verifyMismatchFallback(page, assay, data);
+            await page.close();
+        }
+    } finally {
+        await browser.close();
+    }
+}
+main().catch(error => { console.error(error); process.exitCode = 1; });

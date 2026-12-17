@@ -1,0 +1,242 @@
+{
+  "GSE312129": {
+    "basis": "Cached GEO SOFT. Library names and filenames for filtered matrices and ATAC fragments matched to the release donors.tsv by library label (including SSc6, submitted GEX title SS62). Matrix GSM keys retained. Hashes below refer to the ATAC SOFT records.",
+    "pairs": {
+      "GSM9338143": {
+        "atac": "GSM9338144",
+        "library": "SSc1",
+        "title": "Multiome, SSc1, whole skin, ATAC",
+        "softSha256": "2fcd2efa6425a4474652852983af93e98755e45ea2d0d1ffecdb6f6c633bf357"
+      },
+      "GSM9338145": {
+        "atac": "GSM9338146",
+        "library": "SSc2",
+        "title": "Multiome, SSc2, whole skin, ATAC",
+        "softSha256": "9606c6a17fbd209466b86dc499f497f741f796ebcd6502489a6350f57ae6fc64"
+      },
+      "GSM9338147": {
+        "atac": "GSM9338148",
+        "library": "SSc3",
+        "title": "Multiome, SSc3, whole skin, ATAC",
+        "softSha256": "37d3be405e85a45b89cffe39b50197374283e6b323d5146d516d412a047693ee"
+      },
+      "GSM9338149": {
+        "atac": "GSM9338150",
+        "library": "SSc4",
+        "title": "Multiome, SSc4, whole skin, ATAC",
+        "softSha256": "dc714f89b0507e364caf356946b3c9047b049cdf73a40904a1fdf6a628d5cdc4"
+      },
+      "GSM9338151": {
+        "atac": "GSM9338152",
+        "library": "SSc5",
+        "title": "Multiome, SSc5, whole skin, ATAC",
+        "softSha256": "3560c7a015dec1ca5f1bb4f9e54e368d5dc89939040197899b5748aa7b705be4"
+      },
+      "GSM9338153": {
+        "atac": "GSM9338154",
+        "library": "SSc6",
+        "title": "Multiome, SSc6, whole skin, ATAC",
+        "softSha256": "77a6d517f991027b9509a6e174e54cbe1cd661c998a8befa57801909650989c1"
+      },
+      "GSM9338155": {
+        "atac": "GSM9338156",
+        "library": "SSc7",
+        "title": "Multiome, SSc7, whole skin, ATAC",
+        "softSha256": "154334551f73890cbf4fa5651e360f93d67f880e3b09563c284282c65e5ea1b8"
+      },
+      "GSM9338157": {
+        "atac": "GSM9338158",
+        "library": "SSc8",
+        "title": "Multiome, SSc8, whole skin, ATAC",
+        "softSha256": "734e2a81846b1d6d74aa251714029bc674cd013ba7d695badb5db7753d50496f"
+      },
+      "GSM9338159": {
+        "atac": "GSM9338160",
+        "library": "SSc9",
+        "title": "Multiome, SSc9, whole skin, ATAC",
+        "softSha256": "11977954c83564913dcfc7c5622060d73ed3dbf86f70c79cfc0ca4fb741d8647"
+      },
+      "GSM9338161": {
+        "atac": "GSM9338162",
+        "library": "SSc10",
+        "title": "Multiome, SSc10, whole skin, ATAC",
+        "softSha256": "c70f2ee1c4ac1f41e152b5c90f97a29f6d7b4560a9be88c5c487fe27d4b12cf7"
+      },
+      "GSM9338163": {
+        "atac": "GSM9338164",
+        "library": "HC1",
+        "title": "Multiome, HC1, whole skin, ATAC",
+        "softSha256": "da9afc76ab1c3eb6f586b9c6a959a77302d766973ebe94bf47c2194f8aaa4392"
+      },
+      "GSM9338165": {
+        "atac": "GSM9338166",
+        "library": "HC2",
+        "title": "Multiome, HC2, whole skin, ATAC",
+        "softSha256": "8686cd3b792a6ce83eeeb78ecea22dcda02ffb050bd8f9cc7b81f113f2d4435f"
+      },
+      "GSM9338167": {
+        "atac": "GSM9338168",
+        "library": "HC3",
+        "title": "Multiome, HC3, whole skin, ATAC",
+        "softSha256": "2cf78edb968d8d3293983a77051d3394b4f750db4badee010acae520310f222f"
+      },
+      "GSM9338169": {
+        "atac": "GSM9338170",
+        "library": "HC4",
+        "title": "Multiome, HC4, whole skin, ATAC",
+        "softSha256": "cfb5f3999ace884ae6a9418d08dec4d509f6dc284a0a379f9308470c582cc2ac"
+      }
+    },
+    "paper": {
+      "pmid": "41411065",
+      "url": "https://pmc.ncbi.nlm.nih.gov/articles/PMC12893110/",
+      "sourceXml": "https://pmc-oa-opendata.s3.amazonaws.com/PMC12893110.1/PMC12893110.1.xml",
+      "sha256": "6238b78256405ae5b5b013f0027c25030bec35fd2242551acde6c0d23288b4cb",
+      "phrases": [
+        "Ten patients with SSc and 4 healthy donors",
+        "Skin biopsies were taken from the forearm"
+      ]
+    }
+  },
+  "GSE254758": {
+    "basis": "GEO series and sample SOFT. The verified archive inventory lists a single matrix and fragment file with no barcode-to-condition key. These are series members only.",
+    "archive": "GSE254758_Multiome.zip",
+    "files": [
+      "Multiome/atac_fragments.tsv.gz",
+      "Multiome/filtered_feature_bc_matrix.h5",
+      "Multiome/atac_fragments.tsv.gz.tbi"
+    ],
+    "samples": {
+      "GSM8057286": {
+        "title": "RT- snRNA-seq",
+        "strategy": "RNA-Seq",
+        "characteristics": [
+          "tissue: Skin",
+          "treatment: Non-irradiated"
+        ],
+        "softSha256": "e52c9bd32c516f2a2559dcd32339052c7c33777c4652b57791483dab4197f013"
+      },
+      "GSM8057287": {
+        "title": "RT+ snRNA-seq",
+        "strategy": "RNA-Seq",
+        "characteristics": [
+          "tissue: Skin",
+          "treatment: Radiotherapy"
+        ],
+        "softSha256": "bf8d425331a80939caedb8dd57d7b5168dd9f4e63b4561dae854b67ab2a61d3e"
+      },
+      "GSM8057288": {
+        "title": "RT- snATAC-seq",
+        "strategy": "ATAC-seq",
+        "characteristics": [
+          "tissue: Skin",
+          "treatment: Non-irradiated"
+        ],
+        "softSha256": "96eddc3cf248846900b0fc671bbdadcb88eb39c2192d7d89cbd79209153b9595"
+      },
+      "GSM8057289": {
+        "title": "RT+ snATAC-seq",
+        "strategy": "ATAC-seq",
+        "characteristics": [
+          "tissue: Skin",
+          "treatment: Radiotherapy"
+        ],
+        "softSha256": "b23e67d4ccea363d44cf18c8aacf4140f8fc2b40ff335cb6b79870718fa38f9e"
+      }
+    },
+    "supplement": {
+      "pmid": "39468077",
+      "url": "https://pmc-oa-opendata.s3.amazonaws.com/PMC11519383.1/41467_2024_53295_MOESM3_ESM.xlsx",
+      "sha256": "8cf874665632dad2b6997ca495c69d8db22522a9bc372eb4295042f71726324e",
+      "sheet": "Sheet1",
+      "row": 47,
+      "RT-": "Abdomen",
+      "RT+": "Right breast",
+      "experiment": "Single-cell multiome gene expression + ATAC sequencing"
+    },
+    "paper": {
+      "pmid": "39468077",
+      "url": "https://pmc.ncbi.nlm.nih.gov/articles/PMC11519383/",
+      "sourceXml": "https://pmc-oa-opendata.s3.amazonaws.com/PMC11519383.1/PMC11519383.1.xml",
+      "sha256": "941ea5dc97cd15c08d2355dd5db456f6c985e4aedb2fb86a08071c3e142c7e2c",
+      "phrases": [
+        "paired RT+ and RT− skin from a cancer survivor"
+      ]
+    }
+  },
+  "GSE140203": {
+    "source": "!Sample_extract_protocol_ch1",
+    "phrases": [
+      "Female mouse dorsal skin",
+      "late anagen (P32)"
+    ],
+    "samples": [
+      "GSM4156597"
+    ]
+  },
+  "GSE201213": {
+    "source": "!Sample_extract_protocol_ch1",
+    "phrases": [
+      "at least 3 different mouse fetus",
+      "finally pooled together prior to single-cell barcoding",
+      "the pooled hair follicles were further dissociated"
+    ],
+    "samples": [
+      "GSM6052781",
+      "GSM6052782",
+      "GSM6052783"
+    ]
+  },
+  "GSE204863": {
+    "source": "!Sample_treatment_protocol_ch1",
+    "phrases": [
+      "No additional treatment for either samples."
+    ],
+    "samples": [
+      "GSM6199086",
+      "GSM6199087"
+    ]
+  },
+  "GSE233161": {
+    "source": "!Sample_extract_protocol_ch1",
+    "phrases": [
+      "Enzymatic separation of dermis from epidermis",
+      "The dermis were then digested"
+    ],
+    "samples": [
+      "GSM7405498",
+      "GSM7405499"
+    ]
+  },
+  "GSE286328": {
+    "source": "!Sample_extract_protocol_ch1",
+    "phrases": [
+      "a 1:1 matching of epidermal and dermal cells"
+    ],
+    "samples": [
+      "GSM8723654",
+      "GSM8723655",
+      "GSM8723656",
+      "GSM8723657",
+      "GSM8723658",
+      "GSM8723659",
+      "GSM8723660",
+      "GSM8723661"
+    ]
+  },
+  "GSE301537": {
+    "paper": {
+      "pmid": "41886579",
+      "url": "https://pmc.ncbi.nlm.nih.gov/articles/PMC13295011/",
+      "sourceXml": "https://pmc-oa-opendata.s3.amazonaws.com/PMC13295011.1/PMC13295011.1.xml",
+      "sha256": "33b9a437df24c047788196aee6b20d96f1be5b0a135f5db70337f0478b0e08bc",
+      "phrases": [
+        "back skin of mice was shaved, harvested",
+        "D30: EpdSCs",
+        "and immune cells",
+        "mixed at a 1:1 ratio",
+        "Y1: EpdSCs"
+      ]
+    }
+  }
+}

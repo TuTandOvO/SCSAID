@@ -84,6 +84,24 @@
     const release = 'unified_release_20261123_v8';
     const released = path => optional(path).then(data=>data?.release===release ? data : null);
     const studyInfo = () => released('/assets/atac-studies.json');
+    const curationIndex = () => optional('/assets/epigenomics-metadata-json.txt');
+    function metadataDownload() {
+        const a = link('Download ATAC and Histone metadata (TSV)', '/assets/epigenomics-metadata-tsv.txt');
+        a.download = 'epigenomics-metadata.tsv';
+        return a;
+    }
+    function curatedSample(index, record, source) {
+        const row = index?.atac?.[record.id];
+        if (!row || row.study !== record.study || row.species !== record.species ||
+            !Array.isArray(row.members) || !row.members.every(gsm => /^GSM\d+$/.test(gsm)) ||
+            new Set(row.members).size !== row.members.length) return null;
+        // A paired GEX accession is the frozen matrix key. A series archive
+        // has no single sample key and must stay pooled.
+        if (source.pooled) return row.members.length > 1 ? row : null;
+        const expected = [source.atac, source.matrix].filter(Boolean);
+        return expected.length && expected.length === row.members.length &&
+            expected.every(gsm => row.members.includes(gsm)) ? row : null;
+    }
     const coordinateIndex = () => released('/assets/atac-native-qc-20261202/index.json');
     const supplementalSections={annotation:'regions',motif:'enrichment'};
     async function archiveLibraries() {
@@ -166,15 +184,20 @@
                 await showArchiveList(requestedStudy);
                 return;
             }
-            const [meta,coordinates] = await Promise.all([studyInfo(),coordinateIndex()]);
+            const [meta,coordinates,index] = await Promise.all([studyInfo(),coordinateIndex(),curationIndex()]);
             const rows = records.map(r => {
                 const m = meta?.samples?.[r.id];
                 const entry = coordinates?.samples?.[[r.species,r.study,r.sample].join(':')];
                 const umap = entry?.study === r.study && entry.sample === r.sample ? (entry.matched>0?'Coordinates available':'No matched coordinates') : 'Not verified';
                 const source = sources.info(r);
+                const curated = curatedSample(index, r, source);
                 return {...r, umap, assembly:r.reference, sample:sources.label(r),
-                    label:[source.title, m?.title, r.label].filter(Boolean).join(' '),
-                    tissue:m?.tissue || '', condition:source.condition || m?.condition || ''};
+                    curated, platform:curated?.assay || r.platform,
+                    label:[source.title, m?.title, r.label, curated?.identity, curated?.members,
+                        curated?.disease, curated?.treatment, curated?.genotype, curated?.stage,
+                        curated?.site, curated?.composition].flat().filter(Boolean).join(' '),
+                    tissue:curated ? curated.tissue : m?.tissue,
+                    condition:curated ? curated.condition : source.condition || m?.condition};
             });
             const facets = {species:'Species', study:'Studies', assembly:'Assemblies'};
             if (coordinates) facets.umap='UMAP records';
@@ -188,7 +211,10 @@
                     'Browse '+records.length+' chromatin accessibility datasets from '+new Set(rows.map(r=>r.study)).size+' skin studies. Search by ATAC accession or paired matrix accession.',
                 columns:{sample:'ATAC dataset',study:'Study',species:'Species',assembly:'Assembly',platform:'Assay',umap:'UMAP',condition:'Condition',tissue:'Tissue'},
                 facets, secondaryFacets:[], defaultSort:'sample', unit:'samples',
-                searchText:r=>[r.id,r.label,r.sample,r.study,r.assembly,r.condition,r.tissue].join(' ')});
+                searchText:r=>[r.id,r.label,r.sample,r.study,r.species,r.assembly,r.platform,r.condition,r.tissue].join(' ')});
+            if (rows.every(r => r.curated)) {
+                listing.querySelector('.page-hero__description').append(' ', metadataDownload());
+            } else root.append(status('Curated metadata is unavailable for some datasets. Showing submitted values where available.'));
             if (shortcut) {
                 const focused=document.activeElement===shortcut;
                 listing.querySelector('.page-hero__inner').append(shortcut);
@@ -473,13 +499,15 @@
         report.append(download);
         return report;
     }
-    function summary(record, specimen, study) {
+    function summary(record, specimen, study, index) {
         const nav=sectionNav();
         const m=record.metrics;
         const content=node('div',null,'mi-content');
         const source=sources.info(record);
         const accession=source.atac;
-        const condition=source.condition || specimen?.condition;
+        const curated=curatedSample(index, record, source);
+        const condition=curated ? curated.condition : source.condition || specimen?.condition;
+        const tissue=curated ? curated.tissue : specimen?.tissue;
         window.appendEpigenomicsStudy(content,{study,accession:record.study,sample:accession});
         const supplement=content.querySelector('.study-supplement');
         const qc=node('section',null,'mi-qc');
@@ -493,12 +521,24 @@
                 ['Matrix accession',geo(source.matrix)],['GEX title',specimen?.title],['Library label',source.name]);
             if (source.name==='SSc6') supplement.append(node('p','The GEX title reads “SS62”. Both the filtered matrix and the ATAC fragment file carry the SSC6 label.'));
         } else if (source.pooled) {
-            supplement.append(node('p','This series-level multiome archive combines samples. Individual nuclei cannot be assigned to independent donors or irradiation groups from the available mapping.'));
+            supplement.append(node('p',curated?.composition ||
+                'This series-level multiome archive combines samples. Individual nuclei cannot be assigned to irradiation groups from the available mapping.'));
             meta.push(['Series archive',source.title],['Source',geo(record.study)],['Scope','Pooled multiome object']);
+            if (curated?.members.length) {
+                const members=node('span');
+                curated.members.forEach((gsm,i) => { if (i) members.append(', '); members.append(geo(gsm)); });
+                meta.push(['Series samples',members]);
+            }
         } else {
             meta.push(['ATAC accession',accession ? geo(accession) : null],['Submitted title',specimen?.title]);
         }
-        meta.push(['Matrix key',record.sample],['Source material',specimen?.source],['Condition',condition],['Tissue',specimen?.tissue]);
+        meta.push(['Matrix key',record.sample],['Source material',specimen?.source],['Condition',condition],['Tissue',tissue]);
+        if (curated) {
+            meta.push(['Disease status',curated.disease],['Treatment',curated.treatment],['Genotype',curated.genotype],
+                ['Developmental stage',curated.stage],['Anatomical site',curated.site]);
+            if (curated.composition && !source.pooled) meta.push(['Sample composition',curated.composition]);
+            supplement.append(metadataDownload());
+        } else supplement.append(status('Curated metadata is unavailable. Showing submitted values where available.'));
         if (record.study==='GSE308361' && ['GSM9244046','GSM9244049','GSM9244050','GSM9244051'].includes(accession) &&
             m['Frozen release']==='ATAC v8' && m['Native peaks']<150) {
             supplement.append(node('p','Low peak count in the archived native matrix. Peak discovery used only a subset of fragments. Recalled peaks are a separate exploratory result. Sparse native counts cannot establish absence of accessibility.'));
@@ -523,7 +563,7 @@
         root.classList.add('atac-detail');
         const hero=window.makeEpigenomicsOverview({
             nav, id:sources.label(record), species:record.species, accession:record.study, study,
-            condition, tissue:specimen?.tissue, technology:record.platform,
+            condition, tissue, technology:curated?.assay || record.platform,
             sampleTitle:specimen?.title || record.label,
             facts:[['Retained nuclei',m['Retained nuclei']?.toLocaleString('en-US')],
                 ['Native peaks',m['Native peaks']?.toLocaleString('en-US')],['Assembly',record.reference]],
@@ -5517,9 +5557,9 @@ write_motif_input <- function(counts, matches, background, path) {
     async function detail(id) {
         const finishLoading=window.MultiSAIDLoading?.start("Loading the accessibility dataset…");
         try {
-            const [record,meta,evidenceIndex,embeddingIndex]=await Promise.all([
+            const [record,meta,evidenceIndex,embeddingIndex,index]=await Promise.all([
                 read(api+'detail?'+new URLSearchParams({dataset:id})),studyInfo(),
-                released('/assets/atac-evidence/catalog.json'),coordinateIndex()]);
+                released('/assets/atac-evidence/catalog.json'),coordinateIndex(),curationIndex()]);
             if (record.id!==id || !Array.isArray(record.tools) || !record.metrics) throw Error('Unknown sample.');
             if (legacy && url.searchParams.has('study') && url.searchParams.get('study')!==record.study) {
                 url.searchParams.delete('dataset');
@@ -5527,7 +5567,7 @@ write_motif_input <- function(counts, matches, background, path) {
                 return browse();
             }
             const specimen=meta?.samples?.[id];
-            const {panels,nav}=summary(record,specimen,meta?.studies?.[record.study]);
+            const {panels,nav}=summary(record,specimen,meta?.studies?.[record.study],index);
             const analysisSections=record.study==='GSE312129' ? {...downstreamSections,paired:'genes'} : downstreamSections;
             restoreAnalysisLink(analysisSections,root.querySelector('.study-supplement'),'differential');
             const gate=node('small','Archived visualization QC · '+(record.metrics['Public visualization'] || 'Not reported'),'atac-use');
