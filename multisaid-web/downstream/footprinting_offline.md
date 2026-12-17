@@ -303,7 +303,7 @@ node tools/check_motif_cohort.cjs
 ## Local sequence dictionary comparison
 
 Open [Reference Check](https://skin-multisaid.com/assays/accessibility/?analysis=local#reference-check).
-Pair an alignment BAM or SAM header with a FASTA index or sequence dictionary.
+Pair an alignment BAM or SAM header with a FASTA, FASTA index or sequence dictionary.
 Use an optional tab-separated alias file with the alignment name in the first
 column and reference name in the second. A third source column is accepted.
 A documented alias must identify one reference sequence unambiguously.
@@ -316,6 +316,22 @@ both sides. A length match or shared name cannot certify the mapping sequence.
 Verify the original reference, underlying sequences and native alignment evidence
 separately before interpreting footprints. The local tool never promotes a
 dataset or supplies a coordinate receipt for the offline workflow.
+
+Choose plain FASTA or single-member gzip FASTA with extension .fa.gz,
+.fasta.gz or .fna.gz to calculate each reference M5 from sequence. The
+[reference M5 convention](https://samtools.github.io/hts-specs/SAMv1.pdf)
+uses uppercase sequence characters. The reader supports ungapped IUPAC
+nucleotide sequences, ignores spaces, tabs and line breaks, and rejects
+other sequence characters. Use one unique identifier per FASTA record.
+It reads the first header word and allows descriptions up to a total header
+length of 8 KiB. File limits are 8 GiB before and after decompression,
+50,000 records and 2,147,483,647 bases per contig.
+
+The download source field reads `local-fasta` for calculated checksums and
+`local` for metadata comparisons. Without an alignment M5 the calculated
+value is still exported, with comparison status `Unavailable`. MD5 here is
+for file compatibility. It cannot authenticate the assembly or verify
+the aligner's inputs. No data are sent to the site during comparison.
 
 The table shows 25 rows at a time. The TSV contains all matching rows including
 both checksum fields. Missing values use NA. The standalone example uses

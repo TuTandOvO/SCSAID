@@ -63,3 +63,37 @@ test('limited reads and cancellation',async()=>{
     controller.abort();
     await assert.rejects(start,{name:'AbortError'});
 });
+
+const md5=x=>require('node:crypto').createHash('md5').update(x).digest('hex');
+test('FASTA M5 agrees with independent MD5 across padding boundaries and mixed case',async()=>{
+    const seqs=Array.from({length:257},(_,i)=>'ACGTNRYSWKMBDHVU'.repeat(17).slice(0,i+1));
+    const fasta=seqs.map((s,i)=>'>c'+i+' description\r\n'+s.toLowerCase().replace(/(.{13})/g,'$1 \t\r\n')).join('\n');
+    const expected=new Map(seqs.map((s,i)=>['c'+i,{length:s.length,md5:md5(s)}]));
+    const input=asBlob(fasta);
+    assert.deepEqual(await read(input,'ref',signal),expected);
+    assert.deepEqual(await read(new File([gzipSync(fasta)],'reference.fasta.gz'),'ref',signal),expected);
+    const stream=new ReadableStream({start(controller){
+        for(const byte of Buffer.from(fasta))controller.enqueue(Uint8Array.of(byte));
+        controller.close();
+    }});
+    assert.deepEqual(await read({size:input.size,slice:(...args)=>input.slice(...args),stream:()=>stream},'ref',signal),expected);
+});
+test('reject invalid FASTA, duplicate identifiers, corrupt gzip and oversize files',async()=>{
+    for(const s of ['>chr1','>chr1\n','>chr1\n>chr2\nA','>x\nT\n>x desc\nG','> \nT','>chr1\nA-T',
+        '>chr1\nACT1','>x\nA\u0000T','>chr1\nACT>y','>'+('x'.repeat(8200))+'\nA','@header\nACGT']){
+        await assert.rejects(read(new File([s],'input.fa'),'ref',signal));
+    }
+    const damaged=gzipSync('>c\nAC\n');damaged[damaged.length-8]^=1;
+    await assert.rejects(read(new File([damaged],'input.fa.gz'),'ref',signal));
+    await assert.rejects(read({size:8*1024**3+1,slice:()=>asBlob('>a')},'ref',signal),/8 GiB/);
+});
+test('stream cancellation does not return partial results or read the entire file',async()=>{
+    const c=new AbortController(),data=asBlob('>a\n'+'A'.repeat(1024*1024*3));
+    const file={size:data.size,slice:(a,b)=>data.slice(a,b),stream:()=>data.stream()};
+    await assert.rejects(read(file,'ref',c.signal,()=>c.abort()),{name:'AbortError'});
+});
+test('one substituted base changes M5 even with matching names and lengths',async()=>{
+    const a=dict('@SQ\tSN:A\tLN:4\tM5:'+md5('ACGT')+'\n@SQ\tSN:B\tLN:4',false);
+    const b=await read(asBlob('>A\nACAT\n>B\nACGT'),'ref',signal);
+    assert.deepEqual(compare(a,b).map(r=>r.slice(4,6)),[['M5 differs','Different'],['Exact','Unavailable']]);
+});

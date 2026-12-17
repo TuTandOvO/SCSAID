@@ -90,6 +90,33 @@ async function run(browser){
     const hashes=await download();assert.equal(hashes.length,1001);
     assert(hashes.every(r=>r[6]==='Equal'&&r[7]===r[8]&&r[7].length===32));
     const invalid=(name,buffer)=>({name,mimeType:'application/octet-stream',buffer});
+    const raw=fs.readFileSync(path.join(tmp,'input.fa'),'utf8');
+    await put(2,path.join(tmp,'map.tsv.gz'));
+    for(const file of [path.join(tmp,'input.fa'),invalid('ref.fa.gz',require('node:zlib').gzipSync(raw))]){
+        await put(1,file);
+        await act(check);
+        assert.match(await status.innerText(),/All calculated checksums match/);
+        const actual=await download();
+        assert.equal(actual.length,1001);
+        actual.forEach((r,i)=>assert.deepEqual(r,['local-fasta',...rows[i].slice(1,6),'Equal',hashes[i][7],hashes[i][8]]));
+    }
+    const changed=raw.replace(/(>contig0\n)([ACGT])/,(_,h,c)=>h+(c==='A'?'T':'A'));
+    assert.notEqual(raw,changed);
+    await put(1,invalid('change.fa',Buffer.from(changed)));
+    await act(check);
+    assert.match(await status.innerText(),/unconfirmed/);
+    await filter.selectOption('issues');
+    const conflicts=await download();
+    assert.equal(conflicts.length,1);
+    assert.deepEqual(conflicts[0].slice(1,7),['contig0','65','contig0','65','M5 differs','Different']);
+    await put(1,invalid('bad.fa',Buffer.from('>c\nA!C')));
+    await act(check);assert.match(await status.innerText(),/Invalid FASTA/);assert(await save.isHidden());
+    await put(0,invalid('missing.sam',Buffer.from('@SQ\tSN:chr1\tLN:4\n')));
+    await put(1,invalid('good.fa',Buffer.from('>chr1\nacgt\n')));
+    await put(2,[]);await act(check);
+    assert.match(await status.innerText(),/unconfirmed/);
+    assert.deepEqual((await download())[0].slice(6),['Unavailable','NA','f1f8f4bf413b16ad135722aa4591043e']);
+    console.log('PASS 1001 plain and gzip FASTA checksums, mapped aliases, substitution, invalid bases and missing M5');
     await put(0,invalid('truncated.bam',fs.readFileSync(path.join(tmp,'input.bam')).subarray(0,33)));
     await act(check);assert.match(await status.innerText(),/failed/);assert(await save.isHidden());
     await act(action('Clear'));assert(await files.evaluateAll(es=>es.every(e=>!e.files.length)));
