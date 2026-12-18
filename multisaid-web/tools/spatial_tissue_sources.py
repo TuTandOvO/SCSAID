@@ -16,6 +16,8 @@ VISIUM_HE = {
     # Capture slide processing or matching spatial images in study methods.
     'GSE166948':'https://pmc.ncbi.nlm.nih.gov/articles/PMC9753231/',
     'GSE178758':'https://pmc.ncbi.nlm.nih.gov/articles/PMC8521719/',
+    # Results and Fig. 3f–h confirm H&E on the capture section for Pt1.
+    'GSE181297':'https://www.sciencedirect.com/science/article/pii/S0022202X22000859',
     'GSE202011':'https://pmc.ncbi.nlm.nih.gov/articles/PMC10502701/',
     'GSE241124':'https://pmc.ncbi.nlm.nih.gov/articles/PMC11452505/',
     'GSE281086':'https://pmc.ncbi.nlm.nih.gov/articles/PMC12406716/',
