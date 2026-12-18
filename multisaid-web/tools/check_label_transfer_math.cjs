@@ -1,8 +1,6 @@
 'use strict';
 const {test}=require('node:test'),assert=require('node:assert/strict');
-const code=require('node:fs').readFileSync(require('node:path').join(__dirname,'../shared_web/assets/atac-samples.js'),'utf8');
-const {parse,compare,auc,metrics}=Function(code.slice(code.indexOf('function labelExample('),code.indexOf('function labelTransfer('))+
-    ';return {parse:readLabelLibrary,compare:labelComparison,auc:labelAuc,metrics:labelMetrics};')();
+const {readLabelLibrary:parse,labelComparison:compare,labelAuc:auc,labelMetrics:metrics}=require('./offline/labels.cjs');
 const signal=new AbortController().signal;
 const read=(text,s=signal)=>parse(new Blob([text]),s);
 function sample(shift=0,reverse=false) {

@@ -1,5 +1,7 @@
 # GSE312129 whole-skin cis-association pilot
 
+> MultiSAID retired the browser workflows below on 18 December 2026. Their instructions and browser tests describe revision `1f3b015`. The offline verification routines remain in `tools/offline/`.
+
 This internal, exploratory view pairs cCRE insertion counts with gene expression from the same RNA-QC-passing nuclei. The independent observations are 10 systemic sclerosis donors and four healthy donors. A donor contributes a single whole-skin pseudobulk, across the same cells in both assays. There are 39,493 passing cells from an original 56,853 matched ATAC nuclei. Donor contributions range from 192 to 5,229 cells. Tissue composition, particularly differences in fibroblast and keratinocyte abundance, can influence these estimates.
 
 | Gene | Tested cCREs | Positive associations at global BH < 0.05 | Negative associations at global BH < 0.05 |
@@ -265,9 +267,9 @@ and all 4,998 leave-one-out fits within 1e-12 for the reported extrema.
 Full cohort verification of the expanded panel remains
 open. Scientific status stays on HOLD.
 
-## Local RNA–ATAC associations
+## Archived browser workflow — Local RNA–ATAC associations
 
-Open [RNA–ATAC Associations](https://skin-multisaid.com/assays/accessibility/?analysis=local#paired-counts).
+Open **RNA–ATAC Associations**.
 **Run published pilot** downloads the public GSE312129 donor table on demand
 and verifies the decompressed bytes before analysis. **Try synthetic example**
 runs without a network connection. The local file picker accepts TSV and

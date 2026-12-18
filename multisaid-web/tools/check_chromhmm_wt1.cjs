@@ -2,9 +2,7 @@
 'use strict';
 const fs=require('node:fs'),path=require('node:path'),crypto=require('node:crypto'),assert=require('node:assert/strict');
 const [root,inputs,peaks]=process.argv.slice(2);
-const script=fs.readFileSync(path.join(__dirname,'../shared_web/assets/chip-samples.js'),'utf8');
-const src=script.slice(script.indexOf('function readStateModel('),script.indexOf('function renderSegmentation('));
-const {readStateModel,readStateBins,decodeStateBins,buildPeakBins}=Function(src+';return {readStateModel,readStateBins,decodeStateBins,buildPeakBins}')();
+const {readStateModel,readStateBins,decodeStateBins,buildPeakBins}=require('./offline/states.cjs');
 function verified(p,sha) {
     const data=fs.readFileSync(p);
     assert.equal(crypto.createHash('sha256').update(data).digest('hex'),sha);

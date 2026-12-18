@@ -1,10 +1,7 @@
 'use strict';
-const test=require('node:test'),assert=require('node:assert/strict'),fs=require('node:fs'),path=require('node:path');
+const test=require('node:test'),assert=require('node:assert/strict');
 const {gzipSync}=require('node:zlib');
-const js=fs.readFileSync(path.join(__dirname,'../shared_web/assets/chip-samples.js'),'utf8');
-const source=js.slice(js.indexOf('function stateAgreement('),js.indexOf('function renderStateAgreement('));
-const {stateAgreement,compareStateMaps,stateMapExample,exportStateAgreement}=Function(source+
-    ';return {stateAgreement,compareStateMaps,stateMapExample,exportStateAgreement};')();
+const {stateAgreement,compareStateMaps,stateMapExample,exportStateAgreement}=require('./offline/states.cjs');
 const active=new AbortController().signal;
 const run=(config,task=active,update=()=>{})=>compareStateMaps(config,task,update);
 const bed=s=>new Blob([s.trim().replaceAll(' ','\t')+'\n']);

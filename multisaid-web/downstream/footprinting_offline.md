@@ -1,5 +1,7 @@
 # Offline ATAC footprinting candidate
 
+> MultiSAID retired the browser workflows below on 18 December 2026. Their instructions and browser tests describe revision `1f3b015`. The offline verification routines remain in `tools/offline/`.
+
 This workflow estimates a Tn5 bias-corrected signal and single-base footprint scores for one reviewed ATAC library. It creates a private candidate with scientific review status **HOLD**. Its score combines local accessibility and depletion. Identifying occupancy for a specific transcription factor would also require reviewed motif positions and an appropriate occupancy validation. A comparative analysis requires an independent, QC-matched donor design. [TOBIAS ScoreBigwig](https://github.com/loosolab/TOBIAS/wiki/ScoreBigwig) · [Bentsen et al.](https://doi.org/10.1038/s41467-020-18035-1)
 
 ## Inputs
@@ -50,9 +52,9 @@ The public MultiSAID release manifest has 3,162 artifacts and lists no BAM, CRAM
 
 If the original alignment is unavailable, SRA run **SRR36263574** has a public normalized object of 22,306,319,665 bytes. Validate recovery of the technical reads and exact barcodes before using it to reconstruct a native alignment. NCBI registers four original index and genomic FASTQs totaling 40,181,360,753 bytes. Their anonymous object requests returned HTTP 403. The separately available genomic mates alone cannot establish recovery of the original cell barcodes. [NCBI SRA run metadata](https://eutils.ncbi.nlm.nih.gov/entrez/eutils/efetch.fcgi?db=sra&id=41777191&rettype=full&retmode=xml)
 
-## Local Footprint Scores
+## Archived browser workflow — Local Footprint Scores
 
-[Open the calculator](https://skin-multisaid.com/assays/accessibility/?dataset=human%3AGSE312129%3AGSM9338143#footprints)
+**Open the calculator**
 and choose **Try synthetic example**. For local data, use **Input format and scoring**
 to download a template. The calculator expects a previously corrected signal with
 30 bp of context on each side. Each row describes one base. The TSV export covers
@@ -94,9 +96,9 @@ correction code were required. The separate numerical test compared 23,379
 scores across nine signals with the compiled native routine. Synthetic results
 do not establish biological validity for any sample.
 
-## Differential Footprints
+## Archived browser workflow — Differential Footprints
 
-[Open the ATAC group comparison](https://skin-multisaid.com/assays/accessibility/?analysis=local#differential-footprints).
+**Open the ATAC group comparison**.
 Choose a **Study design** and select **Try synthetic cohort**. The example
 uses ten independent donors or eight matched pairs. Download the corresponding
 template under **Cohort format and test**. Files and calculations stay on the device.
@@ -160,9 +162,9 @@ node tools/check_paired_footprints.cjs "$STAGED_ROOT"
 node tools/check_paired_footprints.cjs
 ```
 
-## Read local corrected BigWigs
+## Archived browser workflow — Read local corrected BigWigs
 
-[Footprint Scores](https://skin-multisaid.com/assays/accessibility/?analysis=local#footprints)
+**Footprint Scores**
 accepts a local .bw or .bigWig file containing the bias-corrected signal
 from ATACorrect. Choose the assembly and use the exact chromosome name.
 Enter the interval to score using a zero-based start and exclusive end.
@@ -171,7 +173,7 @@ For example, start 6000 and end 6600 score 600 bases. The reader includes
 The browser cannot confirm that the file was corrected or infer the assembly
 from the signal. Verify both against the original processing record.
 
-[Differential Footprints](https://skin-multisaid.com/assays/accessibility/?analysis=local#differential-footprints)
+**Differential Footprints**
 accepts **BigWig per donor** under **Input format**. For **Matched pairs**,
 supply one track per condition for each donor. Use filenames such as
 `D1__A.bw` and `D1__B.bw` in the respective A and B file selectors.
@@ -222,9 +224,9 @@ compressed blocks, missing coverage, cancellation and invalid files.
 These checks establish numerical compatibility on synthetic data. Study
 tracks still require the native input and scientific review described above.
 
-## Motif-centered profiles
+## Archived browser workflow — Motif-centered profiles
 
-Open [Motif Footprints](https://skin-multisaid.com/assays/accessibility/?analysis=local#motif-footprints).
+Open **Motif Footprints**.
 Try the synthetic example, or choose a local corrected BigWig and a BED6
 of motif matches on the same assembly. Provide the chromosome, zero-based
 start, exclusive end, motif group, integer score from 0 to 1000 (or a dot)
@@ -267,9 +269,9 @@ on synthetic paired reads. Eight strand-oriented windows check the whole
 path from native corrected signal to exported scores. Neither fixture
 contains study data.
 
-## Compare groups at motif sites
+## Archived browser workflow — Compare groups at motif sites
 
-Open [Differential Footprints](https://skin-multisaid.com/assays/accessibility/?analysis=local&footprint=motifs#differential-footprints)
+Open **Differential Footprints**
 and choose **Try synthetic cohort** or supply one shared BED6 and one
 corrected BigWig per donor and condition. The independent and paired
 designs use the same naming rules as the interval comparison.
@@ -300,9 +302,9 @@ export MOTIF_COHORT="$(mktemp -d)"
 node tools/check_motif_cohort.cjs
 ```
 
-## Local sequence dictionary comparison
+## Archived browser workflow — Local sequence dictionary comparison
 
-Open [Reference Check](https://skin-multisaid.com/assays/accessibility/?analysis=local#reference-check).
+Open **Reference Check**.
 Pair an alignment BAM or SAM header with a FASTA, FASTA index or sequence dictionary.
 Use an optional tab-separated alias file with the alignment name in the first
 column and reference name in the second. A third source column is accepted.

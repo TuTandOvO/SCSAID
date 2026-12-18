@@ -1,9 +1,7 @@
 // Point FOOTPRINT_PYTHON at a Python environment with TOBIAS 0.17.5.
 'use strict';
-const fs=require('node:fs'), path=require('node:path'), assert=require('node:assert/strict');
-const source=fs.readFileSync(path.join(__dirname,'../shared_web/assets/atac-samples.js'),'utf8');
-const {footprintExample,parseFootprint,scoreFootprint}=Function(source.slice(source.indexOf('function footprintExample('),
-    source.indexOf('function footprintCalculator('))+';return {footprintExample,parseFootprint,scoreFootprint};')();
+const assert=require('node:assert/strict');
+const {footprintExample,parseFootprint,scoreFootprint}=require('./offline/footprints.cjs');
 const reference=values=>{
     const script=[
         'import numpy as np, sys, tobias',

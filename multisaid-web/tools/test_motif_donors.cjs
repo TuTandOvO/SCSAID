@@ -1,11 +1,7 @@
 'use strict';
 const test=require('node:test'),os=require('node:os'),{execFileSync}=require('node:child_process');
 const fs=require('node:fs'),path=require('node:path'),assert=require('node:assert/strict');
-const js=fs.readFileSync(path.join(__dirname,'../shared_web/assets/atac-samples.js'),'utf8');
-const code=js.slice(js.indexOf('async function rankMotifs('),js.indexOf('function motifExample('))+
-    js.slice(js.indexOf('function parseDonorDepth('),js.indexOf('function donorMotifs('));
-const {donorExample,compareDonorDepth,donorExport,donorSignTest,parseDonorDepth,motifDepthTSV,motifDepthCheck,groupMoments}=
-    Function(code+';return {donorExample,compareDonorDepth,donorExport,donorSignTest,parseDonorDepth,motifDepthTSV,motifDepthCheck,groupMoments};')();
+const {donorExample,compareDonorDepth,donorExport,donorSignTest,parseDonorDepth,motifDepthTSV,motifDepthCheck,groupMoments}=require('./offline/chromvar.cjs');
 const active=new AbortController().signal,pause=async()=>{};
 const run=(texts,signal=active,wait=pause)=>compareDonorDepth(texts.map(t=>new Blob([t])),signal,wait);
 const demo=Array.from({length:8},(_,i)=>donorExample(i));

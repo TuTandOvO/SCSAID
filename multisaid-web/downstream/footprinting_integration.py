@@ -99,10 +99,9 @@ def verify_native(root, exe):
         for a, b in [(5900, 7500), (7624, 8300), (41900, 43300)]:
             expected[a:b] = [cuts[pos] for pos in range(a, b)]
         np.testing.assert_array_equal(counts, expected)
-    # Compare the actual command-line track with the website calculator.
-    panel = Path(__file__).resolve().parent.parent/'shared_web/assets/atac-samples.js'
-    js = panel.read_text()
-    program = js[js.index('function footprintExample('):js.index('function footprintCalculator(')] + """
+    # Compare the command-line track with the offline reference implementation.
+    module = Path(__file__).resolve().parent.parent/'tools/offline/footprints.cjs'
+    program = "const {parseFootprint,scoreFootprint}=require(" + json.dumps(str(module)) + ");" + """
 const values=parseFootprint(require('fs').readFileSync(0,'utf8')).values;
 scoreFootprint(values,new AbortController().signal,async()=>{}).then(scores=>
     process.stdout.write(JSON.stringify(Array.from(scores))));

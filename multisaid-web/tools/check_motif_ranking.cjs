@@ -2,11 +2,7 @@
 'use strict';
 const {test}=require('node:test');
 const assert=require('node:assert/strict');
-const fs=require('node:fs'),path=require('node:path');
-const code=fs.readFileSync(path.join(__dirname,'../shared_web/assets/atac-samples.js'),'utf8');
-const begin=code.indexOf('async function rankMotifs('),end=code.indexOf('function motifExample(');
-assert(begin>0 && end>begin);
-const rank=Function(code.slice(begin,end)+';return rankMotifs;')();
+const {rankMotifs:rank,compareMotifRanks:compare,motifComparisonTSV:write,groupMoments,motifDepthCheck}=require('./offline/chromvar.cjs');
 const library={motifs:['unscored','constant','one','first','second','smaller'],
     hits:Array.from({length:6},()=>[0,1])};
 const values=[[null,null,null],[1,1,1],[null,2,null],[1,3,5],[5,3,1],[1,null,3]];
@@ -41,8 +37,6 @@ test('a failed motif rejects the entire batch',async()=>{
     }),/unavailable/);
 });
 
-const {compare,write}=Function(code.slice(begin,end)+
-    ';return {compare:compareMotifRanks,write:motifComparisonTSV};')();
 function pack(data) {
     return {origin:'local',draws:50,rows:data.map(([name,sd],i)=>({
         name,sd,rank:sd===null?null:i+1,mean:0,n:sd===null?1:2,missing:sd===null?1:0,hits:14}))};
@@ -70,7 +64,7 @@ test('incompatible provenance or background counts fail before joining',()=>{
     assert.equal(compare(a,pack([['x',1]])).filter(r=>r.delta!==null).length,0);
 });
 
-const groups=Function(code.slice(begin,end)+';return {parseMotifGroups,compareMotifGroups};')();
+const groups=require('./offline/chromvar.cjs');
 test('exact group labels, empty assignments, ties and unscored cells',async()=>{
     const cells=['A','B','C','D','E','F'];
     const labels=groups.parseMotifGroups('cell\tgroup\nD\tsecond\nC\tsecond\nB\tfirst\nA\tfirst\nE\t\n',cells);
@@ -91,7 +85,6 @@ test('group parser rejects unknown, duplicated or unsafe labels and a single gro
         assert.throws(()=>groups.parseMotifGroups('cell\tgroup\n'+body,['A','B']));
 });
 
-const {groupMoments,motifDepthCheck}=Function(code.slice(begin,end)+';return {groupMoments,motifDepthCheck};')();
 function depthFixture(blocks) {
     const labels=[],rows=[];
     for (const [label,depth,z,n] of blocks)

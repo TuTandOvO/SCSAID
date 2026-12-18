@@ -1,9 +1,6 @@
 'use strict';
 const assert=require('node:assert/strict'),test=require('node:test');
-const fs=require('node:fs'),path=require('node:path');
-const js=fs.readFileSync(path.join(__dirname,'../shared_web/assets/atac-samples.js'),'utf8');
-const code=js.slice(js.indexOf('async function ciceroTable('),js.indexOf('function ciceroComparison('));
-const {ciceroTable,ciceroRetention,retentionExport,ciceroCohort,ciceroSupported}=Function(code+';return {ciceroTable,ciceroRetention,retentionExport,ciceroCohort,ciceroSupported};')();
+const {ciceroTable,ciceroRetention,retentionExport,ciceroCohort,ciceroSupported}=require('./offline/cicero.cjs');
 const header='peak1\tpeak2\tcoaccess\n';
 const file=(...scores)=>new Blob([header,...scores.map((x,i)=>'chr1:0-10\tchr1:'+(20+i)+'-'+(30+i)+'\t'+x+'\n')]);
 const active=new AbortController().signal;

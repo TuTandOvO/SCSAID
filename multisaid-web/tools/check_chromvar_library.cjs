@@ -6,11 +6,7 @@ const {execFileSync}=require('node:child_process');
 const args=process.argv.slice(2);
 assert.equal(args.length,4,'Expected RECEIPT RECEIPT_SHA256 CANDIDATE CANDIDATE_SHA256');
 const root=path.resolve(__dirname,'..');
-const src=fs.readFileSync(path.join(root,'shared_web/assets/atac-samples.js'),'utf8');
-const start=src.indexOf('async function readMotifLibrary('), end=src.indexOf('function motifCalculator(');
-assert(start>0 && end>start);
-const {readMotifLibrary,motifScores,motifWriter,rankMotifs}=Function(src.slice(start,end)+
-    ';return {readMotifLibrary,motifScores,motifWriter,rankMotifs};')();
+const {readMotifLibrary,motifScores,motifWriter,rankMotifs}=require('./offline/chromvar.cjs');
 
 async function run(tmp) {
     const file=name=>path.join(tmp,name);

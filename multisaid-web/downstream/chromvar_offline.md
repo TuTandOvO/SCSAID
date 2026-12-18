@@ -1,5 +1,7 @@
 # Offline chromVAR pilot
 
+> MultiSAID retired the browser workflows below on 18 December 2026. Their instructions and browser tests describe revision `1f3b015`. The offline verification routines remain in `tools/offline/`.
+
 The driver accepts one frozen, single-library GRCh38 fragment-count dataset. The first library uses human GSE312129 GSM9338144 fragments on the native disjoint GSM9338143 peak axis from the same multiome specimen. The common cCRE insertion-count product and the previously selected-pair JASPAR enrichment scan use a different input or universe.
 
 ## Freeze the inputs
@@ -182,9 +184,9 @@ The local candidate SHA-256 was
 `a4fca73c77cf41e747998fd18bb3e5b49573df8459cde298de87f1fe78024fdb`.
 No candidate score matrix is included in the public build.
 
-## Score a local library in the ATAC viewer
+## Archived browser workflow — Score a local library in the ATAC viewer
 
-Open [chromVAR Deviations](https://skin-multisaid.com/assays/accessibility/?dataset=human%3AGSE312129%3AGSM9338143#motif-deviations)
+Open **chromVAR Deviations**
 under Local analysis. Select **Try synthetic example** or open **Prepare a
 library in R** and download the example TSV and R helper. The displayed
 sample supplies no data to this tool. Files and calculations stay in the
@@ -280,9 +282,9 @@ replay matched all 1,778,600 background indices and 36,247,868 motif entries.
 The browser engine matched 2,035,962 scores, with maximum errors below
 9.87e-13 for Z and 1.17e-14 for deviations. Study results remain on HOLD.
 
-## Compare motif variability
+## Archived browser workflow — Compare motif variability
 
-Open [chromVAR Deviations](https://skin-multisaid.com/assays/accessibility/?analysis=local#motif-deviations).
+Open **chromVAR Deviations**.
 Choose **Try synthetic example**, **Rank all motifs**, then **Save as reference**.
 Choose **Try second example** and **Rank all motifs** again. For local data,
 calculate and rank each library from its own input TSV. The reference retains
@@ -307,9 +309,9 @@ From multisaid-web run `node --test tools/check_motif_ranking.cjs` and
 Playwright and native R with chromVAR. Pass a staged site root as the first
 argument for local checks. Both synthetic examples are verified against R.
 
-## Compare two cell groups within one library
+## Archived browser workflow — Compare two cell groups within one library
 
-Open [chromVAR Deviations](https://skin-multisaid.com/assays/accessibility/?analysis=local#motif-deviations).
+Open **chromVAR Deviations**.
 Choose **Try synthetic example**, **Compare cell groups**, **Try example groups**
 and **Compare all motifs**. The two artificial groups split the 36 example
 cells in file order. They have no biological interpretation.

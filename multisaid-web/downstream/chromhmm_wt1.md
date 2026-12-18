@@ -1,5 +1,7 @@
 # WT1 native histone model
 
+> MultiSAID retired the browser workflows below on 18 December 2026. Their instructions and browser tests describe revision `1f3b015`. The offline verification routines remain in `tools/offline/`.
+
 This offline analysis fits the two CUT&RUN tracks in the named GSE302477 WT1
 epidermis pool. Every model remains on scientific HOLD. The output directory
 belongs outside Git and the website. The Roadmap keratinocyte reference viewer
@@ -127,9 +129,9 @@ each contain two. This check cannot verify that marks share the same
 source pool, establish replication of a fitted state or measure a treatment
 effect. The results remain on scientific HOLD.
 
-## Decode local models in the Histone viewer
+## Archived browser workflow — Decode local models in the Histone viewer
 
-Open [ChromHMM Segmentation](https://skin-multisaid.com/assays/chromatin/?dataset=EXP__mouse__CUTRUN__H3K4me2__GSE302477__GSE302477_H3K4me2_NKC32_WT1__ab01e4d33e#chromhmm) in **Local analysis**.
+Open **ChromHMM Segmentation** in **Local analysis**.
 The synthetic example includes a three-state model and 240 bins of 200 bp each.
 Both files are downloadable. To use your own data, choose an uncompressed
 `model_N.txt` from ChromHMM LearnModel, plus one matching chromosome's
@@ -138,7 +140,7 @@ Use a complete chromosome starting at coordinate zero. Split files or
 regional extracts would place the first bin at the wrong position or
 restart the state probabilities.
 
-Alternatively, open [Local analysis](https://skin-multisaid.com/assays/chromatin/?analysis=local#chromhmm)
+Alternatively, open **Local analysis**
 and choose **Peak files**. Use a fitted model trained with compatible
 peak binning and one BED or narrowPeak file for each named mark. Confirm
 the specimen and assembly, then supply the exact chromosome name and
@@ -176,7 +178,7 @@ steps. No animal samples or private models are included in the demo.
 
 ### Fit a model locally
 
-Open [Local analysis](https://skin-multisaid.com/assays/chromatin/?analysis=local#chromhmm),
+Open **Local analysis**,
 choose **Fit from binary tables**, then **Try synthetic example** for two
 chromosomes. For local files select one complete table per chromosome, with
 a common sample, assembly, bin size and ordered mark list. The assembly and
@@ -246,9 +248,9 @@ Pass the verified BED and sizes directory as a third argument to regenerate
 each input from the two peak files. The test checks input hashes, compares
 every generated table byte with native output and decodes the regenerated bins.
 
-## Compare local segmentations
+## Archived browser workflow — Compare local segmentations
 
-Open [ChromHMM Comparison](https://skin-multisaid.com/assays/chromatin/?analysis=local#state-agreement)
+Open **ChromHMM Comparison**
 and choose **Try comparison example**. To compare actual fits, select one
 or more uncompressed or gzipped BED files for each model, enter the two
 bin widths and select the shared assembly. The **Export chromosome BED**
@@ -317,9 +319,9 @@ after all file checks pass. Matching names, treatments and mouse counts
 alone cannot establish that the samples came from the same tissue pool.
 The inventory leaves the fitted models and public controls unchanged.
 
-## Local joint state model
+## Archived browser workflow — Local joint state model
 
-Open [Fit samples jointly](https://skin-multisaid.com/assays/chromatin/?analysis=local&fit=joint#chromhmm).
+Open **Fit samples jointly**.
 Choose **Try synthetic example** to fit three simulated samples on two chromosomes.
 Select a sample and chromosome under **Display chromosome** and choose the second
 sample under **Compare with sample**. **Export binary table** saves the selected
@@ -352,7 +354,7 @@ Initialization and training can differ from native LearnModel.
 
 ### Fit a joint model directly from peak files
 
-Open [Joint fitting from peak files](https://skin-multisaid.com/assays/chromatin/?analysis=local&fit=joint-peaks#chromhmm)
+Open **Joint fitting from peak files**
 or select **Fit from peak files** and **Add sample**. Enter a unique name for
 each sample. Use one assembly, bin width and chromosome sizes file for all samples.
 Name the marks in the first sample and supply one BED or narrowPeak per mark for

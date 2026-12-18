@@ -1,5 +1,7 @@
 # Offline donor-stratified Cicero
 
+> MultiSAID retired the browser workflows below on 18 December 2026. Their instructions and browser tests describe revision `1f3b015`. The offline verification routines remain in `tools/offline/`.
+
 The runner computes exploratory co-accessibility for one GRCh38 study with a frozen discovery/validation split by biological donor. The proposed GSE312129 pilot can use the common GRCh38 cCRE insertion-count axis once specimen identities, count provenance, and within-donor coordinates are verified against the native archives. Positive native counts are binarized to accessibility per cell and peak. The output records whether the source unit was fragments or insertions.
 
 ## Frozen receipt
@@ -430,9 +432,9 @@ support. Both reduced-depth fits failed preflight. Shared coordinates
 permit comparison, but the two full-depth fits cannot establish depth
 robustness. Keep the outputs on HOLD.
 
-## Fit co-accessibility locally
+## Archived browser workflow — Fit co-accessibility locally
 
-Open [Cicero Fitting](https://skin-multisaid.com/assays/accessibility/?dataset=human%3AGSE312129%3AGSM9338143#cicero-fit).
+Open **Cicero Fitting**.
 Try the synthetic example or prepare one aggregate matrix per library.
 The browser fits the model from aggregate accessibility values. It does
 not use counts from the displayed sample. The user supplies the cell
@@ -518,7 +520,7 @@ The biological results remain on HOLD.
 
 ### Compare complete fits in one tab
 
-Open [Cicero Fitting](https://skin-multisaid.com/assays/accessibility/?analysis=local#cicero-fit).
+Open **Cicero Fitting**.
 Fit one library and select **Use as first run**. Fit another library,
 select **Use as second run**, then **Open Cicero Comparison** and **Compare runs**.
 For a demonstration, use **Try synthetic example** and **Try second example**.
@@ -536,7 +538,7 @@ default 0.1 threshold. This check leaves the scientific hold in place.
 
 ### Compare multiple libraries
 
-Open [Cicero Comparison](https://skin-multisaid.com/assays/accessibility/?analysis=local#coaccessibility)
+Open **Cicero Comparison**
 and choose **Try three runs**. For local results, use **Add TSV runs** to
 select multiple files or **Add as next run** in the fitting panel to keep
 a complete fit in the comparison. Both actions fill the first empty slot.
@@ -761,9 +763,9 @@ check measures discrimination of provisional calls, without establishing
 cell identity or validating a disease effect. The report contains aggregate
 comparisons only and stays on scientific HOLD.
 
-## Compare labels on a local pair of libraries
+## Archived browser workflow — Compare labels on a local pair of libraries
 
-Open [Cell Label Comparison](https://skin-multisaid.com/assays/accessibility/?analysis=local#label-transfer).
+Open **Cell Label Comparison**.
 Choose **Try synthetic example** or supply two TSV files and choose
 **Compare labels**. Under **File format, examples and methods**, download both
 examples to inspect the input format. The browser keeps the files in memory

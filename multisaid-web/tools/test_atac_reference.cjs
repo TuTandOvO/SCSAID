@@ -1,10 +1,7 @@
 'use strict';
-const fs=require('node:fs'),path=require('node:path'),assert=require('node:assert/strict');
+const assert=require('node:assert/strict');
 const {test}=require('node:test'),{gzipSync}=require('node:zlib');
-const js=fs.readFileSync(path.join(__dirname,'../shared_web/assets/atac-samples.js'),'utf8');
-const src=js.slice(js.indexOf('const referenceLimit='),js.indexOf('function referenceCalculator('));
-const {referenceInput:read,referenceDictionary:dict,referenceComparison:compare}=Function(src+
-    ';return {referenceInput,referenceDictionary,referenceComparison};')();
+const {referenceInput:read,referenceDictionary:dict,referenceComparison:compare}=require('./offline/reference.cjs');
 const signal=new AbortController().signal;
 const asBlob=x=>new Blob([x]);
 const sam='@HD\tVN:1.6\n@SQ\tSN:chr1\tLN:21\n@SQ\tSN:chr2\tLN:7\tM5:'+'1'.repeat(32)+'\n';

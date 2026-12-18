@@ -34,10 +34,7 @@ function verify(data, reference) {
     assert.equal(bad,0);
     assert(diff<1e-8);
 }
-const js=fs.readFileSync(require('node:path').join(__dirname,'../shared_web/assets/atac-samples.js'),'utf8');
-const start=js.indexOf('async function fitCiceroWindow('),end=js.indexOf('function ciceroFitting(');
-assert(start>0&&end>start);
-const {fitCiceroFile,ciceroExample,ciceroWriter}=Function(js.slice(start,end)+';return {fitCiceroFile,ciceroExample,ciceroWriter};')();
+const {fitCiceroFile,ciceroExample,ciceroWriter}=require('./offline/cicero.cjs');
 async function check() {
     const run=text=>fitCiceroFile(new Blob([text]),()=>{});
     const input=ciceroExample(), data=await run(input);

@@ -1,12 +1,8 @@
 // FOOTPRINT_PYTHON must provide numpy and TOBIAS 0.17.5.
 'use strict';
-const fs=require('node:fs'),path=require('node:path'),assert=require('node:assert/strict');
+const path=require('node:path'),assert=require('node:assert/strict');
 const {execFileSync}=require('node:child_process');
-const source=fs.readFileSync(path.join(__dirname,'../shared_web/assets/atac-samples.js'),'utf8');
-const {cohortExample,parseCohort,differentialScores,donorAssignments}=Function(
-    source.slice(source.indexOf('    function footprintExample('),source.indexOf('    function footprintCalculator('))+
-    source.slice(source.indexOf('    function cohortExample('),source.indexOf('    function differentialFootprints('))+
-    'return {cohortExample,parseCohort,differentialScores,donorAssignments};')();
+const {cohortExample,parseCohort,differentialScores,donorAssignments}=require('./offline/footprints.cjs');
 function reference(input,paired=false) {
     return JSON.parse(execFileSync(process.env.FOOTPRINT_PYTHON||'python3',
         ['-B',path.join(__dirname,'reference_differential_footprints.py'),...(paired?['--paired']:[])],{input,encoding:'utf8',maxBuffer:24*1024**2}));

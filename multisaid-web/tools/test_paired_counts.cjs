@@ -1,10 +1,6 @@
 'use strict';
 const test=require('node:test'),assert=require('node:assert/strict');
-const fs=require('node:fs'),path=require('node:path');
-const js=fs.readFileSync(path.join(__dirname,'../shared_web/assets/atac-samples.js'),'utf8');
-const {pairedCounts,pairedExample,pairedAnalysis,pairedPermutations,pairedRerun,pairedComparisonTSV,comparisonNumber}=Function(
-    js.slice(js.indexOf('    const pairedHeader='),js.indexOf('    async function pairedFile('))+
-    'return {pairedCounts,pairedExample,pairedAnalysis,pairedPermutations,pairedRerun,pairedComparisonTSV,comparisonNumber};')();
+const {pairedCounts,pairedExample,pairedAnalysis,pairedPermutations,pairedRerun,pairedComparisonTSV,comparisonNumber}=require('./offline/paired.cjs');
 const signal=new AbortController().signal,pause=async()=>{};
 const demo=pairedExample(),lines=demo.trimEnd().split('\n');
 const fit=text=>pairedAnalysis(text,signal,pause,()=>{});

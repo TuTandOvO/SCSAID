@@ -1,9 +1,6 @@
 'use strict';
-const path=require('node:path'),fs=require('node:fs'),assert=require('node:assert/strict'),test=require('node:test');
-const js=fs.readFileSync(path.join(__dirname,'../shared_web/assets/chip-samples.js'),'utf8');
-const source=js.slice(js.indexOf('function readStateModel('),js.indexOf('function renderSegmentation('));
-const {readStateModel,readStateBins,decodeStateBins,stateExample,buildPeakBins}=Function(source+
-    ';return {readStateModel,readStateBins,decodeStateBins,stateExample,buildPeakBins};')();
+const assert=require('node:assert/strict'),test=require('node:test');
+const {readStateModel,readStateBins,decodeStateBins,stateExample,buildPeakBins}=require('./offline/states.cjs');
 const fixture=stateExample(),model=readStateModel(fixture.model);
 const signal=new AbortController().signal;
 const parse=rows=>readStateBins(new Blob(['Sample\tchr1\r\nMarkA\tMarkB\r\n'+rows]),model,signal);
@@ -97,7 +94,7 @@ test('handle split records in a large stream and stop mid-read',async()=>{
     await assert.rejects(pending,{name:'AbortError'});
 });
 
-const {fitStateModel,stateModelText}=Function(source+';return {fitStateModel,stateModelText};')();
+const {fitStateModel,stateModelText}=require('./offline/states.cjs');
 const tables=[[[0,0],[0,0],[2,1],[2,2]],[[1,1],[1,1],[0,0]]];
 const chromosome=(rows,i,sample='Demo',marks='A\tB')=>new Blob([
     sample+'\tchr'+i+'\n'+marks+'\n'+rows.map(row=>row.join('\t')).join('\n')+'\n']);
@@ -127,7 +124,7 @@ test('training validates units and limits, rejects ambiguous inputs and can be c
     await assert.rejects(fitStateModel(files,2,5,200,ctl.signal,async()=>{},i=>{if(i===1)ctl.abort();}),{name:'AbortError'});
 });
 
-const {peakTrainingTables}=Function(source+';return {peakTrainingTables};')();
+const {peakTrainingTables}=require('./offline/states.cjs');
 const blob=s=>new Blob([s]);
 const trainingPeaks={sample:'Demo',sizes:blob('chr1\t601\nchr2\t800\n'),names:['A','B'],
     files:[blob('chr1\t200\t400\nchr1\t200\t400\nchr2\t399\t401\nchr1\t600\t601\n'),
@@ -195,7 +192,7 @@ function checkExact(tables,fit) {
 }
 
 // The same two emission seeds as the single-sample enumeration, with a reversed second sample.
-const {jointExample,compareJointStates,jointStateText}=Function(source+';return {jointExample,compareJointStates,jointStateText};')();
+const {jointExample,compareJointStates,jointStateText}=require('./offline/states.cjs');
 const sharedFit=(input,n=2,limit=1,active=signal)=>fitStateModel(input,n,limit,200,active,async()=>{},()=>{},true);
 const otherFiles=tables.map((t,i)=>chromosome(t.slice().reverse(),i,'Other'));
 test('shared model treats each sample and chromosome as an independent sequence',async()=>{
@@ -236,7 +233,7 @@ test('joint counts exclude incomplete observations, keep zeros, respect orientat
     assert.equal(x.totals.omitted,2);
 });
 
-const {preparePeakSamples,jointPeakExample}=Function(source+';return {preparePeakSamples,jointPeakExample};')();
+const {preparePeakSamples,jointPeakExample}=require('./offline/states.cjs');
 test('joint peak binning preserves sample identity, fractions and ordering',async()=>{
     const input=jointPeakExample();
     const generated=await preparePeakSamples(input,200,3,5,signal,()=>{});
