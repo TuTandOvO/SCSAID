@@ -63,7 +63,12 @@ async function check(browser, width) {
     await q('#st-use-samples').click();
     await q('.cp-sample .cp-method summary').first().click();
     assert.match(await q('.cp-sample .cp-method').first().innerText(), /55 µm/);
-    assert.equal(new URL(await q('.cp-sample a.cp-roi').nth(1).getAttribute('href')).searchParams.get('dataset'),compare);
+    assert.equal(await q('.cp-sample a[href*="regions.html"]').count(),2);
+    const roi = new URL(await q('.cp-sample a.cp-roi').nth(1).getAttribute('href'));
+    assert.equal(roi.searchParams.get('dataset'),compare);
+    assert.equal(roi.searchParams.get('compare'),dataset);
+    assert.equal(roi.searchParams.get('gene'),'KRT14');
+    assert.deepEqual(roi.searchParams.getAll('sample'),[dataset,compare]);
     for (const topic of ['expression','microenvironment']) {
         if (topic !== 'expression') await q('[data-topic=microenvironment]').click();
         const toggle = q('.cp-cell .st-marker-check input');

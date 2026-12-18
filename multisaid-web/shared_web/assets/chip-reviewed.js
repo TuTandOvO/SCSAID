@@ -207,9 +207,7 @@ window.renderHistoneArchive = async function (ctx, jump, refs, ui) {
           controls(download(id + '.dedup.fragment_CPM.bw', 'Corrected BigWig'),
             download(id + '.native.bed', 'Corrected peaks'),
             download(id + '.native.annotated.tsv.gz', 'Peak annotations'),
-            download('union.annotated.tsv.gz', 'Union regions'),
-            download('GO_camera.tsv', 'Ranked GO'),
-            download('KEGG_camera.tsv', 'Ranked KEGG statistics')));
+            download('union.annotated.tsv.gz', 'Union regions')));
       }
       const xs = r.curve.map((d) => d.x),
         limit = Math.max(...xs);

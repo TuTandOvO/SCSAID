@@ -131,7 +131,20 @@ assert(['browser','details','interact'].includes(suite));
  await goto('/assays/chromatin/?dataset=EXP__human__CHIP__H3K27ac__GSE111009__GSE111009_H3K27ac_Skin_Fibroblas__f29fec1a8d#genome');
  await page.locator('#genome .epi-entry').waitFor();await busy();
  console.log('histone', (await page.locator('#enrichment').innerText()).slice(0,110));
- assert.doesNotMatch(await page.locator('#enrichment').innerText(),/GO |KEGG/);await snap('chip');
+ assert.doesNotMatch(await page.locator('body').innerText(),/Ranked GO|KEGG|GO enrichment/);await snap('chip');
+ // The corrected TSS panel has a separate download menu outside #enrichment.
+ await goto('/assays/chromatin/?dataset=EXP__human__CUTRUN__H3K27ac__GSE226425__GSE226425_H3K27ac_Healthy_1__8e363d882d#landscape');
+ await page.getByRole('button',{name:'Load TSS signals'}).click();
+ const library=page.getByLabel('Reviewed library',{exact:true});
+ await library.selectOption('GSM7074767_dedup');
+ const download=page.getByRole('link',{name:'Corrected BigWig',exact:true});
+ await download.waitFor();await busy();
+ assert.match(await download.getAttribute('href'),/GSM7074767[.]dedup[.]fragment_CPM[.]bw$/);
+ for(const name of ['Corrected peaks','Peak annotations','Union regions'])
+   assert.ok(await page.locator('#landscape').getByRole('link',{name,exact:true}).isVisible());
+ assert.doesNotMatch(await page.locator('body').innerText(),/Ranked GO|KEGG|GO enrichment/);
+ assert.equal(await page.locator('a[href*="GO_camera"],a[href*="KEGG_camera"]').count(),0);
+ await page.locator('#landscape').evaluate(el=>el.scrollIntoView());await snap('corrected');
  }
  assert.deepEqual(errors,[]);console.log('PASS',mode,suite);
  }catch(e){console.log((await page.locator('body').innerText()).slice(0,1250));throw e}

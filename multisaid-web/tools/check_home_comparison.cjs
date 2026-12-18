@@ -28,6 +28,16 @@ async function run(browser, mobile) {
         assert.equal(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth + 1),true);
     };
     await home();
+    const regions = q('.hc-pair a');
+    await q('#hc-target').fill(' COL1A2 ');
+    const links = await regions.evaluateAll(a => a.map(e => new URL(e.href).searchParams.get('gene')));
+    assert.deepEqual(links,['COL1A2','COL1A2']);
+    await regions.first().click();
+    await page.waitForURL('**/assays/spatial/regions.html?**#roi-selection',{waitUntil:'domcontentloaded'});
+    assert.equal(new URL(page.url()).searchParams.get('dataset'),'human:GSE312129:SSC1');
+    await page.waitForFunction(() => document.querySelector('#roi-selection .sx-tools input')?.value === 'COL1A2' &&
+        document.querySelector('#roi-selection .st-tissue-pair .st-tissue-image')?.clientWidth > 0);
+    await home();
     const submit = () => q('#hc-form button[type=submit]').click();
     await submit();
     await page.waitForURL('**/assays/spatial/cross-study.html?**',{waitUntil:'domcontentloaded'});

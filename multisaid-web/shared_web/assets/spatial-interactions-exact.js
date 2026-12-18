@@ -1185,11 +1185,6 @@
       const finish = window.MultiSAIDLoading?.start('Updating selected regions…',{signal:task.signal});
       ++turn;
       try {
-        const url = new URL(location.href);
-        url.searchParams.set('gene', gene);
-        url.searchParams.set('layer', 'gene');
-        history.replaceState(history.state, '', url);
-        document.dispatchEvent(new CustomEvent('multisaid:spatial-feature', { detail: { gene } }));
         // Read each sample once. Commit the vectors together so a superseded
         // request cannot mix two genes in the table or downloaded file.
         const datasets = unique([...selections.map(r=>r.dataset),c.ds]);
@@ -1201,6 +1196,12 @@
           } catch { return [dataset,null]; }
         })));
         if (task.signal.aborted || state !== c) return;
+        c.gene = gene;
+        const url = new URL(location.href);
+        url.searchParams.set('gene', gene);
+        url.searchParams.set('layer', 'gene');
+        history.replaceState(history.state, '', url);
+        document.dispatchEvent(new CustomEvent('multisaid:spatial-feature', { detail: { gene } }));
         for (const r of selections) {
           const data = results.get(r.dataset);
           const valid = data?.axis_key === r.axis && Array.isArray(data?.values) && data.values.length === r.axisLength;

@@ -1022,6 +1022,8 @@
         const params = new URLSearchParams({dataset: record.id});
         if (state.size) params.set('return', address(folder, state));
         for (const key of contextKeys) if (current.searchParams.get(key)) params.set(key, current.searchParams.get(key));
+        for (const member of current.searchParams.getAll('sample')) params.append('sample',member);
+        if (current.searchParams.has('topic')) params.set('topic',current.searchParams.get('topic'));
         const available = slide || reviewed?.map?.kind === 'points';
         if (available) {
             const native = byId('st-native-viewer');

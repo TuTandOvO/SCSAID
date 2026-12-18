@@ -8,9 +8,40 @@
     return r && '/assets/st-histology/' + r.file + '.webp';
   }
   function unavailable(id, axis) {
-    if (axis && registry[id]) return 'The selected coordinates have no verified image transform.';
-    if (id?.includes(':S-BIAD2376:')) return 'No histology is registered to these fields of view.';
-    return 'No registered image was released for this sample.';
+    if (axis && registry[id]) return 'This layer uses coordinates without a verified image transform.';
+    const study = id?.split(':')[1];
+    if (study === 'S-BIAD2376') {
+      if (['D077_SKIN_NS_S07_R02','D077_SKIN_NS_S11_R01'].includes(id.split(':')[2]))
+        return 'The archive has no matching DAPI mosaic for this acquisition region.';
+      return 'The archive groups H&E slides by donor. A registration for this region has not been verified.';
+    }
+    if (study === 'GSE314158') return 'The deposit contains cell outlines and field positions without a matching microscopy image.';
+    if (['GSE166120','GSE168013','GSE182825','GSE220998','GSE221000','GSE294009','GSE319968'].includes(study))
+      return 'This assay reports selected areas without a registered tissue image.';
+    if (id === 'human:GSE301280:11629-JD-1_C1')
+      return 'The deposited DAPI image has unreadable tiles and lacks a verified image scale.';
+    if (study === 'GSE308952')
+      return 'The deposited ssDNA scan does not align with these cell bins. No registered scan was supplied.';
+    if (['GSE295061','GSE320484','GSE301280','GSE306130'].includes(study))
+      return 'A source DAPI stack is listed, but the complete image and cell alignment have not been verified.';
+    if (study === 'GSE333479')
+      return 'A tissue image is listed, but alignment to the released cell bins has not been verified.';
+    return 'No registered image is available for this sample.';
+  }
+  function describe(r) {
+    return r.stain === 'DAPI' ? 'DAPI nuclear microscopy' : r.stain;
+  }
+  function attribution(parent, id, r) {
+    const study = id.split(':')[1];
+    const ebi = study.startsWith('E-MTAB-');
+    const link = element(parent, 'a', '', ebi ? 'Study' : 'GEO');
+    link.href = ebi ? 'https://www.ebi.ac.uk/biostudies/arrayexpress/studies/' + study
+      : 'https://www.ncbi.nlm.nih.gov/geo/query/acc.cgi?acc=' + (r.gsm || study);
+    link.target = '_blank';
+    link.rel = 'noopener noreferrer';
+    link.title = 'Microscopy source · ' + (r.gsm || study);
+    link.setAttribute('aria-label',link.title);
+    return link;
   }
   function axis(id, a, signal, parent) {
     const r = registry[id];
@@ -56,6 +87,17 @@
     parent?.append(node);
     return node;
   }
+  function linkRegion(link) {
+    const target = new URL('regions.html', location.href);
+    target.search = location.search;
+    target.searchParams.delete('id');
+    target.searchParams.set('dataset',link.dataset.regionSource);
+    target.hash = 'roi-selection';
+    if (link.href !== target.href) link.href = target.href;
+  }
+  document.addEventListener('multisaid:spatial-feature', () => {
+    document.querySelectorAll('a[data-region-source]').forEach(linkRegion);
+  });
   function context(host, id, signal) {
     const r = registry[id];
     const card = element(host, 'aside', 'st-histology-context');
@@ -68,10 +110,16 @@
     link.target = '_blank';
     link.rel = 'noopener';
     const img = element(link,'img','');
-    img.alt = r.stain + ' · ' + id.split(':').at(-1);
-    const caption = element(card,'div','',r.stain + ' · ' + r.method);
-    const region = element(caption,'a','','Draw ROI');
-    region.href = 'regions.html?dataset=' + encodeURIComponent(id) + '#roi-selection';
+    img.alt = describe(r) + ' · ' + id.split(':').at(-1);
+    const caption = element(card,'div','',describe(r) + ' · ' + r.method);
+    attribution(caption, id, r);
+    // Comparison columns already have an action with the correct peer.
+    // Navigation from the region summary would discard in-memory selections.
+    if (!/\/(?:cross-study|regions)\.html$/.test(location.pathname)) {
+      const region = element(caption,'a','','Draw ROI');
+      region.dataset.regionSource = id;
+      linkRegion(region);
+    }
     const finish = window.MultiSAIDLoading?.start('Loading registered tissue…',{signal});
     img.onload = () => finish?.();
     img.onerror = () => {
@@ -94,9 +142,12 @@
     link.href = source(reg.id);
     link.target = '_blank';
     link.rel = 'noopener';
-    link.title = 'Open the complete image · ' + reg.method;
+    link.title = 'Open ' + describe(reg) + ' preview · ' + reg.method;
+    link.setAttribute('aria-label',link.title);
+    caption.append(' · ');
+    attribution(caption, reg.id, reg);
     const ref = element(side,'canvas','st-tissue-image');
-    ref.setAttribute('aria-label', 'Registered ' + reg.stain + ' for ' + reg.id.split(':').at(-1) +
+    ref.setAttribute('aria-label', 'Registered ' + describe(reg) + ' for ' + reg.id.split(':').at(-1) +
       '. View and selection match the adjacent map.');
     function ready() {
       if (!box.isConnected) return;

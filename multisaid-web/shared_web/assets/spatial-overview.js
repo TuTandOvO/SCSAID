@@ -422,7 +422,7 @@
                 if (!activate) {status.textContent='';return;}
                 mode.value='gene'; refresh(); rememberLayer();
                 status.textContent=layer.message || (layers.normalized?'Use Map layer to switch between host counts and stored log1p CP10K.':'');
-                for (const id of ['st-native-viewer','st-sample-map-viewer']) {
+                for (const id of ['st-native-viewer','st-sample-map-viewer','st-sample-roi']) {
                     const link=$(id); if (!link.href) continue;
                     const next=new URL(link.href); next.searchParams.set('gene',feature); link.href=next.href;
                 }

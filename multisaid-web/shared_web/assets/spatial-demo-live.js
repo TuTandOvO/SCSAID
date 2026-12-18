@@ -232,11 +232,12 @@
         select.value = current;
     }
 
-    function storeLocation(dataset, gene) {
+    // Only the primary viewer owns the shared feature. Supplemental probe
+    // controls may display another gene without changing the active ROI.
+    function storeLocation(dataset) {
         const next = new URL(location.href);
         next.searchParams.set("dataset", dataset);
         next.searchParams.delete("id");
-        if (gene) next.searchParams.set("gene", gene);
         if (next.href !== location.href) history.replaceState(history.state, "", next);
         document.dispatchEvent(new CustomEvent("multisaid:spatial-slide", { detail: { sample: dataset } }));
     }
@@ -283,7 +284,6 @@
             const q = input.value.trim();
             const selected = sample.value;
             if (!selected) return;
-            storeLocation(selected, q);
             context = undefined;
             title.textContent = "Spatial Expression";
             caption.textContent = "";
@@ -362,7 +362,6 @@
             const issued = ++generation;
             finishLoading?.();
             const id = registeredSample(sample.value);
-            storeLocation(sample.value);
             context = undefined;
             facts.replaceChildren();
             graph.replaceChildren(element("p", id ? "Loading registered tissue…" : "No separate stain coverage measurements were released for this sample.", "dm-note"));
@@ -681,7 +680,6 @@
             finishLoading?.();
             const id = registeredSample(sample.value);
             const a = first.value.trim(); const b = second.value.trim();
-            storeLocation(sample.value, a);
             form.hidden = !id;
             [current, bounds, selecting] = [undefined, undefined, false];
             roi.setSlide(null);
@@ -921,7 +919,6 @@
             finishLoading?.();
             const id = registeredSample(sample.value);
             const q = input.value.trim();
-            storeLocation(sample.value, q);
             section = undefined;
             currentFeature = undefined;
             roi.setSlide(null);
@@ -975,22 +972,25 @@
     async function start() {
         const page = document.body.dataset.module;
         if (page === "cross-study") { await window.mountSpatialDemoCompare?.(); return; }
-        let registered;
         let records;
         const finish = window.MultiSAIDLoading?.start("Loading spatial samples…");
         try {
-            [registered, records] = await Promise.all([catalog(), inventoryCatalog()]);
+            [, records] = await Promise.all([catalog(), inventoryCatalog()]);
         } finally {
             finish?.();
         }
         const selected = canonicalId(records, initial);
         const information = document.querySelector("[data-st-demo-context]");
-        information.textContent = `${count.format(records.length)} spatial datasets · ${count.format(registered.slides.length)} registered Visium slides`;
+        const images = Object.values(window.STTissueIndex || {});
+        const he = images.filter(image => image.stain === 'H&E').length;
+        information.textContent = `${count.format(records.length)} spatial datasets · ${images.length} registered references · ${he} H&E`;
         const selects = [...document.querySelectorAll("[data-st-demo-sample]")];
         for (const select of selects) {
             pickSample(select, records, selected);
             select.addEventListener("change", () => {
                 for (const peer of selects) if (peer !== select) peer.value = select.value;
+                const activeGene = new URL(location.href).searchParams.get('gene');
+                if (page === 'regions' && activeGene) node("st-roi-gene").value = activeGene;
                 storeLocation(select.value);
                 const active = { molecular: node("sg-sample"), architecture: node("dm-sample"), interactions: document.querySelector("#neighborhood [data-st-demo-sample]"), regions: node("st-roi-sample") }[page];
                 if (active && active !== select) active.dispatchEvent(new Event("change", { bubbles: false }));

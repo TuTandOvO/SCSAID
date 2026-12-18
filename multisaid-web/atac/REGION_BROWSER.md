@@ -9,15 +9,51 @@ The [public catalog](https://skin-multisaid.com/assays/accessibility/) combines 
 | Archive supplements | 7 | 41,055 | Strict singlet counts joined to public cell IDs and peak intervals. |
 | Verified supplements | 3 | 7,264 | Strict singlet counts independently matched to submitted GEO matrices. |
 
-The 66 V8 libraries span 14 studies with 39 human and 27 mouse matrices. The earlier held list contributes 27 distinct records. Ten passed strict checks. Eight others have measured barcode shortfalls and nine have no completed strict singlet receipt. All 17 stay out. The two GSE277165 shortfalls are one barcode each, with 4,526 of 4,527 and 10,338 of 10,339 matched.
+## Eligibility audit
 
-| Evidence for continued exclusion | Matrices |
-| --- | --- |
-| Measured barcode shortfall in fragment QC | GSM5696149, GSM7088428, GSM8515690, GSM8515694, GSM8881628–GSM8881631 |
-| Incomplete processing without a strict receipt | GSM7088429, GSM7108146, GSM7244925, GSM7244926, GSM8539201, GSM8539203 |
-| Unresolved species and assembly in the held list, without a strict receipt | GSE232908 AN, TE and UV |
+The 66 V8 matrices span 14 studies with 39 human and 27 mouse matrices. The earlier held list contributes 27 distinct records. Ten passed the strict checks. The remaining 17 source matrices all match their frozen SHA-256 values. The original V6 file still lists unknown builds for GSE226926 and GSE232908. The GEO records resolve both builds. Neither resolution supplies the missing fragment or singlet evidence.
 
-The two remaining GSE278069 fragment work files each yielded zero decompressed bytes. GSM7108146 had an interrupted alignment. These observations do not establish a barcode discrepancy.
+### Eight measured barcode shortfalls
+
+The fragment QC receipts below compare barcodes across the submitted matrix before singlet selection. All eight have HOLD receipts. Even one missing barcode requires reconciliation and a new passing receipt.
+
+| Study | Sample | Matched / expected | Missing |
+| --- | --- | ---: | ---: |
+| [GSE189210](https://www.ncbi.nlm.nih.gov/geo/query/acc.cgi?acc=GSE189210) | GSM5696149 | 8,617 / 8,618 | 1 |
+| [GSE226926](https://www.ncbi.nlm.nih.gov/geo/query/acc.cgi?acc=GSE226926) | GSM7088428 | 453,152 / 495,588 | 42,436 |
+| [GSE277165](https://www.ncbi.nlm.nih.gov/geo/query/acc.cgi?acc=GSE277165) | GSM8515690 | 4,526 / 4,527 | 1 |
+| GSE277165 | GSM8515694 | 10,338 / 10,339 | 1 |
+| [GSE293399](https://www.ncbi.nlm.nih.gov/geo/query/acc.cgi?acc=GSE293399) | GSM8881628 | 551,040 / 602,396 | 51,356 |
+| GSE293399 | GSM8881629 | 596,961 / 633,136 | 36,175 |
+| GSE293399 | GSM8881630 | 480,243 / 531,872 | 51,629 |
+| GSE293399 | GSM8881631 | 381,083 / 437,441 | 56,358 |
+
+### Six incomplete recoveries
+
+All six lack a completed strict singlet receipt. Their failed jobs leave barcode coverage unknown.
+
+| Sample | Reference | Evidence from processing logs | Remaining work |
+| --- | --- | --- | --- |
+| [GSM7088429](https://www.ncbi.nlm.nih.gov/geo/query/acc.cgi?acc=GSM7088429) | Human GRCh38, as for GSM7088428 | Four SRA inputs passed intake. Only SRR23747722 yielded a run fragment file. Job 470110 tasks 6–8 exited with code 1. | Recover SRR23747723–25 and verify the merged library. |
+| [GSM7108146](https://www.ncbi.nlm.nih.gov/geo/query/acc.cgi?acc=GSM7108146) | Mouse GRCm38 | Job 470071 reached its run-time limit. | Complete alignment of SRR23924621. |
+| [GSM7244925 and GSM7244926](https://www.ncbi.nlm.nih.gov/geo/query/acc.cgi?acc=GSE230842) | Human GRCh38 | Jobs 470163 and 470146 reached their run-time limits. | Complete alignment of SRR24332472 and SRR24332471 respectively. |
+| [GSM8539201 and GSM8539203](https://www.ncbi.nlm.nih.gov/geo/query/acc.cgi?acc=GSE278069) | Mouse GRCm38 | Job 470224 ran out of temporary disk space. Job 470245 stopped at a free-space check. Both work files contain zero decompressed bytes. | Rebuild fragments from the two source BAMs on adequate scratch storage. |
+
+### Three pooled matrices
+
+The [GSE232908 series](https://www.ncbi.nlm.nih.gov/geo/query/acc.cgi?acc=GSE232908) and [published methods](https://pmc.ncbi.nlm.nih.gov/articles/PMC10794558/) identify mouse GRCm38 (mm10). [GSM7391740](https://www.ncbi.nlm.nih.gov/geo/query/acc.cgi?acc=GSM7391740) lists both AN and TE. [GSM7391741](https://www.ncbi.nlm.nih.gov/geo/query/acc.cgi?acc=GSM7391741) and [GSM7391742](https://www.ncbi.nlm.nih.gov/geo/query/acc.cgi?acc=GSM7391742) both list UV from the same technical replicate group. All three matrices share the same 315,694 intervals of 500 bp each.
+
+| Matrix | Distinct full IDs | Distinct suffixes after `#` |
+| --- | ---: | ---: |
+| AN | 5,474 | 3,753 |
+| TE | 2,585 | 2,042 |
+| UV | 6,615 | 6,553 |
+
+Dropping the pool prefixes would merge nuclei. Preserve the full IDs. A validated demultiplexing key or equivalent fragment-level evidence is needed to link reads to the qualified matrix IDs before depth, TSS and doublet checks. The archive has no strict receipt for these matrices.
+
+### Reproduction
+
+Run `python3 eligibility.py --root "$ATAC_ROOT" --pools "$GEO_ATAC_ROOT/GSE232908/_series"` from this directory on the processing host. It verifies the original roster, held source hashes, terminal job records, exact match counts and pooled matrix files. It writes no identifiers. Separately run `python3 eligibility.py --geo "$SOFT_DIR"` on the eight NCBI family files listed in `FAMILIES`. Keep the original filenames when downloading from [GEO](https://ftp.ncbi.nlm.nih.gov/geo/series/GSE232nnn/GSE232908/soft/).
 
 ## Three additional mouse libraries
 

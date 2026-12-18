@@ -2214,6 +2214,10 @@
           );
         return;
       }
+      // The chart replaces the map pair. Keep the registered section
+      // alongside the chart and remove the thumbnail on returning to a map.
+      if (pair.querySelector('.st-tissue-pair') || abundanceHost.querySelector('.st-tissue-pair'))
+        window.STHistology.context(other,ctx.id,ctx.signal);
       if (view.value === labelView) {
         note(other, coverage);
         const s = chart(other, 900, types.length * 42 + 24, labelView);

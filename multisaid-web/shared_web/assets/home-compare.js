@@ -62,6 +62,12 @@
     const mode = () => spatial ? 'spatial' : 'tracks';
     const ids = () => fields.map(f => f.sample.value);
     const save = () => preferences.set(stateKey, {ids:ids(), target:target.value});
+    function linkRegion(field) {
+        const query = new URLSearchParams({dataset:field.sample.value});
+        const gene = target.value.trim();
+        if (gene && !gene.includes(':')) query.set('gene', gene);
+        field.roi.href = '/assays/spatial/regions.html?' + query + '#roi-selection';
+    }
     function preview(field, row, initiated) {
         const {preview, roi, info} = field;
         field.cancel?.();
@@ -75,7 +81,7 @@
         }
         const tissue = STTissueIndex?.[row.id];
         info.textContent = label(row.platform, row.condition, row.site || row.tissue);
-        roi.href = '/assays/spatial/regions.html?' + new URLSearchParams({dataset:row.id}) + '#roi-selection';
+        linkRegion(field);
         if (!tissue) {
             created('span', preview, row.platform);
             created('small', preview, 'No registered image');
@@ -165,7 +171,11 @@
         mount(true);
     });
     species.onchange = () => mount(true);
-    target.oninput = () => { target.setCustomValidity(''); save(); };
+    target.oninput = () => {
+        target.setCustomValidity('');
+        if (spatial) fields.forEach(linkRegion);
+        save();
+    };
     form.onsubmit = event => {
         event.preventDefault();
         const gene = target.value.trim();
