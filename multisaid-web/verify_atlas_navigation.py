@@ -38,12 +38,13 @@ def check(browser, width):
             page.screenshot(path=Path(os.environ["SCREENSHOTS"]) / f"{width}-{name}.png")
 
     go("/")
-    q('a.primary[href="#assays"]').click()
+    q('a.primary[href="#compare-studies"]').click()
+    expect(q("#hc-form")).to_be_in_viewport()
+    q('a.secondary[href="#assays"]').click()
     expect(q("#assays")).to_be_in_viewport()
     expect(q("#assays a[data-assay]")).to_have_count(6)
     page.wait_for_timeout(650)
     snapshot("assays")
-    q(".home-processing summary").click()
     expect(q(".home-omics-frame")).to_have_attribute("data-artwork-ready", "")
     assert q(".home-omics a[data-assay]").evaluate_all("a=>a.map(x=>x.href).sort()") == q(
         "#assays a[data-assay]").evaluate_all("a=>a.map(x=>x.href).sort()")

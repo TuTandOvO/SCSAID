@@ -40,6 +40,7 @@
         <a class="inventory-nav-home" href="/">Home</a>
         <a class="inventory-nav-browse" href="/browse.jsp" data-assay="scrna">${icon('cell-transcript')}scRNA-seq</a>
         ${menu('Multi-omics', `
+            <a href="/#compare-studies">${icon('spotted-section')}Compare studies</a>
             ${assay('spatial', 'Spatial Transcriptomics', 'spotted-section')}
             <div class="inventory-omics-group" role="group" aria-label="Epigenomics">
                 <span class="inventory-omics-label" aria-hidden="true">${icon('modified-strands')}Epigenomics</span>
