@@ -152,13 +152,26 @@
     }
 
     function recordFields(record, slide, metadata) {
-        const measurement = metadata?.observations ?? record.observations ?? record.metrics?.['Matrix observations'] ?? slide?.retained_spots;
+        // An inventory row count or the number of map coordinates can differ
+        // from the number of expression measurements. Never use either as a
+        // substitute for a missing expression count.
+        const review = window.STScopeData?.[record.id];
+        const scope = review && (metadata?.map?.n == null || review.map === metadata.map.n) &&
+            (metadata?.reviewedAxis == null || review.current === Number(metadata.reviewedAxis)) &&
+            (metadata?.observations == null || review.source === metadata.observations) ? review : null;
+        const areas = /geomx/i.test(record.platform);
+        const measurement = areas ? scope?.map ?? metadata?.map?.n : scope?.expression;
+        const units = observationUnit(record.platform);
+        const explanation = areas ? 'Areas of interest (AOIs)' : units + ' in the expression matrix after QC';
+        const counts = scope && (scope.source !== measurement || scope.map !== measurement)
+            ? ' · ' + display(scope.source) + ' in the original catalog · ' + display(scope.map) + ' on the map' : '';
         return {
             ...record,
             condition: metadata?.condition ?? record.condition ?? slide?.condition ?? '',
             tissue: metadata?.tissue ?? record.tissue ?? slide?.tissue ?? '',
             observations: observationCount(measurement),
-            observation_unit: metadata?.observation_unit ?? record.observation_unit,
+            observation_unit: measurement == null ? 'Analyzed count unavailable' : explanation + counts,
+            scope,
             slide,
         };
     }
@@ -417,13 +430,12 @@
                     cell.textContent = key === 'observations' && value != null ? String(value) : display(value);
                     if (value == null || value === '') cell.textContent = '—';
                     if (key === 'observations' && record.observation_unit) cell.title = record.observation_unit;
-                    if (['observations', 'condition', 'tissue'].includes(key) && (value == null || value === '')) {
+                    if (['condition', 'tissue'].includes(key) && (value == null || value === '')) {
                         cell.textContent = '…';
                         void fetchRowMetadata(record).then(ok => {
                             if (!cell.isConnected) return;
                             const measurement = record[key];
                             cell.textContent = !ok ? 'Unavailable' : measurement == null || measurement === '' ? '—' : display(measurement);
-                            if (key === 'observations' && record.observation_unit) cell.title = record.observation_unit;
                         });
                     }
                 }
@@ -615,7 +627,71 @@
 
     function observationUnit(platform) {
         if (/geomx/i.test(platform)) return 'Areas of interest';
+        if (/visium hd/i.test(platform)) return '8 µm bins';
         return window.STMeasure.unit(platform) + 's';
+    }
+
+    const studyLimits = {
+        GSE301486: 'Only quality-supported grids enter neighborhood and communication analyses.',
+        GSE306162: 'D0 through D3 share a capture. They are not independent animals.',
+        GSE308929: 'Do not infer two donors from two sections. Unresolved grids are not negative measurements.',
+        GSE173651: 'Group sections by donor (P3 or P10). Pooled abundance is not a spot measurement.',
+        GSE178758: 'The ranking and map use different masks. Changes across time may reflect tissue coverage.',
+        GSE289263: 'Unmeasured immune and pathogen genes cannot be interpreted as absent.',
+        GSE298774: 'Historical marker rankings and current domain means may use different positions.',
+        GSE301280: 'Low-confidence top labels require caution. Unconfirmed pairs are excluded from paired inference.',
+        GSE312129: 'SVG and GO use a separate spot mask. The pathway map uses the current expression mask.',
+        GSE312932: 'The revised neighborhood graph and original communication graph are not independent validation. Some reported cell pairs were not reproduced.',
+        GSE314158: 'Use the QC skin comparison for inference. Earlier skin results are provided for sensitivity analysis.',
+        'S-BIAD2376': 'Cross-study region summaries also retain tissue doublets.',
+        GSE144239: 'Spatial regions are not independent donors.',
+        GSE206391: 'The expanded donor mapping is a sensitivity analysis. Pooled abundance cannot be assigned to individual spots.',
+        GSE278431: 'The animal is the experimental unit. Label support can differ from domain coverage.',
+        GSE286129: 'Unassigned and unresolved observations are distinct. No passing pairs does not imply absent signaling.',
+        GSE306130: 'Unassigned positions are not a separate biological domain.',
+        GSE308952: 'Cell-type estimates are restricted to nerve bundles and cannot be extrapolated to the entire wound.',
+        GSE326639: 'Genotype effects cannot be inferred without confirmed animal identities.',
+        'E-MTAB-13084': 'Author abundance quantiles and reference mapping are distinct estimates. Sections alone cannot establish a disease effect.',
+        'E-MTAB-15458': 'Available sections are descriptive. Missing groups are not negative controls.',
+        GSE166948: 'Unresolved labels and unsupported fits do not establish absence of a cell type.',
+        GSE167889: 'Mapping and gradient support vary by section. Response-group effects are not established.',
+        GSE181297: 'This section describes one case without a matched normal comparison.',
+        GSE197023: 'Small sections have limited spatial support. Compare the independent units in each design.',
+        GSE202011: 'Replicate sections are grouped by donor. Healthy-group descriptive effects are distinct from paired tests.',
+        GSE241124: 'Time points share controls and do not provide independent replication.',
+        GSE278169: 'Low support differs from zero signal. Developmental patterns are exploratory.',
+        GSE281086: 'The three tissue blocks are not independent group replicates.',
+        GSE295061: 'Graph associations and ligand–receptor candidates describe spatial patterns, not causal signaling.',
+        GSE310658: 'Supported labels represent a subset of the section and do not establish a treatment effect.',
+        GSE320484: 'Paired effects are descriptive. Individual cells do not replace biological replicates.',
+        GSE333479: 'The six author scores are not quantitative deconvolution. Screening is limited to the measured panel.',
+        GSE166120: 'The ulcer comparison reports descriptive donor effects only.',
+        GSE168013: 'Keep the targeted 1K panel separate. Comparisons use distinct donor and region selections.',
+        GSE182825: 'Patient assignments are unconfirmed. Do not treat regions as patient replicates.',
+        GSE220998: 'Joint compartment analyses with GSE221000 use six paired donors. Count each comparison once.',
+        GSE221000: 'The six paired donors in the joint analysis with GSE220998 are shared across the two study entries.',
+        GSE294009: 'Only selected regions contribute. Area counts cannot estimate the number of independent cases.',
+        GSE319968: 'Each comparison has its own selected regions and matched units.'
+    };
+
+    function coverageFacts(scope, areas) {
+        if (!scope) return [];
+        const rows = [
+            ['Original catalog rows', scope.source],
+            ['Reviewed matrix rows', scope.current],
+            [areas ? 'Recorded area IDs' : 'Map positions', scope.map],
+        ];
+        if (window.STScope.svgSeparate(scope)) {
+            rows.push(['SVG input positions', scope.svg], ['Shared SVG and expression positions', scope.svgOverlap]);
+        }
+        if (scope.grid != null) rows.push(['32 µm annotation grids', scope.grid]);
+        if (scope.study === 'GSE289263') {
+            rows.push(['Recovered barcodes before QC', scope.rawRecovery], ['Strict sensitivity subset', scope.strict]);
+        }
+        if (scope.study === 'S-BIAD2376') {
+            rows.push(['Outside tissue', scope.outside], ['Doublets excluded from expression', scope.doublets]);
+        }
+        return rows;
     }
 
     function resultTable(data) {
@@ -815,7 +891,9 @@
         const state = returnState();
         const slide = reviewSlide(catalog, record);
         const sample = recordFields(record, slide, metadata.get(record.id));
-        const unit = observationUnit(record.platform);
+        const areas = /geomx/i.test(record.platform);
+        const unit = areas ? 'Areas of interest' : 'Analyzed ' + observationUnit(record.platform).toLowerCase();
+        const scope = sample.scope;
         const publication = window.SpatialStudyMetadata?.[record.study] || {};
         const reviewed = metadata.get(record.id);
         const species = record.species ? record.species.charAt(0).toUpperCase() + record.species.slice(1) : '';
@@ -839,8 +917,10 @@
         masthead.hidden = false;
         studyIntroduction(record, publication, slide, metadata);
         const {'Source bytes': bytes, 'Source SHA-256': digest, 'Public visualization': archivedQC, ...metrics} = record.metrics ?? {};
-        const compact = [['Sample ID', record.sample || record.id], ['Study ID', accessionLink(record.study)],
-            ['Technology', record.platform], [unit, sample.observations],
+        const identity = [['Sample ID', record.sample || record.id], ['Study ID', accessionLink(record.study)],
+            ['Technology', record.platform], [unit, sample.observations]];
+        const coverage = coverageFacts(scope, areas);
+        const compact = [...identity, ...coverage,
             ['Stored features', metrics['Stored features']], ['Reference', record.reference],
             ['QC status', archivedQC], ['Spatial coordinates', metrics['Spatial coordinates']],
             ['Measurement', metrics['Feature measurement']]];
@@ -848,6 +928,19 @@
         const qcGrid = byId('st-qc-metadata');
         const hasMetric = ([,value]) => value != null && value !== '';
         facts(qcGrid, compact.filter(hasMetric));
+        const scopeNote = !scope ? 'The analyzed count could not be verified against the current dataset.'
+            : areas ? 'Each area is an observation. Multiple areas may come from the same donor.'
+            : scope.study === 'GSE289263' ? 'Expression uses the recovered 100-gene host panel. The original catalog predates barcode recovery.'
+            : scope.study === 'S-BIAD2376' ? 'The map excludes positions outside tissue. Expression also excludes doublets, retained in the domain map and region summaries.'
+            : scope.study === 'GSE314158' ? 'Expression uses skin cells that passed QC. The original matrix also includes kidney and liver cells.'
+            : scope.grid != null ? 'Expression and domains use 8 µm bins. Cell labels and niches use separate 32 µm grids.'
+            : scope.source !== scope.expression ? 'Expression uses only positions retained by the tissue and count filters.' : '';
+        const guidance = [scopeNote, studyLimits[record.study]].filter(Boolean).join(' ');
+        if (guidance) {
+            const note = element('p', guidance, 'analysis-note');
+            note.classList.add('analysis-panel__body');
+            qcGrid.after(note);
+        }
         // The reviewed QC receipt has the source measurement scale and medians.
         // Keep catalog fields if the object has no such receipt.
         async function reviewedQC(meta) {
@@ -864,11 +957,11 @@
             }
             const method = fields.normalization_method && window.STReview.english(fields.normalization_method);
             const quality = fields.internal_expression_qc?.replaceAll('_',' ').toLowerCase();
-            const summary = [...compact.slice(0,4),
+            const summary = [...identity, ...coverage,
                 ['Median detected features', median('detected_features')],
                 ['Median library total', median('library_total')],
                 ['Median mitochondrial fraction', median('mt_percent',true)],
-                ['Eligible ' + unit.toLowerCase(), /^\d+$/.test(fields.eligible_axis_n) ? observationCount(Number(fields.eligible_axis_n)) : null],
+                ['Source QC observations', /^\d+$/.test(fields.eligible_axis_n) ? observationCount(Number(fields.eligible_axis_n)) : null],
                 ['Expression QC', quality], ['Review status', archivedQC], ['Normalization', method]];
             if (slide && catalog?.normalization) summary.push(['Tissue panel display', compact.at(-1)[1]]);
             const grid = document.createDocumentFragment();
@@ -926,7 +1019,7 @@
             : available ? 'This sample has a reviewed map in native coordinates.'
             : reviewed?.map?.kind === 'areas' ? 'This sample has area identifiers without point coordinates.'
             : 'Feature summaries are available. Map availability could not be confirmed.';
-        window.SpatialOverview.open({record, slide, read, address}).catch(() => {
+        window.SpatialOverview.open({record, slide, read, address, scope}).catch(() => {
             byId('st-sample-map-status').textContent = 'The spatial map could not be loaded. Metadata and available feature summaries remain accessible.';
         });
         for (const tool of record.tools ?? []) {

@@ -20,7 +20,7 @@
         fov: spots.map(() => ''), layers: {}, markers: {}, notes: {}, unit: 'registered image pixels'
     });
 
-    async function open({record, slide, read, address}) {
+    async function open({record, slide, read, address, scope}) {
         const dataset = record.id;
         const status = $('st-sample-map-status');
         const api = async (view, params = {}, signal) => {
@@ -63,7 +63,12 @@
         const layers = {...source.layers};
         const unit = window.STMeasure.unit(record.platform);
         if (unit === 'Spot' && layers.cell) layers.cell = {...layers.cell,title:'Dominant cell-type label'};
-        if (unit === 'Bin' && layers.cell) layers.cell = {...layers.cell,title:'Bin cell-type label'};
+        const hd = /visium hd/i.test(record.platform);
+        if (hd) {
+            for (const [key, layer] of Object.entries(layers)) {
+                layers[key] = {...layer, title:layer.title + (layer.axis ? ' · 32 µm grid' : ' · 8 µm bins')};
+            }
+        }
         const mode = $('ov-layer'), field = $('ov-field'), gene = $('ov-gene');
         const canvas = $('ov-canvas'), ctx = canvas.getContext('2d');
         const imageToggle = $('tissueVisible'), annotationToggle = $('regionVisible'), spotsToggle = $('ov-points-visible');
@@ -162,12 +167,17 @@
         function legend() {
             const layer=layers[mode.value], box=$('regionLegend');
             shown=selectedLabel === null ? rows : rows.filter(i => layer.codes[i] === selectedLabel);
-            $('ov-count').textContent=count(shown.length)+' of '+count(rows.length)+' '+window.STMeasure.unit(record.platform).toLowerCase()+'s'+(field.value ? ' in this field' : '');
+            const units=hd ? (layer.axis ? '32 µm grid locations' : '8 µm bins') : unit.toLowerCase()+'s';
+            const caption=(n, verb)=>count(n)+' of '+count(rows.length)+' '+units+' '+verb+(field.value ? ' in this field' : '');
             $('ov-title').textContent=layer.title;
             box.replaceChildren();
             if (layer.codes) {
                 const entries=new Map();
                 for (const i of rows) entries.set(layer.codes[i],(entries.get(layer.codes[i]) || 0)+1);
+                // Unknown and unresolved are recorded categories. Only the
+                // missing-code sentinel signifies no annotation on this axis.
+                const labeled=rows.length-(entries.get(-1) || 0);
+                $('ov-count').textContent=selectedLabel === null ? caption(labeled,'labeled') : caption(shown.length,'selected');
                 for (const [code,n] of [...entries].sort((a,b) => (a[0]<0)-(b[0]<0) || String(layer.labels[a[0]]).localeCompare(String(layer.labels[b[0]]),'en',{numeric:true}))) {
                     const b=node('button','');
                     b.type='button'; b.setAttribute('aria-pressed',String(code===selectedLabel));
@@ -179,6 +189,7 @@
                 if (layer.labels.length>palette.length) box.append(node('small','Colors repeat. Select a label to isolate it.'));
             } else {
                 const n=rows.reduce((count,i)=>count+Number(layer.values[i]!=null),0);
+                $('ov-count').textContent=caption(n,'measured');
                 scale=window.STMeasure.scale(layer.values,rows);
                 scale.legend(box,value=>{setting=value;draw();},
                     mode.value==='gene' ? matched ? 'log(1 + UMI per 10,000 panel UMIs)' : window.STReview.english(source.notes.gene || 'Source expression')
@@ -199,10 +210,16 @@
             rows=[];
             for (let i=0;i<active.ids.length;i++) if (active.fov[i]===field.value) rows.push(i);
             selectedLabel=null;
-            const axisNote=active!==source ? 'Separate pooled coordinates. Assignments are shown only on their recorded grid.'
+            const axisNote=active!==source ? (hd ? 'This layer uses its own 32 µm grid. Expression and domains use 8 µm bins.' : 'Separate pooled coordinates. Assignments are shown only on their recorded grid.')
                 : matched ? 'Registered image pixels.' : source.unit.replaceAll('_',' ')+'.';
             const note=layer.note || source.notes[mode.value] || '';
-            $('ov-note').textContent=axisNote+' Drag to pan. Scroll to zoom. Select a point to inspect it.';
+            const coverage = mode.value==='gene' && scope?.doublets > 0
+                ? ' Doublets excluded from expression appear in grey.'
+                : mode.value==='cell' && scope?.lowConfidence > 0
+                ? ' Top labels include '+count(scope.lowConfidence)+' low-confidence assignments.'
+                : mode.value==='cell' && scope?.study==='GSE308952'
+                ? ' Labels cover only the region near nerve bundles.' : '';
+            $('ov-note').textContent=axisNote+coverage+' Drag to pan. Scroll to zoom. Select a point to inspect it.';
             $('ov-method').textContent=note;
             $('ov-overlay-control').hidden = !layer.codes;
             $('ov-visibility-control').hidden = !(matched && active===source);
@@ -413,6 +430,11 @@
             const section=$('ov-markers'), list=section.querySelector('tbody');
             section.hidden=false;
             markerNote.textContent='Representative genes from the recorded domain marker table. Select a gene for detailed analysis.';
+            if (scope?.rankArchived && (scope.rankOnly > 0 || scope.domain < scope.map)) {
+                markerNote.textContent='The ranking used '+count(scope.rank)+' positions. '+count(scope.rankOverlap)+
+                    ' of '+count(scope.map)+' positions on this map carry those domain labels.'+
+                    (scope.rankOnly > 0 ? ' The ranking includes '+count(scope.rankOnly)+' positions outside this map.' : '');
+            }
             for (const [name,genes] of Object.entries(source.markers)) {
                 const row=list.insertRow();
                 row.insertCell().textContent=name;

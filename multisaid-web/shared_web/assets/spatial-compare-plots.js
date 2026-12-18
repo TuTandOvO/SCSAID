@@ -206,7 +206,7 @@
   async function mapped(panel, ctx, update) {
     const {key, sample, options, body} = panel;
     const shared = window.STSpatialViews;
-    const axis = await shared.geometry(ctx);
+    const axis = shared.layerAxis(await shared.geometry(ctx), key);
     const continuous = key === 'expression';
     const values = continuous ? await shared.expression(ctx, options.gene) : shared.layer(axis, key);
     ctx.signal.throwIfAborted();
@@ -222,17 +222,21 @@
     const map = appendMap(panel, axis, values, title, continuous, continuous ? null : choose);
     if (continuous) map.canvas.classList.add('st-pair-map');
     if (key === 'domain') ctx.focusDomain = d => map.chart.highlight(d);
-    if (axis.layers.cell && (key === 'cell' || continuous)) {
+    const alignedCell = axis.layers.cell && !axis.layers.cell.axis;
+    if (alignedCell && (key === 'cell' || continuous)) {
       update({sample, map, axis});
       map.field?.addEventListener('change', () => update({sample, map, axis}));
     }
     const source = axis.notes?.[continuous ? 'gene' : key];
     if (source) note(body, source);
+    if (continuous && axis.layers.cell?.axis)
+      note(body, 'Cell labels are on a separate pooled grid. See Cellular Microenvironment for their distribution.');
     if (continuous) note(body, count(values.filter(x => num(x) != null).length) + ' of ' + count(values.length) + ' measured across all fields.');
     else note(body, 'Select a label to highlight it. Select it again to reset.');
     const {ids, fov, x, y, axis_key, unit} = axis;
     return () => ({axis_key, ids, x, y, unit, fov, visible_field: map.field?.value, source, values,
-      cell_labels: continuous && axis.layers.cell ? shared.layer(axis, 'cell') : undefined});
+      observation_unit: axis.displayUnit,
+      cell_labels: continuous && alignedCell ? shared.layer(axis, 'cell') : undefined});
   }
 
   async function markers(panel, ctx) {
@@ -332,7 +336,7 @@
       info.textContent = b.title;
       action.replaceChildren();
       if (panel.key === 'svg') {
-        button(action, 'Compare expression', () => panel.options.onGeneChange(d.name));
+        button(action, 'Compare current expression', () => panel.options.onGeneChange(d.name));
       } else if (panel.key === 'go' && d.r.hit_genes) {
         const net = add(action, 'details', 'cp-method');
         add(net, 'summary', '', 'Gene–GO network');
@@ -545,6 +549,9 @@
       markers, abundance, neighborhood: paired, cci: paired, gradient, profile: gradient,
     }[key];
     const result = await drawer(panel, ctx, drawer === mapped ? update : method);
+    if (method.analysis_denominator && method.has_usable_result === '1' &&
+        !body.textContent.includes(method.analysis_denominator))
+      note(body, method.analysis_denominator);
     if (result) panel.done(result, method);
   }
 

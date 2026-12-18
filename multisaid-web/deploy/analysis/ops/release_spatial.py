@@ -5,6 +5,7 @@ designs. Original table identifiers and semantics are preserved.
 """
 from functools import lru_cache
 import gzip
+import hashlib
 import json
 import math
 from pathlib import Path
@@ -82,7 +83,7 @@ def table(q, data):
                 offset=offset, fdr=fdr, effect=effect, sort=sort, facets=facets)
 
 
-def query(q, fetch):
+def comparisons(q, fetch):
     if q['view'] == 'review-table' and q.get('id', '').startswith('de15-'):
         return table(q, archive())
     result = fetch(q)
@@ -113,4 +114,86 @@ def query(q, fetch):
                        result_detail=item['label'])
         for key in item['tables']:
             result['options'].append(data['tables'][key]['option'])
+    return result
+
+
+SCOPE = 'st-scope-20261218-v1'
+
+
+@lru_cache(maxsize=1)
+def coverage():
+    with gzip.open(Path(__file__).with_name('st-scope.json.gz'), 'rt') as f:
+        doc = json.load(f)
+    if doc['revision'] != SCOPE or len(doc['records']) != 406:
+        raise RuntimeError('Unexpected coverage reference')
+    return doc
+
+
+@lru_cache(maxsize=2)
+def svg_axis(dataset):
+    record = coverage()['records'].get(dataset)
+    if not record or not record['historical']:
+        raise ValueError('No separate SVG mask')
+    key = hashlib.sha256(dataset.encode()).hexdigest()[:20]
+    path = Path(__file__).with_name('svg') / (key + '.json.gz')
+    packed = path.read_bytes()
+    if hashlib.sha256(packed).hexdigest() != record['digest']:
+        raise RuntimeError('SVG archive mismatch')
+    obj = json.loads(gzip.decompress(packed))
+    n = record['counts']['svg']
+    if (obj['dataset'] != dataset or len(set(obj['ids'])) != n or
+            any(len(obj[k]) != n for k in ('ids', 'x', 'y'))):
+        raise RuntimeError('Invalid SVG axis')
+    ids = json.dumps(obj['ids'], ensure_ascii=False, separators=(',', ':')).encode()
+    obj['axis_key'] = hashlib.sha256(ids).hexdigest()
+    return obj
+
+
+def svg(q):
+    want_map = q['view'] == 'svg-map'
+    keys = {'view', 'dataset'} if want_map else {'view', 'dataset', 'target'}
+    if set(q) != keys or not q['dataset']:
+        raise ValueError('Unexpected SVG query')
+    obj = svg_axis(q['dataset'])
+    result = dict(version=BASE, public_admission='HOLD', scope_revision=SCOPE,
+                  dataset=q['dataset'], axis_key=obj['axis_key'],
+                  scale='log1p counts per 10,000, using the SVG gene filter')
+    if want_map:
+        result.update(ids=obj['ids'], x=obj['x'], y=obj['y'])
+    else:
+        row = obj['values'].get(q['target'])
+        if not row or len(row) != len(obj['ids']):
+            raise ValueError('Missing SVG gene')
+        result.update(target=q['target'], values=row)
+    return result
+
+
+def query(q, fetch):
+    view = q['view']
+    if view in {'svg-map', 'svg-gene'}:
+        return svg(q)
+    result = comparisons(q, fetch)
+    if view not in {'review-index', 'review-metadata'} or result.get('version') != BASE:
+        return result
+    doc = coverage()
+    result['scope_revision'] = SCOPE
+    if not q.get('dataset') or view == 'review-metadata':
+        key, name = ('datasets', 'dataset_id') if view == 'review-metadata' else ('samples', 'id')
+        for sample in result[key]:
+            s = doc['records'][sample[name]]['counts']
+            sample.update(map_observations=s['map'], expression_observations=s['expression'],
+                          analyzed_observations=s['map'] if s['expression'] is None else s['expression'])
+        return result
+    row = doc['records'][result['dataset']]
+    result['scope_counts'] = row['counts']
+    for f in result['features']:
+        available = f['has_usable_result'] == '1'
+        name = f['feature']
+        if name == 'DEG':
+            f['analysis_denominator'] = 'Independent biological units per comparison. See the selected design.' if available else ''
+        else:
+            f['analysis_denominator'] = row['notes'][name] if available else ''
+    for opt in result['options']:
+        if opt['feature'] == 'DEG' and opt['title'] in doc['models']:
+            opt.update(doc['models'][opt['title']])
     return result

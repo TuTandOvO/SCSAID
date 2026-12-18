@@ -182,6 +182,10 @@
             if (data.dataset !== dataset || !Array.isArray(data.ids)) throw Error();
             const layer = data.layers.cell;
             if (!layer) { host.textContent = 'No matched cell labels.'; return; }
+            if (layer.axis || layer.codes.length !== data.ids.length) {
+                host.textContent = 'Cell labels use a separate grid. Counts cannot be assigned to these native positions.';
+                return;
+            }
             const lookup = ids && new Set(ids);
             if (lookup && (lookup.size !== ids.length || new Set(data.ids).size !== data.ids.length)) throw Error();
             const counts = new Map();

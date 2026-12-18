@@ -47,3 +47,20 @@ class PublicResponses(unittest.TestCase):
         self.assertEqual(p,dict(view="terms",collection="KEGG",contrast="a"))
         with self.assertRaises(PermissionError):
             g.release_mirna.publish(p,dict(interactive=True))
+
+    def test_spatial_svg_is_bounded_by_mask_and_gene(self):
+        with patch.object(g.release_spatial, "coverage", return_value={"records": {}}):
+            with self.assertRaises(ValueError):
+                g.query("/api/review/spatial/analysis?view=svg-map&dataset=unknown")
+        with patch.object(g.release_spatial, "svg_axis", return_value={
+                "dataset":"x", "axis_key":"a", "ids":["one"], "x":[1], "y":[2],
+                "values":{"A":[4], "B":[0]}}):
+            path = "/api/review/spatial/analysis?dataset=x&view="
+            position = json.loads(g.query(path+"svg-map")[1])
+            self.assertNotIn("values", position)
+            gene = json.loads(g.query(path+"svg-gene&target=B")[1])
+            self.assertEqual((gene["axis_key"],gene["values"]), (position["axis_key"], [0]))
+            self.assertNotIn("ids", gene)
+            for request in ("svg-gene", "svg-map&target=X", "svg-gene&target=X", "svg-gene&target=A&id=B"):
+                with self.assertRaises(ValueError):
+                    g.query(path+request)

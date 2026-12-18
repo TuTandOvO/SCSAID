@@ -54,3 +54,13 @@
 .st-demo-map circle {cursor:pointer}
 #st-roi-map .st-demo-map circle {cursor:crosshair}
 .st-spot-readout:empty {display:none}
+
+.st-analysis-section > p.st-scope {
+  color: #395467;
+  border-left: 3px solid #87b7dc;
+  font-size: .875rem;
+  line-height: 1.55;
+  padding: .2rem .8rem;
+  margin: .5rem 0 1rem;
+  overflow-wrap: anywhere;
+}

@@ -344,8 +344,38 @@
     if (opts.diverge)
       box.querySelector('.mx-key').style.background = 'linear-gradient(90deg,#245d91,#fff,#ed5473)';
   }
-  const layer = (a, k) =>
-    a.layers[k]?.codes.map((i) => a.layers[k].labels[i] ?? null) || a.ids.map(() => null);
+  // A pooled annotation owns its coordinates. Its row numbers have no
+  // relationship to native bin indices, even if the two lengths happen to match.
+  function layerAxis(source, key) {
+    const selected = source.layers[key];
+    if (!selected?.axis) return source;
+    const {ids, x, y, fov} = selected.axis;
+    if (!ids?.length || new Set(ids).size !== ids.length ||
+        [x, y, fov, selected.codes].some(v => v?.length !== ids.length) ||
+        ids.some((id, i) => !id || !Number.isFinite(x[i]) || !Number.isFinite(y[i])))
+      throw Error('This annotation has incomplete or ambiguous grid coordinates.');
+    const layers = {[key]: {labels: selected.labels, codes: selected.codes}};
+    // Niche centers form a subset of the cell grid. Match by grid ID for
+    // highlighting and fallback composition. Do not inherit native domains.
+    const cell = source.layers.cell;
+    if (key === 'niche' && cell?.axis) {
+      const grid = cell.axis.ids;
+      const codes = new Map(grid.map((id, i) => [id, cell.codes[i]]));
+      if (codes.size !== grid.length || cell.codes.length !== grid.length)
+        throw Error('The cell-type grid has ambiguous identifiers.');
+      layers.cell = {labels: cell.labels, codes: ids.map(id => codes.get(id) ?? -1)};
+    }
+    const displayUnit = ids.every(id => String(id).startsWith('grid32_')) ? '32 µm grid bin' : 'pooled unit';
+    return {ids, x, y, fov, layers, displayUnit, pooled: true,
+      notes: source.notes, unit: selected.axis.unit || source.unit, axis_key: selected.axis.axis_key};
+  }
+  function layer(a, key) {
+    const item = a.layers[key];
+    if (!item) return a.ids.map(() => null);
+    if (item.axis || item.codes.length !== a.ids.length)
+      throw Error('This label layer requires its own coordinates.');
+    return item.codes.map(i => item.labels[i] ?? null);
+  }
   const counts = (a) => {
     const m = new Map();
     for (const v of a) if (v != null) m.set(v, (m.get(v) || 0) + 1);
@@ -478,6 +508,8 @@
         ['no', 'Coordinates'],
       ]);
     const canvas = el(p, 'canvas');
+    canvas.dataset.observations = a.ids.length;
+    if (a.pooled) canvas.dataset.grid = a.displayUnit;
     canvas.setAttribute('aria-label', opts.title || 'Spatial map');
     canvas.tabIndex = 0;
     const g = canvas.getContext('2d'),
@@ -485,7 +517,8 @@
       read = div(p, 'mx-read');
     const info = note(p, '');
     function describeMap() {
-      let status = a.coordinates ? 'Model coordinates in ' + a.coordinates + '.'
+      let status = a.pooled ? a.ids.length.toLocaleString('en-US') + ' ' + a.displayUnit + 's on the recorded grid.'
+        : a.coordinates ? 'Model coordinates in ' + a.coordinates + '.'
         : 'Native spatial coordinates. No registered tissue image for this sample.';
       if (a.registered) {
         status = 'Registered spot coordinates.';
@@ -579,8 +612,8 @@
       g.globalAlpha = 1;
       g.filter = 'none';
     }
-    const domain = layer(a, 'domain'),
-      cell = layer(a, 'cell');
+    const domain = opts.path ? layer(a, 'domain') : null,
+      cell = opts.niche ? layer(a, 'cell') : null;
     const ro = new ResizeObserver(draw);
     ro.observe(canvas);
     opts.signal?.addEventListener('abort', () => ro.disconnect(), { once: true });
@@ -599,7 +632,7 @@
           a.ids[best] +
           ' · ' +
           (opts.continuous ? fmt(values[best]) : (values[best] ?? 'Unassigned')) +
-          ' · ' + (a.coordinates ? 'Model' : 'Native') + ' x, y ' + a.x[best] + ', ' + a.y[best] +
+          ' · ' + (a.pooled ? 'Grid' : a.coordinates ? 'Model' : 'Native') + ' x, y ' + a.x[best] + ', ' + a.y[best] +
           (a.registered ? ' · Image pixels ' + a.registered.x[best] + ', ' + a.registered.y[best] : '');
       return best;
     }
@@ -639,6 +672,7 @@
     };
     return {
       set(v, s = '') {
+        if (v.length !== a.ids.length) throw Error('Map values and coordinates have different lengths.');
         values = v;
 
         read.textContent = '';
@@ -796,7 +830,8 @@
     // Some datasets have both donor tests and descriptive effects. The overall
     // feature status can predate an added model, so prioritize at model level.
     const descriptive = (item) => item.status.includes('descriptive') || item.status === 'effects_only';
-    let selected = models.find(item => !descriptive(item)) || models[0];
+    let selected = models.find(item => item.title === 'GSE314158__QC_all_skin__LS_vs_NL') ||
+      models.find(item => !descriptive(item)) || models[0];
     const filter = card(root, 'dg', 'Analysis Filters');
     filter.classList.add('mx-filter');
     const tools = div(filter, 'dg-tools');
@@ -1049,6 +1084,7 @@
       const item = selected;
       summary.textContent = 'Loading comparison…';
       el(extra, 'strong', '', item.title);
+      if (item.design_summary) note(extra, item.design_summary);
       if (item.scopeLabel) note(extra, item.scopeLabel + ' · ' + item.interpretation);
       const d = methods(extra, ctx, 'DEG');
       note(d, window.STReview.english(item.note + ' · ' + item.status));
@@ -1302,7 +1338,24 @@
     const lower = div(root);
     if (!path) go(lower, ctx);
     count.textContent = 'Loading the ranking and spatial coordinates…';
-    const [a, records] = await Promise.all([geometry(ctx), ctx.all(title)]);
+    const scope = window.STScopeData[ctx.id];
+    const separate = !path && window.STScope.svgSeparate(scope);
+    const [current, records, historical] = await Promise.all([
+      geometry(ctx), ctx.all(title), separate ? ctx.read('svg-map') : null,
+    ]);
+    let a = current;
+    if (separate) {
+      const {ids, x, y} = historical;
+      const shown = new Set(current.ids);
+      if (historical.scope_revision !== window.STScope.revision || !historical.axis_key ||
+          ids.length !== scope.svg || new Set(ids).size !== ids.length ||
+          shown.size !== scope.map || ids.filter(id => shown.has(id)).length !== scope.svgOverlap ||
+          [x,y].some(c => c.length !== ids.length || !c.every(Number.isFinite)))
+        throw Error('The SVG and expression maps do not match the reviewed observation lists.');
+      a = {...historical, fov:ids.map(() => ''), layers:{}, displayUnit:current.displayUnit,
+        notes:{gene:historical.scale}};
+      note(right, 'SVG input · ' + historical.scale);
+    }
     const adjusted = records.some(r => 'I_adjusted_for_log_depth' in r || 'depth_adjusted_I' in r);
     if (adjusted) {
       choices(metric, ['Moran’s I · depth adjusted']);
@@ -1334,7 +1387,7 @@
         }
       },
     });
-    if (!path) methods(right, ctx, 'Spatial Expression');
+    if (!path && !separate) methods(right, ctx, 'Spatial Expression');
     const key = (r) => (path ? r.pathway : gene(r));
     async function choose(r) {
       const n = ++ticket;
@@ -1358,6 +1411,12 @@
           if (sampled)
             coverage =
               ' The archive displays a sampled activity layer (' + d.chart.length + ' of ' + d.count + ').';
+        } else if (separate) {
+          const d = await ctx.read('svg-gene', {target:key(r)});
+          if (d.scope_revision !== window.STScope.revision || d.axis_key !== a.axis_key ||
+              d.target !== key(r) || d.values.length !== a.ids.length || !d.values.every(Number.isFinite))
+            throw Error('The SVG gene and coordinate lists differ.');
+          values = d.values;
         } else values = await expression(ctx, key(r));
         if (n !== ticket) return;
         slot.hidden = false;
@@ -1366,6 +1425,12 @@
           values.filter(valid).length.toLocaleString() +
           ' measured ' + a.displayUnit.toLowerCase() + 's. Grey indicates missing or undisplayed values.' +
           coverage;
+        if (separate) {
+          const link = new URL('details.html', location.href);
+          link.search = new URLSearchParams({dataset:ctx.id, layer:'gene', gene:key(r)});
+          link.hash = 'spatial-map';
+          el(read, 'a', '', ' Compare with the current expression map').href = link.href;
+        }
         if (sampled)
           btn(read, 'Load all recorded positions', async (e) => {
             const button = e.currentTarget;
@@ -1581,7 +1646,11 @@
           ['Domain ID', k],
           ['Biological Annotation', 'Recorded spatial domain'],
           ['Observation Count', n.get(k)],
-          ['Percentage of Sample', ((100 * n.get(k)) / a.ids.length).toFixed(1) + '%'],
+          ['Percentage of Map', ((100 * n.get(k)) / a.ids.length).toFixed(1) + '%'],
+          ...(window.STScopeData[ctx.id].domain < a.ids.length ? [
+            ['Percentage of Assigned Positions', ((100 * n.get(k)) / window.STScopeData[ctx.id].domain).toFixed(1) + '%'],
+            ['Unassigned on Map', a.ids.length - window.STScopeData[ctx.id].domain],
+          ] : []),
           ['Top Marker Genes', filtered.slice(0, 5).map(gene).join(', ') || 'Unavailable'],
           ['Clustering Method', window.STReview.english(a.notes.domain || 'See methodology')],
           ['Annotation Confidence', 'Interpret with the sample-specific evidence.'],
@@ -1653,7 +1722,7 @@
       const reason = ctx.meta.features.find(f => f.feature === 'Niche Discovery')?.limitations;
       return warn(root, 'No applicable niche assignment for this sample.' + (reason ? ' ' + window.STReview.english(reason) : ''));
     }
-    const a = await geometry(ctx),
+    const a = layerAxis(await geometry(ctx), 'niche'),
       values = layer(a, 'niche'),
       keys = unique(values).sort(cmp);
     if (!keys.length) return warn(root, 'No niche labels on this observation axis.');
@@ -1944,7 +2013,7 @@
       draw,
     );
     if (!ctx.entry('Cell-type Mapping')) return warn(root, 'No compatible cell assignments for this sample.');
-    const a = await geometry(ctx),
+    const a = layerAxis(await geometry(ctx), 'cell'),
       values = layer(a, 'cell'),
       n = counts(values),
       types = [...n.keys()].sort(cmp);
@@ -1953,10 +2022,20 @@
     note(
       root,
       window.STReview.english(a.notes.cell || 'Recorded cell labels') +
-        (['Spot','Bin'].includes(a.displayUnit)
+        (a.pooled || ['Spot','Bin'].includes(a.displayUnit)
           ? '. Dominant labels describe mixed observations and do not measure cell counts.'
           : '. Percentages summarize recorded labels on this observation axis.'),
     );
+    const sameDomainAxis = a.layers.domain && !a.layers.domain.axis;
+    const incompatible = a.pooled
+      ? 'Domain enrichment is unavailable. Cell labels use a separate grid and no validated domain assignment exists for these units.'
+      : 'Domain enrichment requires domain labels on this observation axis.';
+    if (!sameDomainAxis) {
+      const option = view.querySelector('option[value="Enrichment"]');
+      option.disabled = true;
+      option.setAttribute('aria-disabled', 'true');
+      note(root, incompatible);
+    }
     const pair = div(root, 'mx-pair'),
       left = card(pair, 'dm', 'Spatial Map'),
       right = card(pair, 'dm', 'Cell-type Composition'),
@@ -1970,18 +2049,25 @@
     let started = false;
     if (resource?.status === 'exploratory_fits_only')
       note(root, 'No lineage passed the reference and spatial support criteria. Exploratory fits are excluded from the abundance map.');
+    const percent = v => v > 0 && v < .05 ? '<0.05%' :
+      v > 99.95 && v < 100 ? '>99.95%' : v.toFixed(1) + '%';
     const labelled = values.filter(v => v != null).length;
-    const coverage = 'Percentages use all ' + a.ids.length.toLocaleString('en-US') + ' mapped observations. ' +
-      (a.ids.length - labelled).toLocaleString('en-US') + ' have no recorded label and appear in grey on the spatial map.' +
-      (n.has('Unknown') ? ' “Unknown” is a recorded category.' : '');
-    if (labelled < a.ids.length) note(right, coverage);
+    const partial = labelled < a.ids.length;
+    const coverage = 'Percentages use all ' + a.ids.length.toLocaleString('en-US') +
+      (a.pooled ? ' ' + a.displayUnit + 's.' : ' mapped observations.') +
+      (partial ? ' ' + labelled.toLocaleString('en-US') + ' have a recorded label. ' +
+        (a.ids.length - labelled).toLocaleString('en-US') + ' have no recorded label and appear in grey on the spatial map.' : '') +
+      (n.has('Unknown') ? ' “Unknown” is a recorded category.' : '') +
+      (n.has('unresolved') ? ' Unresolved labels are included.' : '');
+    if (partial || a.pooled) note(right, coverage);
     const map = spatialMap(left, a, { signal: ctx.signal, pick });
     map.set(values);
     const bars = div(right, 'mx-scroll');
     for (const k of types) {
       const b = btn(
         bars,
-        k + ' · ' + n.get(k) + ' (' + ((100 * n.get(k)) / a.ids.length).toFixed(1) + '%)',
+        k + ' · ' + n.get(k).toLocaleString('en-US') + ' (' + percent(100 * n.get(k) / a.ids.length) + ')' +
+          (partial ? ' · ' + percent(100 * n.get(k) / labelled) + ' of labelled' : ''),
         () => pick(k),
       );
       b.style.cssText =
@@ -2023,17 +2109,18 @@
         return;
       }
       if (view.value === 'Composition') {
-        if (labelled < a.ids.length) note(other, coverage);
+        note(other, coverage);
         const s = chart(other, 900, types.length * 42 + 24, 'Cell-type composition');
         types.forEach((k, i) => {
           const v = (100 * n.get(k)) / a.ids.length,
             g = svg(s, 'g');
           label(g, 5, 34 + i * 42, k);
           svg(g, 'rect', { x: 280, y: 15 + i * 42, width: 5.3 * v, height: 25, fill: map.colors().get(k) });
-          label(g, 288 + 5.3 * v, 34 + i * 42, v.toFixed(1) + '%');
+          label(g, 288 + 5.3 * v, 34 + i * 42, percent(v));
           interactive(g, k, () => pick(k));
         });
       } else {
+        if (!sameDomainAxis) return warn(other, incompatible);
         const rows = composition(a, 'domain'),
           regions = unique(rows.map((r) => r.group));
         if (!regions.length) return warn(other, 'No compatible domain and cell labels.');
@@ -2046,7 +2133,7 @@
             rows.filter((r) => r.group === region.value),
             [
               ['Cell type', 'type'],
-              ['Region proportion / whole-sample proportion', ratio, fmt],
+              ['Region proportion / pooled proportion', ratio, fmt],
             ],
             (r) => pick(r.type),
           );
@@ -2064,7 +2151,9 @@
         );
         note(
           other,
-          'Descriptive ratio among observations with both labels. No significance test is implied.',
+          'Descriptive ratio among ' +
+            [...new Map(rows.map(r => [r.group, r.weight])).values()].reduce((sum, n) => sum + n, 0).toLocaleString('en-US') +
+            ' observations with both labels. No significance test is implied.',
         );
       }
     }
@@ -2072,7 +2161,7 @@
     methods(root, ctx, 'Cell-type Mapping', 'Precomputed / On-demand / Required Data');
   }
   // Cross-study uses the same keyed axes, registered tissue and display scales.
-  window.STSpatialViews = Object.freeze({context, spatialMap, geometry, expression, layer, readAbundance});
+  window.STSpatialViews = Object.freeze({context, spatialMap, geometry, expression, layerAxis, layer, readAbundance});
   let controller;
   function mount(meta) {
     if (!meta) return;

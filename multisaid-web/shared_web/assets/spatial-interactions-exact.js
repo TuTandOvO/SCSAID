@@ -240,7 +240,8 @@
           'region-comparison': 'Archived comparisons and additional region summaries',
         }[id] || 'Source tables, filters and downloads') +
         '</summary>';
-      for (const node of [...section.children].slice(1)) extra.append(node);
+      for (const node of [...section.children].slice(1))
+        if (!node.hasAttribute('data-st-coverage')) extra.append(node);
       box = document.createElement('div');
       box.className = 'sx';
       section.append(box, extra);
@@ -257,9 +258,52 @@
       help([f?.analysis_denominator, f?.limitations, f?.status].filter(Boolean).map(E).join(' · '))
     );
   }
-  function label(m, i, k = 'cell') {
+  function onAxis(m, k) {
     const l = m.layers?.[k];
+    return l && !l.axis && l.codes?.length === m.ids.length ? l : null;
+  }
+  function label(m, i, k = 'cell') {
+    const l = onAxis(m, k);
     return l?.labels[l.codes[i]] || '';
+  }
+  // A pooled annotation has its own identifiers and geometry. Never carry
+  // native domain codes, expression values or ROI indices onto that grid.
+  function cellMap(m) {
+    const cell = m.layers?.cell;
+    if (!cell?.axis) return onAxis(m, 'cell') ? m : null;
+    const {ids, x, y, fov, unit} = cell.axis;
+    if (!ids?.length || new Set(ids).size !== ids.length ||
+        [x, y, fov, cell.codes].some(v => v?.length !== ids.length) ||
+        ids.some((id, i) => !id || !Number.isFinite(x[i]) || !Number.isFinite(y[i])))
+      throw Error('Cell labels have incomplete or ambiguous grid coordinates. Only archived statistics are available.');
+    const pooled = ids.every(id => String(id).startsWith('grid32_')) ? '32 µm grid' : 'pooled grid';
+    return {ids, x, y, fov, pooled, unit: unit || m.unit,
+      layers: {cell: {labels: cell.labels, codes: cell.codes}}};
+  }
+  function pairMap(host, m, pair) {
+    const grid = cellMap(m);
+    if (grid && [pair.a, pair.b].every(v => grid.layers.cell.labels.includes(v))) {
+      tissue(host, grid, {
+        color: i => label(grid, i) === pair.a ? hue(0) : label(grid, i) === pair.b ? hue(3) : null,
+        note: i => label(grid, i),
+        legend: key(pair.a, hue(0)) + (pair.b === pair.a ? '' : key(pair.b, hue(3))) +
+          '<span>Recorded labels show sample context. They do not identify the observations used for this pair.</span>',
+      });
+    } else if (grid?.pooled) {
+      tissue(host, grid, {
+        color: () => '#aabac9',
+        note: () => 'Grid context',
+        legend: 'Grid context only. The archived groups have no exact match to individual cell labels.',
+      });
+    } else if (onAxis(m, 'domain')) {
+      tissue(host, m, {
+        color: i => label(m, i, 'domain') ? hue(m.layers.domain.codes[i]) : null,
+        note: i => label(m, i, 'domain'),
+        legend: 'Domain context only. The archived groups have no exact match to individual cell labels.',
+      });
+    } else {
+      host.textContent = 'No matching annotation map is available for these groups.';
+    }
   }
   function fields(m) {
     return unique((m.fov || []).filter((v) => v != null && String(v) !== ''));
@@ -615,6 +659,8 @@
       ctx = canvas.getContext('2d'),
       tip = $(host, '.sx-tip'),
       status = $(host, '[data-status]');
+    canvas.dataset.observations = m.ids.length;
+    canvas.dataset.axis = m.pooled || 'native';
     let corner;
     const setBounds = config.roi ? coordinateEntry(host,m.unit,poly=>{
       corner=null;
@@ -637,6 +683,7 @@
     }
     function legend() {
       $(host, '[data-key]').innerHTML =
+        (m.pooled ? '<span>Full ' + m.pooled + ' · ' + m.ids.length.toLocaleString() + ' units</span>' : '') +
         config.legend +
         (config.roi ? '<span>Drag a rectangle, tap two corners or enter coordinates below.</span>' : '');
       if (config.scale) {
@@ -1029,6 +1076,9 @@
         }
         if (n !== turn || state!==c || c.ctrl.signal.aborted) return;
         const expressionScale = window.STMeasure.scale(vals);
+        const cellNotice = onAxis(m, 'cell') ? '' : m.layers?.cell?.axis
+          ? 'Cell labels use a separate grid. Native ROI observations have no cell-type assignment.'
+          : 'No cell labels are available on this observation axis.';
         input.value = gene;
         const settings = {
           roi: true,
@@ -1037,11 +1087,12 @@
           title: 'Draw a region on the expression map',
           scale: message ? null : expressionScale,
           color: (i) => expressionScale.color(vals[i]),
-          note: (i) => gene + ' ' + fmt(vals[i]) + ' · ' + label(m, i),
+          note: (i) => [gene + ' ' + fmt(vals[i]), label(m, i)].filter(Boolean).join(' · '),
           legend:
-            message ||
+            (message ||
             esc(gene) +
-              ' expression · ' + E(m.notes?.gene || 'Source units') + '. Gray indicates missing expression.',
+              ' expression · ' + E(m.notes?.gene || 'Source units') + '. Gray indicates missing expression.') +
+            (cellNotice ? '<span>' + cellNotice + '</span>' : ''),
           onPick: (ids, poly, fov) => {
             const data = ids.map((i) => [
               m.ids[i],
@@ -1054,7 +1105,7 @@
             ]);
             const measured = ids.map((i) => num(vals[i])).filter((v) => v != null),
               counts = new Map();
-            for (const i of ids) {
+            if (!cellNotice) for (const i of ids) {
               const name = label(m, i) || 'Unassigned';
               counts.set(name, (counts.get(name) || 0) + 1);
             }
@@ -1072,7 +1123,7 @@
               rows: data,
               measured: measured.length,
               mean: measured.length ? measured.reduce((a, b) => a + b, 0) / measured.length : null,
-              composition: [...counts]
+              composition: cellNotice || [...counts]
                 .map(([k, v]) => k + ' ' + ((v * 100) / ids.length).toFixed(1) + '%')
                 .join(' · '),
             });
@@ -1360,22 +1411,7 @@
           detail('Pair statistics', table(Object.keys(p.r), [Object.values(p.r)]));
         const m = await map(c);
         if (turn !== version) return;
-        const layer = Object.keys(m.layers).find((k) => [p.a, p.b].every((v) => m.layers[k].labels.includes(v)));
-        const target = $(viewer, '[data-spots]');
-        tissue(target, m, {
-          color: (i) =>
-            layer
-              ? label(m, i, layer) === p.a
-                ? hue(0)
-                : label(m, i, layer) === p.b
-                  ? hue(3)
-                  : null
-              : hue(m.layers.domain?.codes[i] ?? 0),
-          note: (i) => label(m, i, layer || 'domain'),
-          legend: layer
-            ? key(p.a, hue(0)) + (p.b === p.a ? '' : key(p.b, hue(3)))
-            : 'Domain context only. Pair labels cannot be matched exactly to the stored annotations.',
-        });
+        pairMap($(viewer, '[data-spots]'), m, p);
         viewer.append(
           document.createTextNode(
             'The archive supplies pair summaries. Individual graph edges are unavailable.' +
@@ -1394,7 +1430,7 @@
       return;
     }
     const unit = c.feature('Spatial CCI')?.observation_unit;
-    const networkTitle = {
+    const networkTitle = window.STScopeData?.[c.ds]?.grid ? '32 µm Grid Candidate Network' : {
       spot: 'Spot-level Candidate Network',
       cell: 'Cell-level Candidate Network',
       bin: 'Bin-level Candidate Network',
@@ -1702,9 +1738,6 @@
           genes = p ? [p.r.ligand, p.r.receptor] : [],
           v = await Promise.all(genes.map((g) => values(c, g).catch(() => null)));
         if (n !== turn) return;
-        const layer = Object.keys(m.layers).find((k) =>
-          [pair.a, pair.b].every((v) => m.layers[k].labels.includes(v)),
-        );
         const host = $(viewer, '[data-map]');
         if (p) {
           if (v.some((d) => !d)) {
@@ -1728,23 +1761,13 @@
               key(genes[0] + ' only', hue(0)) +
               key(genes[1] + ' only', hue(3)) +
               key('Both detected', hue(2)) +
-              key('Neither or missing', '#d9dee4'),
+              key('Neither or missing', '#d9dee4') +
+              (m.layers?.cell?.axis
+                ? '<span>Measured expression across ' + m.ids.length.toLocaleString() +
+                  ' native bins. The pooled graph has a different resolution.</span>'
+                : ''),
           });
-        } else
-          tissue(host, m, {
-            color: (i) =>
-              layer
-                ? label(m, i, layer) === pair.a
-                  ? hue(0)
-                  : label(m, i, layer) === pair.b
-                    ? hue(3)
-                    : null
-                : hue(m.layers.domain?.codes[i] ?? 0),
-            note: (i) => label(m, i, layer || 'domain'),
-            legend: layer
-              ? key(pair.a, hue(0)) + key(pair.b, hue(3))
-              : 'Domain context · select a ligand–receptor dot to display expression.',
-          });
+        } else pairMap(host, m, pair);
         viewer.scrollIntoView({ block: 'nearest' });
       }
       function draw() {
@@ -1813,10 +1836,12 @@
         types = named(prefix + 'Cell types') || named('Composition');
       const [positions, cell] = await Promise.all([rows(c, axis), rows(c, types)]);
       if (ticket !== version) return;
+      target.options[1].disabled = !cell.length;
+      if (!cell.length) target.selectedIndex = 0;
       const b = (r) => num(r.bin_index ?? r.bin),
-        groups = m.layers?.domain,
         byId = new Map(m.ids.map((id, i) => [String(id), i])),
         index = new Map();
+      if (byId.size !== m.ids.length) throw Error('Ambiguous map IDs prevent gradient alignment.');
       const comps = unique(positions.map((r) => r.block).filter(Boolean));
       if (comps.length && !component) {
         const holder = document.createElement('label');
@@ -1831,10 +1856,12 @@
         index.clear();
         for (const r of selected) {
           const i = byId.get(String(r.obs_id));
-          if (i != null && b(r) != null) index.set(i, b(r));
+          if (i != null && b(r) != null) {
+            if (index.has(i)) throw Error('Multiple gradient bins match one observation.');
+            index.set(i, b(r));
+          }
         }
-        const labels = groups?.labels || [],
-          group = (i) => label(m, i, 'domain') || 'Unassigned';
+        const group = (i) => label(m, i, 'domain') || 'Unassigned';
         const names = unique(m.ids.map((_, i) => group(i))),
           color = (name) =>
             ['#d38086', '#60b1ca', '#56a98c', '#a58bc5'][names.indexOf(name)] || hue(names.indexOf(name)),
@@ -1930,9 +1957,9 @@
           chart.innerHTML =
             svg(515, 392, s + text(264, 370, 'Archived spatial bin', 'text-anchor="middle"'), 345) +
             help(
-              'Fraction of ' +
+              'Within-bin fractions across ' +
                 index.size.toLocaleString() +
-                ' matched observations in each recorded bin. Region counts below refer to the whole sample.',
+                ' matched positions on this axis. Region counts below refer to the whole sample.',
             );
           activate(chart, (id) => select(names[+id]));
         }
@@ -1956,19 +1983,25 @@
         async function heatmap() {
           const seq = ++serial,
             isCell = target.selectedIndex === 1,
+            // HD cell profiles aggregate pooled grids by median native-bin
+            // position. The native axis table has no grid-to-bin join.
+            pooled = isCell && !!m.layers?.cell?.axis,
+            linked = !pooled && index.size > 0,
             series = new Map();
           panel.innerHTML =
             '<h3>2. ' +
             (isCell ? 'Multi-cell-type Abundance' : 'Multi-gene') +
             ' Gradient Heatmap · ' +
-            E(region) +
+            E(pooled ? block || 'Pooled grids' : region) +
             '</h3>' +
             help(
               'Profiles show the archived ' +
                 (block ? E(block) : 'section') +
-                ' means. The strip marks bins containing ' +
-                E(region) +
-                ' where membership is available.',
+                ' means. ' +
+                (pooled
+                  ? 'Cell-type profiles use 32 µm grids. The native region selection does not filter these means or identify contributing grids.'
+                  : linked ? 'The strip marks bins containing ' + E(region) + '.'
+                    : 'Observation-to-bin membership is unavailable.'),
             ) +
             '<div class="sx-tools">' +
             (isCell ? '' : '<label>Add measured gene<input type="search"></label>') +
@@ -1980,10 +2013,11 @@
           const matrix = $(panel, '[data-matrix]'),
             detailBox = $(panel, '[data-profile]'),
             status = $(panel, '[data-status]');
-          function add(name, bin, val, x = bin) {
+          function add(name, bin, val, x = bin, support) {
             if (!series.has(name)) series.set(name, new Map());
-            series.get(name).set(bin, { v: num(val), x: num(x) });
+            series.get(name).set(bin, { v: num(val), x: num(x), n: num(support) });
           }
+          const countNote = d => d?.n == null ? '' : ' · n = ' + d.n.toLocaleString() + (pooled ? ' grids' : '');
           function show() {
             if (!series.size) return;
             const bs = unique([...series.values()].flatMap((row) => [...row.keys()])).sort((a, b) => a - b);
@@ -2003,7 +2037,7 @@
             let s = '',
               width = 710 / bs.length;
             bs.forEach((j, i) => {
-              if (index.size)
+              if (linked)
                 s += rect(220 + i * width, 8, width - 1, 9, byBin.get(j)?.has(region) ? color(region) : '#eee');
               if (i % Math.ceil(bs.length / 16) === 0)
                 s += text(220 + (i + 0.5) * width, 32, j, 'text-anchor="middle"');
@@ -2020,7 +2054,7 @@
                   ' · bin ' +
                   k +
                   ' · ' +
-                  fmt(v) +
+                  fmt(v) + countNote(row.get(k)) +
                   '</title>' +
                   rect(
                     220 + i * width,
@@ -2055,7 +2089,7 @@
               '<h3>3. ' +
               E(name) +
               ' · ' +
-              E(region) +
+              E(pooled ? block || 'Pooled grids' : region) +
               '</h3>' +
               grid(
                 '<h4>' +
@@ -2073,7 +2107,7 @@
             let canvas;
             function drawCurve() {
               let s = '<path d="M64 32V322H514" fill="none" stroke="#777"/>',
-                points = '', prev;
+                points = '', prev, prevBin;
               for (let i = 0; i <= 4; i++)
                 s +=
                   text(59, 325 - i * 69, fmt(lo + ((hi - lo) * i) / 4), 'text-anchor="end"') +
@@ -2085,7 +2119,7 @@
                 }
                 const x = 72 + 432 * fraction(d.x, x0, x1),
                   y = 322 - 276 * fraction(d.v, lo, hi);
-                if (prev)
+                if (prev && j === prevBin + 1)
                   s +=
                     '<path pointer-events="none" d="M' +
                     prev +
@@ -2098,11 +2132,12 @@
                     '" stroke-width="2"/>';
                 points += hit(
                   j,
-                  'Bin ' + j + ' · ' + fmt(d.v),
+                  'Bin ' + j + ' · ' + fmt(d.v) + countNote(d),
                   circle(x, y, 8, 'transparent') +
                     circle(x, y, focus === j ? 7 : 4, focus === j ? '#151515' : color(region)),
                 );
                 prev = x + ' ' + y;
+                prevBin = j;
               }
               curve.innerHTML =
                 svg(
@@ -2121,8 +2156,8 @@
                   (isCell ? E(cell[0]?.metric || 'Recorded fraction or mean') : 'Archived expression mean') +
                     ' · ' +
                     (focus == null
-                      ? 'Select a bin to highlight matching observations.'
-                      : 'Bin ' + focus + ' · ' + fmt(row.get(focus)?.v) + '. Select again to clear.'),
+                      ? (linked ? 'Select a bin to highlight matching observations.' : 'Select a bin to inspect its value.')
+                      : 'Bin ' + focus + ' · ' + fmt(row.get(focus)?.v) + countNote(row.get(focus)) + '. Select again to clear.'),
                 );
               activate(curve, (id) => {
                 focus = focus === +id ? null : +id;
@@ -2131,7 +2166,20 @@
               });
             }
             drawCurve();
-            const layer = isCell && Object.keys(m.layers).find((k) => m.layers[k].labels.includes(name));
+            if (pooled) {
+              const grid = cellMap(m);
+              if (!grid.layers.cell.labels.includes(name)) {
+                loc.textContent = 'No matching grid label is available. The curve shows the archived bin means.';
+                return;
+              }
+              tissue(loc, grid, {
+                color: i => label(grid, i) === name ? hue(0) : null,
+                note: i => label(grid, i),
+                legend: key(name, hue(0)) + 'Recorded labels across the full grid. Contributing grids per bin are not identified.',
+              });
+              return;
+            }
+            const layer = isCell && onAxis(m, 'cell')?.labels.includes(name) && 'cell';
             const vals = isCell ? null : await values(c, name).catch(() => null);
             if (seq !== serial || chosen !== name) return;
             if (isCell && !layer) {
@@ -2164,11 +2212,13 @@
             });
           }
           if (isCell) {
-            for (const r of cell)
+            for (const r of cell.filter(r => !r.block || r.block === block))
               add(
                 r.cell_type || r.broad_lineage || r.reference_label || r.author_label,
                 b(r),
                 r.value ?? r.mean ?? r.fraction,
+                b(r),
+                r.denominator_n ?? r.denominator ?? r.contributing_observations,
               );
             if (!series.size) status.textContent = 'No cell-type gradient is archived for this component.';
             show();
@@ -2184,7 +2234,8 @@
             data.forEach((r, i) => {
               const bin = b(r) ?? i,
                 mid = r.lower_native != null ? (+r.lower_native + +r.upper_native) / 2 : null;
-              add(gene, bin, r.mean ?? r.mean_log1p_cp10k, num(r.center) ?? mid ?? bin);
+              add(gene, bin, r.mean ?? r.mean_log1p_cp10k, num(r.center) ?? mid ?? bin,
+                r.cells ?? r.spots ?? r.denominator_n ?? r.contributing_observations);
             });
             if (seq !== serial) return;
             show();

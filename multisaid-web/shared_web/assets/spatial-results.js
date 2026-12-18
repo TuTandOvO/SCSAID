@@ -99,6 +99,8 @@
     const data = await result.json();
     if (params.dataset && data.dataset !== params.dataset)
       throw Error('Unexpected spatial dataset.');
+    if (params.view === 'review-index' && params.dataset && window.STScope)
+      window.STScope.apply(data);
     return data;
   }
   function save(text, name, type) {
