@@ -43,15 +43,103 @@ def digest(path):
     return h.hexdigest()
 
 
-def geometry(meta, observations):
+# Fixed inputs from the deposited studies. See SPATIAL_QC.md for the unit proofs.
+MERFISH_ARCHIVE = '3ec024bc1bdce54ab71c9cbc721999b14519c9984e13864c917682b8fe1c0883'
+MERFISH_METHOD = '58554db429a90a355803938597ac7d6d76845704a4f1857088526c50f4c81170'
+COSMX_ORIGINS = '490307b8f806d0ea4a1913059a17a85d64bdfaf3b1e01279bc889559166ad97d'
+COSMX_CELLS = '2fb6661b229179267be7d21081cf899120860138b036e5af5f38955540c4d299'
+COSMX_UM_PER_PX = 0.120280945
+
+
+@lru_cache(maxsize=1)
+def merfish_source(root):
+    """Index published centroids by sample and cell, retaining original precision."""
+    import h5py
+    data = root / '_recovery_20260929/input/ST/S-BIAD2376/merfish.integrated_annotated.h5ad'
+    method = root / 'st_literature_corrections_20261201_01/merfish/sources/tissue_compartment_areas.ipynb'
+    require(digest(method)==MERFISH_METHOD and digest(data)==MERFISH_ARCHIVE, 'MERFISH source mismatch')
+    # The notebook computes areas from center_x and center_y, dividing by
+    # 10**6 to obtain mm². Check that obsm/spatial preserves these µm values.
+    with h5py.File(data) as source:
+        obs = source['obs']
+        ids = obs[obs.attrs['_index']].asstr()[:]
+        codes = obs['sample_barcode/codes'][:]
+        samples = obs['sample_barcode/categories'].asstr()[:]
+        xy = np.column_stack((obs['center_x'][:],obs['center_y'][:]))
+        require(np.array_equal(xy,source['obsm/spatial'][:]) and np.isfinite(xy).all()
+                and len(set(ids)) == len(xy) == len(codes)
+                and set(codes) == set(range(len(samples))) and len(set(samples)) == 114,
+                'MERFISH centroid axes')
+    return ids, xy, codes, samples
+
+
+def merfish_um(root, sample, observations):
+    ids, xy, codes, samples = merfish_source(root)
+    rows = np.flatnonzero(codes == list(samples).index(sample))
+    lookup = {ids[i]:i for i in rows}
+    points = xy[[lookup[r['obs_id']] for r in observations]]
+    require(np.array_equal(points, coordinates(observations)), 'MERFISH released coordinates')
+    return points
+
+
+def validate_cosmx(rows, fovs, observations):
+    """Cross-check global pixel centres, area calibration and stage origins."""
+    scale = COSMX_UM_PER_PX
+    origins = {}
+    for f in fovs:
+        px = tuple(int(f[a+'_global_px']) for a in 'xy')
+        um = tuple(float(f[a+'_global_mm'])*1000 for a in 'xy')
+        require(f['FOV'] not in origins and all(abs(p*scale-u) <= scale/2 for p,u in zip(px,um)),
+                'CosMx field origin')
+        origins[f['FOV']] = px
+    centres = {}
+    for r in rows:
+        field = r['fov']
+        key = field + ':' + r['cell_ID']
+        x,y = origins[field]
+        global_xy = int(r['CenterX_global_px']),int(r['CenterY_global_px'])
+        reconstructed = x+int(r['CenterX_local_px']), y-int(r['CenterY_local_px'])
+        require(key not in centres and global_xy==reconstructed, 'CosMx local/global centre mismatch')
+        # The ratio of Area.um2 to Area (pixels²) is the squared linear scale.
+        area = float(r['Area'])
+        require(area>0 and abs(area*scale**2-float(r['Area.um2']))<1e-8, 'CosMx cell area')
+        centres[key] = (global_xy, r['qcCellsPassed']=='TRUE')
+    for r in observations:
+        px, passed = centres[r['obs_id']]
+        require(passed and r['tissue']=='skin' and r['obs_id'].split(':')[0]==r['fov'] and
+                px==(float(r['x']),float(r['y'])), 'CosMx skin or centre mismatch')
+    return coordinates(observations) * scale
+
+
+def cosmx_um(root, observations):
+    folder = root / 'GSE314158/_series'
+    fovs, = folder.glob('*_fov_positions_file.csv.gz')
+    cells, = folder.glob('*_metadata_file.csv.gz')
+    require(digest(fovs)==COSMX_ORIGINS and digest(cells)==COSMX_CELLS, 'CosMx source mismatch')
+    require(len(observations)==42581 and len({r['fov'] for r in observations})==116, 'CosMx field mask')
+    with gzip.open(cells,'rt') as stream, gzip.open(fovs,'rt') as fields:
+        return validate_cosmx(csv.DictReader(stream), csv.DictReader(fields), observations)
+
+
+def coordinates(observations):
+    xy = np.array([[r.get('x',r.get('x_um')),r.get('y',r.get('y_um'))] for r in observations],dtype=float)
+    require(np.isfinite(xy).all(), 'Non-finite coordinates')
+    return xy
+
+
+def geometry(meta, observations, root=None):
     p = meta['platform']
     u = meta['coordinate_unit']
     if p.startswith('GeoMx'):
         return 'area', None
     if p == 'Visium':
         return 'spot', None
-    if p in ('MERFISH', 'CosMx SMI 6K'):
-        return 'uncalibrated', None
+    if p == 'MERFISH':
+        require(root and meta['study']=='S-BIAD2376', 'Unverified MERFISH archive')
+        return 'merfish', merfish_um(root, meta['sample'], observations)
+    if p == 'CosMx SMI 6K':
+        require(root and meta['study']=='GSE314158' and u=='source_global_pixels', 'Unverified CosMx archive')
+        return 'cosmx', cosmx_um(root, observations)
     if p == 'Visium HD':
         require(meta['nominal_bin_side_um'] == '8' and float(meta['microns_per_fullres_pixel']) > 0,
                 'Undocumented HD grid size')
@@ -69,9 +157,7 @@ def geometry(meta, observations):
         require(p in ('Xenium','10x Xenium') and u in ('micron','µm','Xenium centroid coordinates (micrometers)'),
                 'Unverified coordinates')
         factor = 1.
-    xy = np.array([[r.get('x',r.get('x_um')),r.get('y',r.get('y_um'))] for r in observations], dtype=float)
-    require(np.isfinite(xy).all(), 'Non-finite coordinates')
-    return ('step' if factor == .5 else 'micron'), xy * factor
+    return ('step' if factor == .5 else 'micron'), coordinates(observations) * factor
 
 
 def aggregate(counts, xy, side=SIDE):
@@ -100,10 +186,13 @@ def aggregate(counts, xy, side=SIDE):
 def metrics(matrix):
     genes = np.asarray(matrix.getnnz(axis=1)).ravel()
     total = np.asarray(matrix.sum(axis=1)).ravel()
-    values = np.column_stack((genes,total))
+    return summarize(np.column_stack((genes,total)))
+
+
+def summarize(values):
     q1, q50, q99 = np.percentile(values,[1,50,99],axis=0)
     flags = np.any((values < q1) | (values > q99),axis=1)
-    return dict(n=len(genes), genes=float(q50[0]), counts=float(q50[1]),
+    return dict(n=len(values), genes=float(q50[0]), counts=float(q50[1]),
                 gene_limits=[float(q1[0]),float(q99[0])], count_limits=[float(q1[1]),float(q99[1])],
                 flagged=int(flags.sum())), values, flags
 
@@ -172,15 +261,27 @@ def panel_audit(ref, study, names, matrix, audit=None):
                 three_markers=int(np.sum(detected>=3)),eight_markers=int(np.sum(detected>=8)))
 
 
+def save_native(out, key, ids, values, flags):
+    with gzip.open(out/(key+'.tsv.gz'),'wt') as stream:
+        writer = csv.writer(stream,delimiter='\t',lineterminator='\n')
+        writer.writerow(['obs_id','targets','signal','tail_flag'])
+        writer.writerows((name,v[0],v[1],int(f)) for name,v,f in zip(ids,values,flags))
+
+
 def process(root,meta,feature,manifest,axis,out,sources=None):
     dataset, key = meta['dataset_id'], meta['dataset_key']
     result = dict(dataset=dataset,platform=meta['platform'],qc=meta['inventory_QC'],expression=axis['expression'])
-    if axis['expression'] is None:
-        require(meta['unit']=='ROI/AOI', 'Missing expression axis')
-        return dict(result,scale='area',screen='area')
     matrix_file = root/'st_persistence_20261203_01/project'/feature['path_from_project']
     folder = matrix_file.parent
     require(digest(matrix_file)==feature['sha256'], 'Expression digest')
+    if axis['expression'] is None:
+        from physical_geomx import measurements
+        require(meta['unit']=='ROI/AOI' and meta['platform'].startswith('GeoMx'), 'Missing expression axis')
+        scale, evidence, ids, values = measurements(root,meta,matrix_file,axis)
+        result.update(scale=scale,screen='area',**evidence)
+        result['native'], _, flags = summarize(values)
+        save_native(out,key,ids,values,flags)
+        return result
     result['sha256'] = feature['sha256']
     study = meta['study']
     if study=='GSE289263':
@@ -215,10 +316,13 @@ def process(root,meta,feature,manifest,axis,out,sources=None):
         from transfer import transfer
         audit = partial(transfer,root,meta,ids,out,*sources,digest)
     result.update(panel_audit(atlas(root,meta['species']),study,names,matrix,audit))
-    scale,xy = geometry(meta,rows)
+    scale,xy = geometry(meta,rows,root)
     result['scale'] = scale
-    result['native'] = metrics(matrix)[0]
-    if xy is not None:
+    result['native'],values,flags = metrics(matrix)
+    if xy is None:
+        require(scale=='spot' and meta['unit']=='spot', 'Invalid spot')
+        save_native(out,key,ids,values,flags)
+    else:
         grouped,bins,members = aggregate(matrix,xy)
         result['grid'],values,flags = metrics(grouped)
         result['grid']['multi'] = int(np.sum(members>1))

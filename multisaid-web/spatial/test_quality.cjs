@@ -16,15 +16,40 @@ for (const [id,q] of records) {
   assert.ok(q.units >= q.mapped + q.unresolved);
   assert.equal(text.includes('sensitive to marker selection'),index[id].platform === 'Stereo-seq',id);
   assert.doesNotMatch(text,/Gm42418|17,462|predictions.tsv/);
-  assert.equal(Boolean(q.grid),['step','micron','bin8'].includes(q.scale));
+  assert.equal(Boolean(q.grid),['step','micron','bin8','merfish','cosmx'].includes(q.scale));
+  assert.equal(q.native[0],index[id].expression ?? index[id].map,id);
+  const physical = scope.physical(id);
+  assert.match(physical,/1st–99th percentiles/,id);
+  assert.doesNotMatch(physical,/unverified|unavailable|provisional/i,id);
+  assert.equal(physical.includes('50 × 50 µm'),Boolean(q.grid),id);
+  if (q.grid) assert.ok(q.grid[0] <= q.native[0] && q.grid[0]>0,id);
+  if (q.scale==='spot') assert.match(physical,/55 µm capture spots/);
+  if (q.scale==='area_q3') {
+    assert.match(physical,/above the negative control/);
+    assert.doesNotMatch(physical,/counts|detected genes/i);
+  }
+  if (q.scale==='area_filtered') assert.match(physical,/study-reported gene detections/);
+  if (q.scale==='area') assert.match(physical,/nonzero targets/);
+  if (q.scale==='cosmx') assert.match(physical,/0.120280945 µm/);
+  if (q.scale==='merfish') assert.match(physical,/centroids in micrometres/);
+  if (index[id].study==='GSE168013') assert.match(physical,/ROI diameter 200 µm/);
+  if (['GSE182825','GSE319968'].includes(index[id].study)) assert.match(physical,/Median area [0-9,.]+ µm²/);
   const area = {kind:'areas'};
   assert.equal(scope.annotate(id,area),area);
   const empty = {kind:'points',layers:{domain:{codes:[0]}}};
   assert.equal(scope.annotate(id,empty),empty);
 }
-assert.equal(records.filter(([,q]) => q.grid).length,84);
-assert.equal(records.reduce((sum,[,q]) => sum + (q.grid?.[0] || 0),0),315792);
-assert.equal(records.reduce((sum,[,q]) => sum + (q.grid?.[3] || 0),0),7244);
+function coverage(eligible) {
+  const selected = records.map(([,q])=>q).filter(eligible);
+  const sum = i=>selected.reduce((total,q)=>total+(q.grid || q.native)[i],0);
+  return [selected.length, sum(0), sum(3)];
+}
+assert.deepEqual(coverage(q=>q.grid),[199,545207,13050]);
+assert.deepEqual(coverage(q=>q.scale==='merfish'),[114,220528,5587]);
+assert.deepEqual(coverage(q=>q.scale==='cosmx'),[1,8887,219]);
+assert.deepEqual(coverage(q=>q.scale==='spot'),[199,263172,6461]);
+assert.deepEqual(coverage(q=>q.scale.startsWith('area')),[8,751,36]);
+assert.deepEqual(coverage(q=>q.scale==='area_q3'),[2,136,8]);
 const id = byStudy('S-BIAD2376');
 const sample = {dataset:id,kind:'points',layers:{
   cell:{codes:[2,0,-1,1,0],labels:['Spn KC','Bas KC','Mac/DC'],axis:{ids:[1,2,3,4,5]}},

@@ -947,10 +947,12 @@
             'Cell type',
             'Feature',
             'Source value',
+            'scSAID marker check',
+            'Marker evidence',
             'Polygon',
           ],
           ...selections.flatMap((r, j) =>
-            r.rows.map((p) => [j + 1, r.dataset, r.fov, ...p.slice(0, 6), r.gene, p[6], JSON.stringify(r.poly)]),
+            r.rows.map((p) => [j + 1, r.dataset, r.fov, ...p.slice(0, 6), r.gene, p[6], r.checkMode, p[7], JSON.stringify(r.poly)]),
           ),
         ]);
     }
@@ -1021,7 +1023,8 @@
               'Observations',
               'Measured gene',
               'Mean source value (descriptive)',
-              'Cell-type proportions',
+              'Observation labels',
+              'scSAID marker check',
             ],
             selections.map((r, j) => [
               j + 1,
@@ -1030,11 +1033,12 @@
               r.gene,
               fmt(r.mean) + ' (' + r.measured + ' measured)',
               r.composition,
+              r.check,
             ]),
           ) +
           '</div>' +
           help(
-            'Changing the selected gene updates the stored regions where the feature is measured. Values retain their source scale. Cell-type proportions describe assigned observation labels, including dominant labels for mixed spots. Overlapping observations appear in each selected region. Regions within a sample are not independent biological replicates.',
+            'Changing the selected gene updates the stored regions where the feature is measured. Values retain their source scale. Label shares include unassigned observations. A marker signal is separate from a cell assignment. Spots can contain several cell types. Overlapping observations appear in each selected region. Regions within a sample are not independent biological replicates.',
           )
         : '<p>Select a region on the map above to see its expression and composition here.</p>';
       comparison.insertAdjacentHTML(
@@ -1100,6 +1104,9 @@
         }
         if (n !== turn || state!==c || c.ctrl.signal.aborted) return;
         const expressionScale = window.STMeasure.scale(vals);
+        const reference = window.STReference?.layer(c.ds, m);
+        const checkMode = reference?.layers.cell.title || 'Unavailable';
+        const evidence = i => reference ? label(reference,i) || 'Insufficient evidence' : '';
         const cellNotice = onAxis(m, 'cell') ? '' : m.layers?.cell?.axis
           ? 'Cell labels use a separate grid. Native ROI observations have no cell-type assignment.'
           : 'No cell labels are available on this observation axis.';
@@ -1111,7 +1118,7 @@
           title: 'Expression map',
           scale: message ? null : expressionScale,
           color: (i) => expressionScale.color(vals[i]),
-          note: (i) => [gene + ' ' + fmt(vals[i]), label(m, i)].filter(Boolean).join(' · '),
+          note: (i) => [gene + ' ' + fmt(vals[i]), label(m, i), reference && checkMode + ' · ' + evidence(i)].filter(Boolean).join(' · '),
           legend:
             (message ||
             esc(gene) +
@@ -1126,6 +1133,7 @@
               label(m, i, 'domain'),
               label(m, i),
               vals[i],
+              evidence(i),
             ]);
             const measured = ids.map((i) => num(vals[i])).filter((v) => v != null),
               counts = new Map();
@@ -1133,7 +1141,12 @@
               const name = label(m, i) || 'Unassigned';
               counts.set(name, (counts.get(name) || 0) + 1);
             }
+            const support = new Map();
+            if (reference) for (const point of data) support.set(point[7], (support.get(point[7]) || 0) + 1);
             selections.push({
+              checkMode,
+              check: reference ? checkMode + ' · ' + [...support].map(([k,v]) =>
+                k + ' ' + v + '/' + ids.length).join(' · ') : window.STReference?.status(c.ds) || checkMode,
               dataset: c.ds,
               axis: m.axis_key,
               axisLength: m.ids.length,

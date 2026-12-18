@@ -261,7 +261,7 @@ sub:'<path d="M5 4v8h14m-4-4 4 4-4 4"/>'
         if (symbol) params.set('gene', symbol);
         const layer = document.getElementById('ov-layer')?.value || input.get('layer');
         const mapTopic = layer === 'domain' ? 'architecture' :
-            ['cell','fine','niche'].includes(layer) ? 'microenvironment' : 'expression';
+            ['cell','fine','niche','reference'].includes(layer) ? 'microenvironment' : 'expression';
         params.set('topic', section === 'spatial-map' ? mapTopic : topics[section] || input.get('topic') || 'expression');
         if (topics[section]) params.set('from', section);
         const cohort = new Set([sample, ...input.getAll('sample'), input.get('compare')].filter(Boolean));

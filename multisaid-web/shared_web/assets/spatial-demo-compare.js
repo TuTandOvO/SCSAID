@@ -181,7 +181,10 @@
             samples = catalog.map(record => {
                 const [accession, condition, tissue, site] = window.SpatialPublicMetadata?.[record.id] || [];
                 const review = metadata.get(record.id);
-                return {...record, accession, condition: condition || review?.condition, tissue: tissue || review?.tissue,
+                const image = window.STTissueIndex?.[record.id]?.stain || 'No registered image';
+                const check = window.STReferenceData?.records[record.id]?.status;
+                const markers = check === 'concordant' ? 'Label agreement' : check === 'signature' ? 'Signal only' : 'No alternate layer';
+                return {...record, accession, image, markers, condition: condition || review?.condition, tissue: tissue || review?.tissue,
                     site: site || review?.site, observation: review?.map};
             }).sort((a, b) => collator.compare(a.study, b.study) || collator.compare(a.sample, b.sample));
         } catch {
@@ -271,7 +274,7 @@
             label.append(check, record.sample);
             tr.insertCell().append(label);
             const map = record.observation;
-            for (const value of [record.study, record.species, record.platform, record.condition, record.tissue,
+            for (const value of [record.study, record.species, record.platform, record.image, record.markers, record.condition, record.tissue,
                 map && number.format(map.n) + ' ' + (map.kind === 'areas' ? 'areas' : window.STMeasure.unit(record.platform).toLowerCase() + 's')]) {
                 const cell = tr.insertCell();
                 if (value?.length > 65) cell.title = value;
@@ -326,7 +329,7 @@
             picked.forEach((record, index) => {
                 const item = element('li');
                 const text = element('span', (index + 1) + '. ' + record.sample);
-                text.append(element('small', record.study + ' · ' + record.platform));
+                text.append(element('small', [record.study, record.platform, record.image].join(' · ')));
                 item.append(text);
                 const move = (symbol, action, to) => {
                     const button = element('button', symbol);

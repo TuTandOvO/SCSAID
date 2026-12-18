@@ -2052,7 +2052,8 @@
       if (supported) return abundance(root, ctx);
       return warn(root, window.STReview.english(model?.reason || 'No compatible cell assignments for this sample.'));
     }
-    const a = layerAxis(await geometry(ctx), 'cell'),
+    const nativeMap = await geometry(ctx);
+    const a = layerAxis(nativeMap, 'cell'),
       values = layer(a, 'cell'),
       n = counts(values),
       types = [...n.keys()].sort(cmp);
@@ -2064,6 +2065,10 @@
       return warn(root, 'The mapped labels do not match the selected composition revision or spatial units.');
     if (!types.length) return supported ? abundance(root, ctx) :
       warn(root, window.STReview.english(model?.reason || 'No recorded cell-type labels on the mapped observation axis.'));
+    // The independent check is never a substitute for a fitted abundance
+    // estimate. It only uses the recorded, version-matched observation axis.
+    const check = div(root, 'st-marker-check');
+    window.STReference?.control(check, ctx.id, nativeMap, showCheck);
     const hasLabels = !mixed || +model.resolved > 0;
     const modes = ['Spatial Map', ...(hasLabels ? ['Density Map', labelView, 'Enrichment'] : []),
       ...(supported ? [estimateView] : [])];
@@ -2094,11 +2099,58 @@
       right = card(pair, 'dm', mixed ? 'Dominant Label Frequencies' : 'Cell-type Composition'),
       other = div(root);
     function pick(k) {
+      if (checked) {
+        const items = [...referenceBars.querySelectorAll('button')];
+        const clear = items.some(b => b.dataset.key === k && b.getAttribute('aria-pressed') === 'true');
+        map.highlight(clear ? null : k);
+        for (const b of items) b.setAttribute('aria-pressed',String(!clear && b.dataset.key === k));
+        return;
+      }
       which.value = which.value === k ? '' : k || '';
       if (view.value !== 'Density Map') view.value = 'Spatial Map';
       draw();
     }
     const abundanceHost = div(root, 'mx-abundance');
+    const referenceBars = div(right, 'mx-scroll');
+    referenceBars.hidden = true;
+    let checked = false;
+    function showCheck(source) {
+      checked = !!source.referenceMode;
+      view.parentElement.hidden = checked || modes.length === 1;
+      which.parentElement.hidden = checked || !hasLabels;
+      referenceBars.hidden = !checked;
+      for (const child of right.children) {
+        if (child !== referenceBars && child !== right.firstChild) child.hidden = checked;
+      }
+      if (!checked) {
+        left.firstChild.textContent = 'Spatial Map';
+        map.highlight(null);
+        right.firstChild.textContent = mixed ? 'Dominant Label Frequencies' : 'Cell-type Composition';
+        map.set(values);
+        draw();
+        return;
+      }
+      pair.hidden = false;
+      other.replaceChildren();
+      abundanceHost.hidden = true;
+      left.firstChild.textContent = source.layers.cell.title;
+      right.firstChild.textContent = 'Share of all mapped observations';
+      const labels = layer(source, 'cell');
+      map.density(false);
+      map.highlight(null);
+      map.set(labels);
+      referenceBars.replaceChildren();
+      const tally = counts(labels);
+      for (const [name, size] of [...tally].sort((a,b) => b[1] - a[1])) {
+        const item = btn(referenceBars, name + ' · ' + size.toLocaleString('en-US') +
+          ' (' + percent(100 * size / labels.length) + ')', () => pick(name));
+        item.dataset.key = name;
+        item.setAttribute('aria-pressed','false');
+        item.style.borderLeft = '5px solid ' + map.colors().get(name);
+      }
+      note(referenceBars, labels.filter(x => x == null).length.toLocaleString('en-US') +
+        ' positions lack corroborating evidence. Grey points remain in the denominator.');
+    }
     let started = false;
     if (!mixed && resource?.status === 'exploratory_fits_only')
       note(root, 'No lineage passed the reference and spatial support criteria. Exploratory fits are excluded from the abundance map.');
@@ -2129,6 +2181,7 @@
       b.dataset.key = k;
     }
     function draw() {
+      if (checked) return;
       pair.hidden = view.value !== 'Spatial Map' && view.value !== 'Density Map';
       which.parentElement.hidden = pair.hidden || !hasLabels;
       abundanceHost.hidden = view.value !== estimateView;

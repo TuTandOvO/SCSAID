@@ -62,6 +62,10 @@
         const spotOrder = matched ? source.ids.map(id => byBarcode.get(id)) : [];
         const registration = window.STHistology.axis(dataset,source);
         const layers = {...source.layers};
+        const corroborated = window.STReference?.layer(dataset, source);
+        if (corroborated) layers.reference = {
+            ...corroborated.layers.cell, note:corroborated.notes.cell + ' Grey positions lack corroborating evidence.'
+        };
         const unit = window.STMeasure.unit(record.platform);
         if (unit === 'Spot' && layers.cell && !source.composition) layers.cell = {...layers.cell,title:'Dominant cell-type label'};
         const hd = /visium hd/i.test(record.platform);

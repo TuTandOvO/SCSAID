@@ -174,6 +174,8 @@
     const cellOnly = sources.length === samples.length && sources.every(c => c.axis.displayUnit === 'Cell');
     add(container, 'h4', '', cellOnly ? 'Cell labels by field' : 'Observation labels by field');
     note(container, 'Percent of spatial units with each label in the displayed field, including unresolved and unassigned units. A dash means the label was not recorded here. These percentages do not estimate cell fractions in mixed units.');
+    if (sources.some(c => c.axis.referenceMode)) note(container,
+      'Columns marked scSAID show broad marker evidence. Other columns retain their recorded labels. Only compare columns with the same method.');
     const table = add(div(container, 'cp-table-wrap'), 'table');
     const header = table.createTHead().insertRow();
     add(header, 'th', '', 'Label');
@@ -190,7 +192,11 @@
       });
       return {freq, n};
     });
-    samples.forEach((s, i) => add(header, 'th', '', s.sample + (columns[i] ? ' · ' + columns[i].axis.displayUnit.toLowerCase() + 's' : ' · unavailable')));
+    samples.forEach((s, i) => {
+      const a = columns[i]?.axis;
+      add(header, 'th', '', s.sample + (a ? ' · ' + a.displayUnit.toLowerCase() + 's' +
+        (a.referenceMode ? ' · ' + a.layers.cell.title : ' · recorded labels') : ' · unavailable'));
+    });
     const body = table.createTBody();
     for (const label of unique(sets.flatMap(s => s ? [...s.freq.keys()] : [])).sort()) {
       const tr = body.insertRow();
@@ -206,9 +212,11 @@
   async function mapped(panel, ctx, update) {
     const {key, sample, options, body} = panel;
     const shared = window.STSpatialViews;
-    const axis = shared.layerAxis(await shared.geometry(ctx), key);
+    const native = await shared.geometry(ctx);
+    const axis = shared.layerAxis(native, key);
+    let displayed = axis;
     const continuous = key === 'expression';
-    const values = continuous ? await shared.expression(ctx, options.gene) : shared.layer(axis, key);
+    let values = continuous ? await shared.expression(ctx, options.gene) : shared.layer(axis, key);
     ctx.signal.throwIfAborted();
     if (!values.some(x => continuous ? num(x) != null : x != null))
       return panel.empty('No measured values on this observation axis.');
@@ -224,8 +232,25 @@
     if (key === 'domain') ctx.focusDomain = d => map.chart.highlight(d);
     const alignedCell = axis.layers.cell && !axis.layers.cell.axis;
     if (alignedCell && (key === 'cell' || continuous)) {
-      update({sample, map, axis});
-      map.field?.addEventListener('change', () => update({sample, map, axis}));
+      const summarize = () => update({sample, map, axis:displayed});
+      summarize();
+      map.field?.addEventListener('change', summarize);
+      const control = div(body, 'st-marker-check');
+      const toggle = window.STReference?.control(control, sample.id, native, next => {
+        // Expression retains its measured values. Only the label table and a
+        // discrete cell map can switch to the independent reference layer.
+        displayed = next.referenceMode ? next : axis;
+        if (!continuous) {
+          selected = null;
+          map.chart.highlight(null);
+          values = shared.layer(displayed, 'cell');
+          map.chart.set(values);
+          map.canvas.setAttribute('aria-label', displayed.referenceMode ? displayed.layers.cell.title : title);
+        }
+        summarize();
+      });
+      if (toggle) toggle.setAttribute('aria-label', (continuous ? 'Check labels in the field summary' : 'Check cell labels') +
+        ' against scSAID markers for ' + sample.sample);
     }
     const model = ctx.meta.composition;
     const interpretation = key === 'cell' ? shared.mappingNote(model) :
@@ -240,7 +265,9 @@
     return () => ({axis_key, ids, x, y, unit, fov, visible_field: map.field?.value, source, values,
       observation_unit: axis.displayUnit,
       composition: key === 'cell' || key === 'niche' || (continuous && alignedCell) ? model : undefined,
-      cell_labels: continuous && alignedCell ? shared.layer(axis, 'cell') : undefined});
+      label_method: displayed.referenceMode ? displayed.layers.cell.title : undefined,
+      marker_check: displayed.referenceMode ? displayed.notes.cell : undefined,
+      cell_labels: continuous && alignedCell ? shared.layer(displayed, 'cell') : undefined});
   }
 
   async function markers(panel, ctx) {
@@ -588,6 +615,13 @@
       a.href = link(sample, samples, gene);
       add(head, 'span', '', [sample.study, sample.platform, sample.species].filter(Boolean).join(' · '));
       window.STHistology.context(head,sample.id,signal);
+      const info = add(head, 'details', 'cp-method');
+      add(info, 'summary', '', 'Resolution and annotations');
+      for (const description of [window.STScope?.physical(sample.id),
+          window.STScope?.qualification(sample.id), window.STReference?.status(sample.id)])
+        if (description) note(info, description);
+      const region = add(head, 'a', 'cp-roi', 'Select a region');
+      region.href = link(sample, samples, gene, 'regions', 'roi-selection');
       return {sample, panels: []};
     });
     for (const row of rows[topic]) {

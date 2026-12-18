@@ -137,11 +137,21 @@
     const q = quality(id);
     if (!q) return '';
     const scale = window.STQuality.scales[q.scale];
-    if (!q.grid) return scale;
-    const [bins, genes, counts, flagged] = q.grid;
-    return scale + ' 50 × 50 µm QC across ' + n(bins) + ' occupied squares. Medians of ' +
-      n(genes) + ' detected genes and ' + n(counts) + ' counts. ' + n(flagged) +
-      ' squares outside the 1st–99th percentiles for either metric. Native results retained.';
+    const screen = q.grid || q.native;
+    if (!screen) return scale;
+    const [units, genes, signal, flagged] = screen;
+    const size = q.medianArea ? ' Median area ' + n(q.medianArea) + ' µm².' :
+      q.diameter ? ' ROI diameter ' + n(q.diameter) + ' µm.' : '';
+    const unit = q.grid ? 'occupied 50 × 50 µm squares' : q.scale === 'spot' ? 'spots' : 'areas';
+    const readout = q.scale === 'area_q3' ?
+      n(genes) + ' targets above the negative control and ' + n(signal) + ' total Q3 signal' :
+      q.scale === 'area_filtered' ?
+        n(genes) + ' study-reported gene detections and ' + n(signal) + ' retained target counts' :
+        q.scale === 'area' ?
+          n(genes) + ' nonzero targets and ' + n(signal) + ' probe counts' :
+          n(genes) + ' detected genes and ' + n(signal) + ' counts';
+    return scale + size + ' Medians across ' + n(units) + ' ' + unit + ' were ' + readout + '. ' +
+      n(flagged) + ' fell outside this dataset’s 1st–99th percentiles for either metric. All were retained.';
   }
   function annotate(id, data) {
     const cell = data?.layers?.cell;

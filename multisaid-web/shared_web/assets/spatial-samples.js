@@ -308,6 +308,9 @@
         let page = Number.isSafeInteger(savedPage) ? savedPage : 1;
         let visible = [];
         search.value = (initial.get('q') || '').slice(0, 128);
+        const stains = new Set(Object.values(window.STTissueIndex || {}).map(entry => entry.stain));
+        for (const stain of [...stains].sort(collator.compare))
+            form.elements.viewer.add(new Option('Registered · ' + stain, 'stain-' + stain));
         form.elements.viewer.add(new Option('Reviewed coordinates', 'points'));
         form.elements.viewer.add(new Option('Area IDs only', 'areas'));
         form.elements.viewer.value = initial.get('viewer') || '';
@@ -456,11 +459,20 @@
             arrow.append(path);
             link.append(arrow);
             const map = published.get(record.id)?.map;
-            const hint = window.STTissueIndex[record.id] ? 'Registered tissue' : map?.kind === 'points' ? 'Coordinates' : map?.kind === 'areas' ? 'Area IDs' : '';
+            const hint = window.STTissueIndex[record.id] ? 'Registered · ' + window.STTissueIndex[record.id].stain : map?.kind === 'points' ? 'Coordinates' : map?.kind === 'areas' ? 'Area IDs' : '';
             if (hint) row.querySelector('.cell-id')?.append(element('small', hint, 'ov-availability'));
             const action = row.insertCell();
             action.dataset.label = 'Details';
             action.append(link);
+        }
+
+        function matchesView(record) {
+            const viewer = form.elements.viewer.value;
+            if (!viewer) return true;
+            const image = window.STTissueIndex?.[record.id];
+            if (viewer === 'registered') return Boolean(image);
+            if (viewer.startsWith('stain-')) return image?.stain === viewer.slice(6);
+            return published.get(record.id)?.map?.kind === viewer;
         }
 
         function draw() {
@@ -470,8 +482,7 @@
                 return terms.every(term => text.includes(term)) && facetKeys.every(key => {
                     const value = form.elements[key].value;
                     return !value || value === facetValue(key, record[key] || unknown);
-                }) && (!form.elements.viewer.value || (form.elements.viewer.value === 'registered'
-                    ? window.STTissueIndex[record.id] : published.get(record.id)?.map?.kind === form.elements.viewer.value));
+                }) && matchesView(record);
             }).sort(compare);
             const pages = Math.max(1, Math.ceil(matches.length / pageSize));
             page = Math.max(1, Math.min(page, pages));
@@ -922,10 +933,11 @@
         const coverage = [...coverageFacts(scope, areas),
             ['Physical resolution', window.STScope?.physical?.(record.id)],
             ['Annotation reference', window.STScope?.qualification?.(record.id)],
+            ['scSAID marker check', window.STReference?.status(record.id)],
             ['Tissue image', window.STTissueIndex[record.id]?.stain || window.STHistology.unavailable(record.id)]];
         const compact = [...identity, ...coverage,
             ['Stored features', metrics['Stored features']], ['Reference', record.reference],
-            ['QC status', archivedQC], ['Spatial coordinates', metrics['Spatial coordinates']],
+            ['Archived visualization QC', archivedQC], ['Spatial coordinates', metrics['Spatial coordinates']],
             ['Measurement', metrics['Feature measurement']]];
         if (slide && catalog?.normalization) compact.push(['Normalization', 'log(1 + UMI per 10,000 panel UMIs)']);
         const qcGrid = byId('st-qc-metadata');
@@ -960,12 +972,13 @@
             }
             const method = fields.normalization_method && window.STReview.english(fields.normalization_method);
             const quality = fields.internal_expression_qc?.replaceAll('_',' ').toLowerCase();
+            const q3 = window.STQuality?.records?.[record.id]?.scale === 'area_q3';
             const summary = [...identity, ...coverage,
-                ['Median detected features', median('detected_features')],
-                ['Median library total', median('library_total')],
+                [areas ? 'Median nonzero source features' : 'Median detected features', median('detected_features')],
+                [q3 ? 'Median processed signal total' : 'Median library total', median('library_total')],
                 ['Median mitochondrial fraction', median('mt_percent',true)],
                 ['Source QC observations', /^\d+$/.test(fields.eligible_axis_n) ? observationCount(Number(fields.eligible_axis_n)) : null],
-                ['Expression QC', quality], ['Review status', archivedQC], ['Normalization', method]];
+                ['Expression QC', quality], ['Archived visualization QC', archivedQC], ['Normalization', method]];
             if (slide && catalog?.normalization) summary.push(['Tissue panel display', compact.at(-1)[1]]);
             const grid = document.createDocumentFragment();
             facts(grid, summary.filter(hasMetric));

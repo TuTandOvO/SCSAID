@@ -23,7 +23,8 @@
 #st-picked button { padding:0; width:26px; flex:none; font-size:16px; background:transparent; border-color:transparent; }
 #st-picked button:hover:enabled { background:white; border-color:#a7bcd0; }
 #st-picker { border:1px solid #d7dfe5; border-radius:4px; margin-top:10px; }
-#sc-filters { display:grid; grid-template-columns:1.8fr repeat(5,minmax(0,1fr)) auto; padding:11px; gap:9px; align-items:end; background:#f7f9fa; }
+#sc-filters { display:grid; grid-template-columns:repeat(5,minmax(0,1fr)); padding:11px; gap:9px; align-items:end; background:#f7f9fa; }
+#sc-filters label:first-child {grid-column:span 2}
 #sc-filters label { display:grid; gap:3px; min-width:0; font-size:12px; }
 #sc-filters :is(select,input) { width:100%; font-size:13px; padding-inline:6px; height:32px; }
 .sc-table { overflow:auto; max-height:235px; border-block:1px solid #dce4ea; overscroll-behavior:contain; }
@@ -55,7 +56,7 @@
 #st-cross-result table { font-size:13px; }
 #cross-study-comparison.no-selection > details { display:none; }
 @media(max-width:1290px) {
-  #sc-filters { grid-template-columns:repeat(3,minmax(0,1fr)) auto; }
+  #sc-filters { grid-template-columns:repeat(3,minmax(0,1fr)); }
   #sc-filters label:first-child { grid-column:span 2; }
   .sc-topics { grid-template-columns:repeat(auto-fit,minmax(min(100%,145px),1fr)); }
 }

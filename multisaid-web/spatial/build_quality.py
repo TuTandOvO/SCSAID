@@ -6,6 +6,7 @@ or provisional predictions may be embedded into the website.
 import argparse
 from collections import Counter
 import json
+import math
 from pathlib import Path
 import re
 import subprocess
@@ -15,9 +16,12 @@ from annotation import ALIASES, crosswalk, UNMAPPED
 ASSETS = Path(__file__).resolve().parents[1]/'shared_web/assets'
 PUBLIC = ASSETS/'spatial-qc-metadata.js'
 SCALES = {
-    'area':'GeoMx reports areas without point coordinates. Physical grid QC is unavailable.',
-    'spot':'Visium capture spots span about 55 µm and cannot be split into 50 µm squares. QC uses whole spots.',
-    'uncalibrated':'The source coordinate scale in micrometres is unverified. QC uses native cells.',
+    'area':'GeoMx measures whole areas. Counts from probes for the same target are combined.',
+    'area_filtered':'GeoMx measures whole areas. The study reports detections before gene filtering.',
+    'area_q3':'GeoMx measures whole areas. Only Q3-normalized signal is available for this screen.',
+    'spot':'Visium QC uses whole 55 µm capture spots. Counts cannot be split across squares.',
+    'merfish':'MERFISH cells grouped by the authors’ centroids in micrometres.',
+    'cosmx':'CosMx skin cells grouped by centroid at 0.120280945 µm per global pixel.',
     'bin8':'8 µm Visium HD bins grouped by centre. Composition uses a separate 32 µm grid.',
     'micron':'Xenium cells grouped by centroid.',
     'step':'Stereo-seq cell bins grouped by centroid at 0.5 µm per chip step.'
@@ -71,6 +75,41 @@ def receipts(path):
         return rows(r for r in map(json.loads, f) if 'dataset' in r)
 
 
+def physical_summary(q, s, verified):
+    """Publish only aggregate measurements consistent with the map and expression axes."""
+    key, scale = q['dataset'], q['scale']
+    if s['expression'] is None:
+        expected = {'GSE220998':'area_q3','GSE221000':'area_q3','GSE319968':'area_filtered'}
+        require(s['platform'].startswith('GeoMx') and scale==expected.get(s['study'],'area')
+                and q['sequence']==verified['map_sequence_sha256'], key)
+        n = s['map']
+    else:
+        platforms = {'Visium':'spot','Visium HD':'bin8','Stereo-seq':'step','MERFISH':'merfish',
+                     'CosMx SMI 6K':'cosmx','Xenium':'micron','10x Xenium':'micron'}
+        require(scale==platforms[s['platform']], key)
+        n = s['expression']
+
+    def summary(g):
+        require(isinstance(g['flagged'],int) and isinstance(g['n'],int) and 0<=g['flagged']<=g['n']
+                and 0<g['n']<=n and 0<=g['gene_limits'][0]<=g['genes']<=g['gene_limits'][1]
+                and 0<=g['count_limits'][0]<=g['counts']<=g['count_limits'][1], key)
+        return [g['n'],g['genes'],round(g['counts'],2),g['flagged']]
+
+    require(q['native']['n']==n, key)
+    output = dict(scale=scale,native=summary(q['native']))
+    if s['expression'] is not None and scale!='spot':
+        output['grid'] = summary(q['grid'])
+    else:
+        require('grid' not in q, key)
+    if s['study'] in ('GSE182825','GSE319968'):
+        require(math.isfinite(q['median_area']) and q['median_area']>0,key)
+        output['medianArea'] = round(q['median_area'],2)
+    if s['study']=='GSE168013':
+        require(q['diameter']==200,key)
+        output['diameter'] = q['diameter']
+    return output
+
+
 def build(args):
     scope = json.loads(subprocess.check_output(['node','-e',
         "global.window={};require('./spatial-scope-metadata.js');process.stdout.write(JSON.stringify(window.STScopeData))"],
@@ -95,7 +134,7 @@ def build(args):
                 s['platform']==q['platform'] and q['scale'] in SCALES, key)
         counts = row['counts']
         method = row['method']
-        grid = None
+        physical = physical_summary(q,s,verified)
         if key in measured:
             hashes = origin[key]['hashes']
             require(len(hashes)==3 and all(re.fullmatch(r'[a-f0-9]{64}',h) for h in hashes)
@@ -107,14 +146,8 @@ def build(args):
                     method += '_' + key.split(':')[0]
             else:
                 method = ORIGINS[row['notes']]
-            if q['scale'] in ('micron','step','bin8'):
-                g = q['grid']
-                require(0<=g['flagged']<=g['n']<=q['expression'] and g['n']>0, key)
-                grid = [g[k] for k in ('n','genes','counts','flagged')]
-            else:
-                require('grid' not in q, key)
         else:
-            require(row['kind']=='areas' and not counts and q['scale']=='area', key)
+            require(row['kind']=='areas' and not counts, key)
             method = 'area'
         require(method in METHODS, key)
         totals = Counter()
@@ -127,10 +160,8 @@ def build(args):
                 totals['mapped'] += count
             else:
                 totals['unresolved'] += count
-        output = dict(method=method,scale=q['scale'],mapped=totals['mapped'],units=sum(counts.values()),
-                      unresolved=totals['unresolved'])
-        if grid:
-            output.update(grid=grid)
+        output = dict(method=method,mapped=totals['mapped'],units=sum(counts.values()),
+                      unresolved=totals['unresolved'],**physical)
         if unmapped:
             output.update(unmapped=sorted(unmapped))
         records[key] = output

@@ -95,3 +95,41 @@ body[data-omics="spatial"] main h2.st-with-compare {
 }
 .st-with-compare .st-compare-link::after {content:" →"}
 .st-with-compare .st-compare-link:hover {text-decoration:underline}
+
+.st-marker-check {
+  margin-block: 12px;
+  padding: 10px 14px;
+  border-left: 3px solid #337ab7;
+  background: #f5f8fb;
+  color: #344958;
+  font-size: 14px;
+  line-height: 1.5;
+  overflow-wrap: anywhere;
+}
+.st-marker-check:empty {display:none}
+.st-marker-check .st-scope {margin:0}
+.st-marker-check > label {
+  flex-direction: row;
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  padding-block: 8px;
+  cursor: pointer;
+  color: #245d91;
+}
+.st-marker-check > label input[type=checkbox] {
+  width: 18px;
+  height: 18px;
+  flex: none;
+  margin: 0;
+  accent-color: #286ba3;
+}
+.st-marker-check summary {cursor:pointer;color:#245d91}
+.st-marker-check details p {margin:6px 0 0}
+.st-marker-check ~ .mx-pair .mx-card > [hidden] {display:none !important}
+.st-marker-check ~ .mx-pair .mx-scroll > button[data-key] {
+  display:block;
+  width:100%;
+  text-align:left;
+  margin-block-end:6px;
+}
