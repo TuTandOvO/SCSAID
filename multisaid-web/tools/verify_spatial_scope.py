@@ -103,6 +103,66 @@ def geometry(data, n):
     check(finite(data["x"]) and finite(data["y"]), "non-finite map coordinates")
 
 
+def expected_composition(record, sample):
+    """Restrict expected changes to composition fields. Preserve the earlier QC and expression audit."""
+    c = sample["info"]
+    n, resolved = c["rows"], c["resolved"]
+    check(0 <= resolved <= c["supported"] <= n, "invalid composition support")
+    counts = dict(record["counts"])
+    counts.update(cell=n, cellSource=c.get("source_rows", n), cellEligible=n,
+                  named=resolved, lowConfidence=None, lowNamed=None, unresolved=n-resolved,
+                  unknown=0, nb=c["eligible"], nbEdges=c["edges"], nbEndpoints=c["endpoints"],
+                  niche=c["niche_count"], nicheMap=c["niche_count"])
+    if c["kind"] == "cell":
+        counts.update(cci=c["supported"], cciEdges=c["edges"], cciEndpoints=c["endpoints"])
+    else:
+        native_scale = c["scale"] == "native_visium"
+        counts.update(abundance=c["supported"], abundanceSource=c["source_rows"], abundanceStatus=c["method"],
+                      abundanceNative=c["supported"] if native_scale else None,
+                      cellUnit="native" if native_scale else c["scale"], abundanceUnit=c["scale"])
+    notes = dict(record["notes"])
+    current = coverage(c)
+    for feature, applicable in status(c).items():
+        if applicable:
+            notes[feature] = current[feature]
+        else:
+            notes.pop(feature, None)
+    return counts, notes
+
+
+def composition_map(opt, dataset, data, sample):
+    """Compare every displayed value by identifier, including missing assignments."""
+    key = sha(dataset.encode())[:20]
+    raw_table = (opt.base / "composition" / (key + ".json.gz")).read_bytes()
+    check(sha(raw_table) == sample["digest"], "composition table checksum")
+    doc = json.loads(gzip.decompress(raw_table))
+    check(doc["dataset"] == dataset and doc["revision"] == data["composition_revision"] == sample["info"]["revision"],
+          "composition axis revision")
+    tables = doc["tables"]
+    rows = tables["mapping"][1:]
+    pooled = sample["info"]["scale"] in {"connected_visium_pool", "grid32um"}
+    wanted = {"cell":{r[0]:r[4] for r in rows}, "niche":{r[0]:r[2] for r in tables.get("niche", [])[1:]}}
+    if sample["info"]["kind"] == "cell":
+        wanted["fine"] = {r[0]:r[7] for r in rows}
+    check(("fine" in data["layers"]) == ("fine" in wanted), "subtype layer")
+    for name, values in wanted.items():
+        layer = data["layers"].get(name)
+        if not values:
+            check(not layer, "unexpected empty assignment layer")
+            continue
+        axis = layer.get("axis")
+        check(bool(axis) == pooled, name, "incompatible composition unit")
+        if axis:
+            geometry(axis, len(rows))
+            check(list(zip(axis["ids"], axis["x"], axis["y"])) == [(r[0],float(r[1]),float(r[2])) for r in rows],
+                  name, "pooled coordinates")
+        ids = (axis or data)["ids"]
+        codes, labels = layer["codes"], layer["labels"]
+        check(len(ids) == len(codes) and set(ids) == wanted["cell"].keys(), name, "axis")
+        check(all((j == -1 and i not in values) or (0 <= j < len(labels) and labels[j] == values.get(i))
+                  for i,j in zip(ids,codes)), name, "assignment mismatch")
+
+
 def native(opt, dataset, s, result):
     data = read(opt, dataset, "overview-map")
     ids = data["ids"]
@@ -116,8 +176,13 @@ def native(opt, dataset, s, result):
         return ids
     check(data["kind"] == "points" and data["axis_key"] == opt.site[dataset]["axis"], "native axis key")
     geometry(data, s["map"])
+    sample = opt.composition.get(dataset)
+    if sample:
+        composition_map(opt, dataset, data, sample)
     for label, total in (("domain", s["domain"]), ("cell", s["cell"]), ("niche", s["nicheMap"])):
         layer = data["layers"].get(label)
+        if sample and label != "domain":
+            continue
         if total is None:
             check(not layer, "unexpected", label)
             continue
@@ -147,6 +212,12 @@ def verify(opt, dataset, record):
         s, notes = record["counts"], record["notes"]
         meta = read(opt, dataset, "review-index")
         check(meta["comparison_revision"] == DEG and meta["scope_revision"] == opt.rev, "revision mismatch")
+        sample = opt.composition.get(dataset)
+        if sample:
+            check(meta.get("composition") == sample["info"] and meta["composition_revision"] == opt.composition_revision,
+                  "composition release mismatch")
+            s, notes = expected_composition(record, sample)
+            result["composition"] = sample["info"]["matrix_sha256"]
         check(meta["scope_counts"] == s, "wrong scope_counts", sorted(k for k in s if s[k] != meta["scope_counts"].get(k)))
         check(len(meta["features"]) == 18 and {f["feature"] for f in meta["features"]} == FEATURES, "feature list")
         for f in meta["features"]:
@@ -174,7 +245,7 @@ def verify(opt, dataset, record):
             a, p = opt.axis[dataset], opt.probe[dataset]
             check(s["map"] == a["reg"] == a["uniq"] and s["expression"] == a.get("expr") == p.get("nonnull"), "independent axis audit")
             if s["expression"] is not None:
-                check(s["domain"] == a["dom"] and s["cell"] == opt.site[dataset]["cell"][0], "independent layer audit")
+                check(s["domain"] == a["dom"] and record["counts"]["cell"] == opt.site[dataset]["cell"][0], "independent layer audit")
             prior = [t for t in opt.site[dataset]["deg"] if not re.search(" · (design|enrichment)", t, re.I)]
             check(sorted(titles) == sorted(prior), "DEG membership", titles, prior)
         ids = native(opt, dataset, s, result) if opt.native else None
@@ -219,6 +290,16 @@ def main():
     opt.models = package["models"]
     records = package["records"]
     check(len(records) == 406, "expected 406 objects")
+    opt.composition = {}
+    if (opt.base / "st-composition.json.gz").exists():
+        global coverage, status
+        if __file__ != "<stdin>":
+            sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "deploy/analysis/ops"))
+        from release_composition import coverage, status, REVISION
+        doc = load_file(opt.base / "st-composition.json.gz")
+        opt.composition, opt.composition_revision = doc["records"], doc["revision"]
+        check(opt.composition_revision == REVISION and len(opt.composition) == 209 and
+              opt.composition.keys() <= records.keys(), "unexpected composition inventory")
     counts = [r["counts"] for r in records.values()]
     check(sum(map(separate, counts)) == 34 and sum(s["grid"] is not None for s in counts) == 4 and
           sum(s["expression"] is None for s in counts) == 8, "unexpected axes")
@@ -233,7 +314,7 @@ def main():
             print(json.dumps(row, ensure_ascii=True), flush=True)
     good = [r for r in rows if r["ok"]]
     summary = dict(revision=opt.rev, total=len(rows), passed=len(good), failed=len(rows)-len(good),
-                   features=sum(r["n_features"] for r in good), historical=sum("svg_axis" in r for r in good),
+                   composition=sum("composition" in r for r in good), features=sum(r["n_features"] for r in good), historical=sum("svg_axis" in r for r in good),
                    deg=sum(bool(r["deg_models"]) for r in good),
                    hd=sum(bool(r["grid"]) for r in good), areas=sum(r["expression"] is None for r in good),
                    native_maps=sum("map_sequence_sha256" in r for r in good), probes=sum("probe" in r for r in good))

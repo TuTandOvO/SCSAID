@@ -18,7 +18,7 @@ WORKERS = {"spatial": ("st", "spatial"), "wgbs": ("wgbs", "wgbs"),
 ROUTES = {"/api/review/" + k + "/analysis": k for k in WORKERS}
 VIEWS = {
     "spatial": {"review-index", "review-metadata", "review-table", "overview-index",
-                "overview-map", "overview-search", "overview-gene", "svg-map", "svg-gene"},
+                "overview-map", "overview-search", "overview-gene", "svg-map", "svg-gene", "composition"},
     "chromatin": {"catalog", "tss", "figure", "comparison", "terms", "regions"},
     "wgbs": {"summary", "sites", "genes", "diff", "terms"},
 }

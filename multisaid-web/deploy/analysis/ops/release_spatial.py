@@ -168,7 +168,7 @@ def svg(q):
     return result
 
 
-def query(q, fetch):
+def scoped_query(q, fetch):
     view = q['view']
     if view in {'svg-map', 'svg-gene'}:
         return svg(q)
@@ -197,3 +197,8 @@ def query(q, fetch):
         if opt['feature'] == 'DEG' and opt['title'] in doc['models']:
             opt.update(doc['models'][opt['title']])
     return result
+
+
+def query(q, fetch):
+    import release_composition
+    return release_composition.query(q, lambda p: scoped_query(p, fetch), BASE)

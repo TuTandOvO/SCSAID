@@ -153,6 +153,8 @@
       const item = typeof title === 'string' ? entry(title) : title;
       if (!item) throw Error('No archived ' + title + ' table for this sample.');
       const d = await read('review-table', { id: item.id, limit: 2500, plot: 0, ...opts });
+      if (item.composition_revision && d.composition_revision !== item.composition_revision)
+        throw Error('This result belongs to a different composition revision. Reload the sample.');
       const records = (rows, cols) => rows.map((r) => Object.fromEntries(cols.map((k, i) => [k, r[i]])));
       return { ...d, rows: records(d.rows, d.columns), chart: records(d.chart, d.projection) };
     }
@@ -331,7 +333,7 @@
         } else {
           svg(g, 'rect', { x: a, y: b, width: dx - 1, height: dy - 1, fill });
           if (opts.numbers)
-            label(g, a + dx / 2, b + dy * 0.6, valid(v) ? (+v).toFixed(1) : '—', {
+            label(g, a + dx / 2, b + dy * 0.6, valid(v) ? (+v > 0 && +v < .05 ? '<0.05' : (+v).toFixed(1)) : '—', {
               'text-anchor': 'middle',
               fill: t > 0.52 ? 'white' : '#24445b',
               class: 'mx-heat-value',
@@ -355,18 +357,21 @@
         ids.some((id, i) => !id || !Number.isFinite(x[i]) || !Number.isFinite(y[i])))
       throw Error('This annotation has incomplete or ambiguous grid coordinates.');
     const layers = {[key]: {labels: selected.labels, codes: selected.codes}};
-    // Niche centers form a subset of the cell grid. Match by grid ID for
-    // highlighting and fallback composition. Do not inherit native domains.
+    // A niche may use only a subset of centers. Never borrow coordinates or
+    // labels by row position, including on native Visium where IDs are barcodes.
     const cell = source.layers.cell;
-    if (key === 'niche' && cell?.axis) {
-      const grid = cell.axis.ids;
+    if (key === 'niche' && cell) {
+      const grid = cell.axis?.ids || source.ids;
       const codes = new Map(grid.map((id, i) => [id, cell.codes[i]]));
       if (codes.size !== grid.length || cell.codes.length !== grid.length)
         throw Error('The cell-type grid has ambiguous identifiers.');
       layers.cell = {labels: cell.labels, codes: ids.map(id => codes.get(id) ?? -1)};
     }
-    const displayUnit = ids.every(id => String(id).startsWith('grid32_')) ? '32 µm grid bin' : 'pooled unit';
-    return {ids, x, y, fov, layers, displayUnit, pooled: true,
+    const scale = selected.axis.scale || source.compositionScale;
+    const displayUnit = scaleName(scale) ||
+      (ids.every(id => String(id).startsWith('grid32_')) ? '32 µm grid bin' : 'Pooled unit');
+    const pooled = scale !== 'native_visium' && displayUnit !== 'Cell';
+    return {ids, x, y, fov: fov || [], layers, displayUnit, pooled,
       notes: source.notes, unit: selected.axis.unit || source.unit, axis_key: selected.axis.axis_key};
   }
   function layer(a, key) {
@@ -427,6 +432,14 @@
     if (ctx.geometry) return ctx.geometry;
     return (ctx.geometry = (async () => {
       const a = await ctx.read('overview-map');
+      const model = ctx.meta.composition;
+      if (model && (model.revision !== compositionRevision || a.composition_revision !== model.revision ||
+          a.composition?.matrix_sha256 !== model.matrix_sha256)) {
+        // Leave expression and domains available, but never display retired labels.
+        for (const key of ['cell', 'fine', 'niche']) delete a.layers[key];
+        a.compositionError = 'The map and composition versions differ. Reload the sample.';
+      }
+      a.compositionScale = model?.scale;
       a.displayUnit = window.STMeasure.unit('',ctx.meta.features.find(r => r.feature === 'Spatial Expression')?.observation_unit);
       if (a.kind !== 'points') throw Error('This sample records areas without spatial coordinates.');
       a.registered = await registration(ctx, a).catch(() => null);
@@ -1705,27 +1718,28 @@
     });
   }
   function relative(rows) {
-    const sums = new Map(),
-      weights = new Map();
+    const sums = new Map(), weights = new Map();
     for (const r of rows) {
+      if (!valid(r.value) || !valid(r.weight) || r.weight <= 0) continue;
       sums.set(r.type, (sums.get(r.type) || 0) + r.value * r.weight);
-      weights.set(r.group, r.weight);
+      weights.set(r.type, (weights.get(r.type) || 0) + r.weight);
     }
-    const total = [...weights.values()].reduce((a, b) => a + b, 0);
-    return (r) => (sums.get(r.type) > 0 ? (r.value * total) / sums.get(r.type) : null);
+    return r => sums.get(r.type) > 0 ? r.value * weights.get(r.type) / sums.get(r.type) : null;
   }
   async function niches(root, ctx) {
     const tools = div(root, 'nc-tools');
     sample(tools, ctx, 'Sample');
     methods(root, ctx, 'Niche Discovery', 'Methodology & interpretation', true);
-    if (!ctx.entry('Niche Discovery')) {
-      const reason = ctx.meta.features.find(f => f.feature === 'Niche Discovery')?.limitations;
+    const model = ctx.meta.composition;
+    const nicheFeature = ctx.meta.features.find(f => f.feature === 'Niche Discovery');
+    if (!ctx.entry('Niche Discovery') || (model && Number(nicheFeature?.has_usable_result) === 0)) {
+      const reason = nicheFeature?.limitations || model?.reason;
       return warn(root, 'No applicable niche assignment for this sample.' + (reason ? ' ' + window.STReview.english(reason) : ''));
     }
     const a = layerAxis(await geometry(ctx), 'niche'),
-      values = layer(a, 'niche'),
+      values = layer(a, 'niche').map(v => v == null ? null : String(v)),
       keys = unique(values).sort(cmp);
-    if (!keys.length) return warn(root, 'No niche labels on this observation axis.');
+    if (!keys.length) return warn(root, a.compositionError || 'No niche labels on this observation axis.');
     const pair = div(root, 'nc-top'),
       left = card(pair, 'nc', 'Niche Spatial Map'),
       right = card(pair, 'nc', 'Niche × Cell-type Composition');
@@ -1747,42 +1761,58 @@
     });
     map.set(values);
     map.highlight(current);
+    const mixed = isMixture(model);
+    const signal = model?.kind === 'abundance';
+    const field = signal ? 'mean_signal_index' : 'mean_RNA_fraction';
+    let rows = [];
+    const table = ctx.meta.options.find(o => o.title === 'Composition' && o.feature === 'Niche Discovery');
+    if (table) {
+      const raw = await ctx.all(table);
+      const centers = counts(values);
+      rows = raw.map(r => ({
+        group: String(r.niche),
+        type: first(r, 'cell_type', 'lineage', 'marker_group', 'label', 'reference_label'),
+        weight: +first(r, 'observations', 'centers'),
+        value: mixed ? r[field] : first(r, 'fraction', 'mean_RNA_fraction', 'share_resolved_local_profiles'),
+      })).filter(r => r.type && valid(r.value) && centers.has(r.group))
+        .map(r => ({ ...r, value: +r.value }));
+      if (mixed && rows.some(r => !model.valid_features.includes(r.type) ||
+          r.weight !== centers.get(r.group) || r.value < 0 || r.value > 1.00001))
+        throw Error('The niche means and their supported observation counts do not match the selected model.');
+    }
+    let indexTitle = 'Composition (%)';
+    if (mixed) {
+      const quantile = model.method === 'ganier_cell2location' ? 'q05' : 'q50';
+      indexTitle = signal ? 'Mean ' + quantile + ' signal index × 100' : 'Mean RNA contribution (%)';
+      right.querySelector('h3').textContent = signal ? 'Niche × Relative Signal' : 'Niche × RNA Contribution';
+      note(right, modelName(model) + ' · ' + scaleName(model.scale) + '. ' + (signal
+        ? 'Each spot’s ' + quantile + ' signal is divided by the sum of its subtype signals before averaging within a niche. This descriptive index does not estimate cell fractions or a joint posterior.'
+        : 'Means use the original fitted RNA weights. Only validated lineages are shown, so totals may be below 100%.'));
+      if (!rows.length) note(right, 'No verified composition means for the selected model.');
+    } else if (!rows.length) {
+      rows = composition(a, 'niche');
+      note(right, 'Shares of recorded labels among assigned observations.');
+    }
     const options = div(right, 'nc-tools'),
       view = select(options, 'View', ['Heatmap', 'Stacked Bar Plot'], 'Heatmap', draw),
-      metric = select(options, 'Metric', ['Composition', 'Enrichment ratio'], 'Composition', draw);
+      metric = select(options, 'Metric', [['Composition', indexTitle], 'Enrichment ratio'], 'Composition', draw);
+    options.hidden = !rows.length;
     const plot = div(right);
-    let rows = [];
-    if (ctx.entry('Composition')) {
-      const raw = await ctx.all('Composition');
-      rows = raw
-        .map((r) => ({
-          group: r.niche,
-          type: first(r, 'cell_type', 'lineage', 'marker_group', 'label'),
-          weight: +r.observations,
-          value: +first(r, 'fraction', 'mean_RNA_fraction'),
-        }))
-        .filter((r) => r.type && valid(r.value));
-    }
-    if (rows.length)
-      note(
-        right,
-        'Archived composition. The ratio uses an observation-weighted reference across niches. A selected cell label highlights matching top assignments where available.',
-      );
-    else {
-      rows = composition(a, 'niche');
-      note(
-        right,
-        'Shares of recorded top cell labels among assigned observations. These summaries do not estimate cell fractions in mixed samples.',
-      );
-    }
+    const canFocus = new Set(layer(a, 'cell'));
+    if (rows.length) note(right, 'The ratio compares each niche with the observation-weighted mean for that feature. Selecting a feature highlights matching labels when present.');
     function draw() {
       plot.replaceChildren();
+      if (!rows.length) return;
       const ratio = metric.value === 'Enrichment ratio',
-        value = ratio ? relative(rows) : (r) => 100 * r.value;
+        value = ratio ? relative(rows) : r => 100 * r.value;
+      // Enrichment ratios have no common denominator and must never be stacked.
+      view.disabled = ratio;
+      if (ratio) view.value = 'Heatmap';
+      if (ratio && !rows.some(r => valid(value(r)))) return note(plot, 'No positive reference means for these features.');
       const types = unique(rows.map((r) => r.type)),
         pick = (r) => {
           choose(r.group);
-          map.focus(r.type);
+          map.focus(canFocus.has(r.type) ? r.type : null);
         };
       if (view.value === 'Heatmap' || !rows.length)
         heat(
@@ -1798,15 +1828,13 @@
             numbers: true,
             min: 0,
             max: ratio ? undefined : 100,
-            title: ratio ? 'Enrichment ratio' : 'Composition (%)',
+            title: ratio ? 'Enrichment ratio' : indexTitle,
           },
         );
       else {
-        const s = chart(plot, 510, keys.length * 38 + 35, 'Composition by niche');
-        const totals = keys.map((k) =>
-            rows.filter((r) => r.group === k).reduce((a, r) => a + (value(r) || 0), 0),
-          ),
-          max = Math.max(...totals, 1);
+        const s = chart(plot, 510, keys.length * 38 + 35, indexTitle);
+        const max = 100;
+        note(plot, indexTitle + ' · fixed range 0–100');
         keys.forEach((k, i) => {
           let x = 88;
           label(s, 4, 34 + 38 * i, 'Niche ' + k);
@@ -1831,6 +1859,7 @@
         const legend = div(plot, 'mx-legend');
         types.forEach((k, i) => {
           const b = btn(legend, k, () => map.focus(k));
+          b.disabled = !canFocus.has(k);
           b.style.borderLeft = '5px solid ' + palette[i % palette.length];
         });
       }
@@ -1870,7 +1899,8 @@
       return note(list, 'Niche assignments are available without a separate marker ranking for this sample.');
     }
     const markers = await ctx.all(entry),
-      groups = unique(markers.map((r) => r.marker_group));
+      groupOf = r => first(r, 'marker_group', 'cell_type_scope', 'cell_type'),
+      groups = unique(markers.map(groupOf)).filter(k => k !== 'mixed spatial units');
     const type = groups.length
       ? select(toolbar, 'Cell type', [['', 'All recorded types'], ...groups], '', () => drawMarkers())
       : null;
@@ -1880,7 +1910,7 @@
     drawMarkers = () => {
       const filtered = markers.filter(
         (r) =>
-          (!type?.value || r.marker_group === type.value) &&
+          (!type?.value || groupOf(r) === type.value) &&
           String(r.niche) === String(current) &&
           String(gene(r)).toLowerCase().includes(search.value.toLowerCase().trim()),
       );
@@ -1897,8 +1927,8 @@
           ['Effect', effect, fmt],
         ];
       if (hasMean) cols.push(['Mean', mean, fmt], ['Other', 'other_cp10k', fmt]);
-      if (filtered.some((r) => r.marker_group))
-        cols.push(['Group', 'marker_group'], ['Matched donors', 'matched_donors']);
+      if (groups.length) cols.push(['Group', groupOf]);
+      if (filtered.some(r => valid(r.matched_donors))) cols.push(['Matched donors', 'matched_donors']);
       gridTable(list, filtered, cols, (r) => open(gene(r)));
       heading.textContent = hasMean ? 'Effect size vs Mean Expression' : 'Effect size vs Matched Donors';
       dots(
@@ -1916,24 +1946,70 @@
     drawMarkers();
     methods(panel, ctx, 'Niche Discovery');
   }
-  // A lineage may be supported on a different grid from the displayed cell labels.
+  const compositionRevision = 'st-composition-20261218-v1';
+  const isMixture = m => m?.kind === 'rna' || m?.kind === 'abundance';
+  const scaleName = scale => ({
+    native_cell: 'Cell', native_visium: 'Spot', grid32um: '32 µm grid bin', connected_visium_pool: 'Adjacent spot pool',
+  })[scale];
+  const modelName = model => ({
+    ganier_cell2location: 'Author cell2location · q05',
+    cell2location_prior10: 'Project cell2location · q50 (prior 10)',
+    candidate: 'Robust NNLS',
+    legacy_comparable: 'Study-balanced NNLS',
+    none: 'No validated lineage',
+  })[model.method] || pretty(model.method);
+  function supportedComposition(ctx) {
+    const m = ctx.meta.composition;
+    return isMixture(m) && m.revision === compositionRevision && m.method !== 'none' &&
+      +m.supported > 0 && Array.isArray(m.valid_features) && m.valid_features.length > 0;
+  }
+  function modelNote(m) {
+    if (!isMixture(m)) return '';
+    if (!+m.supported) return m.reason || 'No lineage passed validation. All units remain unresolved.';
+    const meaning = m.kind === 'rna'
+      ? 'Relative RNA contributions on the measured genes. Validated lineages retain their original weights and may sum to less than one.'
+      : m.method === 'ganier_cell2location'
+        ? 'Marginal fifth percentiles summarize conservative subtype signals. Do not add them to estimate a total.'
+        : 'Posterior medians are model estimates. The reference lacks adipocytes.';
+    return modelName(m) + ' · ' + scaleName(m.scale) + '. ' + meaning + ' These values are not cell fractions.';
+  }
+  function mappingNote(m) {
+    if (!isMixture(m)) return '';
+    const n = x => Number(x).toLocaleString('en-US');
+    const feature = m.kind === 'rna' ? 'RNA contribution' :
+      (m.method === 'ganier_cell2location' ? 'marginal q05 signal' : 'posterior median signal');
+    return n(m.rows) + ' units · ' + n(m.supported) + ' supported · ' + n(m.resolved) +
+      ' dominant labels. ' + (+m.supported
+        ? 'Labels identify the dominant ' + feature + ' in mixed units. Label percentages describe locations, not cell fractions. '
+        : '') +
+      (+m.resolved < +m.rows ? 'Units without sufficient support or a clear leader remain unresolved.' : '');
+  }
   async function readAbundance(ctx) {
-    const base = '/data/assay-supplement/20261215-v1/';
-    async function read(path) {
-      const response = await fetch(base + path, { signal: ctx.signal });
-      if (!response.ok) throw Error('Abundance data could not be loaded. Please retry.');
-      return response.json();
-    }
-    const index = await read('spatial.json');
-    const key = index[ctx.id];
-    if (!/^[a-f0-9]{20}$/.test(key)) throw Error('No verified abundance collection for this sample.');
-    const data = await read('spatial/' + key + '.json');
-    if (ctx.signal.aborted) return;
-    if (data.dataset !== ctx.id || data.version !== '20261215-v1') throw Error('Abundance sample or version mismatch.');
-    return { data, key };
+    const model = ctx.meta.composition;
+    if (!supportedComposition(ctx))
+      throw Error(model?.reason || 'No validated deconvolution for this sample.');
+    const data = await ctx.read('composition');
+    ctx.signal.throwIfAborted();
+    if (data.dataset !== ctx.id || data.version !== ctx.meta.version ||
+        data.composition_revision !== compositionRevision || data.sources?.length !== 1 ||
+        (data.composition && data.composition.matrix_sha256 !== model.matrix_sha256))
+      throw Error('The composition result does not match the current sample and revision.');
+    const [s] = data.sources;
+    const permitted = new Set(model.valid_features);
+    if (s.method !== model.method || s.scale !== model.scale || !scaleName(s.scale) ||
+        !s.lineages?.length || s.fields?.length !== s.lineages.length ||
+        new Set(s.lineages).size !== s.lineages.length || s.lineages.length !== permitted.size ||
+        s.lineages.some(k => !permitted.has(k)) || s.rows?.length !== +model.supported ||
+        new Set(s.rows.map(r => r[0])).size !== s.rows.length ||
+        s.rows.some(r => !r[0] || !valid(r[1]) || !valid(r[2]) || r.length !== 4 + s.lineages.length ||
+          r.slice(4).some(v => !valid(v) || +v < 0)))
+      throw Error('The composition units or validated lineages disagree with the selected model.');
+    return { data, key: data.composition_revision + '/' + model.method };
   }
   async function abundance(host, ctx) {
-    const status = note(host, 'Loading supported abundance estimates…');
+    const model = ctx.meta.composition;
+    const title = model.kind === 'rna' ? 'RNA contribution' : 'Estimated abundance';
+    const status = note(host, 'Loading supported estimates…');
     const cached = await ctx.abundance;
     if (ctx.signal.aborted) return;
     const payload = cached || await readAbundance(ctx);
@@ -1943,12 +2019,6 @@
     for (const source of data.sources) {
       source.lineages.forEach((lineage, i) => catalog.set(lineage, { source, i }));
     }
-    const methods = {
-      ganier_cell2location: 'Author cell2location · 5th percentile',
-      cell2location_prior10: 'Project cell2location · posterior median (prior 10)',
-      candidate: 'Relative RNA weight · alternative reference',
-      legacy_comparable: 'Relative RNA weight · original reference',
-    };
     const names = [...catalog.keys()].sort(cmp);
     status.remove();
     const bar = div(host, 'mx-tools');
@@ -1956,7 +2026,7 @@
     const exportSlot = div(bar, 'mx-row');
     const explanation = note(host, '');
     const pair = div(host, 'mx-pair');
-    const mapBox = card(pair, 'dm', 'Abundance by location');
+    const mapBox = card(pair, 'dm', title + ' by location');
     const tableBox = card(pair, 'dm', 'Supported observations');
     const hint = note(tableBox, '');
     const grid = div(tableBox);
@@ -1966,71 +2036,79 @@
     function show() {
       const { source: s, i } = catalog.get(lineage.value);
       const values = s.rows.map(r => r[4+i]);
-      const scale = s.scale === 'grid32um' ? '32 µm bin' : s.scale === 'connected_visium_pool' ? 'Adjacent spot pool' : 'Spot';
+      const scale = scaleName(s.scale);
       const units = s.rows.length.toLocaleString('en-US');
-      const text = s.method === 'ganier_cell2location' ?
-        'Subtype quantiles cannot be added to obtain a combined quantile.' :
-        s.method === 'cell2location_prior10' ? 'Posterior estimates are model-dependent.' :
-        'Weights describe RNA contributions on matched genes. They are not cell fractions.';
-      explanation.textContent = methods[s.method] + ' · ' + s.unit + '. ' + text +
-        ' Only units meeting the lineage and model criteria are shown. An absent location is not a zero.' +
-        (s.scale === 'native_visium' ? '' : ' Pooled estimates apply only to the displayed units.');
+      explanation.textContent = (host.classList.contains('mx-abundance') ? '' : modelNote(model) + ' ') +
+        'Only supported units are shown. Missing locations are not zero.' +
+        (s.scale === 'native_visium' ? '' : ' Estimates apply to pools only.');
       if (current !== s) {
         clear();
         stop = new AbortController();
         current = s;
         mapBox.replaceChildren();
-        el(mapBox, 'h3', '', 'Abundance by location');
+        el(mapBox, 'h3', '', title + ' by location');
         const axis = { ids:s.rows.map(r=>r[0]), x:s.rows.map(r=>r[1]), y:s.rows.map(r=>r[2]),
           fov:[], layers:{}, displayUnit:scale, coordinates:s.coordinates };
-        plot = spatialMap(mapBox, axis, { continuous:true, title:'Spatial abundance', signal:stop.signal });
+        plot = spatialMap(mapBox, axis, { continuous:true, title, signal:stop.signal });
       }
       plot.set(values, lineage.value + ' · ' + s.valueUnit);
       hint.textContent = units + ' supported units · ' + s.coordinates + '.';
       const rows = s.rows.map(([unit_id,x,y,native_members],j) => ({
         unit_id,x,y,native_members,lineage:lineage.value,estimate:values[j],unit:s.unit,
-        method:s.method,value_unit:s.valueUnit,coordinate_units:s.coordinates,source_field:s.fields[i],
+        method:s.method,composition_revision:data.composition_revision,scale:s.scale,kind:model.kind,
+        value_unit:s.valueUnit,coordinate_units:s.coordinates,source_field:s.fields[i],
       }));
       gridTable(grid, rows, [['Unit','unit_id'],['Estimate','estimate',fmt],['X','x',fmt],['Y','y',fmt],['Members','native_members']], null, null, 20);
       exportSlot.replaceChildren();
-      download(exportSlot, 'abundance-' + lineage.value, rows, {...ctx,meta:{...ctx.meta,version:data.version}},
+      download(exportSlot, model.kind + '-' + lineage.value, rows, ctx,
         {id:key,title:lineage.value,status:data.mode}, {lineage:lineage.value,scale:s.scale,method:s.method});
     }
     show();
   }
   async function cells(root, ctx) {
     const resource = ctx.meta.features.find(f => f.feature === 'Deconvolution');
-    const supported = resource && ['author_5th_percentile','project_posterior_median',
-      'supported_relative_RNA_at_spot_or_32um','supported_relative_RNA_only_in_adjacent_pools'].includes(resource.status);
+    const model = ctx.meta.composition;
+    const mixed = isMixture(model);
+    const supported = supportedComposition(ctx);
+    const labelView = mixed ? 'Label frequencies' : 'Composition';
+    const estimateView = model?.kind === 'rna' ? 'RNA contribution' : 'Abundance';
     ctx.supportsAbundance = supported;
     const tools = div(root, 'mx-tools');
     sample(tools, ctx, 'Sample');
-    const view = select(
-      tools,
-      'View',
-      ['Spatial Map', 'Density Map', 'Composition', 'Enrichment', ...(supported ? ['Abundance'] : [])],
-      'Spatial Map',
-      draw,
-    );
-    if (!ctx.entry('Cell-type Mapping')) return warn(root, 'No compatible cell assignments for this sample.');
+    if (!ctx.entry('Cell-type Mapping')) {
+      if (supported) return abundance(root, ctx);
+      return warn(root, window.STReview.english(model?.reason || 'No compatible cell assignments for this sample.'));
+    }
     const a = layerAxis(await geometry(ctx), 'cell'),
       values = layer(a, 'cell'),
       n = counts(values),
       types = [...n.keys()].sort(cmp);
-    if (!types.length) return warn(root, 'No recorded cell-type labels on the mapped observation axis.');
-    const which = select(tools, 'Cell type', [['', 'All labels'], ...types], '', draw);
-    note(
-      root,
-      window.STReview.english(a.notes.cell || 'Recorded cell labels') +
-        (a.pooled || ['Spot','Bin'].includes(a.displayUnit)
-          ? '. Dominant labels describe mixed observations and do not measure cell counts.'
-          : '. Percentages summarize recorded labels on this observation axis.'),
-    );
+    if (a.compositionError) return warn(root, a.compositionError);
+    if (model && (model.revision !== compositionRevision || a.ids.length !== +model.rows ||
+        values.filter(v => v != null && v !== 'unresolved').length !== +model.resolved))
+      return warn(root, 'The mapped labels do not match the selected composition revision or spatial units.');
+    if (!types.length) return supported ? abundance(root, ctx) :
+      warn(root, window.STReview.english(model?.reason || 'No recorded cell-type labels on the mapped observation axis.'));
+    const hasLabels = !mixed || +model.resolved > 0;
+    const modes = ['Spatial Map', ...(hasLabels ? ['Density Map', labelView, 'Enrichment'] : []),
+      ...(supported ? [estimateView] : [])];
+    const view = select(tools, 'View', modes, supported && !hasLabels ? estimateView : 'Spatial Map', draw);
+    view.parentElement.hidden = modes.length === 1;
+    const which = select(tools, mixed ? 'Dominant label' : 'Cell type', [['', 'All labels'], ...types], '', draw);
+    if (mixed) {
+      note(root, modelNote(model));
+      note(root, mappingNote(model));
+      if (+model.supported && model.reason)
+        note(details(root, 'Model selection and limitations'), window.STReview.english(model.reason));
+    } else {
+      note(root, window.STReview.english(a.notes?.cell || 'Recorded cell labels') +
+        '. Percentages summarize recorded labels on this observation axis.');
+    }
     const sameDomainAxis = a.layers.domain && !a.layers.domain.axis;
     const incompatible = a.pooled
       ? 'Domain enrichment is unavailable. Cell labels use a separate grid and no validated domain assignment exists for these units.'
       : 'Domain enrichment requires domain labels on this observation axis.';
-    if (!sameDomainAxis) {
+    if (!sameDomainAxis && hasLabels) {
       const option = view.querySelector('option[value="Enrichment"]');
       option.disabled = true;
       option.setAttribute('aria-disabled', 'true');
@@ -2038,16 +2116,16 @@
     }
     const pair = div(root, 'mx-pair'),
       left = card(pair, 'dm', 'Spatial Map'),
-      right = card(pair, 'dm', 'Cell-type Composition'),
+      right = card(pair, 'dm', mixed ? 'Dominant Label Frequencies' : 'Cell-type Composition'),
       other = div(root);
     function pick(k) {
       which.value = which.value === k ? '' : k || '';
-      if (view.selectedIndex >= 2) view.value = 'Spatial Map';
+      if (view.value !== 'Density Map') view.value = 'Spatial Map';
       draw();
     }
     const abundanceHost = div(root, 'mx-abundance');
     let started = false;
-    if (resource?.status === 'exploratory_fits_only')
+    if (!mixed && resource?.status === 'exploratory_fits_only')
       note(root, 'No lineage passed the reference and spatial support criteria. Exploratory fits are excluded from the abundance map.');
     const percent = v => v > 0 && v < .05 ? '<0.05%' :
       v > 99.95 && v < 100 ? '>99.95%' : v.toFixed(1) + '%';
@@ -2076,9 +2154,9 @@
       b.dataset.key = k;
     }
     function draw() {
-      pair.hidden = view.selectedIndex >= 2;
-      which.parentElement.hidden = pair.hidden;
-      abundanceHost.hidden = view.value !== 'Abundance';
+      pair.hidden = view.value !== 'Spatial Map' && view.value !== 'Density Map';
+      which.parentElement.hidden = pair.hidden || !hasLabels;
+      abundanceHost.hidden = view.value !== estimateView;
       other.replaceChildren();
       if (!abundanceHost.hidden) {
         if (!started) {
@@ -2108,9 +2186,9 @@
           );
         return;
       }
-      if (view.value === 'Composition') {
+      if (view.value === labelView) {
         note(other, coverage);
-        const s = chart(other, 900, types.length * 42 + 24, 'Cell-type composition');
+        const s = chart(other, 900, types.length * 42 + 24, labelView);
         types.forEach((k, i) => {
           const v = (100 * n.get(k)) / a.ids.length,
             g = svg(s, 'g');
@@ -2161,7 +2239,10 @@
     methods(root, ctx, 'Cell-type Mapping', 'Precomputed / On-demand / Required Data');
   }
   // Cross-study uses the same keyed axes, registered tissue and display scales.
-  window.STSpatialViews = Object.freeze({context, spatialMap, geometry, expression, layerAxis, layer, readAbundance});
+  window.STSpatialViews = Object.freeze({
+    context, spatialMap, geometry, expression, layerAxis, layer, readAbundance,
+    supportedComposition, modelNote, mappingNote, scaleName,
+  });
   let controller;
   function mount(meta) {
     if (!meta) return;

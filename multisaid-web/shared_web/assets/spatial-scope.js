@@ -103,6 +103,7 @@
         (meta.scope_revision && meta.scope_revision !== revision)) throw Error('The QC reference has changed. Reload the page.');
     const notes = describe(s);
     for (const f of meta.features) {
+      if (meta.composition && f.feature_version === meta.composition.revision) continue;
       if (notes[f.feature] && f.has_usable_result === '1') f.analysis_denominator = notes[f.feature];
       else if (f.has_usable_result === '0' && f.feature !== 'DEG') f.analysis_denominator = '';
     }

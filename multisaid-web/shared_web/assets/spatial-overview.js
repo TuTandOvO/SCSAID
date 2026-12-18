@@ -62,7 +62,7 @@
         const image = $('st-sample-histology');
         const layers = {...source.layers};
         const unit = window.STMeasure.unit(record.platform);
-        if (unit === 'Spot' && layers.cell) layers.cell = {...layers.cell,title:'Dominant cell-type label'};
+        if (unit === 'Spot' && layers.cell && !source.composition) layers.cell = {...layers.cell,title:'Dominant cell-type label'};
         const hd = /visium hd/i.test(record.platform);
         if (hd) {
             for (const [key, layer] of Object.entries(layers)) {
@@ -167,17 +167,19 @@
         function legend() {
             const layer=layers[mode.value], box=$('regionLegend');
             shown=selectedLabel === null ? rows : rows.filter(i => layer.codes[i] === selectedLabel);
-            const units=hd ? (layer.axis ? '32 µm grid locations' : '8 µm bins') : unit.toLowerCase()+'s';
+            const units=layer.axis && source.composition?.scale==='connected_visium_pool' ? 'adjacent spot pools' : hd ? (layer.axis ? '32 µm grid locations' : '8 µm bins') : unit.toLowerCase()+'s';
             const caption=(n, verb)=>count(n)+' of '+count(rows.length)+' '+units+' '+verb+(field.value ? ' in this field' : '');
             $('ov-title').textContent=layer.title;
             box.replaceChildren();
             if (layer.codes) {
                 const entries=new Map();
                 for (const i of rows) entries.set(layer.codes[i],(entries.get(layer.codes[i]) || 0)+1);
-                // Unknown and unresolved are recorded categories. Only the
-                // missing-code sentinel signifies no annotation on this axis.
-                const labeled=rows.length-(entries.get(-1) || 0);
-                $('ov-count').textContent=selectedLabel === null ? caption(labeled,'labeled') : caption(shown.length,'selected');
+                // Retain unresolved observations in the legend and the denominator only.
+                const reviewed = source.composition && ['cell', 'fine'].includes(mode.value);
+                const pending = reviewed ? layer.labels.indexOf('unresolved') : -1;
+                const assigned = rows.length - (entries.get(-1) || 0) - (pending >= 0 ? entries.get(pending) || 0 : 0);
+                $('ov-count').textContent = selectedLabel === null
+                    ? caption(assigned, reviewed ? 'assigned' : 'labeled') : caption(shown.length, 'selected');
                 for (const [code,n] of [...entries].sort((a,b) => (a[0]<0)-(b[0]<0) || String(layer.labels[a[0]]).localeCompare(String(layer.labels[b[0]]),'en',{numeric:true}))) {
                     const b=node('button','');
                     b.type='button'; b.setAttribute('aria-pressed',String(code===selectedLabel));
@@ -215,6 +217,8 @@
             const note=layer.note || source.notes[mode.value] || '';
             const coverage = mode.value==='gene' && scope?.doublets > 0
                 ? ' Doublets excluded from expression appear in grey.'
+                : mode.value==='cell' && source.composition
+                ? ' '+count(source.composition.resolved)+' of '+count(source.composition.rows)+' assigned. Unresolved locations are retained.'
                 : mode.value==='cell' && scope?.lowConfidence > 0
                 ? ' Top labels include '+count(scope.lowConfidence)+' low-confidence assignments.'
                 : mode.value==='cell' && scope?.study==='GSE308952'

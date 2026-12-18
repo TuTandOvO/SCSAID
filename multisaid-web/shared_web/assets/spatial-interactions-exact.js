@@ -1254,6 +1254,36 @@
     $(box, 'select').onchange = change;
     change();
   }
+  async function compositionPair(c, host, pair, m) {
+    const result = await once(c, 'composition', () => api(c, {view:'composition'}));
+    if (c.ctrl.signal.aborted || !host.isConnected) return;
+    const source = result.sources?.[0], model = c.meta.composition;
+    if (!source || result.composition?.matrix_sha256 !== model.matrix_sha256 ||
+        result.composition_revision !== model.revision || source.rows.length !== model.supported ||
+        m.composition_revision !== model.revision || source.scale !== model.scale)
+      throw Error('Composition versions differ. Reload the sample.');
+    const grid = cellMap(m);
+    if (!grid || grid.ids.length !== model.rows) throw Error('Unexpected composition axis.');
+    const lookup = new Map(source.rows.map(r => [r[0],r]));
+    if (grid.ids.filter(i => lookup.has(i)).length !== source.rows.length) throw Error('Composition IDs differ.');
+    const names = [...new Set([pair.a,pair.b])];
+    const selector = document.createElement('select');
+    selector.setAttribute('aria-label','Show signal for this feature');
+    names.forEach(n => selector.add(new Option(n,n)));
+    const panel = document.createElement('div');
+    host.replaceChildren(selector,panel);
+    function render() {
+      const name=selector.value, col=source.lineages.indexOf(name);
+      if (col<0) throw Error('No matching signal for this pair.');
+      const values=grid.ids.map(i=>lookup.get(i)?.[4+col] ?? null);
+      const scale=window.STMeasure.scale(values);
+      tissue(panel,grid,{scale,titleScale:name,
+        color:i=>scale.color(values[i]),note:i=>name+' · '+fmt(values[i]),
+        legend:E(source.valueUnit)+'. Grey indicates unavailable estimates. The map includes supported units without an edge.'});
+    }
+    selector.onchange=render;
+    render();
+  }
   async function neighborhood(c, box, o) {
     const all = await rows(c, o);
     if (!all.length) {
@@ -1274,7 +1304,7 @@
         .sort((a, b) => (b.v ?? -Infinity) - (a.v ?? -Infinity));
       const names = unique(pairs.flatMap((p) => [p.a, p.b])),
         max = spot ? 1 : Math.max(1, ...pairs.map((p) => Math.abs(p.v))),
-        metric = spot ? 'Cross-' + window.STMeasure.unit('', c.feature('Neighborhood Enrichment')?.observation_unit).toLowerCase() + ' abundance correlation' : 'Neighborhood enrichment z score',
+        metric = spot ? (c.meta.composition?.kind === 'rna' ? 'Adjacent RNA contribution (Pearson r)' : 'Adjacent abundance (Pearson r)') : 'Neighborhood enrichment z score',
         hint = first.undirected_edges || first.all_edges || (first.distance_cap_um && first.edges);
       const n = names.length,
         sz = Math.min(80, Math.max(24, 305 / n)),
@@ -1326,10 +1356,10 @@
         '<div class="sx-inline">' +
         (first.distance_cap_um ? 'Distance cap ' + E(first.distance_cap_um) + ' µm · ' : '') +
         E(hint ? Number(hint).toLocaleString() + ' undirected edges · ' : '') +
-        'Archived neighborhood graph</div>' +
+        (c.meta.composition ? E(c.meta.composition.graph_rule) : 'Archived neighborhood graph') + '</div>' +
         grid(
           '<h3>' +
-            (spot ? 'Abundance Association Heatmap' : 'Enrichment Heatmap') +
+            (spot ? (c.meta.composition?.kind === 'rna' ? 'RNA Contribution Association' : 'Abundance Association') : 'Enrichment Heatmap') +
             '</h3>' +
             svg(w, h, mat, 420) +
             '<div class="sx-key sx-centered">−' +
@@ -1340,7 +1370,7 @@
             metric +
             '</div>',
           '<h3>' +
-            (spot ? 'Ranked Cell-type Abundance Pairs' : 'Ranked Cell Pairs · Homo + Hetero') +
+            (spot ? (c.meta.composition?.kind === 'rna' ? 'Ranked RNA Contribution Pairs' : 'Ranked Cell-type Abundance Pairs') : 'Ranked Cell Pairs · Homo + Hetero') +
             '</h3><div data-bars></div>',
           'sx-pairs',
         ) +
@@ -1411,10 +1441,15 @@
           detail('Pair statistics', table(Object.keys(p.r), [Object.values(p.r)]));
         const m = await map(c);
         if (turn !== version) return;
-        pairMap($(viewer, '[data-spots]'), m, p);
+        const target = $(viewer, '[data-spots]');
+        if (spot && c.meta.composition) {
+          try { await compositionPair(c,target,p,m); }
+          catch (error) { if (turn === version && !c.ctrl.signal.aborted) problem(target,error); }
+          if (turn !== version) return;
+        } else pairMap(target, m, p);
         viewer.append(
           document.createTextNode(
-            'The archive supplies pair summaries. Individual graph edges are unavailable.' +
+            'The map shows sample context. The statistic uses supported adjacent pairs.' +
               (first.donor ? ' The map shows sample context across donors.' : ''),
           ),
         );
@@ -1814,7 +1849,7 @@
         'sx-note sx-ref',
         true,
       ) +
-      '<div class="sx-inline"><label>Analysis Target <select data-target><option>Gene Expression</option><option>Cell-type Abundance</option></select></label>' +
+      '<div class="sx-inline"><label>Analysis Target <select data-target><option>Gene Expression</option><option>' + (c.meta.composition?.kind === 'rna' ? 'RNA Contribution' : c.meta.composition?.kind === 'cell' ? 'Cell Label Frequency' : 'Cell-type Abundance') + '</option></select></label>' +
       (blocks.length ? '<label>Component<select data-block>' + opts(blocks) + '</select></label>' : '') +
       '</div>' +
       detail(
@@ -1833,10 +1868,13 @@
       prefix = component ? component.value + ' · ' : '';
       const profile = named(prefix + (component ? 'Gene profile' : 'Spatial Gradients')),
         axis = named(prefix + 'Axis') || named('Axis subset'),
-        types = named(prefix + 'Cell types') || named('Composition');
+        types = named(prefix + 'Cell types') || set.find(o => o.title === 'Composition');
       const [positions, cell] = await Promise.all([rows(c, axis), rows(c, types)]);
       if (ticket !== version) return;
       target.options[1].disabled = !cell.length;
+      if (!cell.length && c.meta.composition?.gradient_note) {
+        target.title = c.meta.composition.gradient_note;
+      } else target.removeAttribute('title');
       if (!cell.length) target.selectedIndex = 0;
       const b = (r) => num(r.bin_index ?? r.bin),
         byId = new Map(m.ids.map((id, i) => [String(id), i])),
@@ -1990,7 +2028,7 @@
             series = new Map();
           panel.innerHTML =
             '<h3>2. ' +
-            (isCell ? 'Multi-cell-type Abundance' : 'Multi-gene') +
+            (isCell ? target.options[1].text : 'Multi-gene') +
             ' Gradient Heatmap · ' +
             E(pooled ? block || 'Pooled grids' : region) +
             '</h3>' +
@@ -1999,7 +2037,7 @@
                 (block ? E(block) : 'section') +
                 ' means. ' +
                 (pooled
-                  ? 'Cell-type profiles use 32 µm grids. The native region selection does not filter these means or identify contributing grids.'
+                  ? 'Pooled profiles use complete units within one gradient bin. Native regions do not filter these means.'
                   : linked ? 'The strip marks bins containing ' + E(region) + '.'
                     : 'Observation-to-bin membership is unavailable.'),
             ) +
@@ -2095,7 +2133,7 @@
                 '<h4>' +
                   (isCell ? 'Spatial Cell-type Map' : 'Spatial Expression Map') +
                   '</h4><div data-locations>Opening map…</div>',
-                '<h4>' + (isCell ? 'Abundance' : 'Expression') + ' Gradient Curve</h4><div data-curve></div>',
+                '<h4>' + (isCell ? target.options[1].text : 'Expression') + ' Gradient Curve</h4><div data-curve></div>',
                 'sx-even',
               );
             const curve = $(detailBox, '[data-curve]'),

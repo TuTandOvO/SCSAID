@@ -1,0 +1,14 @@
+#!/usr/bin/env bash
+#BSUB -J "st_mouse_xenium[1-6]%3"
+#BSUB -q nodeq
+#BSUB -n 2
+#BSUB -R "span[hosts=1] rusage[mem=16000]"
+#BSUB -M 16000
+#BSUB -W 00:30
+#BSUB -o ../log/mouse.%I.%J.out
+#BSUB -e ../log/mouse.%I.%J.err
+set -euo pipefail
+export OPENBLAS_NUM_THREADS=1 OMP_NUM_THREADS=1 MKL_NUM_THREADS=1 PYTHONDONTWRITEBYTECODE=1
+"$HOME/miniconda3/envs/skindb-multimodal/bin/python" -Bu classify.py \
+    --st ../../.. --reference ../../centroids/reference/mouse.npz \
+    --out .. --index "$LSB_JOBINDEX"

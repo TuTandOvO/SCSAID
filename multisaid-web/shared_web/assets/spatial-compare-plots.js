@@ -30,7 +30,7 @@
     expression: 'Compare spatial patterns, not absolute intensities. Each map uses the sample’s own scale and source values. Gray means unmeasured.',
     molecular: 'Rankings use the tested panel of each sample. Compare coverage and background genes before interpreting enrichment or adjusted P values.',
     architecture: 'Domain numbers and colors are local to each section. Compare markers rather than matching domain IDs. Expression scales are sample-specific.',
-    microenvironment: 'Labels and colors are local to each annotation. Mixed spots are not single cells. Abundance estimates from different models have different units.',
+    microenvironment: 'Labels and colors are sample-specific. Dominant signals describe mixed spatial units. RNA weights and cell2location quantiles have different meanings and scales.',
     interactions: 'Co-occurrence and ligand–receptor candidates do not establish signaling. Recorded axes can differ in direction, scale and anatomical reference.',
   };
   const measure = window.STMeasure;
@@ -173,7 +173,7 @@
     if (!sources.length) return;
     const cellOnly = sources.length === samples.length && sources.every(c => c.axis.displayUnit === 'Cell');
     add(container, 'h4', '', cellOnly ? 'Cell labels by field' : 'Observation labels by field');
-    note(container, 'Percent of recorded observations in the displayed field, including unassigned observations. A dash means the label was not recorded here. Annotations may differ across samples.');
+    note(container, 'Percent of spatial units with each label in the displayed field, including unresolved and unassigned units. A dash means the label was not recorded here. These percentages do not estimate cell fractions in mixed units.');
     const table = add(div(container, 'cp-table-wrap'), 'table');
     const header = table.createTHead().insertRow();
     add(header, 'th', '', 'Label');
@@ -227,7 +227,10 @@
       update({sample, map, axis});
       map.field?.addEventListener('change', () => update({sample, map, axis}));
     }
-    const source = axis.notes?.[continuous ? 'gene' : key];
+    const model = ctx.meta.composition;
+    const interpretation = key === 'cell' ? shared.mappingNote(model) :
+      key === 'niche' ? shared.modelNote(model) : '';
+    const source = interpretation || axis.notes?.[continuous ? 'gene' : key];
     if (source) note(body, source);
     if (continuous && axis.layers.cell?.axis)
       note(body, 'Cell labels are on a separate pooled grid. See Cellular Microenvironment for their distribution.');
@@ -236,6 +239,7 @@
     const {ids, fov, x, y, axis_key, unit} = axis;
     return () => ({axis_key, ids, x, y, unit, fov, visible_field: map.field?.value, source, values,
       observation_unit: axis.displayUnit,
+      composition: key === 'cell' || key === 'niche' || (continuous && alignedCell) ? model : undefined,
       cell_labels: continuous && alignedCell ? shared.layer(axis, 'cell') : undefined});
   }
 
@@ -258,41 +262,35 @@
     return () => ({matrix: data});
   }
 
-  const model = {
-    ganier_cell2location: 'Author cell2location · 5th percentile',
-    cell2location_prior10: 'Project cell2location · posterior median (prior 10)',
-    candidate: 'Relative RNA weight · alternative reference',
-    legacy_comparable: 'Relative RNA weight · original reference',
-  };
   async function abundance(panel, ctx, method) {
-    if (!['author_5th_percentile', 'project_posterior_median', 'supported_relative_RNA_at_spot_or_32um',
-      'supported_relative_RNA_only_in_adjacent_pools'].includes(method.status))
-      return panel.empty('No verified abundance estimate for this sample. ' + (method.limitations || ''));
-    const {data} = await window.STSpatialViews.readAbundance(ctx);
+    const shared = window.STSpatialViews;
+    const model = ctx.meta.composition;
+    if (!shared.supportedComposition(ctx))
+      return panel.empty(model?.kind === 'cell' ? 'This sample has cell labels. Deconvolution does not apply to segmented cells.' :
+        model?.reason || method.limitations || 'No validated deconvolution for this sample.');
+    const {data} = await shared.readAbundance(ctx);
     ctx.signal.throwIfAborted();
-    const all = data.sources.flatMap(s => s.lineages.map((lineage, i) => ({lineage, s, i})));
-    if (!all.length) return panel.empty('No supported lineages were reported.');
-    const names = all.map(o => o.lineage);
-    const filter = select(panel.body, 'Lineage', names.map((v, i) => names.indexOf(v) !== names.lastIndexOf(v)
-      ? v + ' · ' + model[all[i].s.method] : v), () => draw());
+    const [s] = data.sources;
+    const filter = select(panel.body, 'Lineage', s.lineages, draw);
     const host = div(panel.body);
     const caption = note(panel.body, '');
     let controller, values;
     ctx.signal.addEventListener('abort', () => controller?.abort(), {once: true});
     function draw() {
-      const {s, i, lineage} = all[filter.selectedIndex];
+      const i = filter.selectedIndex, lineage = s.lineages[i];
       controller?.abort();
       controller = new AbortController();
       const axis = {
         ids: s.rows.map(r => r[0]), x: s.rows.map(r => r[1]), y: s.rows.map(r => r[2]),
-        fov: [], layers: {}, displayUnit: s.unit, coordinates: s.coordinates,
+        fov: [], layers: {}, displayUnit: shared.scaleName(s.scale), coordinates: s.coordinates,
       };
       const estimates = s.rows.map(r => r[4 + i]);
       host.replaceChildren();
       appendMap({...panel, body: host}, axis, estimates, lineage + ' · ' + s.valueUnit, true, null, controller.signal);
-      caption.textContent = english((model[s.method] || s.method) + ' · ' + count(estimates.length) + ' supported units. Missing units are not zero. ' +
-        (s.method === 'ganier_cell2location' ? 'Do not sum subtype quantiles.' : !s.method.includes('cell2location') ? 'RNA weights are not cell fractions.' : 'Model-dependent estimates.'));
-      values = {lineage, model: s.method, estimate_version: data.version, unit: s.unit, scale: s.scale, coordinate_units: s.coordinates,
+      caption.textContent = english(shared.modelNote(model) + ' ' + count(estimates.length) + ' of ' +
+        count(+model.rows) + ' units supported. Missing locations are not zero.');
+      values = {lineage, model: s.method, estimate_version: data.version, unit: s.unit, scale: s.scale,
+        kind: model.kind, composition_revision: data.composition_revision, coordinate_units: s.coordinates,
         value_unit: s.valueUnit, field: s.fields[i], ids: axis.ids, x: axis.x, y: axis.y, members: s.rows.map(r => r[3]), estimates};
     }
     draw();
@@ -415,6 +413,9 @@
       const group = all.filter(r => stratum(r) === filter);
       const isScore = 'score' in group[0], pearson = 'edge_end_pearson_r' in group[0];
       const metric = cci ? isScore ? 'Candidate score' : 'Directed edges' : pearson ? 'Edge Pearson r' : 'Enrichment z score';
+      if (pearson && ctx.meta.composition)
+        note(pane, window.STSpatialViews.modelNote(ctx.meta.composition) +
+          ' Neighbor correlations use continuous signals on supported edges, including units lacking a dominant label.');
       const pairs = group.map(r => cci ? {
         name: r.ligand + ' → ' + r.receptor, value: num(isScore ? r.score : r.candidate_directed_edges), r,
         info: [r.sender_label, r.receiver_label].filter(Boolean).join(' → '),
@@ -491,6 +492,8 @@
     ctx.signal.throwIfAborted();
     if (!profiles.length) return panel.empty(isGene ? 'No unique archived gradient for ' + options.gene + ' on this reference axis.' :
       'No measured cell-type profile for this reference axis.');
+    if (!isGene && ctx.meta.composition?.kind && ctx.meta.composition.kind !== 'cell')
+      note(body, window.STSpatialViews.modelNote(ctx.meta.composition));
     const components = unique(profiles.map(p => p.section));
     if (components.length > 1) select(body, 'Component', components, draw);
     const host = div(body);
@@ -536,7 +539,8 @@
       add(body, 'a', '', 'Open Region Explorer').href = link(sample, options.samples, options.gene, 'regions', 'roi-selection');
       return;
     }
-    if (!method || (method.has_usable_result === '0' && !ctx.meta.options.some(o => o.feature === feature)))
+    if (!method || (Number(method.has_usable_result) === 0 && !ctx.meta.options.some(o => o.feature === feature) &&
+        !(key === 'abundance' && window.STSpatialViews.supportedComposition(ctx))))
       return panel.empty(method?.limitations || 'No applicable archived ' + feature.toLowerCase() + ' result.');
     if (['expression', 'gradient'].includes(key) && !options.gene)
       return panel.empty('Choose a gene to inspect these measurements.');
@@ -549,7 +553,7 @@
       markers, abundance, neighborhood: paired, cci: paired, gradient, profile: gradient,
     }[key];
     const result = await drawer(panel, ctx, drawer === mapped ? update : method);
-    if (method.analysis_denominator && method.has_usable_result === '1' &&
+    if (method.analysis_denominator && Number(method.has_usable_result) === 1 &&
         !body.textContent.includes(method.analysis_denominator))
       note(body, method.analysis_denominator);
     if (result) panel.done(result, method);

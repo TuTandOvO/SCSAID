@@ -1,0 +1,16 @@
+#!/usr/bin/env bash
+#BSUB -J "st_repair_centroids[1-2]%2"
+#BSUB -q nodeq
+#BSUB -n 4
+#BSUB -R "span[hosts=1] rusage[mem=32000]"
+#BSUB -M 32000
+#BSUB -W 01:00
+#BSUB -o log/centroid.%I.%J.out
+#BSUB -e log/centroid.%I.%J.err
+set -euo pipefail
+export OMP_NUM_THREADS=1 OPENBLAS_NUM_THREADS=1 MKL_NUM_THREADS=1 PYTHONDONTWRITEBYTECODE=1
+species=mouse
+[[ "$LSB_JOBINDEX" == 2 ]] && species=human
+"$HOME/miniconda3/envs/skindb-multimodal/bin/python" -Bu build_centroids.py \
+    --atlas "$HOME/SkinDB/psoriasis_revision_20261108/atlas_rebuild_20261111" \
+    --source ../../scsaid_annotation_20261117 --species "$species" --out reference

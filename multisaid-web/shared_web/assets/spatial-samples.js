@@ -651,7 +651,7 @@
         GSE306130: 'Unassigned positions are not a separate biological domain.',
         GSE308952: 'Cell-type estimates are restricted to nerve bundles and cannot be extrapolated to the entire wound.',
         GSE326639: 'Genotype effects cannot be inferred without confirmed animal identities.',
-        'E-MTAB-13084': 'Author abundance quantiles and reference mapping are distinct estimates. Sections alone cannot establish a disease effect.',
+        'E-MTAB-13084': 'Dominant labels summarize the strongest supported author q05 signal. They are not measured cell counts. Sections alone cannot establish a disease effect.',
         'E-MTAB-15458': 'Available sections are descriptive. Missing groups are not negative controls.',
         GSE166948: 'Unresolved labels and unsupported fits do not establish absence of a cell type.',
         GSE167889: 'Mapping and gradient support vary by section. Response-group effects are not established.',
