@@ -124,35 +124,58 @@ def xenium(tif, filename, xy):
 def stereo(tif, filename, xy):
     # Unmodified SAW exported coordinates are already in the registered
     # image frame. The GEF offsets are chip bounds, not a second shift.
-    verify(filename=='GSM9765778_1AEAAE6D1_ssDNA_regist.tif.gz', 'unverified Stereo-seq slide')
-    path = Path('mouse_expansion_20261117/source/GSE333479/GSM9765778')
-    gef = path/'GSM9765778_1AEAAE6D1_Transcriptomics.adjusted.cellbin.gef'
+    samples = {'GSM9765778_1AEAAE6D1_ssDNA_regist.tif.gz':('1AEAAE6D1','ssDNA'),
+               'GSM9765777_1ADJCF2E1_HE_regist.tif.gz':('1ADJCF2E1','H&E')}
+    verify(filename in samples, 'unverified Stereo-seq slide')
+    chip,stain = samples[filename]
+    gsm = filename.split('_')[0]
+    path = Path('mouse_expansion_20261117/source/GSE333479')/gsm
+    gef = path/f'{gsm}_{chip}_Transcriptomics.adjusted.cellbin.gef'
     with h5py.File(gef) as f:
         cells = f['cellBin/cell'][:]
         verify(np.array_equal(np.column_stack((cells['x'],cells['y'])),xy), 'cell-bin alignment')
         w,h = (int(f.attrs['max'+dim][0])-int(f.attrs['offset'+dim][0])+1 for dim in 'XY')
-    verify(len(tif.pages)==1 and tif.pages[0].shape==(h,w) and tif.pages[0].dtype=='uint8',
-           'slide extent')
-    raw = tif.pages[0].asarray(maxworkers=1)
+    bright = stain=='H&E'
+    expected = ((h,w,3),'uint16') if bright else ((h,w),'uint8')
+    verify(len(tif.pages)==1 and (tif.pages[0].shape,tif.pages[0].dtype.name)==expected,'slide extent')
+    raw = tif.pages[0].asarray(maxworkers=1,out='memmap')
     x,y = xy.astype(int).T
     verify(np.all((xy>=0)&(xy<(w,h))), 'tissue bounds')
-    # Independent check at the unshifted coordinates, no transform fit:
-    # nuclei must be brighter than distant locations in both halves.
+    # Independent contrast checks, without fitting shifts to the image.
+    # In H&E, hematoxylin absorbs green light. ssDNA fluorescence is bright.
+    def nuclear(u,v):
+        values = raw[v,u]
+        return 65535-values[:,1].mean() if bright else values.mean()
     ratios = []
     for values in (x,y):
         for keep in (values<=np.median(values),values>np.median(values)):
             u,v=x[keep],y[keep]
-            signal=raw[v,u].mean()
-            background=(raw[v+91,u+114].mean()+raw[v-91,u-114].mean())/2
-            verify(background>0 and signal>2*background, 'no independent alignment support')
+            signal=nuclear(u,v)
+            background=(nuclear(u+114,v+91)+nuclear(u-114,v-91))/2
+            verify(background>0 and signal>background*(1.05 if bright else 2),
+                   f'no independent alignment support {signal} {background}')
             ratios.append(float(signal/background))
     step=math.ceil(max(w,h)/2600)
-    plane=np.asarray(Image.fromarray(raw).reduce(step))
-    return plane, 1/step, 'Stereo-seq registered ssDNA', dict(dimensions=[w,h],step=step,
-        signal_to_background=ratios,cellbin=checksum(gef))
+    if bright:
+        # Average independent R/G/B samples at native 16-bit precision. The
+        # last partial blocks use the actual pixel count. No colour remapping.
+        columns = np.arange(0,w,step)
+        weights = np.diff(np.append(columns,w))[:,None]
+        rows = []
+        for y in range(0,h,step):
+            band = raw[y:y+step]
+            rgb = np.add.reduceat(band.sum(axis=0),columns,axis=0)/weights/len(band)
+            rows.append(np.rint(rgb/257).astype('uint8'))
+        plane = np.stack(rows)
+    else:
+        plane = np.asarray(Image.fromarray(raw).reduce(step))
+    return plane, 1/step, 'Stereo-seq registered '+stain, dict(dimensions=[w,h],step=step,
+        signal_to_background=ratios,cellbin=checksum(gef)), stain
 
 
 def render(raster):
+    if raster.ndim == 3:
+        return Image.fromarray(raster), [0,65535]
     # One monotone, linear window for the entire source plane. No synthetic colour.
     low, high = np.percentile(raster, [.1,99.975])
     verify(high > low, 'empty reference')
@@ -184,8 +207,7 @@ def export(r, info, folder, source):
         filename, member, digest = unpack(source, study, sample, gsm, out)
         with tifffile.TiffFile(out, name='source.tif', is_ome=False) as tif:
             if study == 'GSE333479':
-                raster, scale, method, details = stereo(tif, filename, xy)
-                stain = 'ssDNA'
+                raster, scale, method, details, stain = stereo(tif, filename, xy)
             else:
                 raster, scale, method, details = xenium(tif, filename, xy)
                 stain = 'DAPI'
@@ -195,7 +217,7 @@ def export(r, info, folder, source):
     dest = folder/(key+'.webp')
     image.save(dest, 'WEBP', lossless=True, method=4)
     with Image.open(dest) as check:
-        verify(np.array_equal(np.array(image),np.array(check.convert('L'))), 'signal changed')
+        verify(np.array_equal(np.array(image),np.array(check.convert(image.mode))), 'signal changed')
     entry = dict(dataset=ds, scale=scale, width=width, height=height, stain=stain, method=method,
                  original=digest, preview=checksum(dest), key=key, ids=ids,
                  x=xy[:,0].tolist(), y=xy[:,1].tolist(), gsm=gsm, source=filename, member=member,

@@ -62,6 +62,17 @@
         const spotOrder = matched ? source.ids.map(id => byBarcode.get(id)) : [];
         const registration = window.STHistology.axis(dataset,source);
         const layers = {...source.layers};
+        // Detailed subtypes stay on their source axis. A shared observation
+        // may have a broader scSAID name, but never infer it from the subtype.
+        const sameCellAxis = layers.fine && layers.cell && source.sourceCell &&
+            !layers.fine.axis && !layers.cell.axis &&
+            layers.fine.codes?.length === source.ids.length && layers.cell.codes?.length === source.ids.length;
+        if (layers.fine) layers.fine = {
+            ...layers.fine, title:'Cell type · source detail',
+            note:[layers.fine.note || source.notes?.fine, sameCellAxis &&
+                'Select a position to see its corresponding cell label. Detailed subtypes retain their study names.']
+                .filter(Boolean).join(' · ')
+        };
         const corroborated = window.STReference?.layer(dataset, source);
         if (corroborated) layers.reference = {
             ...corroborated.layers.cell, note:corroborated.notes.cell + ' Grey positions lack corroborating evidence.'
@@ -78,6 +89,11 @@
         const canvas = $('ov-canvas'), ctx = canvas.getContext('2d');
         const imageToggle = $('tissueVisible'), annotationToggle = $('regionVisible'), spotsToggle = $('ov-points-visible');
         const url = new URL(location.href);
+        const outlines = window.STHistology.isOutline(registration);
+        if (outlines) {
+            $('ov-image-control').lastChild.textContent = ' ' + registration.stain;
+            $('ov-fit-image').textContent = 'All outlines';
+        }
         let fullImage = false, imageReady = false, feature = '', geneTicket = 0, suggest, searchTimer;
         let active = source, geometry = source, rows = [], shown = [], selected = -1;
         let width = 1, height = 1, fit = 1, cx = 0, cy = 0, zoom = 1, dx = 0, dy = 0;
@@ -102,7 +118,7 @@
             else mode.add(new Option(title,id));
         };
         Object.entries(layers).forEach(([k,v]) => addLayer(k,v.title));
-        status.textContent = registration ? 'Registered tissue coordinates.'
+        status.textContent = registration ? registration.method + '.'
             : window.STHistology.unavailable(dataset,source);
         $('ov-tools').hidden = false;
         $('ov-visibility-control').hidden = !registration;
@@ -119,9 +135,10 @@
             ctx.globalAlpha = 1;
             ctx.fillStyle = '#fafafa'; ctx.fillRect(0,0,width,height);
             if (imageAvailable()) {
-                const x=width/2+dx-cx*fit*zoom, y=height/2+dy-cy*fit*zoom, scale=fit*zoom/registration.scale;
-                tissueView.draw(x,y,scale);
-                if (imageToggle.checked) ctx.drawImage(registration.img,x,y,registration.width*scale,registration.height*scale);
+                const frame = registration.frame(width/2+dx-cx*fit*zoom,height/2+dy-cy*fit*zoom,fit*zoom);
+                tissueView.draw(...frame);
+                const [x,y,sx,sy] = frame;
+                if (imageToggle.checked) ctx.drawImage(registration.img,x,y,registration.width*sx,registration.height*sy);
                 if (!spotsToggle.checked) return;
             }
             ctx.globalAlpha = +$('ov-opacity').value/100;
@@ -150,7 +167,7 @@
             canvas.width = Math.round(width*pixel); canvas.height = Math.round(height*pixel);
             let x0=Infinity, x1=-Infinity, y0=Infinity, y1=-Infinity;
             if (fullImage && imageAvailable()) {
-                x0=y0=0; x1=registration.width/registration.scale; y1=registration.height/registration.scale;
+                [x0,x1,y0,y1] = registration.bounds;
             } else for (const i of rows) {
                 x0=Math.min(x0,geometry.x[i]); x1=Math.max(x1,geometry.x[i]);
                 y0=Math.min(y0,geometry.y[i]); y1=Math.max(y1,geometry.y[i]);
@@ -163,12 +180,23 @@
             fit=Math.min((width-32)/(x1-x0 || 1),(height-32)/(y1-y0 || 1));
             draw();
         }
+        function pointValue(layer, i) {
+            if (!layer.codes) return fmt(layer.values[i]);
+            const value = layer.labels[layer.codes[i]] || 'Unassigned';
+            if (layer === layers.fine && sameCellAxis)
+                return value + ' · Cell label ' + (layers.cell.labels[layers.cell.codes[i]] || 'Unassigned');
+            if (layer === layers.cell && source.sourceCell) {
+                const original = source.sourceCell.labels[source.sourceCell.codes[i]];
+                if (original && original !== value) return value + ' (source ' + original + ')';
+            }
+            return value;
+        }
         function inspect(i) {
             selected=i;
             const detail=$('ov-point'), layer=layers[mode.value];
             if (i < 0) detail.textContent='';
             else {
-                const value=layer.codes ? layer.labels[layer.codes[i]] || 'Unassigned' : fmt(layer.values[i]);
+                const value=pointValue(layer,i);
                 detail.textContent=`${active.ids[i]}\n${layer.title}: ${value}\nx ${fmt(geometry.x[i])} · y ${fmt(geometry.y[i])}`;
                 if (active===source && source.layers.domain)
                     detail.textContent+='\nDomain: '+(source.layers.domain.labels[source.layers.domain.codes[i]] || 'Unassigned');
@@ -273,7 +301,7 @@
             rememberLayer();
             // A slow initial expression query must not override a manually chosen layer.
             geneTicket++;
-            status.textContent = registeredAxis() ? 'Registered tissue coordinates.' : 'Native coordinates from the reviewed sample.';
+            status.textContent = registeredAxis() ? (outlines ? registration.stain + ' on the released cell grid.' : 'Registered tissue coordinates.') : 'Native coordinates from the reviewed sample.';
             refresh();
         };
         field.onchange=()=>{refresh();reset();};
@@ -316,7 +344,7 @@
                 hover=requestAnimationFrame(()=>{
                     const i=nearest(e), layer=layers[mode.value];
                     if (i<0) {canvas.title='';return;}
-                    const v=layer.codes ? layer.labels[layer.codes[i]] || 'Unassigned' : fmt(layer.values[i]);
+                    const v=pointValue(layer,i);
                     canvas.title=active.ids[i]+' · '+layer.title+' '+v+' · x '+fmt(geometry.x[i])+' · y '+fmt(geometry.y[i]);
                 });
                 return;

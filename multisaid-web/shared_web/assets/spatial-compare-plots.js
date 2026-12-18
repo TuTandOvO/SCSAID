@@ -35,6 +35,7 @@
   };
   const measure = window.STMeasure;
   const english = s => window.STReview.english(s);
+  const cellName = (id, name) => window.STScope?.displayName?.(id, name) ?? name;
   const num = x => x != null && String(x).trim() && Number.isFinite(+x) ? +x : null;
   const fmt = measure.number;
   const count = x => x.toLocaleString('en-US');
@@ -56,10 +57,10 @@
     b.onclick = fn;
     return b;
   }
-  function select(p, label, options, change) {
+  function select(p, label, options, change, display = value => value) {
     const row = add(p, 'label', 'cp-select', label);
     const field = add(row, 'select');
-    options.forEach((v, i) => field.add(new Option(english(v || 'Unspecified'), String(i))));
+    options.forEach((v, i) => field.add(new Option(english(display(v) || 'Unspecified'), String(i))));
     field.onchange = () => change(options[field.selectedIndex]);
     return field;
   }
@@ -149,6 +150,8 @@
     };
     panel.context = ctx => {
       const method = ctx.meta.features.find(f => f.feature === feature);
+      const scope = [sample.species, sample.platform, method?.observation_unit, method?.feature_version, method?.method];
+      if (scope.every(Boolean)) panel.scaleGroup = JSON.stringify(scope);
       Object.assign(provenance, {version: ctx.meta.version, attribution: ctx.meta.attribution, method});
       return method;
     };
@@ -298,7 +301,7 @@
     const [{data},parent] = await Promise.all([shared.readAbundance(ctx),shared.geometry(ctx).catch(() => null)]);
     ctx.signal.throwIfAborted();
     const [s] = data.sources;
-    const filter = select(panel.body, 'Lineage', s.lineages, draw);
+    const filter = select(panel.body, 'Lineage', s.lineages, draw, name => cellName(ctx.id, name));
     const host = div(panel.body);
     const caption = note(panel.body, '');
     let controller, values;
@@ -315,7 +318,7 @@
       axis.registered = window.STHistology.axis(ctx.id,axis,controller.signal,parent);
       const estimates = s.rows.map(r => r[4 + i]);
       host.replaceChildren();
-      appendMap({...panel, body: host}, axis, estimates, lineage + ' · ' + s.valueUnit, true, null, controller.signal);
+      appendMap({...panel, body: host}, axis, estimates, cellName(ctx.id, lineage) + ' · ' + s.valueUnit, true, null, controller.signal);
       caption.textContent = english(shared.modelNote(model) + ' ' + count(estimates.length) + ' of ' +
         count(+model.rows) + ' units supported. Missing locations are not zero.');
       values = {lineage, model: s.method, estimate_version: data.version, unit: s.unit, scale: s.scale,
@@ -330,20 +333,27 @@
   const moran = r => num(pick(r, 'moran_i', 'morans_I', 'Moran_I', 'I_adjusted_for_log_depth', 'depth_adjusted_I'));
   const symbol = r => pick(r, 'gene', 'gene_name', 'symbol', 'feature', 'gene_id', 'feature_id');
 
-  // Always show signed values and the plotted metric. Different statistics
-  // intentionally do not share an absolute scale.
-  function alignBars(panel, metric, extent, neg, bars) {
-    // The same metric always shares an axis, including the zero position.
-    // Different metrics (e.g. z versus r) use distinct ranges.
-    panel.barScale = {metric, extent, neg, bars};
-    const peers = panel.peers.map(p => p.barScale).filter(v => v?.metric === metric);
-    const signed = peers.some(v => v.neg);
-    const max = Math.max(...peers.map(v => v.extent));
-    for (const peer of peers) for (const {value, mark} of peer.bars) {
-      const span = max ? Math.abs(value) / max * (signed ? 50 : 100) : 0;
-      mark.style.width = span + '%';
-      mark.style.left = ((signed ? 50 : 0) - (value < 0 ? span : 0)) + '%';
-      mark.parentElement.classList.toggle('cp-centered', signed);
+  // Recompute the row after each column loads or changes stratum. Raw edge
+  // counts depend on graph size. Leave them and incomplete methods independent.
+  function alignBars(panel, scale) {
+    panel.barScale = scale;
+    for (const column of panel.peers) {
+      const current = column.barScale;
+      if (!current) continue;
+      const peers = column.scaleGroup && current.metric !== 'Directed edges'
+        ? panel.peers.filter(p => p.scaleGroup === column.scaleGroup && p.barScale?.metric === current.metric)
+        : [column];
+      const signed = peers.some(p => p.barScale.neg);
+      const max = Math.max(...peers.map(p => p.barScale.extent));
+      const columns = peers.map(p => panel.peers.indexOf(p) + 1).join(', ');
+      current.caption.textContent = (peers.length > 1 ? 'Shared scale for columns ' + columns : 'Sample scale') +
+        ' · ' + (signed ? '−' + fmt(max) : '0') + ' to ' + fmt(max);
+      for (const {value, mark} of current.bars) {
+        const span = max ? Math.abs(value) / max * (signed ? 50 : 100) : 0;
+        mark.style.width = span + '%';
+        mark.style.left = ((signed ? 50 : 0) - (value < 0 ? span : 0)) + '%';
+        mark.parentElement.classList.toggle('cp-centered', signed);
+      }
     }
   }
 
@@ -382,10 +392,8 @@
       b.title = english([d.name, metric + ' ' + fmt(d.value), d.info].filter(Boolean).join(' · '));
       add(b, 'span', 'cp-name', english(d.name));
       const track = add(b, 'span', 'cp-track');
-      const span = extent ? Math.abs(d.value) / extent * (neg ? 50 : 100) : 0;
       const mark = add(track, 'i');
-      mark.style.width = span + '%';
-      mark.style.left = ((neg ? 50 : 0) - (d.value < 0 ? span : 0)) + '%';
+      bars.push({value:d.value, mark});
       if (d.value < 0) mark.className = 'cp-negative';
       add(b, 'span', '', fmt(d.value));
       if (molecular) add(b, 'span', num(fdr(d.r)) != null && +fdr(d.r) <= .05 ? 'cp-pass' : '', measure.probability(fdr(d.r)));
@@ -393,7 +401,7 @@
       if (b === chart.firstElementChild) inspect(b, d);
       else b.setAttribute('aria-pressed', 'false');
     }
-    alignBars(panel, metric, extent, neg, bars);
+    alignBars(panel, {metric, extent, neg, bars, caption:note(host, '')});
   }
 
   async function molecular(panel, ctx) {
@@ -445,17 +453,21 @@
       if (pearson && ctx.meta.composition)
         note(pane, window.STSpatialViews.modelNote(ctx.meta.composition) +
           ' Neighbor correlations use continuous signals on supported edges, including units lacking a dominant label.');
+      const display = name => cellName(ctx.id, name);
       const pairs = group.map(r => cci ? {
         name: r.ligand + ' → ' + r.receptor, value: num(isScore ? r.score : r.candidate_directed_edges), r,
-        info: [r.sender_label, r.receiver_label].filter(Boolean).join(' → '),
+        info: [r.sender_label, r.receiver_label].filter(Boolean).map(display).join(' → '),
       } : {
-        name: [r.type_a || r.lineage_a || r.marker_group_a, r.type_b || r.lineage_b || r.marker_group_b].join(' × '),
+        name: [r.type_a || r.lineage_a || r.marker_group_a, r.type_b || r.lineage_b || r.marker_group_b].map(display).join(' × '),
         value: num(r.edge_end_pearson_r ?? r.z_score ?? r.z), r,
       }).filter(d => d.value != null);
       pairs.sort((a, b) => Math.abs(b.value) - Math.abs(a.value));
       current = {stratum: filter, metric, rows: group};
       if (pairs.length) ranking(panel, pane, pairs.slice(0, 10), metric, pearson ? 1 : null, false);
-      else return note(pane, 'No measured pairs in this group.');
+      else {
+        alignBars(panel, null);
+        return note(pane, 'No measured pairs in this group.');
+      }
       note(pane, 'Showing ' + Math.min(10, pairs.length) + ' of ' + count(pairs.length) + ' by absolute magnitude. ' +
         (cci ? 'Select a pair for its sender and receiver. Repeated pairs can refer to different labels.' :
           'Negative values are shown in orange. Correlations and z scores are different measures.'));
@@ -533,7 +545,8 @@
       const label = r => isGene ? r.gene || options.gene :
         pick(r, 'cell_type', 'broad_lineage', 'reference_label', 'author_label') || 'Cell type';
       const labels = unique(data.map(label));
-      if (labels.length > 1) select(host, isGene ? 'Gene' : 'Cell type', labels, plot);
+      const display = name => isGene ? name : cellName(ctx.id, name);
+      if (labels.length > 1) select(host, isGene ? 'Gene' : 'Cell type', labels, plot, display);
       const slot = div(host);
       function plot(name) {
         slot.replaceChildren();
@@ -548,8 +561,8 @@
         }).sort((a, b) => a.x - b.x);
         if (!series.some(d => d.y != null)) return note(slot, 'No measured bins for this selection.');
         const metric = isGene ? ' · mean expression' : '';
-        div(slot, 'cp-caption', english(name + metric));
-        curve(slot, name, series);
+        div(slot, 'cp-caption', english(display(name) + metric));
+        curve(slot, display(name), series);
         if (selected[0]?.metric) note(slot, selected[0].metric);
       }
       plot(labels[0]);
@@ -598,6 +611,10 @@
       warnings.push('Mixed species. Symbols are queried separately, without ortholog mapping. Do not treat matches as equivalent.');
     if (unique(samples.map(s => s.platform)).length > 1)
       warnings.push('Different platforms. Observation units and measured panels may differ.');
+    if (topic === 'molecular' || topic === 'interactions')
+      warnings.push('Bars share a scale only for matching species, platform, unit, method and metric.');
+    if (topic === 'microenvironment' || topic === 'interactions')
+      warnings.push('Where scSAID names differ, source labels follow in parentheses. Each estimate retains its original group.');
     note(intro, [...warnings, cautions[topic], 'Descriptive only.'].join(' '));
     const all = [];
     const save = button(intro, 'Export visible results', () => download(topic + '-comparison', all.map(p => p.export())));

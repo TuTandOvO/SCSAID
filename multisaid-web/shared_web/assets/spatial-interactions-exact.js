@@ -719,7 +719,7 @@
         scale = zoom * Math.min((w - 36) / Math.max(x1 - x0, 1), (h - 42) / Math.max(y1 - y0, 1));
       const a = w / 2 + dx - (scale * (x0 + x1)) / 2,
         b = h / 2 + dy - (scale * (y0 + y1)) / 2;
-      const reference = tissueView?.draw(a,b,scale/registration.scale);
+      const reference = tissueView?.draw(...registration.frame(a,b,scale));
       xf.to = ([x, y]) => [x * scale + a, y * scale + b];
       xf.back = ([x, y]) => [(x - a) / scale, (y - b) / scale];
       const rad =
@@ -747,6 +747,11 @@
         ctx.beginPath();
         for (const [j, p] of poly.entries()) ctx[j ? 'lineTo' : 'moveTo'](...xf.to(p));
         if (closed) ctx.closePath();
+        if (ctx === reference) {
+          ctx.strokeStyle = '#fff';
+          ctx.lineWidth = 4;
+          ctx.stroke();
+        }
         ctx.strokeStyle = '#202833';
         ctx.lineWidth = 2;
         ctx.stroke();
@@ -755,6 +760,11 @@
         const [x, y] = xf.to(poly[0]);
         ctx.fillStyle = '#152939';
         ctx.font = '300 14px "Inter Variable", Helvetica, Arial, sans-serif';
+        if (ctx === reference) {
+          ctx.strokeStyle = '#fff';
+          ctx.lineWidth = 3;
+          ctx.strokeText(name || '●',x,y-4);
+        }
         ctx.fillText(name || '●', x, y - 4);
       }
       if (mode === 'zoom' && start && drag) outline(rectangle(xf.back(start), xf.back(drag)), '', true);
@@ -1008,6 +1018,8 @@
   function roi(c) {
     const box = shell('roi-selection'),
       comparison = shell('region-comparison');
+    const sourceRegions = document.querySelector('[data-native-summary]');
+    if (sourceRegions) comparison.before(sourceRegions);
     const panel = regionPanel(c);
     function summary() {
       const focused = comparison.querySelector('.sx-gene-panel :focus');
@@ -1076,22 +1088,37 @@
       try {
         const m = await map(c);
         if (n !== turn || state!==c || c.ctrl.signal.aborted) return;
-        if (m.kind !== 'points') {
+        const areas = m.kind === 'areas';
+        for (const legacy of document.querySelectorAll('.sx-more > .sr-live')) legacy.hidden = areas;
+        if (areas) {
           input.parentElement.hidden = true;
           const r = await rows(c, c.option('Region Explorer'));
-          const cols = Object.keys(r[0] || {});
-          target.innerHTML =
-            help(
-              'Only area identifiers are supplied for this sample. See the source tables below for measured area comparisons.',
-            ) +
-            '<div class="sx-table-wrap">' +
-            table(
-              cols.map((k) => k.replaceAll('_', ' ')),
-              r.map((row) => cols.map((k) => row[k])),
-            ) +
-            '</div>';
-          $(comparison.parentElement, '.sx-more').open = true;
+          if (n !== turn || state !== c || c.ctrl.signal.aborted) return;
+          const ids = new Set(m.ids);
+          if (!r.length || ids.size !== m.ids.length || r.length !== ids.size ||
+              !r.every(row => typeof row.obs_id === 'string' && ids.delete(row.obs_id))) {
+            throw Error('The area IDs do not match the public sample. No selection has been applied.');
+          }
+          const names = {obs_id:'Area ID', compartment:'Compartment', group:'Group',
+            condition_group:'Condition', gsm:'GEO sample', source_sample_accessions:'Source samples',
+            total_source:'Source total', source_obs_row:'Source row'};
+          const cols = unique([...Object.keys(names),...Object.keys(r[0])]).filter(k => Object.hasOwn(r[0],k));
+          target.innerHTML = '<div class="sx-table-wrap">' + table(
+            cols.map(k => names[k] || k.replaceAll('_', ' ')), r.map(row => cols.map(k => row[k])),
+          ) + '</div>';
+          window.STReview.mountAreaSelection(target, c.ds, r, c.ctrl.signal);
+          if (!selections.length) comparison.innerHTML = help(
+            'Add areas above to compare recorded groups. Save the selected observations as a TSV file before leaving this page.',
+          );
           return;
+        }
+        // Resolve the measured panel before requesting an implicit default.
+        // A panel without KRT14 may have already selected a measured feature
+        // and advanced the turn. Never replace an explicitly requested gene.
+        if (vector === undefined && c.option('Spatial Expression') && !selections.length &&
+            !new URL(location.href).searchParams.has('gene')) {
+          await measuredPanel(c).catch(() => null);
+          if (n !== turn || state !== c || c.ctrl.signal.aborted) return;
         }
         let vals = Array(m.ids.length).fill(null),
           message = '';

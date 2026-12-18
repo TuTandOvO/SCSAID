@@ -5,6 +5,8 @@ links to scSAID identify the reference atlas. Cell-level annotations use
 the native `Gross_Map` and `Fine_Map` hierarchy where the transfer has
 been validated.
 
+[Review decisions and public verification](AI_MINUTES.md)
+
 ## Local multi-omics preview
 
 From the repository root run `python3 multisaid-web/local_preview.py` with

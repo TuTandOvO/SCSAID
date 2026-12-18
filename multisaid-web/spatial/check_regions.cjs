@@ -1,6 +1,7 @@
 // Run against the public site with CHROME_PATH set to an isolated Chromium binary.
 const { chromium } = require('playwright-core');
 const assert = require('node:assert/strict');
+const fs = require('node:fs');
 const a = 'human:GSE312129:SSC1',
   b = 'human:GSE206391:P15509_1001_1';
 const check = (p) => p.waitForFunction(() => !document.querySelector('.multisaid-loading:popover-open'));
@@ -95,6 +96,7 @@ async function run(browser) {
     assert.ok(await p.evaluate(() => document.documentElement.scrollWidth <= innerWidth + 1));
     await p.context().close();
   }
+  for (const width of [1440, 390]) await checkAreas(open, width);
   assert.deepEqual(errors, []);
 }
 
@@ -109,3 +111,71 @@ async function run(browser) {
   console.error(error);
   process.exitCode = 1;
 });
+
+async function checkAreas(open, width) {
+  const dataset = 'human:GSE319968:GSE319968';
+  const p = await open(width, 'regions', { dataset }, '#roi-selection');
+  const q = (s) => p.locator(s);
+  const main = q('#roi-selection .sx').first();
+  const form = main.locator('form[data-native]');
+  const input = form.locator('textarea');
+  await input.waitFor();
+  const rosters = await p.evaluate(() =>
+    Object.keys(STScopeData).filter((id) => /GeoMx/.test(STScopeData[id].platform)),
+  );
+  assert.equal(rosters.length, 8);
+  const expected = [];
+  let n = 0;
+  for (const id of [dataset, ...rosters.filter((k) => k !== dataset)]) {
+    if (id !== dataset) await main.locator('.sx-sample').selectOption(id);
+    await p.waitForFunction(
+      (id) =>
+        window.STReview.active === id && document.querySelector('#roi-selection .sx form[data-native] textarea'),
+      id,
+    );
+    const boxes = main.locator('tbody input[type=checkbox]');
+    const ids = await p.evaluate(
+      async (dataset) => (await STReview.api({ view: 'overview-map', dataset })).ids,
+      id,
+    );
+    assert.equal(await boxes.count(), ids.length);
+    n += ids.length;
+    if (id === dataset) {
+      await boxes.first().focus();
+      await boxes.first().press('Space');
+      assert.equal(await input.inputValue(), ids[0]);
+      assert.ok(await boxes.first().evaluate((el) => el === document.activeElement));
+      await form.getByRole('button', { name: 'Reset selection' }).click();
+      assert.equal(await input.inputValue(), '');
+      assert.ok(!(await boxes.first().isChecked()));
+      await input.fill('unknown-test-id');
+      await form.getByRole('button', { name: 'Add source region' }).click();
+      await form.getByText(/absent from this sample/).waitFor();
+      await form.evaluate((e) => e.scrollIntoView({ block: 'center' }));
+    }
+    await input.fill(ids.slice(0, 2).join('\n'));
+    assert.equal(await main.locator('tbody input:checked').count(), 2);
+    await form.getByRole('button', { name: 'Add source region' }).click();
+    await form.getByText(/added with 2 observations/).waitFor();
+    assert.equal(await q('[data-native-summary] tbody tr').count(), expected.length / 2 + 1);
+    assert.ok(await p.evaluate(() => document.documentElement.scrollWidth <= innerWidth + 1));
+    for (const a of ids.slice(0, 2)) expected.push(id + '|' + a);
+  }
+  assert.equal(n, 751);
+  const [d] = await Promise.all([p.waitForEvent('download'), q('button[data-native-save]').click()]);
+  const lines = fs
+    .readFileSync(await d.path(), 'utf8')
+    .trimEnd()
+    .split('\n')
+    .map((line) => line.split('\t'));
+  const head = lines.shift();
+  assert.deepEqual(lines.map((r) => r[1] + '|' + r[head.indexOf('obs_id')]).sort(), expected.sort());
+  await q('[data-native-summary] tbody button').first().click();
+  assert.equal(await q('[data-native-summary] tbody tr').count(), 7);
+  console.log(
+    width,
+    n,
+    'area checkboxes, 8 samples, 16 exact exported IDs, keyboard, reset, unknown-ID and removal passed',
+  );
+  await p.context().close();
+}

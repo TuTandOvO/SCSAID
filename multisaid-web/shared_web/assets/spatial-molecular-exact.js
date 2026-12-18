@@ -478,7 +478,7 @@
       );
       background = opts.domain;
     } else if (a.registered)
-      background = select(top, 'Tissue', [
+      background = select(top, window.STHistology.isOutline(a.registered) ? 'Reference' : 'Tissue', [
         ['yes', a.registered.stain + ' overlay'],
         ['no', 'Coordinates'],
       ]);
@@ -504,7 +504,7 @@
           background.disabled = true;
           status += ' Image unavailable for this view.';
         } else if (background.value === 'yes') {
-          status += a.registered.img ? ' Tissue overlay shown.' : ' Loading tissue…';
+          status += a.registered.img ? ' ' + a.registered.stain + ' overlay shown.' : ' Loading reference…';
         }
       }
       if (mode === 'hex') status += ' Hexagonal glyphs only. No rebinning.';

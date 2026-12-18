@@ -28,20 +28,43 @@
       return 'A tissue image is listed, but alignment to the released cell bins has not been verified.';
     return 'No registered image is available for this sample.';
   }
+  function isOutline(r) {
+    return r?.stain === 'Cell outlines' || r?.stain === 'Nuclear outlines';
+  }
   function describe(r) {
     return r.stain === 'DAPI' ? 'DAPI nuclear microscopy' : r.stain;
   }
   function attribution(parent, id, r) {
     const study = id.split(':')[1];
-    const ebi = study.startsWith('E-MTAB-');
-    const link = element(parent, 'a', '', ebi ? 'Study' : 'GEO');
-    link.href = ebi ? 'https://www.ebi.ac.uk/biostudies/arrayexpress/studies/' + study
+    const ebi = study.startsWith('E-MTAB-'), bia = study === 'S-BIAD2376';
+    const link = element(parent, 'a', '', bia ? 'BIA' : ebi ? 'Study' : 'GEO');
+    link.href = bia ? 'https://doi.org/10.6019/S-BIAD2376'
+      : ebi ? 'https://www.ebi.ac.uk/biostudies/arrayexpress/studies/' + study
       : 'https://www.ncbi.nlm.nih.gov/geo/query/acc.cgi?acc=' + (r.gsm || study);
     link.target = '_blank';
     link.rel = 'noopener noreferrer';
-    link.title = 'Microscopy source · ' + (r.gsm || study);
+    link.title = (isOutline(r) ? 'Segmentation' : 'Microscopy') + ' source · ' + (r.gsm || study);
     link.setAttribute('aria-label',link.title);
     return link;
+  }
+  function credit(parent, r, id) {
+    const outlines = isOutline(r);
+    if (!outlines && !r.microns) return null;
+    const selection = r.stain === 'Nuclear outlines'
+      ? 'Both maps select cell centers. Nuclear boundaries may be offset.'
+      : id.includes(':GSE308952:') ? 'Both maps select all recorded cell-bin centers.'
+      : 'Both maps select all recorded cell centers.';
+    const line = element(parent,'small','st-tissue-credit',outlines
+      ? r.method + '. ' + selection
+      : 'DAPI thumbnail · ' + r.microns + ' µm/px · Sampled and contrast adjusted');
+    if (!id.includes(':S-BIAD2376:')) return line;
+    if (outlines) line.append(' Rendered from segmentation polygons');
+    line.append(' · Paula Restrepo and Andrew L. Ji · ');
+    const license = element(line,'a','','CC BY 4.0');
+    license.href = 'https://creativecommons.org/licenses/by/4.0/';
+    license.target = '_blank';
+    license.rel = 'noopener noreferrer';
+    return line;
   }
   function axis(id, a, signal, parent) {
     const r = registry[id];
@@ -60,12 +83,20 @@
       });
       if (!valid) return null;
     }
-    const registration = {...r, id, x:a.x.map(x => x*r.scale), y:a.y.map(y => y*r.scale)};
+    if (!a.ids?.length || a.x?.length !== a.ids.length || a.y?.length !== a.ids.length) return null;
+    const {scale:sx, scaleY:sy=sx, offsetX:tx=0, offsetY:ty=0} = r;
+    if (![sx,sy,tx,ty].every(Number.isFinite) || sx<=0 || sy<=0) return null;
+    // Molecular displays use preview pixels. Overview and ROI use native
+    // coordinates, so the preview origin and both pixel pitches must be inverted.
+    const registration = {...r, id, x:a.x.map(x => x*sx+tx), y:a.y.map(y => y*sy+ty),
+      bounds:[-tx/sx,(r.width-tx)/sx,-ty/sy,(r.height-ty)/sy],
+      frame(x,y,zoom) { return [x-tx*zoom/sx,y-ty*zoom/sy,zoom/sx,zoom/sy]; }
+    };
     if (registration.x.some((x,i) => !(x >= 0 && x < r.width &&
         registration.y[i] >= 0 && registration.y[i] < r.height))) return null;
     const img = new Image();
     img.decoding = 'async';
-    const finish = window.MultiSAIDLoading?.start('Loading registered tissue…', {signal});
+    const finish = window.MultiSAIDLoading?.start('Loading spatial reference…', {signal});
     const stop = () => img.removeAttribute('src');
     signal?.addEventListener('abort', stop, {once:true});
     img.src = source(id);
@@ -111,8 +142,9 @@
     link.rel = 'noopener';
     const img = element(link,'img','');
     img.alt = describe(r) + ' · ' + id.split(':').at(-1);
-    const caption = element(card,'div','',describe(r) + ' · ' + r.method);
+    const caption = element(card,'div','',isOutline(r) ? r.stain : describe(r) + ' · ' + r.method);
     attribution(caption, id, r);
+    credit(caption, r, id);
     // Comparison columns already have an action with the correct peer.
     // Navigation from the region summary would discard in-memory selections.
     if (!/\/(?:cross-study|regions)\.html$/.test(location.pathname)) {
@@ -120,7 +152,7 @@
       region.dataset.regionSource = id;
       linkRegion(region);
     }
-    const finish = window.MultiSAIDLoading?.start('Loading registered tissue…',{signal});
+    const finish = window.MultiSAIDLoading?.start('Loading spatial reference…',{signal});
     img.onload = () => finish?.();
     img.onerror = () => {
       card.textContent = 'The registered image could not be loaded.';
@@ -147,6 +179,7 @@
     caption.append(' · ');
     attribution(caption, reg.id, reg);
     const ref = element(side,'canvas','st-tissue-image');
+    const byline = credit(box, reg, reg.id);
     ref.setAttribute('aria-label', 'Registered ' + describe(reg) + ' for ' + reg.id.split(':').at(-1) +
       '. View and selection match the adjacent map.');
     function ready() {
@@ -154,6 +187,7 @@
       if (!reg.img) {
         box.classList.add('st-tissue-error');
         ref.hidden = true;
+        byline?.remove();
         caption.textContent = 'Image unavailable. The coordinates are still accessible.';
       }
       redraw();
@@ -161,13 +195,13 @@
     reg.ready.then(ready);
     return {
       ref,
-      draw(ox,oy,scale) {
+      draw(ox,oy,scale,scaleY=scale) {
         if (!reg.img || box.hidden) return null;
         ref.width = canvas.width;
         ref.height = canvas.height;
         const g = ref.getContext('2d');
         g.setTransform(canvas.getContext('2d').getTransform());
-        g.drawImage(reg.img,ox,oy,reg.width*scale,reg.height*scale);
+        g.drawImage(reg.img,ox,oy,reg.width*scale,reg.height*scaleY);
         return g;
       },
       sync() {
@@ -179,8 +213,9 @@
       show(visible) {
         box.classList.toggle('st-tissue-alone', !visible);
         side.hidden = !visible;
+        if (byline) byline.hidden = !visible;
       }
     };
   }
-  window.STHistology = Object.freeze({axis,context,pair,unavailable});
+  window.STHistology = Object.freeze({axis,context,pair,unavailable,isOutline});
 })();

@@ -42,3 +42,12 @@
   }
 }
 #spatial-map #st-sample-roi { margin-inline-start:.5rem; color:#337ab7; }
+
+.st-tissue-credit {
+  display:block; grid-column:1/-1; margin:0; font-size:12px; font-weight:300;
+  line-height:1.45; color:#526877; overflow-wrap:anywhere;
+}
+.st-tissue-credit[hidden] { display:none; }
+.st-tissue-credit a,.st-histology-context .st-tissue-credit a {
+  display:inline; font:inherit; color:#337ab7;
+}

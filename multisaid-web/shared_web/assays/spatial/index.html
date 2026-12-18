@@ -12,9 +12,9 @@
     <link rel="stylesheet" href="/assets/multisaid-loading.css?v=20261203-ux">
     <script defer src="/assets/spatial-scope-metadata.js?v=20261218-views1"></script>
     <script defer src="/assets/spatial-qc-metadata.js?v=20261219-units"></script>
-    <script defer src="/assets/spatial-scope.js?v=20261219-units"></script>
-    <script defer src="/assets/spatial-histology-index.js?v=20261219-microscopy"></script>
-    <script defer src="/assets/spatial-histology.js?v=20261219-microscopy"></script>
+    <script defer src="/assets/spatial-scope.js?v=20261219-refs"></script>
+    <script defer src="/assets/spatial-histology-index.js?v=20261219-refs"></script>
+    <script defer src="/assets/spatial-histology.js?v=20261219-refs"></script>
     <script defer src="/assets/spatial-measure.js?v=20261215-query3"></script>
     <script defer src="/assets/spatial-request.js?v=20261208-st2"></script>
     <script defer src="/assets/multisaid-loading.js?v=20261203-ux"></script>
@@ -22,10 +22,10 @@
     <script defer src="/assets/site-header.js?v=20261219-units"></script>
     <link rel="stylesheet" href="/assets/spatial-overview.css?v=20261218-qc1">
     <script defer src="/assets/spatial-overview-metadata.js?v=20261214-study2"></script>
-    <script defer src="/assets/spatial-samples.js?v=20261219-microscopy"></script>
+    <script defer src="/assets/spatial-samples.js?v=20261219-refs"></script>
     <link rel="stylesheet" href="/assets/multisaid-header.css?v=20261216-atlas">
     <link rel="stylesheet" href="/assets/spatial-reference.css?v=20261219-units">
-    <link rel="stylesheet" href="/assets/spatial-histology.css?v=20261218-views1">
+    <link rel="stylesheet" href="/assets/spatial-histology.css?v=20261219-refs">
 </head>
 <body data-browser="spatial" data-release="public-data">
     <a class="skip" href="#main-content">Skip to main content</a>
@@ -120,7 +120,7 @@
                     <label class="filter-group"><span class="filter-group__label">Search datasets</span><input class="filter-group__select spatial-demo-search" form="st-dataset-filters" name="q" id="st-dataset-search" type="search" maxlength="128" placeholder="Dataset, study or sample"></label>
                     <label class="filter-group"><span class="filter-group__label">Study</span><select class="filter-group__select" form="st-dataset-filters" name="study"><option value="">All Studies</option></select></label>
                     <label class="filter-group"><span class="filter-group__label">Technology</span><select class="filter-group__select" form="st-dataset-filters" name="platform"><option value="">All Technologies</option></select></label>
-                    <label class="filter-group"><span class="filter-group__label">Spatial map</span><select class="filter-group__select" form="st-dataset-filters" name="viewer"><option value="">All Datasets</option><option value="registered">Registered tissue</option></select></label>
+                    <label class="filter-group"><span class="filter-group__label">Spatial map</span><select class="filter-group__select" form="st-dataset-filters" name="viewer"><option value="">All Datasets</option><option value="registered">Registered reference</option></select></label>
                 </div>
             </details>
 

@@ -46,10 +46,12 @@ def verify(src, folder, public, dest):
     error = max(abs(x-y) for k in obs for x,y in zip(obs[k],current[k]))
     require(error <= .01, f'coordinate error {error}')
     w, h, scale = src['width'], src['height'], src['scale']
-    require(0 < scale and math.isfinite(scale) and w > 0 and h > 0, 'invalid transform')
+    sy = src.get('scaleY',scale)
+    tx,ty = src.get('offsetX',0),src.get('offsetY',0)
+    require(all(math.isfinite(v) for v in (scale,sy,tx,ty)) and min(scale,sy,w,h)>0, 'invalid transform')
     axes = set()
     def check(axis):
-        require(axis['axis_key'] and all(0 <= x*scale < w and 0 <= y*scale < h
+        require(axis['axis_key'] and all(0 <= x*scale+tx < w and 0 <= y*sy+ty < h
                 for x,y in coordinates(axis).values()), 'out of bounds')
         axes.add(axis['axis_key'])
     check(native)
@@ -73,12 +75,29 @@ def verify(src, folder, public, dest):
                     for k,xy in coordinates(a).items()), 'historical map mismatch')
         check(a)
     record = {k:src[k] for k in ('width','height','stain','method','scale')}
+    record.update({k:src[k] for k in ('scaleY','offsetX','offsetY') if k in src})
+    if ds.startswith('human:S-BIAD2376:') and src['stain']=='Cell outlines':
+        regions = {'D077_SKIN_NS_S11_R01':4, 'D077_SKIN_NS_S07_R02':5}
+        number = regions[ds.split(':')[2]]
+        acquisition = '202405111530_D077--6-12--05112024_VMSC02301'
+        require(src['region']==f'{acquisition}_region_{number}' and
+                src['source']==f'nsatlas/merfish/{acquisition}/region_{number}/baysor_micron_space.parquet',
+                'MERFISH segmentation region mismatch')
+    elif ds.startswith('human:S-BIAD2376:'):
+        archive = src['archive']
+        matrix = archive['matrix']
+        step = archive['step']
+        require(src['region']==archive['sample'] and src['source']==archive['source'] and
+                (scale,sy,tx,ty)==(matrix[0][0]/step,matrix[1][1]/step,matrix[0][2]/step,matrix[1][2]/step),
+                'archive transform mismatch')
+        record['microns'] = round(1/scale,1)
     record['axes'] = sorted(axes)
     image = (folder/(src['key']+'.webp')).read_bytes()
     file = hashlib.sha256(image).hexdigest()
     require(file == src['preview'] and image[:4] == b'RIFF' and image[8:12] == b'WEBP', 'incorrect image')
     slide = public/(key+'-slide.json')
     if slide.exists():
+        require(scale==sy and tx==ty==0,'different legacy transform')
         legacy = json.loads(slide.read_bytes())
         meta = legacy['slide']
         require((meta['image_width'],meta['image_height']) == (w,h), 'different image dimensions')
@@ -92,7 +111,6 @@ def verify(src, folder, public, dest):
     if 'coordinate_basis' in src:
         record['basis'] = src['coordinate_basis']
     record['file'] = file
-    tissue_source(ds,record)
     (dest/(file+'.webp')).write_bytes(image)
     return record
 
@@ -115,10 +133,13 @@ if __name__ == '__main__':
             require(ds not in result, 'duplicate record '+ds)
             record = verify(src, folder, public, args.dest)
             result[ds] = record
+            citation = tissue_source(ds,record)
             audit.append(dict(dataset=ds,stain=record['stain'],method=record['method'],
-                              citation=tissue_source(ds,record),source=src.get('source',''),
+                              citation=citation,source=src.get('source',''),
                               sha256=src['original'],preview=record['file'],axes=len(record['axes']),
-                              observations=len(src['ids']),scale=src['scale'],width=src['width'],height=src['height']))
+                              observations=len(src['ids']),scale=src['scale'],width=src['width'],height=src['height'],
+                              scaleY=src.get('scaleY',src['scale']),offsetX=src.get('offsetX',0),
+                              offsetY=src.get('offsetY',0),region=src.get('region','')))
     if args.audit:
         with args.audit.open('w',newline='') as f:
             writer = csv.DictWriter(f,fieldnames=list(audit[0]),delimiter='\t')

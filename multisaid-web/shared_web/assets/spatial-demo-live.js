@@ -86,6 +86,21 @@
 
     function inventoryCatalog() {
         return inventoryPromise ??= (async () => {
+            // Selector rows only need sample, species, study and platform.
+            // Use the reviewed index already requested by the page when every
+            // released ID and platform matches. Keep the paged fallback for
+            // older sites and changes of inventory or review version.
+            const review = await window.STReview?.indexReady?.catch(() => null);
+            const scope = Object.entries(window.STScopeData || {});
+            if (review?.public_admission === 'public' && scope.length && review.samples?.length === scope.length) {
+                const platforms = new Map(review.samples.map(row => [row.id, row.platform]));
+                const matches = scope.every(([id,row]) => platforms.get(id) === row.platform &&
+                    row.study === id.split(':')[1] && id.split(':')[2]);
+                if (matches) return scope.map(([id, {study,platform}]) => {
+                    const [species,,...name] = id.split(':');
+                    return {id, species, study, platform, sample:name.join(':')};
+                });
+            }
             const first = await read(inventory, "datasets", { offset: 0 });
             const size = first.rows.length;
             const records = [...first.rows];
@@ -1002,8 +1017,10 @@
         if (page === "regions") await regions(node("st-roi-sample"), node("st-roi-gene"));
     }
 
-    void start().catch(error => {
+    const mount = () => start().catch(error => {
         const status = document.querySelector("[data-st-demo-context]");
         if (status) status.textContent = error.message;
     });
+    if (document.readyState === 'complete' || window.STReview) void mount();
+    else document.addEventListener('DOMContentLoaded', mount, {once:true});
 })();

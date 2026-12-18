@@ -1047,8 +1047,8 @@
     };
   }
 
-  function nativeSelection(out, data, query, signal) {
-    const xy = data.columns.includes('x') && data.columns.includes('y');
+  function nativeSelection(out, data, query, signal, loadedAreas) {
+    const xy = !loadedAreas && data.columns.includes('x') && data.columns.includes('y');
     const form = document.createElement('form');
     form.dataset.native = '';
     form.innerHTML = '<h3>Source region selection</h3><p>' +
@@ -1059,10 +1059,47 @@
         ? ['xMin', 'xMax', 'yMin', 'yMax'].map((name) => `<label>${name}<input type="number" step="any" name="${name}" class="sr-small"></label>`).join('')
         : '<label>Area IDs<textarea name="ids" rows="2"></textarea></label>') +
       '<button class="sr-primary">Add source region</button><button type="reset">Reset selection</button></div><p role="status"></p>';
+    if (loadedAreas) {
+      form.classList.add('st-review');
+      form.querySelector('h3').textContent = 'Select areas';
+      form.querySelector('p').textContent = 'Check rows or enter one area ID per line. Leave the list blank to include all areas. This assay has no registered point coordinates.';
+    }
     out.prepend(form);
     const status = $(form, '[role="status"]');
     let corner;
-    form.onreset = () => { corner = null; status.textContent = ''; };
+    const checks = new Map();
+    function syncChecks() {
+      const ids = new Set(form.elements.ids.value.split('\n').map(value => value.trim()));
+      for (const [id, box] of checks) box.checked = ids.has(id);
+    }
+    if (loadedAreas) {
+      const ids = form.elements.ids;
+      ids.addEventListener('input', syncChecks);
+      const header = out.querySelector('thead tr');
+      const th = document.createElement('th');
+      th.scope = 'col';
+      th.textContent = 'Select';
+      header.prepend(th);
+      for (const [i,row] of [...out.querySelectorAll('tbody tr')].entries()) {
+        const id = loadedAreas[i].obs_id;
+        const label = add(row.insertCell(0), 'label', 'sx-area-check');
+        const checkbox = add(label, 'input');
+        checkbox.type = 'checkbox';
+        checkbox.setAttribute('aria-label','Select area ' + id);
+        checks.set(id, checkbox);
+        checkbox.onchange = () => {
+          const selected = new Set(ids.value.split('\n').map(value => value.trim()).filter(Boolean));
+          if (checkbox.checked) selected.add(id);
+          else selected.delete(id);
+          ids.value = [...selected].join('\n');
+        };
+      }
+    }
+    form.onreset = () => {
+      corner = null;
+      status.textContent = '';
+      for (const box of checks.values()) box.checked = false;
+    };
     out.addEventListener('st-pick', ({ detail: row }) => {
       if (!form.isConnected) return;
       if (!xy) {
@@ -1098,18 +1135,27 @@
       button.disabled = true;
       const selected = [], seen = new Set();
       try {
-        await batches(params, data, signal, (offset) => {
-          status.textContent = `Reading all matching observations (${offset.toLocaleString()} / ${data.count.toLocaleString()})…`;
-        }, (batch) => {
-          for (const row of records(data.columns, batch)) {
-            if (xy ? (num(row.x) === null || num(row.y) === null || +row.x < x0 || +row.x > x1 || +row.y < y0 || +row.y > y1)
-                   : ids.size && !ids.has(row.obs_id)) continue;
+        if (loadedAreas) {
+          for (const row of loadedAreas) if (!ids.size || ids.has(row.obs_id)) {
             selected.push(row);
-            if (!xy) seen.add(row.obs_id);
+            seen.add(row.obs_id);
           }
-        });
+        } else {
+          await batches(params, data, signal, (offset) => {
+            status.textContent = `Reading all matching observations (${offset.toLocaleString()} / ${data.count.toLocaleString()})…`;
+          }, (batch) => {
+            for (const row of records(data.columns, batch)) {
+              if (xy ? (num(row.x) === null || num(row.y) === null || +row.x < x0 || +row.x > x1 || +row.y < y0 || +row.y > y1)
+                     : ids.size && !ids.has(row.obs_id)) continue;
+              selected.push(row);
+              if (!xy) seen.add(row.obs_id);
+            }
+          });
+        }
         if (signal.aborted || !form.isConnected) return;
-        if ([...ids].some((id) => !seen.has(id))) throw Error('One or more area IDs are absent from the filtered sample. Check the IDs and filters.');
+        if ([...ids].some((id) => !seen.has(id))) throw Error(loadedAreas
+          ? 'One or more area IDs are absent from this sample. Check the list and try again.'
+          : 'One or more area IDs are absent from the filtered sample. Check the IDs and filters.');
         if (!selected.length) throw Error('No observations match this selection.');
         const filters = Object.entries(params).filter(([k, v]) => (k === 'q' || k.startsWith('f_')) && v);
         const description = (xy ? `x [${x0}, ${x1}], y [${y0}, ${y1}]` : ids.size ? 'Exact area IDs' : 'All matching areas') +
@@ -1499,8 +1545,14 @@
     select();
   }
 
+  // All viewers on a page can use one admitted roster. Keep dataset-level
+  // queries independent so that switching samples still cancels stale work.
+  const indexReady = api({ view: 'review-index' });
   window.STReview = Object.freeze({
-    api, english, switchSample, referenceNote, network, degModels, degReason,
+    mountAreaSelection(out, dataset, rows, signal) {
+      nativeSelection(out, {columns:Object.keys(rows[0])}, {dataset}, signal, rows);
+    },
+    indexReady, api, english, switchSample, referenceNote, network, degModels, degReason,
     openDegTables(root, meta, model) {
       if (meta !== currentMeta || !degModels(meta).includes(model)) return;
       pending.get(root)?.abort();
@@ -1591,7 +1643,7 @@
     style.rel = 'stylesheet';
     style.href = '/assets/spatial-results.css?v=20261208-analysis';
     document.head.append(style);
-    const index = await api({ view: 'review-index' });
+    const index = await indexReady;
     terms = Object.entries(index.english || {}).sort(([a], [b]) => b.length - a.length);
     samples = index.samples;
     for (const id of Object.keys(groups)) {

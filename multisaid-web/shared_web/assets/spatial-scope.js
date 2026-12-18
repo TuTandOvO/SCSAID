@@ -119,6 +119,13 @@
     if (!map) return raw;
     return Object.prototype.hasOwnProperty.call(map, raw) ? map[raw] : 'Unmapped';
   }
+  // A source column can identify a subtype, model term or marker group.
+  // Show an exact reviewed alias without merging distinct estimates or
+  // changing the key used to retrieve a series.
+  function displayName(id, raw) {
+    const name = standard(id, raw);
+    return name === raw || name === 'Unmapped' ? raw : name + ' (' + raw + ')';
+  }
   function qualification(id) {
     const q = quality(id);
     if (!q) return '';
@@ -172,7 +179,7 @@
     const note = [data.notes?.cell, qualification(id)].filter(Boolean).join(' ');
     return {...data, sourceCell:cell, layers:{...data.layers, cell:layer}, notes:{...data.notes, cell:note}};
   }
-  window.STScope = Object.freeze({revision,describe,apply,svgSeparate,standard,qualification,physical,annotate});
+  window.STScope = Object.freeze({revision,describe,apply,svgSeparate,standard,displayName,qualification,physical,annotate});
   if (typeof document === 'undefined') return;
   const clear = () => document.querySelectorAll('[data-st-coverage]').forEach(el => el.remove());
   document.addEventListener('st:review-changing',clear);

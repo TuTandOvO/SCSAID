@@ -934,7 +934,7 @@
             ['Physical resolution', window.STScope?.physical?.(record.id)],
             ['Annotation reference', window.STScope?.qualification?.(record.id)],
             ['scSAID marker check', window.STReference?.status(record.id)],
-            ['Tissue image', window.STTissueIndex[record.id]?.stain || window.STHistology.unavailable(record.id)]];
+            ['Spatial reference', window.STTissueIndex[record.id]?.stain || window.STHistology.unavailable(record.id)]];
         const compact = [...identity, ...coverage,
             ['Stored features', metrics['Stored features']], ['Reference', record.reference],
             ['Archived visualization QC', archivedQC], ['Spatial coordinates', metrics['Spatial coordinates']],
@@ -1036,7 +1036,7 @@
             roi.href = `${address(`${folder}regions.html`, params)}#roi-selection`;
             roi.hidden = false;
         }
-        byId('st-viewer-status').textContent = window.STTissueIndex[record.id] ? 'Registered tissue and measured expression are available.'
+        byId('st-viewer-status').textContent = window.STTissueIndex[record.id] ? 'Registered reference and measured expression are available.'
             : available ? 'This sample has a reviewed map in native coordinates.'
             : reviewed?.map?.kind === 'areas' ? 'This sample has area identifiers without point coordinates.'
             : 'Feature summaries are available. Map availability could not be confirmed.';

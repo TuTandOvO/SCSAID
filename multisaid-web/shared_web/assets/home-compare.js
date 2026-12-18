@@ -91,7 +91,24 @@
         image.alt = tissue.stain + ' · ' + row.name;
         image.loading = initiated ? 'eager' : 'lazy';
         created('small', preview, tissue.stain);
-        const done = initiated && window.MultiSAIDLoading?.start('Loading tissue image…');
+        if (['Cell outlines','Nuclear outlines'].includes(tissue.stain)) {
+            info.append(' · ' + tissue.method);
+        }
+        if (row.study === 'S-BIAD2376') {
+            const credit = created('small', info, tissue.microns
+                ? ' · DAPI thumbnail sampled and contrast adjusted from '
+                : ' · Segmentation rendered from ');
+            const study = created('a', credit, 'Paula Restrepo and Andrew L. Ji');
+            study.href = 'https://doi.org/10.6019/S-BIAD2376';
+            credit.append(' · ');
+            const license = created('a', credit, 'CC BY 4.0');
+            license.href = 'https://creativecommons.org/licenses/by/4.0/';
+            for (const link of [study,license]) {
+                link.target = '_blank';
+                link.rel = 'noopener noreferrer';
+            }
+        }
+        const done = initiated && window.MultiSAIDLoading?.start('Loading spatial reference…');
         const finish = () => {
             done && done();
             field.cancel = null;
