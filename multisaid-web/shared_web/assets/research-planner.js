@@ -67,7 +67,11 @@
     // The generated JS may have a final trailing comma after the last row.
     try { return json && JSON.parse(json.replace(/,\s*\}$/, '}')); } catch { return null; }
   }
-  const catalog = () => request('/data/assay-supplement/20261215-v3/search.json');
+  async function catalog() {
+    const data=await request('/data/assay-supplement/20261215-v3/search.json');
+    return data?.records && window.MultiSAIDSearchRecords ?
+      {...data,records:window.MultiSAIDSearchRecords(data.records)} : data;
+  }
   const matrix = () => request('/api/review/mirna/analysis?view=catalog');
   const indexType = {extra:'accessibility',registry:'mirna'};
   async function inventory(keys) {
@@ -593,6 +597,7 @@
     const wg = key === 'methylation', atac = key === 'accessibility';
     const gene = input.genes[0];
     const params = r.type === 'extra' ? {study:r.study,archiveLibrary:r.id} : {dataset:r.id,gene};
+    if (atac && gene) params.atacGene=gene;
     const same = r.build && context.assembly === r.build;
     if (same && /^chr([0-9]{1,2}|[XY])$/.test(context.chrom) && /^\d+$/.test(context.start) &&
       /^\d+$/.test(context.end) && +context.end > +context.start && +context.end - +context.start <= 200000) {
@@ -606,11 +611,12 @@
     if (atac && r.study === 'GSE312129') o.say('The paired matrix and fragment accessions refer to the same biological library.');
     if (context.assembly && r.build && !same) o.say('The active assembly differs. Coordinates have not been transferred.');
     const motif=wg?'genome':atac?'downstream-motif':'enrichment';
-    const primary = {
+    const primary = atac && (r.recovered || gene && ['expression','activity','genome',''].includes(input.topic || '')) ? 'gene-regions' : {
       differential:'differential',dmr:'genome',enrichment:motif,pathways:motif,
       tss:wg?'genome':'landscape',motif,qc:'overview',architecture:wg?'genome':'regions',
-    }[input.topic] || 'genome';
+    }[input.topic] || (atac?'gene-regions':'genome');
     const actions = {
+      'gene-regions':['Inspect nearby peaks','Select a peak to view accessibility across nuclei on this library’s UMAP.'],
       'downstream-motif':['Inspect motif enrichment','Check matched background, corrected significance and motif-family ambiguity.'],
       genome:['Open the genome browser','Choose a locus on the same assembly and check coverage.'],
       genes:['Inspect gene-associated signals','Review ' + (gene || 'a measured gene') + ' and the region definition. Check symbol and annotation version.'],
@@ -620,7 +626,7 @@
       enrichment:['Review sequence motifs','Check motif background and adjusted significance.'],
       overview:['Review sample provenance','Verify study, condition, assembly and quality indicators.'],
     };
-    const steps = r.type === 'extra' ? ['overview'] : uniq([primary,'overview',gene?'genes':wg?'genome':'regions']);
+    const steps = r.recovered || r.type === 'extra' ? ['gene-regions','overview'] : uniq([primary,'overview',gene?'genes':wg?'genome':'regions']);
     for (const hash of steps) o.add(key+'-'+hash,...actions[hash],at(hash));
     const assembly=({hg38:'GRCh38',mm10:'GRCm38'})[r.build]||r.build;
     if (!atac && ['GRCh38','GRCm38'].includes(assembly)) {
@@ -629,6 +635,10 @@
       o.add('epigenomics-landscape','Compare studies in Epigenomics Landscape',
         'Add compatible methylation or histone libraries on this assembly. Check units for each track.',
         route(browser('methylation'),{analysis:'landscape',assembly,tracks:library,locus,gene}));
+    }
+    if (r.recovered) {
+      o.suggestions.push('Inspect another gene','Find ATAC studies in mouse skin');
+      return;
     }
     o.suggestions.push('Check differential regions',wg?'Inspect DMRs':'Inspect sequence motifs','Integrate expression and chromatin across assays');
   }

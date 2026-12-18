@@ -288,7 +288,7 @@
     function dependency(name) {
         if (!scripts.has(name)) scripts.set(name,new Promise((resolve,reject) => {
             const script = document.createElement('script');
-            script.src='/assets/research-'+name+'.js?v=20261218-browser';
+            script.src='/assets/research-'+name+'.js?v=20261218-lookup';
             script.onload=resolve;
             script.onerror=() => { scripts.delete(name); reject(new Error(name)); };
             document.head.append(script);

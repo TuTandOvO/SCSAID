@@ -142,9 +142,9 @@ async function verifyAtacNavigation(page,origin,samples) {
         for (const [name,section] of Object.entries(panelSections)) {
             assert.equal(await page.locator('#'+section+' [data-downstream-panel="'+name+'"]').count(),1,name);
         }
-        const navOrder=[];
+        const navOrder=['overview'];
         for (const [name, sections] of [
-            ['Data exploration',['overview','gene-regions','genome','matrix','cells','clustering']],
+            ['Data exploration',['gene-regions','genome','matrix','cells','clustering']],
             ['Downstream analysis',['landscape','regions','markers','differential','genes','enrichment']]
         ]) {
             const group=nav.getByRole('group',{name,exact:true});

@@ -283,7 +283,7 @@
                 nav, id:r.sample, species:r.species, study, accession:r.study,
                 condition:s?.condition, tissue:s?.tissue, technology:'WGBS', sampleTitle:s?.title,
                 facts:[['CpGs ≥5× · original',m['CpGs ≥5×']?.toLocaleString('en-US')],
-                    ['Tissue',s?.tissue],['Assembly',r.reference]],
+                    ['Tissue',s?.tissue],['Assembly',r.reference],['Visualization review',m['Public review']]],
             });
             // These are independent decisions. A technically passing library can be on hold.
             const review=node('details',null,'wg-review-status');

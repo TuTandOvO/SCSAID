@@ -20,6 +20,20 @@
         "GSM8539202": "e8dcd47d68b4fd135ab33e17cc078f7b4ca4f037b3c4eef686f38609e466792f",
         "GSM8539204": "6611e951e871221768783a236397f39ea42a77e4d2965f0c9e426ba2646dfed1"
     };
+    const archivePins={
+        "GSM7108145": "280bb2489af00eb29084f787a818625a935cd7ad21780da75c290f0a4ca040ab",
+        "GSM7761852": "8707d9adf92024456803f5a1eae1af577728fa3b66b9171088cbb299ca874eb5",
+        "GSM8515688": "69e381ce84a370e08e33b773cd1fa57db8bf967eaa7c7999251b637886bf5d4d",
+        "GSM8515689": "eeab7559e8d28916a24e246df612951bc02fb6a741221db87a7cba46ae8f21c1",
+        "GSM8515691": "012da3c35440482126808f7d5b01f8e17c671a1e10eecee1ec3cf79f8d4f94d5",
+        "GSM8515692": "1607836c81e38211cbe31ae72bd3a6cd3343c4c7a53cbeb1acc2bec655a03a15",
+        "GSM8515693": "2e0f31dfd7d75c93270a360ccfa1ba59357598c18efe88ca2f3a2bffd02984e3",
+        "GSM9244046": "cf0f023888ae8748d5b6700a9c16912e85c54af0b2da1a0a7adb97fc0852e1d6",
+        "GSM9244049": "e64e4388d20aca201d894e02a266383887a9e465de0b77480d9647cf3d4da5f9",
+        "GSM9244050": "6816e14393a22d2d705e837f70eeadf75ee8b5602d2d932e95e9456700a290ef",
+        "GSM9244051": "43cdbf0c807afcfa3290af11355b85e66009cbd73da3bbfbc480db30fae5c2b7"
+    };
+    const dataRoot=m=>m.scope==='recovered'?recoveredRoot:'/assets/atac-peaks-v1/';
     const fmt=n=>n.toLocaleString('en-US');
     const stable=s=>s.replace(/\.\d+$/,'').toUpperCase();
     const decode=b=>new TextDecoder().decode(b);
@@ -54,8 +68,21 @@
             data.scope==='recovered' && data.step===2048 && data.blocks.length===Math.ceil(data.peaks/data.step));
         return data;
     }
+    async function archiveManifest(record,meta,signal) {
+        const pin=archivePins[meta.key];
+        verify(pin && (meta.version==='extra_exploratory' || meta.version==='recalled_exploratory'));
+        const m=JSON.parse(decode(await bytes(dataRoot(meta)+meta.key+'/manifest.json',signal,pin)));
+        verify(m.library===meta.key && m.study===record.study && m.assembly===record.reference &&
+            m.scope===meta.version && m.originals.peaks===meta.sha256 && m.peaks===meta.rows &&
+            m.projected===m.cells && m.step===1024 && m.blocks.length===Math.ceil(m.peaks/m.step));
+        if (m.scope==='recalled_exploratory') {
+            verify(m.method==='overlap' && m.retainedObject===record.metrics['Source SHA-256'] &&
+                m.cells===record.metrics['Retained nuclei']);
+        } else verify(m.method==='native' && record.archiveLibrary===m.library);
+        return m;
+    }
     async function supplementalIndex(m,signal) {
-        const data=JSON.parse(decode(await bytes(recoveredRoot+m.library+'/index.json.gz',signal,m.index)));
+        const data=JSON.parse(decode(await bytes(dataRoot(m)+m.library+'/index.json.gz',signal,m.index)));
         verify(data.sha256===m.sha256 && data.library===m.library && data.assembly===m.assembly &&
             data.axis.length===m.peaks && data.coords.length===m.projected);
         return data;
@@ -74,11 +101,11 @@
         });
         return rows;
     }
-    async function recoveredValues(m,index,row,signal) {
+    async function archivedValues(m,index,row,signal) {
         const block=Math.floor(row.peak_index/m.step),start=block*m.step;
         const column=row.peak_index-start,n=Math.min(m.step,m.peaks-start);
         verify(index.axis[row.peak_index]===row.peak_id && m.blocks[block]);
-        const b=await bytes(recoveredRoot+m.library+'/'+start+'.bin.gz',signal,m.blocks[block]);
+        const b=await bytes(dataRoot(m)+m.library+'/'+start+'.bin.gz',signal,m.blocks[block]);
         const ptr=new Uint32Array(b,0,n+1),nnz=ptr[n];
         verify(ptr[0]===0 && ptr.byteLength+nnz*4===b.byteLength);
         const delta=new Uint16Array(b,ptr.byteLength,nnz),count=new Uint16Array(b,ptr.byteLength+nnz*2,nnz);
@@ -90,7 +117,7 @@
             verify(id<m.cells && values[id]===0 && count[i]>0);
             values[id]=count[i];
         }
-        const points=index.coords.map(([i,x,y])=>({cell_id:i+1,x,y,value:values[i]}));
+        const points=index.coords.map(([i,x,y,cluster,label])=>({cell_id:i+1,x,y,value:values[i],cluster,label}));
         return {points,total_cells:m.cells,plotted_cells:points.length,detected_cells:ptr[column+1]-ptr[column]};
     }
     async function annotation(record) {
@@ -152,14 +179,17 @@
         const stats=note(fmt(positive)+' / '+fmt(total)+' nuclei have a nonzero count. '+
             (total===points.length?'All nuclei shown.':fmt(points.length)+' plotted, including '+fmt(count)+' positive.'));
         host.append(node('h3',region.peak_id),stats);
-        const labels=[...new Set(points.map(p=>p.label).filter(Boolean))].sort();
+        const candidates=points.some(p=>p.label && !/^(unresolved|unassigned|unknown)$/i.test(p.label));
+        const group=p=>candidates ? p.label : p.cluster==null ? '' : 'Cluster '+p.cluster;
+        const labels=[...new Set(points.map(group).filter(Boolean))].sort((a,b)=>a.localeCompare(b,'en',{numeric:true}));
         const summary=note(''),select=node('select');
-        if (labels.length) {
-            const controls=node('div',null,'atac-controls'),label=node('label','Candidate cell type');
+        if (labels.length>1) {
+            const controls=node('div',null,'atac-controls'),label=node('label',candidates?'Candidate cell type':'Cell cluster');
             select.add(new Option('All plotted nuclei',''));
             for (const name of labels) select.add(new Option(name,name));
             label.append(select); controls.append(label);host.append(controls);
         }
+        if (!candidates) host.append(note('Cell types are unassigned for this library.'));
         const canvas=node('canvas'),box=node('div',null,'atac-umap');
         const width=520,height=330;
         canvas.width=width*2;canvas.height=height*2;
@@ -179,7 +209,7 @@
         });
         const hover=note('');
         hover.classList.add('atac-peak-hover');
-        const visible=p=>!select.value || p.label===select.value;
+        const visible=p=>!select.value || group(p)===select.value;
         const draw=()=>{
             ctx.clearRect(0,0,width,height);
             let n=0,hits=0;
@@ -240,7 +270,7 @@
         layout.append(list,activity);
         card.append(form,intro,summary,layout); host.append(card);
         const params=new URL(location.href).searchParams;
-        let ref,index,meta,load;
+        let ref,index,meta,load,projection=recovery;
         signal.addEventListener('abort',()=>load?.abort(),{once:true});
         async function run(message,target,fn) {
             load?.abort();
@@ -248,10 +278,15 @@
             load=new AbortController();
             const active=load.signal;
             const finish=window.MultiSAIDLoading?.start(message,{signal:active});
-            target.replaceChildren(status(message));
+            if (target===summary) target.textContent=message;
+            else target.replaceChildren(status(message));
             try {await fn(active);}
             catch {
-                if (!active.aborted) target.replaceChildren(status('These data could not be loaded or verified. Please try again.'));
+                if (!active.aborted) {
+                    const text='These data could not be loaded or verified. Please try again.';
+                    if (target===summary) target.textContent=text;
+                    else target.replaceChildren(status(text));
+                }
             } finally {finish?.();}
         }
         function select(gene,row,button) {
@@ -267,24 +302,29 @@
                 links.append(link('Open genome browser',dest.href));
             }
             if (!recovery && meta.version!=='V8_exploratory') {
-                load?.abort();
                 const target=new URL(location.href);
                 target.searchParams.set(record.archiveLibrary?'activityGene':'gene',gene.id);
                 target.searchParams.delete('atacGene');target.searchParams.delete('atacPeak');
                 target.hash='downstream-activity';
                 links.append(link('Open '+gene.name+' gene activity',target.href));
-                activity.replaceChildren(node('h3',row.peak_id),note(record.archiveLibrary ?
-                    'This supplement provides gene-level activity. Individual peak counts are unavailable for this map.' :
-                    'These recalled regions use a different peak set from the native matrix. A matching peak map is unavailable.'),links);
-                return;
             }
             run('Loading peak counts…',activity,async active=>{
-                const result=recovery ? await recoveredValues(recovery,index,row,active) :
+                if (!projection && meta.version!=='V8_exploratory') {
+                    projection=await archiveManifest(record,meta,active);
+                }
+                if (projection) index ??= await supplementalIndex(projection,active);
+                const result=projection ? await archivedValues(projection,index,row,active) :
                     await nativeValues(read,record,meta,row,active);
                 active.throwIfAborted();
                 validatePoints(result);
                 activity.replaceChildren();
                 plot(node,activity,result,row);
+                if (projection?.scope==='recalled_exploratory') {
+                    activity.append(note('Re-called peak · one count for each overlapping fragment record. '+
+                        'Every nucleus was checked against its archived peak depth. The native genome track uses a separate peak set.'));
+                } else if (record.archiveLibrary) {
+                    activity.append(note('Native peak counts matched to archived coordinates by exact nucleus ID.'));
+                }
                 activity.append(links);
             });
         }
@@ -341,6 +381,11 @@
             });
         }
         form.onsubmit=event=>{event.preventDefault();search();};
+        input.oninput=()=>{
+            load?.abort();
+            summary.textContent='';
+            list.replaceChildren();activity.replaceChildren();layout.hidden=true;
+        };
         layout.hidden=true;
         if (params.has('atacGene')) {
             input.value=params.get('atacGene');

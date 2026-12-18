@@ -124,9 +124,11 @@
     if (!q) return '';
     const source = window.STQuality.methods[q.method];
     if (q.method === 'area' || q.method === 'none') return source;
+    const caution = q.method === 'stereo_six' || q.method === 'stereo_manual'
+      ? ' An independent scSAID fit was sensitive to marker selection. This map retains the author labels.' : '';
     const missing = q.unmapped?.map(name => name + ' (' +
       window.STQuality.unmapped[window.STScopeData[id].study][name] + ')');
-    return source + ' ' + n(q.mapped) + ' of ' + n(q.units) +
+    return source + caution + ' ' + n(q.mapped) + ' of ' + n(q.units) +
       ' units have a scSAID name at cell type or lineage level.' +
       (q.unresolved ? ' ' + n(q.unresolved) + ' unresolved or unassigned.' : '') +
       (missing?.length ? ' Unmapped ' + n(q.units - q.mapped - q.unresolved) + ' units. ' + missing.join(', ') + '.' : '');

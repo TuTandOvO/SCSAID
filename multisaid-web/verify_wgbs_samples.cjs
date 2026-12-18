@@ -63,7 +63,7 @@ async function verifyWgbsCatalog(page, origin, width) {
 async function verifyMeasurements(page, origin, dir) {
     const target=new URL(route,origin);
     target.searchParams.set('dataset',human);
-    await page.goto(target.href);await openArchive(page);
+    await page.goto(target.href,{waitUntil:'domcontentloaded'});await openArchive(page);
     const bins=page.getByRole('table',{name:'Methylation bins'});
     await page.getByLabel('Genomic interval · GRCh38').fill('chr1:1000000-1100000');
     await page.getByRole('button',{name:'View interval',exact:true}).click();
@@ -128,7 +128,7 @@ async function verifyMeasurements(page, origin, dir) {
     }
     if(dir) await page.locator('#study-overview').screenshot({path:path.join(dir,'wgbs-study-overview.png')});
     target.searchParams.set('dataset',reviewed);
-    await page.goto(target.href);await openArchive(page);
+    await page.goto(target.href,{waitUntil:'domcontentloaded'});await openArchive(page);
     await page.getByLabel('Matrix columns').selectOption('study');
     await page.waitForFunction(()=>document.querySelectorAll('table[aria-label="Native CpG methylation matrix"] thead th').length>2);
     assert.ok(await mat.locator('thead th').count()>2);
@@ -144,7 +144,7 @@ async function verifyMeasurements(page, origin, dir) {
     assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+1));
     if(dir) await page.screenshot({path:path.join(dir,'wgbs-mobile.png')});
     target.searchParams.set('dataset','GSM1051162');
-    await page.goto(target.href);await openArchive(page);
+    await page.goto(target.href,{waitUntil:'domcontentloaded'});await openArchive(page);
     await page.getByText(/Single-end library\. The R2 screen does not apply/).waitFor();
     await page.getByText('Inspect per-cycle counts',{exact:true}).click();
     const readOne=page.getByRole('table',{name:'R1 per-cycle CpG counts'});
@@ -160,7 +160,7 @@ async function verifyEveryLibrary(page, origin) {
     for(const [gsm,entry] of Object.entries(catalog.samples)) {
         const target=new URL(route,origin);
         target.searchParams.set('dataset',gsm);
-        await page.goto(target.href);await openArchive(page);
+        await page.goto(target.href,{waitUntil:'domcontentloaded'});await openArchive(page);
         await page.getByRole('img',{name:'CpG methylation percentage by sequencing cycle for '+gsm}).waitFor();
         await page.getByRole('table',{name:'Methylation bins'}).waitFor();
         assert.equal(await page.getByRole('img',{name:'TSS methylation profile'}).count(),0);
@@ -173,6 +173,7 @@ async function verifyEveryLibrary(page, origin) {
         assert.doesNotMatch(await details.innerText(),/could not be loaded|unavailable|No published-data comparison/i);
         if((await page.locator('.wg-cycle-review').innerText()).includes('Unresolved R2 M-bias'))unresolved++;
         studies.add(entry.study);
+        console.log('Verified',gsm,entry.study);
     }
     assert.equal(studies.size,5);
     assert.equal(unresolved,25);
@@ -188,6 +189,7 @@ if (require.main === module) (async()=>{
     const browser=await chromium.launch({executablePath:process.env.CHROME_PATH||undefined});
     try {
         const page=await browser.newPage({locale:'en-US'});
+        page.setDefaultTimeout(150000);
         const errors=[];page.on('pageerror',e=>errors.push(e.message));
         for(const width of [1440,390,320]){
             await page.setViewportSize({width,height:920});

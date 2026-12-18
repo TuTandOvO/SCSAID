@@ -14,6 +14,8 @@ for (const [id,q] of records) {
   const text = scope.qualification(id) + ' ' + scope.physical(id);
   assert.ok(!text.match(/undefined|NaN|null|\[object/),id);
   assert.ok(q.units >= q.mapped + q.unresolved);
+  assert.equal(text.includes('sensitive to marker selection'),index[id].platform === 'Stereo-seq',id);
+  assert.doesNotMatch(text,/Gm42418|17,462|predictions.tsv/);
   assert.equal(Boolean(q.grid),['step','micron','bin8'].includes(q.scale));
   const area = {kind:'areas'};
   assert.equal(scope.annotate(id,area),area);

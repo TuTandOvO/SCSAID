@@ -1,12 +1,24 @@
 (() => {
     'use strict';
 
+    // Append the three verified additions without mutating the frozen search release.
+    const additionalAtac = [
+        ['GSE178758','GSM5397136','Dorsal wound · Inner POD7'],
+        ['GSE278069','GSM8539202','Skin · Day 12 · Wild type'],
+        ['GSE278069','GSM8539204','Skin · Day 28 · Wild type']
+    ].map(([study,title,label])=>({
+        type:'accessibility', study, title, aliases:[title], species:'mouse',
+        description:'GRCm38 · '+label+' · Verified supplement', id:'mouse:'+study+':'+title,
+        recovered:true
+    }));
+    window.MultiSAIDSearchRecords = rows => rows.concat(additionalAtac.filter(x=>!rows.some(r=>r.id===x.id)));
+
     // One assistant per top-level workspace, including the scRNA JSP gateway.
     if (window.top === window && !/^\/(?:index\.html)?$/.test(location.pathname) &&
         !document.getElementById('multisaid-assistant-loader')) {
         const script = document.createElement('script');
         script.id = 'multisaid-assistant-loader';
-        script.src = '/assets/research-sidebar.js?v=20261218-browser';
+        script.src = '/assets/research-sidebar.js?v=20261218-lookup';
         document.head.append(script);
     }
 
@@ -292,6 +304,10 @@
         ['methylation','WGBS'], ['mirna','microRNA'], ['registry','microRNA'],
     ]);
     let catalog;
+    function findAccession(rows,query) {
+        const value=query.toUpperCase();
+        return rows.filter(r=>[r.study,r.id,...(r.aliases ?? [])].some(id=>id.toUpperCase()===value));
+    }
     async function lookup(query, signal) {
         if (/^SAID\d+$/i.test(query)) return [];
         if (!catalog) {
@@ -303,16 +319,16 @@
                     [r.study, r.id, r.title, r.description, ...(r.aliases ?? [])].every(v => typeof v === 'string'))) {
                 throw Error('Incomplete catalog');
             }
-            catalog = data.records;
+            catalog = window.MultiSAIDSearchRecords(data.records);
         }
-        const value = query.toUpperCase();
-        return catalog.filter(r => [r.study,r.id,...(r.aliases ?? [])].some(id => id.toUpperCase() === value));
+        return findAccession(catalog,query);
     }
 
     // Only use fixed destinations and escaped parameters. Accessions can be
     // shared across assays or refer to more than one spatial field of view.
     function recordLink(r) {
         const params = new URLSearchParams({dataset:r.id});
+        if (r.recovered) return '/assays/accessibility/?' + params + '#gene-regions';
         if (r.type === 'spatial') return '/assays/spatial/details.html?' + params + '#sample-overview';
         if (r.type === 'extra') return '/assays/accessibility/?' +
             new URLSearchParams({study:r.study, archiveLibrary:r.id}) + '#overview';
@@ -513,13 +529,19 @@
         input.removeAttribute('aria-invalid');
         results.setAttribute('aria-busy', 'true');
         const label = 'Searching datasets…';
-        showStatus(label);
+        const local=findAccession(catalog || additionalAtac,query);
+        if(local.length) showMatches([{value:[]},{value:local}]);
+        showStatus(local.length?'Checking for other matches…':label);
         const stop = window.MultiSAIDLoading?.start(label, {signal: request.signal, announce: false});
         const signal = AbortSignal.any && AbortSignal.timeout
             ? AbortSignal.any([request.signal, AbortSignal.timeout(15000)]) : request.signal;
         try {
             const matches = await Promise.allSettled([singleCell(query, signal), lookup(query, signal)]);
-            if (!request.signal.aborted) showMatches(matches);
+            if (!request.signal.aborted) {
+                // Keep exact, verified links when another catalog fails or times out.
+                if(matches[1].status==='rejected') matches[1].value=local;
+                showMatches(matches);
+            }
         } catch {
             if (!request.signal.aborted) showStatus('Dataset search is temporarily unavailable. Try searching again.', true);
         } finally {
