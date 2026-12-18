@@ -8,12 +8,26 @@ const human = 'GSM3633635';
 const reviewed = 'GSM7295284';
 const testedLibraryBins = ['chr1','1,000,000','1,010,000','297','2,032','1,134','0.642','10.66'];
 
+async function openArchive(page){
+    await page.locator('#genome .wg-locus').waitFor();
+    await page.locator('[data-wgbs-browser]:not([aria-busy])').waitFor();
+    assert.equal(await page.locator('#landscape,#enrichment,#wg-private-tss,#wg-private-terms').count(),0);
+    assert.equal(await page.locator('#genome .epi-entry').count(),1);
+    // The corrected browser stays primary. Open the archived controls explicitly.
+    for (const selector of ['#study-overview','details:has(> #wg-library-qc)','#study-overview .wg-original','#genome .wg-original','#genes .wg-original','#matrix .wg-original']) {
+        const folds=page.locator(selector);
+        for (const fold of await folds.all()) if(!await fold.evaluate(e=>e.open))
+            await fold.locator(':scope > summary').click();
+    }
+}
+
 async function verifyWgbsCatalog(page, origin, width) {
     const listing = new URL(route,origin);
     await page.goto(listing.href);
     await page.getByRole('heading',{name:'Browse WGBS Datasets'}).waitFor();
     const scope=page.locator('[data-wgbs-browser]');
     assert.match(await scope.locator('.catalog-status').textContent(),/26 samples/);
+    await page.locator('#inventory-find-dataset').click();
     await scope.getByLabel('Read-2 QC').selectOption('Unresolved R2 M-bias');
     assert.match(await scope.locator('.catalog-status').textContent(),/25 samples/);
     await scope.getByLabel('Read-2 QC').selectOption('Single-end · R2 not applicable');
@@ -23,6 +37,7 @@ async function verifyWgbsCatalog(page, origin, width) {
     assert.match(await scope.locator('.catalog-status').textContent(),/3 samples/);
     const browseURL=page.url();
     await scope.getByRole('link',{name:'View details for '+reviewed,exact:true}).click();
+    await openArchive(page);
     await page.getByRole('heading',{name:'Metadata & QC'}).waitFor();
     assert.match(await page.locator('.mi-qc').innerText(),/HOLD/);
     const bins=page.getByRole('table',{name:'Methylation bins'});
@@ -36,7 +51,7 @@ async function verifyWgbsCatalog(page, origin, width) {
         await mask.click();
         await page.locator('#wgbs-result:not([hidden])').waitFor();
         assert.equal(await page.locator('#wgbs-sample').inputValue(),reviewed);
-        await page.locator('.review-page a.back-link').click();
+        await page.locator('.review-page a.back-link').click();await openArchive(page);
         await bins.waitFor();
     }
     assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+1));
@@ -48,8 +63,11 @@ async function verifyWgbsCatalog(page, origin, width) {
 async function verifyMeasurements(page, origin, dir) {
     const target=new URL(route,origin);
     target.searchParams.set('dataset',human);
-    await page.goto(target.href);
+    await page.goto(target.href);await openArchive(page);
     const bins=page.getByRole('table',{name:'Methylation bins'});
+    await page.getByLabel('Genomic interval · GRCh38').fill('chr1:1000000-1100000');
+    await page.getByRole('button',{name:'View interval',exact:true}).click();
+    await page.waitForFunction(()=>document.querySelector('[aria-label="Methylation bins"] tbody tr td:nth-child(2)')?.textContent==='1,000,000');
     await bins.waitFor();
     assert.deepEqual(await bins.locator('tbody tr').first().locator('td').allTextContents(),testedLibraryBins);
     await page.getByRole('img',{name:'CpG methylation percentage by sequencing cycle for '+human}).waitFor();
@@ -69,7 +87,7 @@ async function verifyMeasurements(page, origin, dir) {
     await page.getByLabel('Inspect a bin').selectOption('1');
     assert.match(await page.locator('#genome').innerText(), /344 positions/);
     await page.getByRole('button',{name:'Save interval'}).click();
-    await page.reload();await bins.waitFor();
+    await page.reload();await openArchive(page);await bins.waitFor();
     await page.locator('#saved').getByRole('button',{name:'chr1:1000000-1100000',exact:true}).waitFor();
     await page.locator('#saved').getByRole('button',{name:'Remove'}).click();
     const input=page.getByLabel('Genomic interval · GRCh38');
@@ -81,7 +99,7 @@ async function verifyMeasurements(page, origin, dir) {
     await page.getByRole('button',{name:/KRT14.*TSS/}).click();await bins.waitFor();
     const shared=new URL(await page.getByRole('link',{name:'Link to this interval'}).getAttribute('href'),target);
     assert.match(shared.searchParams.get('locus'),/^chr17:/);
-    await page.goto(shared.href);await bins.waitFor();assert.equal(await input.inputValue(),shared.searchParams.get('locus'));
+    await page.goto(shared.href);await openArchive(page);await bins.waitFor();assert.equal(await input.inputValue(),shared.searchParams.get('locus'));
     if(dir)await page.locator('#genome').screenshot({path:path.join(dir,'wgbs-genome.png')});
 
     const sample=await page.evaluate(async()=>{
@@ -98,9 +116,9 @@ async function verifyMeasurements(page, origin, dir) {
     const read=mat.getByRole('row').filter({has:page.getByRole('button',{name:pos,exact:true})});
     assert.equal(await read.locator('td').nth(1).innerText(),fraction.toLocaleString('en-US',{maximumFractionDigits:3}));
     assert.equal(await page.getByLabel('Matrix columns').locator('option').count(),1);
-    await page.getByLabel('Profile genes').selectOption(sample.id);
-    await page.getByRole('img',{name:'TSS methylation profile'}).waitFor();
-    assert.equal(await page.getByRole('table',{name:'TSS methylation heatmap'}).locator('tbody tr').count(),8);
+    assert.equal(await page.getByLabel('Profile genes').count(),0);
+    assert.equal(await page.getByRole('img',{name:'TSS methylation profile'}).count(),0);
+    assert.equal(await page.getByRole('table',{name:'TSS methylation heatmap'}).count(),0);
     await page.locator('[data-wgbs-browser]:not([aria-busy])').waitFor();
     const corrected = page.locator('#wg-private-diff');
     if (await corrected.count()) {
@@ -108,9 +126,9 @@ async function verifyMeasurements(page, origin, dir) {
     } else {
         assert.match(await page.locator('#differential').innerText(), /no released replicate-aware/i);
     }
-    if(dir) await page.locator('#landscape').screenshot({path:path.join(dir,'wgbs-landscape.png')});
+    if(dir) await page.locator('#study-overview').screenshot({path:path.join(dir,'wgbs-study-overview.png')});
     target.searchParams.set('dataset',reviewed);
-    await page.goto(target.href);
+    await page.goto(target.href);await openArchive(page);
     await page.getByLabel('Matrix columns').selectOption('study');
     await page.waitForFunction(()=>document.querySelectorAll('table[aria-label="Native CpG methylation matrix"] thead th').length>2);
     assert.ok(await mat.locator('thead th').count()>2);
@@ -126,7 +144,7 @@ async function verifyMeasurements(page, origin, dir) {
     assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+1));
     if(dir) await page.screenshot({path:path.join(dir,'wgbs-mobile.png')});
     target.searchParams.set('dataset','GSM1051162');
-    await page.goto(target.href);
+    await page.goto(target.href);await openArchive(page);
     await page.getByText(/Single-end library\. The R2 screen does not apply/).waitFor();
     await page.getByText('Inspect per-cycle counts',{exact:true}).click();
     const readOne=page.getByRole('table',{name:'R1 per-cycle CpG counts'});
@@ -142,13 +160,13 @@ async function verifyEveryLibrary(page, origin) {
     for(const [gsm,entry] of Object.entries(catalog.samples)) {
         const target=new URL(route,origin);
         target.searchParams.set('dataset',gsm);
-        await page.goto(target.href);
+        await page.goto(target.href);await openArchive(page);
         await page.getByRole('img',{name:'CpG methylation percentage by sequencing cycle for '+gsm}).waitFor();
         await page.getByRole('table',{name:'Methylation bins'}).waitFor();
-        await page.getByRole('img',{name:'TSS methylation profile'}).waitFor();
+        assert.equal(await page.getByRole('img',{name:'TSS methylation profile'}).count(),0);
         assert.match(await page.locator('.mi-hero').innerText(), /HOLD/);
         assert.equal(await page.getByRole('table',{name:'Selected promoter methylation'}).locator('tbody tr').count(),8);
-        assert.equal(await page.getByRole('table',{name:'TSS methylation heatmap'}).locator('tbody tr').count(),8);
+        assert.equal(await page.getByRole('table',{name:'TSS methylation heatmap'}).count(),0);
         const details=page.locator('.mi-qc details').filter({has:page.getByText('Comparison with published data',{exact:true})});
         await details.locator('summary').click();
         await details.getByRole('link').first().waitFor();
@@ -158,7 +176,7 @@ async function verifyEveryLibrary(page, origin) {
     }
     assert.equal(studies.size,5);
     assert.equal(unresolved,25);
-    console.log('PASS · All 26 library pages, five source studies, 25 read-2 flags, 26 scientific holds; raw cycle plots, region tables, native TSS charts, and published-data comparison links render.');
+    console.log('PASS · All 26 library pages, five source studies, 25 read-2 flags, 26 scientific holds; raw cycle plots, region tables, archived bins, and study references render. Global TSS views absent.');
 }
 
 module.exports = {verifyWgbsCatalog};
@@ -179,6 +197,6 @@ if (require.main === module) (async()=>{
         await page.setViewportSize({width:1440,height:960});
         await verifyMeasurements(page,origin,dir);
         await verifyEveryLibrary(page,origin);assert.deepEqual(errors,[]);
-        console.log('PASS · Native β and depth, source CpG matrix, within-study columns, TSS, eligible mask handoff, saved and shared intervals.');
+        console.log('PASS · Native β and depth, source CpG matrix, within-study columns, promoter lookup, eligible mask handoff, saved and shared intervals.');
     } finally {await browser.close();}
 })().catch(e=>{console.error(e);process.exitCode=1;});

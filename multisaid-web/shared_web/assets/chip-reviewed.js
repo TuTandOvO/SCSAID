@@ -18,22 +18,6 @@ window.renderHistoneArchive = async function (ctx, jump, refs, ui) {
   }
   const num = (v) =>
     v == null || v === '' || !Number.isFinite(+v) ? '—' : Number((+v).toPrecision(5)).toString();
-  function sourceNote(data) {
-    const line = note(data.identifier_only
-      ? 'Search by KEGG pathway ID. Project statistics are shown. Pathway names and gene memberships are available at KEGG. '
-      : 'Enrichment adapted from MSigDB 2025.1 GO sets © Broad Institute, MIT and Regents of the University of California. ');
-    const a = document.createElement('a');
-    a.href = data.identifier_only ? 'https://www.kegg.jp/kegg/legal.html' : 'https://www.gsea-msigdb.org/gsea/msigdb_license_terms.jsp';
-    a.textContent = data.identifier_only ? 'KEGG terms' : 'Source and CC BY 4.0 license';
-    line.append(a);
-    return line;
-  }
-  function pathway(id) {
-    const a = document.createElement('a');
-    a.href = 'https://www.kegg.jp/pathway/' + encodeURIComponent(id);
-    a.textContent = 'Open in KEGG';
-    return a;
-  }
   const archive = 'https://skin-multisaid.com/data/histone-20261208-v1/';
   function download(name, label) {
     const a = el('a', label);
@@ -154,7 +138,7 @@ window.renderHistoneArchive = async function (ctx, jump, refs, ui) {
     }
     return () => run(0);
   }
-  const { landscape, differential, enrichment } = refs;
+  const { landscape, differential } = refs;
   let catalog, review;
   try {
     const supplement = fetch('/data/assay-supplement/20261215-v1/histone.json', {
@@ -360,13 +344,13 @@ window.renderHistoneArchive = async function (ctx, jump, refs, ui) {
   ctx.followSignalLibrary(ctx.signalLibrary.value);
 
   if (!catalog.contrasts.length) {
-    for (const root of [differential, enrichment])
+    for (const root of [differential])
       root.replaceChildren(
         notice(),
         state(
           'No applicable reviewed comparison for ' + catalog.study + ' · ' + catalog.target + '. ' +
           (review?.reasons[catalog.study + '_' + catalog.target] || 'The archive lacks an eligible study design.') +
-          ' No differential regions or foreground-based enrichment can be inferred.',
+          ' No differential regions can be inferred.',
         ),
       );
     return;
@@ -374,20 +358,12 @@ window.renderHistoneArchive = async function (ctx, jump, refs, ui) {
   const choice = select(
     catalog.contrasts.map((d) => [d.contrast, d.contrast + ' · ' + d.status.replaceAll('_', ' ')]),
   );
-  const second = choice.cloneNode(true);
-  const diff = el('div'),
-    terms = el('div');
+  const diff = el('div');
   differential.replaceChildren(
     el('h3', 'Differential regions'),
     notice(),
     field('Study comparison', choice),
     diff,
-  );
-  enrichment.replaceChildren(
-    el('h3', 'GO and KEGG enrichment'),
-    notice(),
-    field('Linked comparison', second),
-    terms,
   );
   let round = 0;
   function selectedModel(model) {
@@ -408,27 +384,22 @@ window.renderHistoneArchive = async function (ctx, jump, refs, ui) {
       history.replaceState(history.state, '', address);
     }
     const token = ++round;
-    choice.value = second.value = value;
+    choice.value = value;
     const model = catalog.contrasts.find((d) => d.contrast === value);
     diff.replaceChildren(note(model.basis));
-    terms.replaceChildren();
     if (model.status === 'not_applicable') {
       diff.append(state('Not applicable. Too few eligible regions for inference.'));
-      terms.append(state('No eligible differential comparison.'));
       return;
     }
     diff.append(state('Loading comparison…'));
-    terms.append(state('Loading enrichment…'));
     try {
       const r = await read({ view: 'comparison', contrast: value });
       if (token !== round || signal.aborted) return;
       diff.lastChild.remove();
-      terms.replaceChildren();
       const included = r.samples.filter(s => experiment.replicates.includes(s.gsm));
       const membership = included.length
         ? 'Experiment libraries in this comparison · ' + included.map(s => s.gsm + ' (' + s.arm + ')').join(', ')
         : 'This study-level comparison does not include the source libraries of this experiment.';
-      terms.append(note(membership));
       diff.append(
         note(membership),
         note(
@@ -461,9 +432,9 @@ window.renderHistoneArchive = async function (ctx, jump, refs, ui) {
           diff.append(details('Model sensitivity', group));
         }
         if (linked.checks.dropLow && Number(model.BH05) > 0) {
-          for (const panel of [diff, terms]) panel.append(note(
+          for (const panel of [diff]) panel.append(note(
             'After excluding low-FRiP libraries, ' + linked.checks.dropLow.shared + ' of ' +
-            model.BH05 + ' primary BH hits remain significant in the same direction. Enrichment uses the original foreground.'
+            model.BH05 + ' primary BH hits remain significant in the same direction.'
           ));
         }
       }
@@ -623,237 +594,17 @@ window.renderHistoneArchive = async function (ctx, jump, refs, ui) {
           );
         }
       }
-      if (!r.sets.length) {
-        terms.append(state(model.status === 'diagnostic_only'
-          ? 'QC diagnostic only. These libraries do not support biological enrichment.'
-          : 'No eligible enrichment was archived for this comparison.'));
-        return;
-      }
-      const sets = select(r.sets.map((d) => [d.key, [d.collection, d.map, d.direction].join(' · ')]));
-      const term = input('Term, gene or pathway ID'),
-        cut = input('', 1, 'number'),
-        termOut = el('div');
-      cut.max = 1;
-      const loadTerms = pages(
-        termOut,
-        () => ({ view: 'terms', contrast: value, set: sets.value, q: term.value.trim(), fdr: cut.value }),
-        (out, x) => {
-          const s = x.summary;
-          if (x.credit) out.append(sourceNote(x));
-          out.append(
-            note(
-              s.universe +
-                ' background genes · ' +
-                s.foreground +
-                ' foreground · ' +
-                s.tests +
-                ' terms tested · ' +
-                s.degree_BH05 +
-                ' stratified BH hits · ' +
-                s.BH05 +
-                ' conventional BH hits.',
-            ),
-          );
-          if (s.state !== 'tested') {
-            out.append(state('Not tested · ' + s.state.replaceAll('_', ' ')));
-            return;
-          }
-          if (!Number(s.degree_BH05)) out.append(state('Tested. No terms passed stratified BH < 0.05.'));
-          if (!x.available) {
-            out.append(state('The full term table is not connected.'));
-            return;
-          }
-          if (!x.total) {
-            out.append(state('No tested term matches these filters.'));
-            return;
-          }
-          const cols = [
-            'Term',
-            'Description',
-            'Overlap',
-            'Set size',
-            'Fold',
-            'P',
-            'BH',
-            'Stratified P',
-            'Stratified BH',
-            'Genes',
-          ];
-          const data = x.rows.map((d) => [
-            d.term,
-            d.description_or_URL,
-            d.k,
-            d.K,
-            d.fold,
-            d.p,
-            d.BH,
-            d.degree_p,
-            d.degree_BH,
-            d.genes,
-          ]);
-          function geneButtons(raw) {
-            const genes = el('div', null, 'chip-archive-genes');
-            if (!raw) { genes.append(note('No overlapping genes.')); return genes; }
-            for (const symbol of raw.split(',').filter(Boolean)) {
-              genes.append(
-                button(symbol, () => find(symbol)),
-                ' ',
-              );
-            }
-            return genes;
-          }
-          const shown = x.rows.slice(0, 12),
-            max = Math.max(1, ...shown.map((d) => +d.fold)),
-            largest = Math.max(1, ...shown.map((d) => +d.k));
-          const height = shown.length * 28 + 72;
-          const plot = svg('svg', {
-            viewBox: '0 0 800 ' + height,
-            xmlns: 'http://www.w3.org/2000/svg',
-            role: 'group',
-            'aria-label': 'Term enrichment',
-            class: 'chip-chart',
-          });
-          const selected = el('div');
-          selected.setAttribute('aria-live', 'polite');
-          plot.append(
-            svg('path', { d: 'M310 6V' + (height - 49) + 'H764', fill: 'none', stroke: '#8b98a1' }),
-          );
-          for (let i = 0; i <= 4; i++)
-            plot.append(
-              svg(
-                'text',
-                { x: 310 + 113.5 * i, y: height - 30, 'text-anchor': 'middle' },
-                num((max * i) / 4),
-              ),
-            );
-          plot.append(svg('text', { x: 537, y: height - 7, 'text-anchor': 'middle' }, 'Fold enrichment'));
-          const nodes = [];
-          shown.forEach((d, i) => {
-            const y = 20 + i * 28;
-            const label = (s.collection === 'KEGG' && !x.identifier_only ? d.description_or_URL : d.term)
-              .replace(/^GOBP_/, '')
-              .replaceAll('_', ' ');
-            const desc =
-              d.term + ' · ' + d.k + ' genes · fold ' + num(d.fold) + ' · stratified BH ' + num(d.degree_BH);
-            const g = svg('g', { role: 'button', tabindex: 0, 'aria-label': desc, 'aria-pressed': 'false' });
-            const bg = svg('rect', {
-              x: 1,
-              y: y - 13,
-              width: 798,
-              height: 26,
-              fill: '#e6f1fb',
-              'fill-opacity': 0,
-            });
-            g.append(
-              svg('title', {}, desc),
-              bg,
-              svg(
-                'text',
-                { x: 297, y: y + 4, 'text-anchor': 'end' },
-                label.length > 31 ? label.slice(0, 30) + '…' : label,
-              ),
-              svg('circle', {
-                cx: 310 + (454 * d.fold) / max,
-                cy: y,
-                r: Math.max(2, 10 * Math.sqrt(d.k / largest)),
-                fill: +d.degree_BH < 0.05 ? '#245f8f' : '#8799a6',
-              }),
-            );
-            const pick = () => {
-              for (const [group, shade] of nodes) {
-                group.setAttribute('aria-pressed', String(group === g));
-                shade.setAttribute('fill-opacity', group === g ? '.7' : '0');
-              }
-              selected.replaceChildren(note(desc), x.identifier_only ? pathway(d.term) : geneButtons(d.genes));
-            };
-            nodes.push([g, bg]);
-            g.addEventListener('click', pick);
-            g.addEventListener('keydown', (e) => {
-              if (e.key === 'Enter' || e.key === ' ') {
-                e.preventDefault();
-                pick();
-              }
-            });
-            plot.append(g);
-          });
-          const frame = el('div', null, 'chip-chart-frame');
-          frame.append(plot);
-          const svgDownload = button('Save term plot', () =>
-            save(value + '-' + s.key + '.svg', new XMLSerializer().serializeToString(plot), 'image/svg+xml'),
-          );
-          const context = [value, model.version, s.map, s.direction, s.collection, s.universe, s.foreground];
-          out.append(
-            note(
-              'First ' +
-                shown.length +
-                ' terms on this page. Larger dots indicate more overlapping genes. Blue indicates stratified BH below 0.05. ' +
-                (x.identifier_only ? 'Select a term to open its KEGG entry.' : 'Select a term, then a gene to inspect its linked regions.'),
-            ),
-            frame,
-            selected,
-            controls(
-              svgDownload,
-              tsv(
-                'Terms page',
-                [
-                  'Contrast',
-                  'Version',
-                  'Mapping',
-                  'Direction',
-                  'Collection',
-                  'Background',
-                  'Foreground',
-                  ...cols,
-                ],
-                data.map((row) => [...context, ...row]),
-              ),
-            ),
-            table(
-              'Enrichment results',
-              cols,
-              data.map((row) => {
-                const box = el('div'),
-                  group = details('Inspect genes and linked regions', box);
-                group.addEventListener('toggle', () => {
-                  if (group.open && !box.childElementCount) box.append(geneButtons(row[9]));
-                });
-                return [row[0], x.identifier_only ? pathway(row[0]) : row[1], row[2], row[3], ...row.slice(4, 9).map(num), x.identifier_only ? 'See KEGG' : row[9] ? group : '—'];
-              }),
-            ),
-          );
-          nodes[0][0].dispatchEvent(new Event('click'));
-        },
-      );
-      terms.append(
-        note(
-          'Foreground genes come from regions passing BH < 0.05 in the selected direction. Nearest within 50 kb and promoter overlaps use separate eligible backgrounds. Stratified tests account for the number of linked regions per gene. Proximity alone does not establish regulation.',
-        ),
-        controls(
-          field('Collection, mapping and direction', sets),
-          field('Find terms or genes', term),
-          field('Maximum stratified BH', cut),
-          button('Filter terms', loadTerms),
-        ),
-        termOut,
-      );
-      sets.onchange = loadTerms;
-      term.onkeydown = (e) => {
-        if (e.key === 'Enter') loadTerms();
-      };
-      loadTerms();
     } catch (e) {
       if (token === round && !signal.aborted) {
         diff.append(state(e.message));
-        terms.replaceChildren(state(e.message));
       }
     }
   }
   choice.onchange = () => change(choice.value, true);
-  second.onchange = () => change(second.value, true);
   const requested = launch.get('contrast');
   if (requested && !catalog.contrasts.some(m => m.contrast === requested)) {
-    choice.selectedIndex = second.selectedIndex = -1;
-    for (const box of [diff, terms]) box.append(
+    choice.selectedIndex = -1;
+    for (const box of [diff]) box.append(
       state('The linked comparison is unavailable for this study and mark.'),
       button('Show a matching study comparison', () => change(firstModel(), true)),
     );

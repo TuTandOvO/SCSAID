@@ -493,7 +493,8 @@
                 return;
             }
             status.textContent = 'Loading comparisons…';
-            delay = setTimeout(() => draw(signal), changed ? 350 : 0);
+            const finish = window.MultiSAIDLoading?.start('Loading comparisons…',{signal});
+            delay = setTimeout(() => draw(signal).finally(() => finish?.()), changed ? 350 : 0);
         }
 
         byId('st-comparison-workspace').hidden = false;

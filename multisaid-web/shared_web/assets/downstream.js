@@ -8,7 +8,7 @@
     const label = module === 'ATAC' ? 'ATAC-seq' : 'ChIP-seq / CUT';
     const labels = {
         differential:'Differential analysis', annotation:'Peak annotation', motif:'Motif enrichment',
-        pathway:'Functional enrichment', profile:'TSS profiles'
+        profile:'TSS profiles'
     };
     if(module==='ATAC') Object.assign(labels,{activity:'Gene activity',markers:'Cluster marker peaks',paired:'Paired RNA and ATAC'});
     function el(tag, text, cls) {
@@ -54,6 +54,7 @@
                 for (const card of pending.keys()) if (target.contains(card)) mount(card);
             }
             for (const [tab,section] of Object.entries(sections)) {
+                if (!Object.hasOwn(labels,tab)) continue;
                 const parent=panels[section];
                 if (!parent || parent.querySelector('[data-downstream-panel="'+tab+'"]')) continue;
                 const card=el('article',null,'ds-inline ds-workspace');
@@ -515,7 +516,7 @@
             'Study-level comparison. The selected library does not contribute to this model.'));
         if(entry.status==='source_diagnostic') result.append(note('Collection-method diagnostic in healthy controls only. This comparison cannot estimate a disease effect.'));
         if(entry.study==='GSE308361' && entry.id.endsWith('_IS_vs_IC_BCC')) {
-            result.append(note('Strong model sensitivity. Of 54,643 regions passing BH in the primary fit, 70 met the multi-method criteria. None of the GO or KEGG tests on those candidates passed BH across the two backgrounds and mapping rules. The main-model tables use the original foreground.'));
+            result.append(note('Strong model sensitivity. Of 54,643 regions passing BH in the primary fit, 70 met the multi-method criteria.'));
             if (!full) {
                 const check=el('details');
                 check.append(el('summary','Sensitivity analysis · 70 candidates, all positive'),
@@ -694,43 +695,10 @@
         href.hash='genome';
         return anchor(recalledPeakSet(entry) ? 'View locus on native track' : 'View interval',href);
     }
-    function hasMsigdbSource(row) {
-        return /^https:\/\/www\.gsea-msigdb\.org\/gsea\/msigdb\/(?:human|mouse)\/geneset\/[^/?#\s]+$/i.test(row.description);
-    }
-    function pathwayDescription(row) {
-        if (!hasMsigdbSource(row)) return fmt(row.description);
-        const source=anchor('MSigDB',row.description);
-        source.setAttribute('aria-label','View '+row.term+' in MSigDB');
-        return source;
-    }
-    function pathwayTerm(row) {
-        const words=fmt(row.term).split('_');
-        const term=document.createDocumentFragment();
-        for (const [i,word] of words.entries()) {
-            if (i>0) term.append('_',el('wbr'));
-            term.append(word);
-        }
-        return term;
-    }
-    function associatedGenes(row) {
-        if (!row.genes) return fmt(row.genes);
-        const names=row.genes.split(',').map(name=>name.trim()).filter(Boolean);
-        const list=names.join(', ');
-        if (names.length<=12) return list;
-        const details=el('details',null,'ds-gene-list');
-        details.append(el('summary',names.length+' listed genes'),el('p',list));
-        return details;
-    }
     function resultTable(kind, entry, data, outLogo, signal) {
         const keys=(data.columns||entry.columns||Object.keys(data.rows[0]||{})).map(c=>typeof c==='string'?c:c.key);
-        const sourceColumn=kind==='pathway' && data.rows.every(hasMsigdbSource);
-        const cols=keys.map(k=>[k,k==='description' && sourceColumn ? 'Source' : columnNames[k]||k.replaceAll('_',' ')]);
+        const cols=keys.map(k=>[k,columnNames[k]||k.replaceAll('_',' ')]);
         const render={};
-        if (kind==='pathway') {
-            render.term=pathwayTerm;
-            render.description=pathwayDescription;
-            render.genes=associatedGenes;
-        }
         let activeMotif;
         const showLogo=renderer(outLogo,async sign=>{
             const d=await read('enrichment',{result:entry.id,logo:activeMotif,limit:1},sign);
@@ -781,14 +749,13 @@
             }
         }
         if(!entries.length) {
-            const subject=embedded && kind!=='pathway' ? 'the selected library' : study.value;
-            return body.append(feedback('No '+labels[kind].toLowerCase()+' result was indexed for '+subject+'.'+(kind==='pathway'?designNote():'' )));
+            const subject=embedded ? 'the selected library' : study.value;
+            return body.append(feedback('No '+labels[kind].toLowerCase()+' result was indexed for '+subject+'.'));
         }
         const keys=unique(entries.map(r=>r.key));
         const recalled=entries.find(recalledMotif);
         const libraryKey=keys.includes(sampleLibrary) ? sampleLibrary : recalled?.key;
-        const linked=embedded && kind==='pathway' ? new URL(location.href).searchParams.get('contrast') : null;
-        const chosen=libraryKey || (keys.includes(linked) ? linked : selected(catalog.contrasts).find(e=>keys.includes(e.id))?.id);
+        const chosen=libraryKey || selected(catalog.contrasts).find(e=>keys.includes(e.id))?.id;
         if (embedded && kind==='motif' && !libraryKey) {
             body.append(note('Only study contrasts have indexed motif results for this selection.'));
         }
@@ -826,14 +793,14 @@
             if(kind==='motif') output.append(facts([['Target sequences',entry.target_count],['Background sequences',entry.background_count],['Background design',entry.background],['Target GC',entry.target_gc],['Background GC',entry.background_gc]]));
             if(!entry.available) return output.append(feedback(entry.reason||entry.restriction||'The archived design does not support this test.'));
             const filter=el('form',null,'ds-controls');
-            const search=searchBox(kind==='pathway'?'Term or gene':kind==='motif'?'Motif or TF':'Peak or gene');
+            const search=searchBox(kind==='motif'?'Motif or TF':'Peak or gene');
             search.maxLength=160;
             const fdr=numberInput(1,0,1,'any');
             const sort=choose(entry.sorts||[],entry.default_sort),order=choose([['asc','Ascending'],['desc','Descending']],entry.default_sort==='neg_log10_adj_p'?'desc':'asc');
             const category=choose([['','All'],...(entry.categories||[])]);
             filter.append(control('Search',search));
             if(entry.supports_fdr) filter.append(control('Maximum FDR',fdr));
-            if(category.options.length>1) filter.append(control(kind==='annotation'?'Genomic feature':'GO ontology',category));
+            if(category.options.length>1) filter.append(control(kind==='annotation'?'Genomic feature':'Category',category));
             if(sort.options.length) filter.append(control('Sort by',sort),control('Order',order));
             const submit=el('button','Apply');submit.type='submit';filter.append(submit);
             const out=el('div'),logo=el('div'),view=choose(kind==='annotation' ? [['table','Peak annotation table'],['summary','Distributions']] :
@@ -855,8 +822,7 @@
                     const currentLogo=el('div');logo.replaceChildren(currentLogo);
                     return [nav,resultTable(kind,entry,data,currentLogo,subtask.signal)];
                 }
-                const rowLabel=r=>kind==='pathway' && hasMsigdbSource(r) ? r.term.replaceAll('_',' ') :
-                    String(r.description||r.tf||r.term||r.motif);
+                const rowLabel=r=>String(r.description||r.tf||r.term||r.motif);
                 const score=r=>r.neg_log10_adj_p ?? (Number.isFinite(r.fdr)&&r.fdr>=0?-Math.log10(Math.max(1e-300,r.fdr)):null);
                 return [nav,bars(data.rows,rowLabel,score,labels[kind]+' · current page','−log₁₀ adjusted P',view.value)];
             },subtask.signal);
@@ -864,24 +830,9 @@
             view.onchange=()=>{if(filter.reportValidity()) refresh();};refresh();
         }
         signal.addEventListener('abort',()=>subtask?.abort(),{once:true});
-        if (embedded && kind==='pathway') {
-            embedded.selection.addEventListener('model',event=>{
-                if (keys.includes(event.detail) && event.detail!==key.value) {
-                    key.value=event.detail;
-                    versions();
-                }
-            },{signal});
-            if (linked && !keys.includes(linked)) {
-                key.selectedIndex=-1;
-                output.append(feedback('No pathway analysis matches the linked model. Select another study comparison.'));
-                key.disabled=false;
-                key.onchange=versions;file.onchange=show;
-                return;
-            }
-        }
         key.onchange=versions;file.onchange=show;versions();
     }
-    for (const k of ['annotation','motif','pathway']) panels[k]=signal=>enrichment(k,signal);
+    for (const k of ['annotation','motif']) panels[k]=signal=>enrichment(k,signal);
 
     function curves(data,title='TSS signal profile',axis='Distance from TSS (bp)',formatX=undefined) {
         const limits=extents(data.series.flatMap(s=>s.values));

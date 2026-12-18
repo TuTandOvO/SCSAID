@@ -228,10 +228,11 @@ export async function mount({ r, panels, signal, node, state }) {
       const links=node('div',null,'wg-quick-links');
       const summary = node('p',fmt(data.sample.new_ge5)+' CpGs at ≥5× depth · '+
         fmt(data.sample.new_weighted_pct)+'% weighted methylation · Corrected counts');
-      for (const [anchor,label] of [['genes','Find a gene'],['genome','Inspect CpGs'],
-          ...(data.comparisons.length ? [['differential','Compare groups']] : []),['landscape','View TSS profiles']]) {
+      for (const [anchor,label] of [['genome','Gene Browser'],['genes','Gene methylation'],
+          ...(data.comparisons.length ? [['differential','Compare groups']] : []),['study-overview','Study overview']]) {
         const a=node('a',label);
         a.href='#'+anchor;
+        if (anchor==='study-overview') a.onclick=()=>{document.getElementById(anchor).open=true;};
         links.append(a);
       }
       overview.append(summary,links);
@@ -260,22 +261,6 @@ export async function mount({ r, panels, signal, node, state }) {
     }
     wrap.append(t);
     return wrap;
-  }
-  function sourceNote(data) {
-    const line = note(data.identifier_only
-      ? 'Search by KEGG pathway ID. Project statistics are shown. Pathway names and gene memberships are available at KEGG. '
-      : 'Enrichment adapted from MSigDB 2025.1 GO sets © Broad Institute, MIT and Regents of the University of California. ');
-    const a = document.createElement('a');
-    a.href = data.identifier_only ? 'https://www.kegg.jp/kegg/legal.html' : 'https://www.gsea-msigdb.org/gsea/msigdb_license_terms.jsp';
-    a.textContent = data.identifier_only ? 'KEGG terms' : 'Source and CC BY 4.0 license';
-    line.append(a);
-    return line;
-  }
-  function pathway(id) {
-    const a = document.createElement('a');
-    a.href = 'https://www.kegg.jp/pathway/' + encodeURIComponent(id);
-    a.textContent = 'Open in KEGG';
-    return a;
   }
   function scalar(x) {
     return typeof x === 'object' && x !== null ? JSON.stringify(x) : String(x ?? '');
@@ -467,34 +452,10 @@ export async function mount({ r, panels, signal, node, state }) {
         if (offset && !v.rows?.length) return show(0, linked);
         if (!initial) record(p, offset, linked || location.hash !== entryHash ? null : box.id);
         out.replaceChildren();
-        if (v.credit) out.append(sourceNote(v));
-        if (v.group) {
-          const g = v.group;
-          out.append(disclosure('Background, multiple testing and sensitivity',
-            note(
-              'Background ' +
-                fmt(g.background) +
-                ' genes · query ' +
-                fmt(g.query) +
-                ' · tested ' +
-                fmt(g.tested) +
-                ' terms · BH ≤ 0.05 ' +
-                fmt(g.q_hits) +
-                ' · after spatial stress test ' +
-                fmt(g.q_stress_hits) +
-                '. Across this collection in the selected panel, ' + fmt(g.q_resource_hits) +
-                ' pass BH and ' + fmt(g.q_stress_resource_hits) + ' pass stress BH for this selection.',
-            ),
-          ));
-        }
         if (!v.rows?.length) {
           out.append(note(messages[v.state] || 'No rows on this page.'));
           if (p.view==='sites' && v.state==='no_covered_sites')
             out.append(...render([], () => {}, p, v, request.signal));
-          if (v.state==='no_significant_terms' && p.view==='terms' && p.cutoff!=='all')
-            out.append(button('Show all tested terms', () => { cutoff.value='all'; showTerms(); }));
-          if (v.group?.status==='no_linked_genes') out.append(note('No candidate overlaps the selected gene regions.'));
-          if (v.group?.status==='no_mapped_genes') out.append(note('No linked gene maps to this collection.'));
           return;
         }
         const bar = row(),
@@ -607,8 +568,6 @@ export async function mount({ r, panels, signal, node, state }) {
   }
   function distributionView(lib) {
     const panel = card('landscape','Genome-wide methylation and coverage','distribution');
-    // Keep the all-gene profile ahead of sample-level QC summaries.
-    tss.after(panel);
     const bins = lib.distribution.map((count,i) => ({lower:i/20, upper:(i+1)/20, count}));
     const hist = svg('svg',{viewBox:'0 0 620 186',class:'wg-chart',role:'img','aria-label':'Methylation distribution for corrected CpG calls'});
     const top = Math.max(...lib.distribution);
@@ -917,7 +876,7 @@ export async function mount({ r, panels, signal, node, state }) {
     const d = await supporting;
     if (signal.aborted) return;
     if (!d) {
-      panels.landscape.append(note('Corrected cohort summaries could not be verified. The individual site and TSS queries are still available.'));
+      panels.landscape.append(note('Corrected cohort summaries could not be verified. The individual site and gene queries are still available.'));
       return;
     }
     const lib=d.libraries[r.sample], cohort=d.cohorts[lib.cohort];
@@ -950,7 +909,33 @@ export async function mount({ r, panels, signal, node, state }) {
     note('Library '+r.sample+' · '+assembly+' · Corrected archive, 2 Dec 2026.')];
   if (!hasInterval && initialName && initialName!==state.example.symbol && !state.geneInterval)
     site.append(note('No unique reference locus was found for this query. Showing the '+state.example.symbol+' example. Select a gene above to inspect its region.'));
-  site.append(siteForm);
+  const search=node('form',null,'wg-controls');
+  const find=input(initialName,'Gene or Ensembl ID');
+  const searchNote=note('');
+  searchNote.setAttribute('role','status');
+  const locate=button('View gene',null);
+  locate.type='submit';
+  const scope=select([['body','Whole gene ±2 kb'],['promoter','Promoter']]);
+  search.append(field('Gene or Ensembl ID',find),field('Region',scope),locate);
+  let lookup=0;
+  search.onsubmit=async event=>{
+    event.preventDefault();
+    const id=++lookup, value=find.value.trim();
+    if (!value) {searchNote.textContent='Enter a gene symbol or Ensembl ID.';return;}
+    const finish=window.MultiSAIDLoading?.start('Finding gene…',{signal});
+    try {
+      const g=await geneMatch(value);
+      if (id!==lookup || signal.aborted) return;
+      if (!g) {searchNote.textContent='No unique reference match. Check the assembly or use an Ensembl ID.';return;}
+      const promote=scope.value==='promoter';
+      const start0=promote ? g.promoterStart0 : Math.max(0,g.start0-2000);
+      const end0=Math.min(data.sizes[g.chrom],promote ? g.promoterEnd0 : g.end0+2000);
+      searchNote.textContent=g.symbol+' · '+g.id+(end0-start0>200000?' · Showing 200 kb from the transcription start side.':'');
+      state.update({gene:g.id},'wg-private-sites');
+      visit({chrom:g.chrom,start0,end0,strand:g.strand,label:g.symbol});
+    } finally {finish?.();}
+  };
+  site.append(search,searchNote,siteForm);
   if (legacy) archiveNotes.push(button('Use original track interval', () => {
     locus.value = legacy.value;
     locus.setCustomValidity('');
@@ -988,7 +973,9 @@ export async function mount({ r, panels, signal, node, state }) {
       const track = window.WgbsLocus.render({
         assembly, locus:p.locus, depth:+p.depth, rows, total:v.total, limit:v.limit, offset:v.offset,
         inspect, signal:pageSignal, onRegion:visit, gene:query.get('gene') || initialName,
-        highlight:markedRegion(p.locus),
+        highlight:markedRegion(p.locus),sample:r.sample,
+        comparison:query.get('wg.sites.contrast') || query.get('wg.diff.contrast'),
+        onContrast:value=>state.update({'wg.sites.contrast':value},'wg-private-sites'),
         onGene:g => openGene(g.id),
         fullRows:onProgress => collectWgbsRows(p, v, v.offset, data.scope, load, pageSignal, onProgress),
       });
@@ -1006,14 +993,20 @@ export async function mount({ r, panels, signal, node, state }) {
       const bookmark=button('Save region',()=>{
         bookmark.textContent=state.bookmark(p.locus)?'Region saved':'Unable to save';
       });
-      track.controls.append(bookmark);
+      const cross=window.EpiBrowser.entry();
+      const [chr,bounds]=p.locus.split(':'), [start,end]=bounds.split('-').map(Number);
+      window.EpiBrowser.link(cross,r.sample,r.reference,{chrom:chr,start,end});
+      track.controls.append(bookmark,cross);
       const [lo,hi]=p.locus.split(':')[1].split('-').map(Number);
       if (hi-lo<=10000) {
         const compare=button('CpG matrix',()=>openMatrix(p.locus,p.depth));
         supporting.then(d=>{ if (d && openMatrix && !pageSignal.aborted) track.controls.append(compare); });
       }
       if (data.comparisons.length)
-        track.controls.append(button('DMRs in this interval',()=>openDifferential('',p.locus)));
+        track.controls.append(button('DMRs in this interval',()=>{
+          contrast.value=window.EpiBrowser.preferred(r.sample,query.get('wg.sites.contrast') || query.get('wg.diff.contrast'));
+          openDifferential('',p.locus);
+        }));
       if (!rows.length) return [track.element];
       return [
         track.element,
@@ -1032,6 +1025,7 @@ export async function mount({ r, panels, signal, node, state }) {
     },
   );
   submit(siteForm, 'Query CpGs', showSites);
+  siteForm.addEventListener('submit',()=>{lookup++;});
 
 
   function markedRegion(current) {
@@ -1058,70 +1052,6 @@ export async function mount({ r, panels, signal, node, state }) {
     showSites(0,true);
     site.scrollIntoView({block:'start'});
   }
-  const tss = card('landscape', 'Methylation around transcription start sites', 'tss');
-  const sets = [
-    ['all_5', 'All genes · ≥5×'],
-    ['coding_5', 'Coding · ≥5×'],
-    ['all_5_100', 'All genes · 5–100×'],
-    ['coding_5_100', 'Coding · 5–100×'],
-  ];
-  let curves = plot(
-      'Coverage-weighted TSS methylation',
-      ['−2 kb', '−1 kb', 'TSS', '+1 kb', '+2 kb'],
-      1,
-      true,
-    ),
-    legend = layers(),
-    matrix = [];
-  for (const [[key, title], color] of sets.map((x, i) => [
-    x,
-    ['#23578b', '#aa4a19', '#3d8068', '#78549e'][i],
-  ])) {
-    let rows = data.tss.filter((x) => x.set === key).sort((a, b) => a.offset - b.offset),
-      points = [];
-    const series = svg('g',{'data-set':key});
-    curves.append(series);
-    for (const x of rows) {
-      if (x.beta === 'NA' || x.beta == null || x.beta === '') {
-        points = [];
-        continue;
-      }
-      let px = 60 + (570 * (Number(x.offset) + 2050)) / 4000,
-        py = 166 - 144 * Number(x.beta);
-      if (points.length)
-        series.append(
-          svg('line', {
-            x1: points[0],
-            y1: points[1],
-            x2: px,
-            y2: py,
-            stroke: color,
-            'stroke-width': 2,
-            'stroke-dasharray': key.endsWith('_100') ? '4 3' : 'none',
-          }),
-        );
-      points = [px, py];
-      let dot = svg('circle', { cx: px, cy: py, r: 2, fill: color });
-      dot.append(svg('title', {}, title + ' · ' + x.offset + ' bp · β ' + fmt(x.beta) + ' · n ' + x.n5));
-      series.append(dot);
-    }
-    toggle(legend,title,color,checked=>series.setAttribute('visibility',checked?'visible':'hidden'));
-    matrix.push({ title, rows });
-  }
-  tss.append(
-    note('All genes are aligned in transcriptional order. Each point shows read-weighted methylation in a 100 bp bin. Hover for the contributing count.'),
-    legend,
-    curves,
-    disclosure('TSS heatmap and bin values', table(
-      'TSS heatmap',
-      [
-        ['Gene set', (x) => x.title],
-        ...matrix[0].rows.map((z, i) => [z.offset + ' bp', (x) => heat(x.rows[i].beta)]),
-      ],
-      matrix,
-    )),
-    button('Export TSS TSV', () => save('tss', data.tss)),
-  );
   const gene = card('genes', 'Methylation by gene region', 'genes');
   const geneForm = node('form', null, 'wg-controls wg-gene-query');
   const symbol = input(initialName, 'Gene symbol or Ensembl ID');
@@ -1241,15 +1171,14 @@ export async function mount({ r, panels, signal, node, state }) {
   const extra = appendProfiles().catch(() => {
     if (!signal.aborted) panels.landscape.append(note('Some cohort summaries are unavailable.'));
   });
-  const diff = card('differential', 'Differential methylation by comparison', 'diff'),
-    terms = card('enrichment', 'GO Biological Process and KEGG', 'terms');
+  const diff = card('differential', 'Differential methylation by comparison', 'diff');
   if (!data.comparisons.length) {
-    for (let box of [diff, terms])
+    for (let box of [diff])
       box.append(
         note('Not applicable. No eligible independent group contrast was archived for this study.'),
         note(assembly==='hg38'
           ? 'Three ENCODE skin libraries come from two donors. The two sites in one donor do not establish independent groups. Matched marker summaries remain available in the CpG matrix.'
-          : 'GSE42836 contains one female mouse skin specimen. Other tissues from this animal cannot supply independent controls. No group-level DMR or enrichment test is supported.'),
+          : 'GSE42836 contains one female mouse skin specimen. Other tissues from this animal cannot supply independent controls. No group-level DMR test is supported.'),
       );
     await Promise.all([extra, showSites(), showGenes()]);
     return;
@@ -1473,8 +1402,6 @@ export async function mount({ r, panels, signal, node, state }) {
         }
         const actions = row();
         actions.append(button(x.end0 - x.start0 > 200000 ? 'View CpGs · first 200 kb' : 'View CpGs', () => viewSites(x)));
-        if (!block) actions.append(button('GO & KEGG for comparison', () => openTerms(p)));
-        else info.append(note('Variable blocks have no separate enrichment test.'));
         info.append(actions);
         dots.forEach((dot, item) => dot.setAttribute('aria-pressed', String(item === x)));
         const active = dots.get(x);
@@ -1508,60 +1435,6 @@ export async function mount({ r, panels, signal, node, state }) {
         : 'Select an interval to inspect CpGs. The archive provides gene annotations only for called regions.'), list];
     },
   );
-  const eContrast = select(contrasts, contrast.value),
-    eFeature = select(
-      scales.filter(([k]) => k !== 'block'),
-      feature.value==='block' ? 'dmr' : feature.value,
-    ),
-    panel = select([
-      ['masked', 'Screened'],
-      ['stable', 'Strict'],
-    ]),
-    rule = select([
-      ['promoter', 'Promoter'],
-      ['any', 'Promoter or body'],
-    ]),
-    dir = select([
-      ['all', 'Both'],
-      ['hyper', 'Higher'],
-      ['hypo', 'Lower'],
-    ]),
-    resource = select([
-      ['GO_BP', 'GO BP'],
-      ['KEGG', 'KEGG'],
-    ]),
-    cutoff = select([
-      ['bh', 'BH ≤ 0.05'],
-      ['stress', 'Stress BH ≤ 0.05'],
-      ['all', 'All tested terms'],
-    ]),
-    term = input();
-  restore({
-    'wg.terms.contrast': eContrast, 'wg.terms.feature': eFeature, 'wg.terms.panel': panel,
-    'wg.terms.rule': rule, 'wg.terms.direction': dir, 'wg.terms.resource': resource,
-    'wg.terms.cutoff': cutoff, 'wg.terms.q': term,
-  });
-  const eForm = node('form', null, 'wg-controls'), enrichmentDesign=node('p','','wg-inline-info');
-  for (const [label, el] of [
-    ['Comparison', eContrast],
-    ['Feature', eFeature],
-    ['Input calls', panel],
-    ['Gene mapping', rule],
-    ['Direction', dir],
-    ['Collection', resource],
-    ['Filter', cutoff],
-    ['Term or ID', term],
-  ])
-    eForm.append(field(label, el));
-  const method = node('details');
-  method.append(node('summary', 'Gene mapping, background and statistical tests'),
-    note('The tested gene background is matched by tested feature count. BH correction is within comparison, feature, mapping, direction and collection. Stress BH tests sensitivity to removing a dense 1 Mb cluster. Collection-wide values pool tests for the same resource in the screened or strict panel. Variable blocks have no independent enrichment.'),
-    note('The two remaining GO terms in tail epidermis did not survive multiple-testing correction for spatial shifts. Full test statistics are available in the selected row and TSV exports.'));
-  const returnLinks = row();
-  returnLinks.append(button('Explore source calls', () => sourceCalls()), note('Enrichment uses gene overlaps across the comparison. Source calls include all regions before gene mapping.'));
-  terms.append(eForm, returnLinks, enrichmentDesign,
-    note('Exploratory results. No GO or KEGG finding passed all sensitivity checks.'), method);
-
   function contextName(text) {
     if (!text || text === 'NA') return '—';
     const words = text.replaceAll('_', ' ').toLowerCase();
@@ -1596,175 +1469,6 @@ export async function mount({ r, panels, signal, node, state }) {
     }
     focusResults(diff);
   }
-  function openTerms(p) {
-    eContrast.value = p.contrast;
-    eFeature.value = p.feature;
-    panel.value = p.subset === 'stable' ? 'stable' : 'masked';
-    dir.value = p.direction === 'both' ? 'all' : p.direction;
-    rule.value = 'any';
-    term.value = '';
-    showTerms(0, true);
-    focusResults(terms);
-  }
-  let fromTerms = false;
-  function sourceCalls(gene = '') {
-    contrast.value = eContrast.value;
-    feature.value = eFeature.value;
-    subset.value = panel.value === 'stable' ? 'stable' : 'calls';
-    direction.value = dir.value === 'all' ? 'both' : dir.value;
-    region.value = '';
-    geneFilter.value = gene;
-    // Also refresh the external sensitivity panel bound to this control.
-    fromTerms = true;
-    contrast.dispatchEvent(new Event('change'));
-    fromTerms = false;
-    focusResults(diff);
-  }
-  function termName(x) {
-    if (!x.term || x.pathway_url) return x.term_id;
-    return contextName(x.term.replace(/^GOBP_/, ''));
-  }
-  function termPlot(rows, inspect, stress) {
-    const values = rows.slice(0, 12),
-      metric = stress ? 'q_stress' : 'q';
-    const score = (x) => -Math.log10(Math.max(1e-300, Number(x[metric])));
-    const max = Math.max(1, ...values.map(score)),
-      hits = Math.max(1, ...values.map((x) => Number(x.hits)));
-    const chart = svg('svg', {
-      class: 'wg-chart',
-      viewBox: '0 0 720 ' + (44 + values.length * 24),
-      role: 'group',
-      'aria-label': 'Adjusted enrichment results on this page',
-    });
-    chart.append(
-      svg(
-        'text',
-        { x: 12, y: 17 },
-        'Displayed terms (' + values.length + ') · −log₁₀(' +
-          (stress ? 'stress BH' : 'BH') +
-          ') · dot area increases with hits',
-      ),
-    );
-    values.forEach((x, i) => {
-      let y = 40 + i * 24;
-      let label = termName(x);
-      let g = svg('g', {});
-      g.append(
-        svg('title', {}, x.term_id + ' · ' + label + ' · ' + x.hits + ' hits'),
-        svg('text', { x: 12, y: y + 4 }, label.length > 38 ? label.slice(0, 37) + '…' : label),
-        svg('line', { x1: 335, x2: 610, y1: y, y2: y, stroke: '#dbe4ee' }),
-        svg('circle', {
-          cx: 335 + (275 * score(x)) / max,
-          cy: y,
-          r: Math.sqrt(5 + (65 * Number(x.hits)) / hits),
-          fill: Number(x[metric]) <= 0.05 ? '#286090' : '#77848d',
-        }),
-        svg('text', { x: 630, y: y + 4 }, stat(x[metric])),
-      );
-      activate(g,x.term_id+' · '+label,() => inspect(x));
-      chart.append(g);
-    });
-    return chart;
-  }
-  const showTerms = paged(
-    terms,
-    'enrichment',
-    () => {
-      enrichmentDesign.textContent=describeComparison(eContrast.value);
-      return {
-        view: 'terms',
-        contrast: eContrast.value,
-        feature: eFeature.value,
-        panel: panel.value,
-        rule: rule.value,
-        direction: dir.value,
-        resource: resource.value,
-        cutoff: cutoff.value,
-        q: term.value.trim(),
-      };
-    },
-    (rows, inspect, p) => {
-      const pair = node('div', null, 'wg-effect-pair'),
-        graph = node('div'), info = node('div', null, 'wg-selection');
-      graph.append(termPlot(rows, choose, p.cutoff === 'stress'));
-      info.setAttribute('aria-live', 'polite');
-      pair.append(graph, info);
-      const list = table('Enrichment results', [
-        ['Term', x => button(x.term_id, () => {
-          choose(x);
-          if (info.getBoundingClientRect().top < 90) info.scrollIntoView({block:'center'});
-        })],
-        ['Description', x => x.pathway_url ? pathway(x.term_id) : termName(x)],
-        ['Hits', x => fmt(x.hits)],
-        ['Expected', x => fmt(x.expected)],
-        ['BH q', x => stat(x.q)],
-        ['Stress BH q', x => stat(x.q_stress)],
-      ], rows);
-      const entries = list.querySelectorAll('tbody tr');
-      function choose(x) {
-        inspect(x, false);
-        info.replaceChildren(node('h4', termName(x)),
-          note(fmt(x.hits) + ' mapped genes · ' + fmt(x.expected) + ' expected'),
-          note('BH q ' + stat(x.q) + ' · stress BH q ' + stat(x.q_stress)));
-        entries.forEach((tr, i) => tr.classList.toggle('wg-chosen', rows[i] === x));
-        graph.querySelectorAll('g[role="button"]').forEach((g, i) =>
-          g.setAttribute('aria-pressed', String(rows[i] === x)));
-        if (x.pathway_url) {
-          info.append(pathway(x.term_id));
-        } else if (x.members_retained || x.members_removed) {
-          info.append(note('Select a gene to trace its annotated differential calls.'));
-          const groups = node('div', null, 'wg-members');
-          for (const [label, members] of [['Retained in stress test', x.members_retained],
-            ['Removed in stress test', x.members_removed]]) {
-            if (!members) continue;
-            const links = node('div', null, 'wg-gene-links');
-            for (const symbol of members.split(';').filter(s => s && s !== 'NA'))
-              links.append(button(symbol, () => sourceCalls(symbol)));
-            if (links.childElementCount) groups.append(node('strong', label + ' (' + links.childElementCount + ')'), links);
-          }
-          const genes = groups.querySelectorAll('button');
-          if (genes.length > 16) {
-            const filter = input('', 'Find a member gene');
-            const count = node('span');
-            filter.setAttribute('aria-label', filter.placeholder);
-            count.setAttribute('aria-live', 'polite');
-            filter.oninput = () => {
-              const q = filter.value.trim().toUpperCase();
-              let matches = 0;
-              genes.forEach(b => {
-                b.hidden = !b.textContent.toUpperCase().includes(q);
-                if (!b.hidden) matches++;
-              });
-              count.textContent = q ? ' ' + matches + ' of ' + genes.length : '';
-              groups.scrollTop = 0;
-            };
-            info.append(filter, count);
-          }
-          info.append(groups);
-        } else if (+x.hits) {
-          info.append(note('Gene membership is unavailable for this term.'));
-        }
-        const details = node('details');
-        details.append(node('summary', 'Additional statistics'),
-          note('P ' + stat(x.p) + ' · collection BH q ' + stat(x.q_resource) + ' · collection stress BH q ' + stat(x.q_stress_resource)));
-        info.append(details);
-      }
-      choose(rows[0]);
-      return [pair, list];
-    },
-  );
-  contrast.addEventListener('change', () => {
-    if (fromTerms) return;
-    eContrast.value = contrast.value;
-    showTerms(0, true);
-  });
-  feature.addEventListener('change', () => {
-    if (feature.value !== 'block') {
-      eFeature.value = feature.value;
-      showTerms(0, true);
-    }
-  });
   submit(dForm, 'Apply', showDiff);
-  submit(eForm, 'Apply', showTerms);
-  await Promise.all([extra, showSites(), showGenes(), showDiff(), showTerms()]);
+  await Promise.all([extra,showSites(),showGenes(),showDiff()]);
 }

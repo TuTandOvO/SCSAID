@@ -247,7 +247,7 @@
             const section = location.hash.slice(1);
             const chapter = [
                 ['molecular', ['deg', 'svg-go', 'pathways']],
-                ['architecture', ['domains', 'niches', 'cell-distribution']],
+                ['architecture', ['cell-distribution', 'domains', 'niches']],
                 ['interactions', ['neighborhood', 'cci', 'gradients']],
                 ['regions', ['roi-selection', 'region-comparison']],
                 ['cross-study', ['cross-study-comparison']],
@@ -456,7 +456,7 @@
             arrow.append(path);
             link.append(arrow);
             const map = published.get(record.id)?.map;
-            const hint = record.slide ? 'Registered tissue' : map?.kind === 'points' ? 'Coordinates' : map?.kind === 'areas' ? 'Area IDs' : '';
+            const hint = window.STTissueIndex[record.id] ? 'Registered tissue' : map?.kind === 'points' ? 'Coordinates' : map?.kind === 'areas' ? 'Area IDs' : '';
             if (hint) row.querySelector('.cell-id')?.append(element('small', hint, 'ov-availability'));
             const action = row.insertCell();
             action.dataset.label = 'Details';
@@ -471,7 +471,7 @@
                     const value = form.elements[key].value;
                     return !value || value === facetValue(key, record[key] || unknown);
                 }) && (!form.elements.viewer.value || (form.elements.viewer.value === 'registered'
-                    ? record.slide : published.get(record.id)?.map?.kind === form.elements.viewer.value));
+                    ? window.STTissueIndex[record.id] : published.get(record.id)?.map?.kind === form.elements.viewer.value));
             }).sort(compare);
             const pages = Math.max(1, Math.ceil(matches.length / pageSize));
             page = Math.max(1, Math.min(page, pages));
@@ -919,7 +919,10 @@
         const {'Source bytes': bytes, 'Source SHA-256': digest, 'Public visualization': archivedQC, ...metrics} = record.metrics ?? {};
         const identity = [['Sample ID', record.sample || record.id], ['Study ID', accessionLink(record.study)],
             ['Technology', record.platform], [unit, sample.observations]];
-        const coverage = coverageFacts(scope, areas);
+        const coverage = [...coverageFacts(scope, areas),
+            ['Physical resolution', window.STScope?.physical?.(record.id)],
+            ['Annotation reference', window.STScope?.qualification?.(record.id)],
+            ['Tissue image', window.STTissueIndex[record.id]?.stain || window.STHistology.unavailable(record.id)]];
         const compact = [...identity, ...coverage,
             ['Stored features', metrics['Stored features']], ['Reference', record.reference],
             ['QC status', archivedQC], ['Spatial coordinates', metrics['Spatial coordinates']],
@@ -1012,10 +1015,13 @@
             native.href = `${address(`${folder}molecular.html`, params)}#svg-go`;
             native.hidden = false;
             const architecture = byId('st-sample-map-viewer');
-            architecture.href = `${address(`${folder}architecture.html`, params)}#domains`;
+            architecture.href = `${address(`${folder}architecture.html`, params)}#cell-distribution`;
             architecture.hidden = false;
+            const roi = byId('st-sample-roi');
+            roi.href = `${address(`${folder}regions.html`, params)}#roi-selection`;
+            roi.hidden = false;
         }
-        byId('st-viewer-status').textContent = slide ? 'Registered tissue and measured expression are available.'
+        byId('st-viewer-status').textContent = window.STTissueIndex[record.id] ? 'Registered tissue and measured expression are available.'
             : available ? 'This sample has a reviewed map in native coordinates.'
             : reviewed?.map?.kind === 'areas' ? 'This sample has area identifiers without point coordinates.'
             : 'Feature summaries are available. Map availability could not be confirmed.';

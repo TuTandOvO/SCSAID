@@ -268,7 +268,7 @@
     if (!shared.supportedComposition(ctx))
       return panel.empty(model?.kind === 'cell' ? 'This sample has cell labels. Deconvolution does not apply to segmented cells.' :
         model?.reason || method.limitations || 'No validated deconvolution for this sample.');
-    const {data} = await shared.readAbundance(ctx);
+    const [{data},parent] = await Promise.all([shared.readAbundance(ctx),shared.geometry(ctx).catch(() => null)]);
     ctx.signal.throwIfAborted();
     const [s] = data.sources;
     const filter = select(panel.body, 'Lineage', s.lineages, draw);
@@ -284,6 +284,8 @@
         ids: s.rows.map(r => r[0]), x: s.rows.map(r => r[1]), y: s.rows.map(r => r[2]),
         fov: [], layers: {}, displayUnit: shared.scaleName(s.scale), coordinates: s.coordinates,
       };
+      axis.dataset = ctx.id;
+      axis.registered = window.STHistology.axis(ctx.id,axis,controller.signal,parent);
       const estimates = s.rows.map(r => r[4 + i]);
       host.replaceChildren();
       appendMap({...panel, body: host}, axis, estimates, lineage + ' · ' + s.valueUnit, true, null, controller.signal);
@@ -585,6 +587,7 @@
       const a = add(head, 'a', '', sample.sample);
       a.href = link(sample, samples, gene);
       add(head, 'span', '', [sample.study, sample.platform, sample.species].filter(Boolean).join(' · '));
+      window.STHistology.context(head,sample.id,signal);
       return {sample, panels: []};
     });
     for (const row of rows[topic]) {

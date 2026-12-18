@@ -109,7 +109,58 @@
     }
     return meta;
   }
-  window.STScope = Object.freeze({revision,describe,apply,svgSeparate});
+  // Only transform the discrete cell layer. Composition weights, uncertainty,
+  // graph edges and assay-specific results retain their original axes and units.
+  const quality = id => window.STQuality?.records?.[id];
+  function standard(id, raw) {
+    if (raw == null || raw === '') return raw;
+    const study = window.STScopeData?.[id]?.study;
+    const map = window.STQuality?.names?.[study];
+    if (!map) return raw;
+    return Object.prototype.hasOwnProperty.call(map, raw) ? map[raw] : 'Unmapped';
+  }
+  function qualification(id) {
+    const q = quality(id);
+    if (!q) return '';
+    const source = window.STQuality.methods[q.method];
+    if (q.method === 'area' || q.method === 'none') return source;
+    const missing = q.unmapped?.map(name => name + ' (' +
+      window.STQuality.unmapped[window.STScopeData[id].study][name] + ')');
+    return source + ' ' + n(q.mapped) + ' of ' + n(q.units) +
+      ' units have a scSAID name at cell type or lineage level.' +
+      (q.unresolved ? ' ' + n(q.unresolved) + ' unresolved or unassigned.' : '') +
+      (missing?.length ? ' Unmapped ' + n(q.units - q.mapped - q.unresolved) + ' units. ' + missing.join(', ') + '.' : '');
+  }
+  function physical(id) {
+    const q = quality(id);
+    if (!q) return '';
+    const scale = window.STQuality.scales[q.scale];
+    if (!q.grid) return scale;
+    const [bins, genes, counts, flagged] = q.grid;
+    return scale + ' 50 × 50 µm QC across ' + n(bins) + ' occupied squares. Medians of ' +
+      n(genes) + ' detected genes and ' + n(counts) + ' counts. ' + n(flagged) +
+      ' squares outside the 1st–99th percentiles for either metric. Native results retained.';
+  }
+  function annotate(id, data) {
+    const cell = data?.layers?.cell;
+    if (!cell || data.kind === 'areas' || data.sourceCell || !quality(id) ||
+        (data.dataset && data.dataset !== id) || !Array.isArray(cell.labels) ||
+        !cell.labels.length || !Array.isArray(cell.codes)) return data;
+    const labels = [];
+    const indices = cell.labels.map(raw => {
+      const value = standard(id,raw);
+      const index = labels.indexOf(value);
+      return index === -1 ? labels.push(value) - 1 : index;
+    });
+    const codes = cell.codes.map(i => {
+      if (!Number.isInteger(i) || i < -1 || i >= indices.length) throw Error('Invalid source cell annotation.');
+      return i === -1 ? i : indices[i];
+    });
+    const layer = {...cell, labels, codes};
+    const note = [data.notes?.cell, qualification(id)].filter(Boolean).join(' ');
+    return {...data, sourceCell:cell, layers:{...data.layers, cell:layer}, notes:{...data.notes, cell:note}};
+  }
+  window.STScope = Object.freeze({revision,describe,apply,svgSeparate,standard,qualification,physical,annotate});
   if (typeof document === 'undefined') return;
   const clear = () => document.querySelectorAll('[data-st-coverage]').forEach(el => el.remove());
   document.addEventListener('st:review-changing',clear);

@@ -13,7 +13,7 @@ async function capture(app,name) {
 
 const atacRoute = '/assays/accessibility/';
 const panelSections = {
-    differential:'differential', annotation:'regions', motif:'enrichment', pathway:'enrichment',
+    differential:'differential', annotation:'regions', motif:'enrichment',
     profile:'landscape', activity:'genes', markers:'markers', paired:'genes'
 };
 
@@ -31,14 +31,14 @@ async function atacSamples(page,origin) {
 }
 
 async function verifyAtacArchiveLibraries(page,origin) {
-    const list=page.locator('details[data-atac-archive-libraries]');
+    const list=page.locator('[data-atac-browser] .assay-demo-catalog');
     for(const [study,count] of [['GSE227783',2],['GSE277165',5]]) {
         const url=new URL(atacRoute,origin);
         url.search=new URLSearchParams({analysis:'downstream',study,tab:'motif'});
         await page.goto(url.href);
-        await list.locator('a[data-archive-library]').first().waitFor();
-        assert.ok(await list.evaluate(e=>e.open),'Archive chooser expanded for '+study);
-        assert.equal(await list.locator('a[data-archive-library]').count(),count);
+        await list.locator('tbody tr').first().waitFor();
+        assert.equal(await list.locator('select[name=study]').inputValue(),study);
+        assert.equal(await list.locator('tbody tr').count(),count);
         if(study!=='GSE227783') continue;
         const library='GSM7108145';
         const native=[];
@@ -47,13 +47,13 @@ async function verifyAtacArchiveLibraries(page,origin) {
         };
         page.on('request',trackNative);
         try {
-            await list.locator('a[data-archive-library="'+library+'"]').click();
+            await list.getByRole('link',{name:'View details for extra:'+library,exact:true}).click();
             const nav=page.getByRole('navigation',{name:'Sample analyses'});
             await nav.waitFor();
-            assert.equal(new URL(page.url()).searchParams.get('archiveLibrary'),library);
+            assert.equal(new URL(page.url()).searchParams.get('dataset'),'extra:'+library);
             assert.equal(new URL(page.url()).hash,'#downstream-motif');
-            assert.deepEqual(await nav.locator('a').evaluateAll(links=>links.map(a=>a.hash)),['#overview','#regions','#enrichment']);
-            assert.equal(await page.locator('#genome,#clustering,#matrix,.mi-content canvas').count(),0);
+            assert.deepEqual(await nav.locator('a').evaluateAll(links=>links.map(a=>a.hash)),['#overview','#gene-regions','#clustering','#landscape','#regions','#markers','#genes','#enrichment']);
+            assert.equal(await page.locator('#genome,#matrix,#downstream-pathway').count(),0);
             assert.equal(await page.locator('[data-downstream-panel]').count(),2);
             for(const kind of ['motif','annotation']) {
                 const result=page.locator('[data-downstream-panel="'+kind+'"]');
@@ -128,7 +128,7 @@ async function verifyAtacNavigation(page,origin,samples) {
         await profile.scrollIntoViewIfNeeded();
         await profile.getByRole('img',{name:'TSS signal profile'}).waitFor();
         assert.equal(await profile.getByLabel('Source library').inputValue(),sample.sample);
-        await nav.getByRole('link',{name:/Functional Enrichment/i}).click();
+        await nav.getByRole('link',{name:/Motif Enrichment/i}).click();
         const motif=page.locator('#enrichment [data-downstream-panel=motif]');
         await motif.scrollIntoViewIfNeeded();
         const key=motif.getByLabel('Library or fitted contrast');
@@ -138,13 +138,13 @@ async function verifyAtacNavigation(page,origin,samples) {
         assert.ok(options.every(o=>o===sample.sample || o.startsWith(sample.study+'_')));
         assert.equal(new URL(page.url()).searchParams.get('dataset'),sample.id);
         assert.equal(await page.locator('.ds-tabs').count(),0);
-        assert.equal(await nav.locator('a').count(),11);
+        assert.equal(await nav.locator('a').count(),12);
         for (const [name,section] of Object.entries(panelSections)) {
             assert.equal(await page.locator('#'+section+' [data-downstream-panel="'+name+'"]').count(),1,name);
         }
         const navOrder=[];
         for (const [name, sections] of [
-            ['Data exploration',['overview','genome','matrix','cells','clustering']],
+            ['Data exploration',['overview','gene-regions','genome','matrix','cells','clustering']],
             ['Downstream analysis',['landscape','regions','markers','differential','genes','enrichment']]
         ]) {
             const group=nav.getByRole('group',{name,exact:true});
@@ -174,7 +174,7 @@ async function verifyAtacNavigation(page,origin,samples) {
     await page.setViewportSize({width:1360,height:900});
 }
 
-async function verifyAtacPresentation(page,origin,catalog) {
+async function verifyAtacPresentation(page,origin) {
     const url=new URL(atacRoute,origin);
     url.searchParams.set('dataset','human:GSE312129:GSM9338143');
     url.searchParams.set('contrast','GSE312129_whole_main');
@@ -187,20 +187,13 @@ async function verifyAtacPresentation(page,origin,catalog) {
     assert.match(note,/candidate fibroblast/i);
     assert.doesNotMatch(note,/\p{Script=Han}/u);
 
-    const go=catalog.enrichment.find(r=>r.key==='GSE312129_fibro_adjusted' && r.feature==='GO_nearest50k' && r.direction==='down');
-    assert.ok(go?.available);
-    await page.getByRole('link',{name:'Functional Enrichment',exact:true}).click();
-    const pathway=page.locator('#downstream-pathway');
-    await pathway.getByLabel('Library or fitted contrast').selectOption(go.key);
-    await pathway.getByLabel('Analysis result').selectOption(go.id);
-    const term='GOBP_POSITIVE_REGULATION_OF_AUTOPHAGY';
-    const source='https://www.gsea-msigdb.org/gsea/msigdb/human/geneset/'+term;
-    const link=pathway.locator('a[href="'+source+'"]');
-    await link.waitFor();
-    assert.equal(await link.innerText(),'MSigDB');
+    await page.getByRole('link',{name:'Motif Enrichment',exact:true}).click();
+    assert.equal(await page.locator('#downstream-pathway,[data-downstream-panel=pathway]').count(),0);
+    const motif=page.locator('#downstream-motif');
+    await motif.locator('tbody tr').first().waitFor();
     for (const width of [1440,390]) {
         await page.setViewportSize({width,height:900});
-        const overlaps=await pathway.locator('tbody td').evaluateAll(cells=>cells.flatMap(td=>{
+        const overlaps=await motif.locator('tbody td').evaluateAll(cells=>cells.flatMap(td=>{
             const range=document.createRange();
             range.selectNodeContents(td);
             const cell=td.getBoundingClientRect();
@@ -238,7 +231,7 @@ async function verifyStudy(page, origin, module) {
     url.search = new URLSearchParams({analysis:'downstream',study:target.study,contrast:target.id});
     if(module==='ATAC') {
         await verifyAtacNavigation(page,origin,samples);
-        await verifyAtacPresentation(page,origin,catalog);
+        await verifyAtacPresentation(page,origin);
         url.searchParams.set('dataset',samples.find(r=>r.study===target.study).id);
         url.searchParams.set('tab','differential');
     }
@@ -401,9 +394,11 @@ async function verifyStudy(page, origin, module) {
         }
 
     }
-    for (const [kind,title] of [['pathway','Functional enrichment'],['motif','Motif enrichment'],['annotation','Peak annotation']]) {
+    assert.equal(await page.locator('#downstream-pathway,[data-downstream-panel=pathway]').count(),0);
+    assert.equal(await page.getByRole('button',{name:'Functional enrichment',exact:true}).count(),0);
+    for (const [kind,title] of [['motif','Motif enrichment'],['annotation','Peak annotation']]) {
         const candidates=catalog.enrichment.filter(x=>x.kind===kind && x.available && x.rows>0);
-        const e=candidates.find(x=>x.collection==='Reactome')||candidates[0];
+        const e=candidates[0];
         if(!e && module==='Histone' && kind==='annotation'){
             await app.getByLabel('Study',{exact:true}).selectOption('GSE111009');
             await app.getByRole('button',{name:title,exact:true}).click();

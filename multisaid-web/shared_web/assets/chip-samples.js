@@ -34,7 +34,7 @@
         ['regions', 'Histone Peaks & Annotation', 'tagged-nucleosome'],
         ['differential', 'Differential Regions', 'differential-bars'],
         ['genes', 'Gene-associated Histone Signals', 'regulatory-element'],
-        ['enrichment', 'Functional Enrichment', 'pathway-enrichment'],
+        ['enrichment', 'Motif Enrichment', 'pathway-enrichment'],
     ];
     const number = new Intl.NumberFormat('en-US');
     const percent = new Intl.NumberFormat('en-US', {maximumFractionDigits: 2});
@@ -195,6 +195,7 @@
                 searchText: r => [r.id, r.sample, r.study, r.species, r.platform, targetLabel(r, r.curated),
                     r.condition, r.tissue, r.titles, r.annotations].flat().join(' '),
             });
+            listing.querySelector('.page-hero__inner').append(window.EpiBrowser.entry());
             if (complete) listing.querySelector('.page-hero__description').append(' ', metadataDownload());
             const selection = listing.querySelector('#view-selected');
             if (overlap && selection) {

@@ -6,7 +6,7 @@
         !document.getElementById('multisaid-assistant-loader')) {
         const script = document.createElement('script');
         script.id = 'multisaid-assistant-loader';
-        script.src = '/assets/research-sidebar.js?v=20261216-cross2';
+        script.src = '/assets/research-sidebar.js?v=20261218-browser';
         document.head.append(script);
     }
 
@@ -31,6 +31,7 @@
             ${assay('spatial', 'Spatial Transcriptomics', 'spotted-section')}
             <div class="inventory-omics-group" role="group" aria-label="Epigenomics">
                 <span class="inventory-omics-label" aria-hidden="true">${icon('modified-strands')}Epigenomics</span>
+                <a href="/assays/methylation/?analysis=landscape">${icon('methylation-track')}Epigenomics Landscape</a>
                 ${assay('methylation', 'WGBS', 'methylated-dna')}
                 ${assay('accessibility', 'ATAC-seq', 'open-chromatin')}
                 ${assay('chromatin', 'Histone ChIP/CUT', 'tagged-nucleosome')}
@@ -88,6 +89,8 @@
     else if (path === '/gene-details') activePath = '/gene-search.jsp';
     else if (path === '/help' || path === '/help.jsp') activePath = '/help?topic=' + (new URLSearchParams(location.search).get('topic') || 'faq');
     else if (path.endsWith('/index.html')) activePath = path.slice(0, -10);
+    const landscape = activePath === '/assays/methylation/' && new URLSearchParams(location.search).get('analysis') === 'landscape';
+    if (landscape) activePath += '?analysis=landscape';
     for (const a of header.querySelectorAll('nav a')) {
         if (a.getAttribute('href') === activePath) a.setAttribute('aria-current', 'page');
     }
@@ -162,7 +165,7 @@
 
     // Keep each assay's existing quick search. The Multi-omics menu also
     // provides the shared lookup without navigating away from an analysis.
-    const localSearch = spatialChapter || path.startsWith('/assays/') || path.startsWith('/review/');
+    const localSearch = !landscape && (spatialChapter || path.startsWith('/assays/') || path.startsWith('/review/'));
     const dialog = existingDialog || document.createElement('dialog');
     if (!existingDialog) {
         dialog.id = 'header-search-dialog';

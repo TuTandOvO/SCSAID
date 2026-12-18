@@ -277,11 +277,16 @@
         ids.some((id, i) => !id || !Number.isFinite(x[i]) || !Number.isFinite(y[i])))
       throw Error('Cell labels have incomplete or ambiguous grid coordinates. Only archived statistics are available.');
     const pooled = ids.every(id => String(id).startsWith('grid32_')) ? '32 µm grid' : 'pooled grid';
-    return {ids, x, y, fov, pooled, unit: unit || m.unit,
+    return {ids, x, y, fov, pooled, dataset:m.dataset, axis_key:cell.axis.axis_key, unit: unit || m.unit,
       layers: {cell: {labels: cell.labels, codes: cell.codes}}};
   }
+  // Archived pairs and gradient profiles are keyed by their original
+  // feature names. A grouped reference name cannot identify one subtype.
+  function sourceLabels(m) {
+    return m.sourceCell ? {...m,layers:{...m.layers,cell:m.sourceCell}} : m;
+  }
   function pairMap(host, m, pair) {
-    const grid = cellMap(m);
+    const grid = cellMap(sourceLabels(m));
     if (grid && [pair.a, pair.b].every(v => grid.layers.cell.labels.includes(v))) {
       tissue(host, grid, {
         color: i => label(grid, i) === pair.a ? hue(0) : label(grid, i) === pair.b ? hue(3) : null,
@@ -659,6 +664,8 @@
       ctx = canvas.getContext('2d'),
       tip = $(host, '.sx-tip'),
       status = $(host, '[data-status]');
+    const registration = window.STHistology.axis(m.dataset,m,state?.ctrl.signal);
+    const tissueView = window.STHistology.pair(canvas,registration,config.title || 'Spatial map',draw);
     canvas.dataset.observations = m.ids.length;
     canvas.dataset.axis = m.pooled || 'native';
     let corner;
@@ -686,6 +693,13 @@
         (m.pooled ? '<span>Full ' + m.pooled + ' · ' + m.ids.length.toLocaleString() + ' units</span>' : '') +
         config.legend +
         (config.roi ? '<span>Drag a rectangle, tap two corners or enter coordinates below.</span>' : '');
+      if (!registration) {
+        const note = document.createElement('span');
+        note.textContent = window.STHistology.unavailable(m.dataset,m);
+        $(host,'[data-key]').append(note);
+      } else if (config.roi) {
+        $(host,'[data-key]').insertAdjacentHTML('afterbegin','<span>Draw on either view. Both use the same coordinates.</span>');
+      }
       if (config.scale) {
         const box=document.createElement('div');
         $(host,'[data-key]').prepend(box);
@@ -705,6 +719,7 @@
         scale = zoom * Math.min((w - 36) / Math.max(x1 - x0, 1), (h - 42) / Math.max(y1 - y0, 1));
       const a = w / 2 + dx - (scale * (x0 + x1)) / 2,
         b = h / 2 + dy - (scale * (y0 + y1)) / 2;
+      const reference = tissueView?.draw(a,b,scale/registration.scale);
       xf.to = ([x, y]) => [x * scale + a, y * scale + b];
       xf.back = ([x, y]) => [(x - a) / scale, (y - b) / scale];
       const rad =
@@ -723,7 +738,11 @@
         ctx.fill();
       }
       ctx.globalAlpha = 1;
-      function outline(poly, name, closed) {
+      function outline(poly,name,closed) {
+        trace(ctx,poly,name,closed);
+        if (reference) trace(reference,poly,name,closed);
+      }
+      function trace(ctx,poly,name,closed) {
         if (!poly.length) return;
         ctx.beginPath();
         for (const [j, p] of poly.entries()) ctx[j ? 'lineTo' : 'moveTo'](...xf.to(p));
@@ -761,7 +780,7 @@
       ];
     }
     function local(e) {
-      const b = canvas.getBoundingClientRect();
+      const b = e.currentTarget.getBoundingClientRect();
       return [e.clientX - b.left, e.clientY - b.top];
     }
     function pick(poly) {
@@ -797,7 +816,7 @@
     canvas.onpointerdown = (e) => {
       start = drag = local(e);
       tip.hidden = true;
-      canvas.setPointerCapture(e.pointerId);
+      e.currentTarget.setPointerCapture(e.pointerId);
     };
     canvas.onpointermove = (e) => {
       const p = local(e);
@@ -864,6 +883,7 @@
       }
       draw();
     };
+    tissueView?.sync();
     function magnify(k) {
       const z = Math.max(1, Math.min(30, zoom * k));
       dx *= z / zoom;
@@ -1026,6 +1046,10 @@
           ),
         ),
       );
+      for (const id of new Set(selections.map(r=>r.dataset))) {
+        const card = window.STHistology.context(comparison,id,c.ctrl.signal);
+        card.prepend(document.createTextNode(id.split(':').at(-1)));
+      }
       regionControls(comparison, summary, () => viewer?.draw(), panel);
       if (focused?.isConnected) focused.focus({preventScroll:true});
       if (focusKey) $(comparison,'['+focusKey+']')?.focus({preventScroll:true});
@@ -1084,7 +1108,7 @@
           roi: true,
           fov: field,
           onField: (v) => (field = v),
-          title: 'Draw a region on the expression map',
+          title: 'Expression map',
           scale: message ? null : expressionScale,
           color: (i) => expressionScale.color(vals[i]),
           note: (i) => [gene + ' ' + fmt(vals[i]), label(m, i)].filter(Boolean).join(' · '),
@@ -1821,7 +1845,7 @@
   async function gradients(c, box) {
     const f = c.feature('Spatial Gradients'),
       set = c.meta.options.filter((o) => o.feature === f.feature),
-      m = await map(c);
+      m = sourceLabels(await map(c));
     const named = (t) => set.find((o) => o.title === t),
       blocks = set.filter((o) => o.title.endsWith(' · Gene profile')).map((o) => o.title.split(' · ')[0]);
     let prefix = '',
@@ -2338,6 +2362,7 @@
           '<div data-body>Opening results…</div>';
         sampleSelect(c, box);
         const body = $(box, '[data-body]');
+        body.before(window.STHistology.context(box,dataset,c.ctrl.signal));
         if (o) run(c, body, o).catch((e) => problem(body, e));
         else body.innerHTML = help('No applicable archived result for this sample. ' + E(f?.limitations || ''));
       }

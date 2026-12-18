@@ -106,3 +106,32 @@
     #downstream-paired .ds-donor-omissions figure { padding-bottom:8px; }
     #downstream-paired .ds-donor-omissions figcaption { overflow-wrap:anywhere; }
 }
+
+/* Gene-linked regions and UMAP share one selected library and assembly. */
+.atac-regions-layout:not([hidden]) {
+    display:grid; grid-template-columns:minmax(225px, .9fr) minmax(0, 1.6fr); gap:24px;
+    align-items:start; border-top:1px solid #e3e7e9; padding-top:18px;
+}
+.atac-region-list {
+    min-width:0; max-height:420px; overflow:auto; position:relative;
+    display:grid; gap:4px; padding:3px;
+}
+.atac-region-list button {
+    font:200 14px/1.45 var(--multisaid-font); color:#274c63; overflow-wrap:anywhere;
+    display:grid; gap:4px; padding:10px 12px; border:1px solid #dce5ea; border-radius:4px;
+    background:white; text-align:left;
+}
+.atac-region-list button:hover { background:#f2f7fa; }
+.atac-region-list button[aria-pressed=true] { background:#e8f3fa; border-color:#316a97; box-shadow:inset 3px 0 #316a97; }
+.atac-region-list small { font-size:12px; }
+.atac-region-activity { min-width:0; overflow-wrap:anywhere; }
+.atac-region-activity :is(h3,p) { margin:0 0 8px; }
+.atac-region-activity p:empty:not(.atac-peak-hover) { display:none; }
+.atac-region-activity .atac-peak-hover { min-height:1.5em; }
+.atac-region-actions { display:flex; flex-wrap:wrap; gap:8px 16px; font-size:14px; }
+.atac-region-browser :is(button,input,select):focus-visible { outline:2px solid #22557e; outline-offset:1px; }
+.atac-region-browser .atac-status:empty { margin:0; }
+@media(max-width:780px) {
+    .atac-regions-layout:not([hidden]) { grid-template-columns:minmax(0,1fr); gap:16px; }
+    .atac-region-list { max-height:176px; }
+}

@@ -27,6 +27,7 @@
             const result = await read(review, {view, dataset, ...params}, signal);
             if (result.dataset !== dataset)
                 throw Error('Unexpected map response');
+            if (view === 'overview-map') return window.STScope?.annotate?.(dataset,result) || result;
             return result;
         };
         const [data, registered] = await Promise.all([
@@ -59,7 +60,7 @@
         const matched = registered && byBarcode.size === registered.spots.length &&
             source.ids.length === byBarcode.size && source.ids.every(id => byBarcode.has(id));
         const spotOrder = matched ? source.ids.map(id => byBarcode.get(id)) : [];
-        const image = $('st-sample-histology');
+        const registration = window.STHistology.axis(dataset,source);
         const layers = {...source.layers};
         const unit = window.STMeasure.unit(record.platform);
         if (unit === 'Spot' && layers.cell && !source.composition) layers.cell = {...layers.cell,title:'Dominant cell-type label'};
@@ -77,15 +78,19 @@
         let active = source, geometry = source, rows = [], shown = [], selected = -1;
         let width = 1, height = 1, fit = 1, cx = 0, cy = 0, zoom = 1, dx = 0, dy = 0;
         let selectedLabel = null, scale, setting = "robust", pixel = 1, frame = 0;
-        const points = matched ? axis(spotOrder.map(i => registered.spots[i])) : null;
+        const tissueView = window.STHistology.pair(canvas,registration,'Spatial map',draw);
+        const registeredAxis = () => registration?.axes.includes(active.axis_key);
+        const imageAvailable = () => registeredAxis() && imageReady;
+        if (registration) registration.ready.then(() => {
+            imageReady = !!registration.img;
+            $('ov-image-control').hidden = $('ov-fit-image').hidden = !imageAvailable();
+            draw();
+        });
         const initial = url.searchParams.get('gene') || (record.species === 'mouse' ? 'Krt14' : 'KRT14');
         gene.value = initial;
         if (matched) {
             for (const [key,title] of [['total_umi','Total UMIs'],['panel_umi','Panel UMIs'],['stain_fraction','Stain fraction']])
                 layers[key] = {title, values: spotOrder.map(i => registered.spots[i][key])};
-            image.onload = () => { imageReady = true; $('ov-image-control').hidden = false; $('ov-fit-image').hidden = false; draw(); };
-            image.onerror = () => { imageReady = false; $('ov-image-control').hidden = true; draw(); };
-            image.src = address(tissue + 'histology', {slide:slide.sample});
         }
         const addLayer = (id,title) => {
             const existing = [...mode.options].find(o => o.value === id);
@@ -93,13 +98,13 @@
             else mode.add(new Option(title,id));
         };
         Object.entries(layers).forEach(([k,v]) => addLayer(k,v.title));
-        status.textContent = matched ? 'Spot centers are registered to the tissue image by barcode.'
-            : 'Native coordinates. No registered tissue image is available for this map.';
+        status.textContent = registration ? 'Registered tissue coordinates.'
+            : window.STHistology.unavailable(dataset,source);
         $('ov-tools').hidden = false;
-        $('ov-visibility-control').hidden = !matched;
+        $('ov-visibility-control').hidden = !registration;
         if (layers.domain) mode.value = 'domain';
         const pointAt = i => [width/2 + dx + (geometry.x[i]-cx)*fit*zoom, height/2 + dy + (geometry.y[i]-cy)*fit*zoom];
-        const radius = () => (matched && active === source ? slide.spot_diameter * fit * zoom / 2 :
+        const radius = () => (registeredAxis() && registration.diameter ? registration.diameter * fit * zoom / (2 * registration.scale) :
             Math.max(1,Math.min(8, 0.31*Math.sqrt(width*height/Math.max(1,rows.length)))) * Math.sqrt(zoom)) * +$('ov-size').value/100;
         function draw() {
             if (!frame) frame = requestAnimationFrame(paint);
@@ -109,10 +114,12 @@
             ctx.setTransform(pixel,0,0,pixel,0,0);
             ctx.globalAlpha = 1;
             ctx.fillStyle = '#fafafa'; ctx.fillRect(0,0,width,height);
-            const overlay = matched && active === source;
-            if (overlay && imageReady && imageToggle.checked)
-                ctx.drawImage(image,width/2+dx-cx*fit*zoom,height/2+dy-cy*fit*zoom,slide.image_width*fit*zoom,slide.image_height*fit*zoom);
-            if (overlay && !spotsToggle.checked) return;
+            if (imageAvailable()) {
+                const x=width/2+dx-cx*fit*zoom, y=height/2+dy-cy*fit*zoom, scale=fit*zoom/registration.scale;
+                tissueView.draw(x,y,scale);
+                if (imageToggle.checked) ctx.drawImage(registration.img,x,y,registration.width*scale,registration.height*scale);
+                if (!spotsToggle.checked) return;
+            }
             ctx.globalAlpha = +$('ov-opacity').value/100;
             const r = radius(), layer = layers[mode.value];
             if (!layer) return;
@@ -138,13 +145,13 @@
             width = rect.width; height = rect.height; pixel = Math.min(devicePixelRatio || 1,2);
             canvas.width = Math.round(width*pixel); canvas.height = Math.round(height*pixel);
             let x0=Infinity, x1=-Infinity, y0=Infinity, y1=-Infinity;
-            if (fullImage && matched && active === source) {
-                x0=y0=0; x1=slide.image_width; y1=slide.image_height;
+            if (fullImage && imageAvailable()) {
+                x0=y0=0; x1=registration.width/registration.scale; y1=registration.height/registration.scale;
             } else for (const i of rows) {
                 x0=Math.min(x0,geometry.x[i]); x1=Math.max(x1,geometry.x[i]);
                 y0=Math.min(y0,geometry.y[i]); y1=Math.max(y1,geometry.y[i]);
             }
-            if (!fullImage && matched && active===source) {
+            if (!fullImage && registeredAxis()) {
                 const margin=0.12*Math.max(x1-x0,y1-y0);
                 x0-=margin; x1+=margin; y0-=margin; y1+=margin;
             }
@@ -203,7 +210,8 @@
             const layer=layers[mode.value];
             const previous=active;
             active=layer.axis || source;
-            geometry=matched && active===source ? points : active;
+            geometry=active;
+            tissueView?.show(registeredAxis());
             if (previous!==active || changeAxis) {
                 const fields=[...new Set(active.fov)];
                 field.replaceChildren(...fields.map(v=>new Option(v || 'Unspecified',v)));
@@ -213,7 +221,8 @@
             for (let i=0;i<active.ids.length;i++) if (active.fov[i]===field.value) rows.push(i);
             selectedLabel=null;
             const axisNote=active!==source ? (hd ? 'This layer uses its own 32 µm grid. Expression and domains use 8 µm bins.' : 'Separate pooled coordinates. Assignments are shown only on their recorded grid.')
-                : matched ? 'Registered image pixels.' : source.unit.replaceAll('_',' ')+'.';
+                : source.unit.replaceAll('_',' ')+'.';
+            const reference = registeredAxis() ? registration.method + '.' : window.STHistology.unavailable(dataset,active);
             const note=layer.note || source.notes[mode.value] || '';
             const coverage = mode.value==='gene' && scope?.doublets > 0
                 ? ' Doublets excluded from expression appear in grey.'
@@ -223,12 +232,12 @@
                 ? ' Top labels include '+count(scope.lowConfidence)+' low-confidence assignments.'
                 : mode.value==='cell' && scope?.study==='GSE308952'
                 ? ' Labels cover only the region near nerve bundles.' : '';
-            $('ov-note').textContent=axisNote+coverage+' Drag to pan. Scroll to zoom. Select a point to inspect it.';
+            $('ov-note').textContent=axisNote+coverage+' '+reference+' Drag to pan. Scroll to zoom. Select a point to inspect it.';
             $('ov-method').textContent=note;
             $('ov-overlay-control').hidden = !layer.codes;
-            $('ov-visibility-control').hidden = !(matched && active===source);
-            $('ov-image-control').hidden = !imageReady || active!==source;
-            $('ov-fit-image').hidden = !imageReady || active!==source;
+            $('ov-visibility-control').hidden = !registeredAxis();
+            $('ov-image-control').hidden = !imageAvailable();
+            $('ov-fit-image').hidden = !imageAvailable();
             status.textContent='';
             legend(); inspect(-1); resize();
             if (changeAxis || previous!==active) reset();
@@ -260,12 +269,12 @@
             rememberLayer();
             // A slow initial expression query must not override a manually chosen layer.
             geneTicket++;
-            status.textContent = matched ? 'Registered spot coordinates.' : 'Native coordinates from the reviewed sample.';
+            status.textContent = registeredAxis() ? 'Registered tissue coordinates.' : 'Native coordinates from the reviewed sample.';
             refresh();
         };
         field.onchange=()=>{refresh();reset();};
-        canvas.addEventListener('wheel',e=>{
-            e.preventDefault(); const box=canvas.getBoundingClientRect();
+        for (const pane of [canvas,tissueView?.ref]) pane?.addEventListener('wheel',e=>{
+            e.preventDefault(); const box=pane.getBoundingClientRect();
             magnify(Math.exp(-e.deltaY*.0015),e.clientX-box.left,e.clientY-box.top);
         },{passive:false});
         canvas.onkeydown=e=>{
@@ -279,10 +288,10 @@
             e.preventDefault();
         };
         function nearest(event) {
-            const box=canvas.getBoundingClientRect();
+            const box=event.target.getBoundingClientRect();
             const px=event.clientX-box.left, py=event.clientY-box.top;
             let closest=-1, distance=Math.max(10,radius()+3);
-            if (matched && active===source && !spotsToggle.checked) return closest;
+            if (imageAvailable() && !spotsToggle.checked) return closest;
             for (const i of shown) {
                 const deltaX=width/2+dx+(geometry.x[i]-cx)*fit*zoom-px;
                 if (Math.abs(deltaX)>=distance) continue;
@@ -295,7 +304,7 @@
         let drag,hover=0;
         canvas.onpointerleave=()=>{cancelAnimationFrame(hover);canvas.title='';};
         canvas.onpointerdown=e=>{
-            drag={x:e.clientX,y:e.clientY,dx,dy}; canvas.setPointerCapture(e.pointerId);
+            drag={x:e.clientX,y:e.clientY,dx,dy}; e.currentTarget.setPointerCapture(e.pointerId);
         };
         canvas.onpointermove=e=>{
             if (!drag) {
@@ -318,6 +327,7 @@
             drag=null;
         };
         canvas.onlostpointercapture=()=>{drag=null;};
+        tissueView?.sync();
         $('ov-save').onclick=()=>{
             const link=node('a','');
             link.download=('ST-'+(data?'reviewed-':'')+record.sample+'-'+mode.value+'-'+feature+'.png').replace(/[^\w.-]/g,'_');

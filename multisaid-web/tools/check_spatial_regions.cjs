@@ -10,14 +10,21 @@ async function run(browser) {
   page.setDefaultTimeout(5000);
   await page.route('**/*', route => {
     const name = new URL(route.request().url()).pathname.slice(1);
+    if (name === 'assets/st-histology/fixture.webp') return route.fulfill({
+      contentType:'image/svg+xml',
+      body:'<svg xmlns="http://www.w3.org/2000/svg" width="5" height="5"><rect width="5" height="5" fill="#ae7b7b"/></svg>',
+    });
     if (name) return route.fulfill({path:path.join(assets,name)});
     return route.fulfill({contentType:'text/html; charset=utf-8', body:
       '<meta name="viewport" content="width=device-width,initial-scale=1">'+
       '<link rel="stylesheet" href="spatial-interactions-exact.css">'+
+      '<link rel="stylesheet" href="spatial-histology.css">'+
       '<link rel="stylesheet" href="multisaid-loading.css">'+
       '<section id="roi-selection"><h2>Selection</h2></section>'+
       '<section id="region-comparison"><h2 id="region-comparison-heading">Summary</h2></section>'+
       '<script src="multisaid-loading.js"></script><script src="spatial-measure.js"></script>'+
+      '<script>window.STTissueIndex={one:{file:"fixture",width:5,height:5,axes:["one"],stain:"Test",method:"Fixture",scale:1}}</script>'+
+      '<script src="spatial-histology.js"></script>'+
       '<script src="spatial-interactions-exact.js"></script>'});
   });
   await page.goto('https://fixture.invalid/?gene=A');
@@ -163,6 +170,20 @@ async function run(browser) {
   await page.locator('[data-clear]').click();
   assert.equal(await summary.count(),0);
   assert.ok(await page.locator('[data-export]').isDisabled());
+  // A sample change must not leave the previous sample's image on screen.
+  assert.equal(await page.locator('canvas.st-tissue-image').count(),0);
+  await page.locator('.sx-sample').selectOption('one');
+  const reference = page.locator('canvas.st-tissue-image');
+  await reference.waitFor();
+  await spin.waitFor({state:'hidden'});
+  assert.equal(await page.evaluate(()=>STHistology.axis('one',{axis_key:'different'})===null),true);
+  for (const pane of [reference,canvas]) {
+    const bounds = await pane.boundingBox();
+    await pane.tap({position:{x:5,y:5}});
+    await pane.tap({position:{x:bounds.width-5,y:bounds.height-5}});
+  }
+  assert.equal(await summary.count(),2);
+  assert.deepEqual(await metric(0),['Observations','5','5','0']);
   assert.deepEqual(errors,[]);
   console.log('Passed coordinate, touch, overlap, missing values, stale response, failed vector, focus and mixed sample checks.');
 }

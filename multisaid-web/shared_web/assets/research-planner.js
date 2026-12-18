@@ -605,10 +605,11 @@
       'Compare the same mark, assay, signal units and genome build. Histone occupancy does not establish expression.'));
     if (atac && r.study === 'GSE312129') o.say('The paired matrix and fragment accessions refer to the same biological library.');
     if (context.assembly && r.build && !same) o.say('The active assembly differs. Coordinates have not been transferred.');
+    const motif=wg?'genome':atac?'downstream-motif':'enrichment';
     const primary = {
-      differential:'differential',dmr:'differential',enrichment:'enrichment',pathways:'enrichment',
-      tss:'landscape',motif:atac?'downstream-motif':'regions',qc:'overview',architecture:'regions',
-    }[input.topic] || (gene ? 'genes':'genome');
+      differential:'differential',dmr:'genome',enrichment:motif,pathways:motif,
+      tss:wg?'genome':'landscape',motif,qc:'overview',architecture:wg?'genome':'regions',
+    }[input.topic] || 'genome';
     const actions = {
       'downstream-motif':['Inspect motif enrichment','Check matched background, corrected significance and motif-family ambiguity.'],
       genome:['Open the genome browser','Choose a locus on the same assembly and check coverage.'],
@@ -616,12 +617,20 @@
       landscape:['Inspect the signal landscape','Review the TSS window, strand and normalization for this library.'],
       differential:['Check differential regions','Verify applicable contrasts, biological replication and effect direction. Missing comparisons are not null results.'],
       regions:['Inspect regions and annotation','Check interval overlap and annotation rules. A nearby gene is a candidate, not a causal target.'],
-      enrichment:['Review functional enrichment','Check the tested background, mapping and multiple-testing correction.'],
+      enrichment:['Review sequence motifs','Check motif background and adjusted significance.'],
       overview:['Review sample provenance','Verify study, condition, assembly and quality indicators.'],
     };
-    const steps = r.type === 'extra' ? ['overview'] : uniq([primary,'overview',primary==='differential'?'enrichment':gene?'genes':'regions']);
+    const steps = r.type === 'extra' ? ['overview'] : uniq([primary,'overview',gene?'genes':wg?'genome':'regions']);
     for (const hash of steps) o.add(key+'-'+hash,...actions[hash],at(hash));
-    o.suggestions.push('Check differential regions','Review TSS profiles','Integrate expression and chromatin across assays');
+    const assembly=({hg38:'GRCh38',mm10:'GRCm38'})[r.build]||r.build;
+    if (!atac && ['GRCh38','GRCm38'].includes(assembly)) {
+      const locus=params.chrom && params.chrom+':'+params.start+'-'+params.end;
+      const library=wg?r.id:r.aliases?.find(x=>/^GSM\d+$/.test(x));
+      o.add('epigenomics-landscape','Compare studies in Epigenomics Landscape',
+        'Add compatible methylation or histone libraries on this assembly. Check units for each track.',
+        route(browser('methylation'),{analysis:'landscape',assembly,tracks:library,locus,gene}));
+    }
+    o.suggestions.push('Check differential regions',wg?'Inspect DMRs':'Inspect sequence motifs','Integrate expression and chromatin across assays');
   }
   async function cross(input,context,o) {
     const gene = input.genes[0];

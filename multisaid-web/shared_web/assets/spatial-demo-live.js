@@ -322,7 +322,7 @@
                 mode.disabled = !section;
                 zoomButtons.forEach(button => { button.disabled = !section; });
                 if (!section) {
-                    graph.replaceChildren(element("p", "Measured feature results are available in the table. A registered spot map has not been released for this sample.", "sg-note"));
+                    graph.replaceChildren(element("p", "See the table for measured features. Open the sample overview for its spatial map when available.", "sg-note"));
                     return;
                 }
                 context = { section, expression };
@@ -365,7 +365,7 @@
             storeLocation(sample.value);
             context = undefined;
             facts.replaceChildren();
-            graph.replaceChildren(element("p", id ? "Loading registered tissue…" : "A registered tissue image has not been released for this sample.", "dm-note"));
+            graph.replaceChildren(element("p", id ? "Loading registered tissue…" : "No separate stain coverage measurements were released for this sample.", "dm-note"));
             mode.disabled = !id;
             buttons.forEach(button => { button.disabled = !id; });
             if (!id) return;
@@ -693,7 +693,7 @@
                 for (const attribute of originals[index].body.attributes) chart.setAttribute(attribute.name, attribute.value);
                 chart.replaceChildren(...[...originals[index].body.childNodes].map(child => child.cloneNode(true)));
             });
-            summary.textContent = id ? "" : "Registered positions are required for spatial co-detection in this sample.";
+            summary.textContent = id ? "" : "No separate probe-panel co-detection results were released for this sample.";
             if (!id || !a || !b) return;
             const finish = window.MultiSAIDLoading?.start("Comparing measured features…");
             finishLoading = finish;
@@ -925,7 +925,7 @@
             section = undefined;
             currentFeature = undefined;
             roi.setSlide(null);
-            target.replaceChildren(element("p", id ? "Loading registered tissue…" : "A registered ROI map has not been released for this dataset.", "analysis-note"));
+            target.replaceChildren(element("p", id ? "Loading registered tissue…" : "The additional probe-panel selection tool is unavailable for this sample. Use the region explorer above.", "analysis-note"));
             caption.textContent = "";
             if (!id) { void summarize(); return; }
             const finish = window.MultiSAIDLoading?.start("Loading registered tissue…");

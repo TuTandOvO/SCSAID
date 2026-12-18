@@ -1,0 +1,44 @@
+.st-tissue-pair {
+  display:grid;
+  grid-template-columns:repeat(2,minmax(0,1fr));
+  width:100%;
+  min-width:0;
+  gap:10px;
+  margin:8px 0;
+}
+.st-tissue-pair > div { min-width:0; display:grid; grid-template-rows:auto 1fr; }
+.st-tissue-pair > div[hidden],.st-tissue-pair canvas[hidden] { display:none !important; }
+.st-tissue-pair.st-tissue-error,.st-tissue-pair.st-tissue-alone { grid-template-columns:minmax(0,1fr); }
+.st-tissue-label {
+  display:block; white-space:nowrap; overflow:hidden; text-overflow:ellipsis;
+  padding:5px 0; color:#526877; font-size:13px; font-weight:300; line-height:1.45;
+}
+.st-tissue-label a,.st-histology-context a { color:#337ab7; }
+.st-tissue-pair.st-tissue-error .st-tissue-label { white-space:normal; }
+.st-tissue-reference { position:relative; }
+.st-tissue-pair .st-tissue-reference canvas.st-tissue-image {
+  display:block; width:100%; height:100%; min-height:0; max-height:none;
+  cursor:crosshair; touch-action:none; background:#fafafa;
+  position:absolute; inset:0; grid-row:2;
+}
+.st-tissue-pair .st-tissue-map canvas { background:#fafafa; }
+.mx .st-tissue-map canvas { aspect-ratio:1.1; min-height:195px; }
+.st-tissue-map #ov-canvas { aspect-ratio:1.4; }
+#st-cross-result .cp-map .st-tissue-pair { order:-1; gap:6px; }
+#st-cross-result .cp-map.mx .st-tissue-pair canvas { margin:0; aspect-ratio:1; min-height:0; }
+#st-cross-result .cp-map.mx .st-tissue-pair .st-tissue-image { height:100%; }
+.st-histology-context {
+  display:flex; align-items:center; flex-wrap:wrap; gap:10px; color:#526877;
+  margin:8px 0; font-size:13px; font-weight:300; line-height:1.5;
+}
+.st-histology-context img { display:block; width:auto; max-width:100%; height:108px; object-fit:contain; }
+.st-histology-context div a { display:block; width:fit-content; font-size:14px; font-weight:200; }
+:is(.mx,.sx):has(.st-tissue-pair) > .st-histology-context { display:none; }
+@media (max-width:600px) {
+  .st-tissue-pair { gap:6px; }
+  .st-tissue-label { font-size:12px; }
+  .sx .st-tissue-pair .sx-map,.st-tissue-map #ov-canvas:not(.ov-large),.mx .st-tissue-map canvas {
+    height:clamp(170px,52vw,300px); min-height:0;
+  }
+}
+#spatial-map #st-sample-roi { margin-inline-start:.5rem; color:#337ab7; }

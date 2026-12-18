@@ -16,19 +16,20 @@
     const legacy = downstream && url.searchParams.get('analysis') === 'downstream';
     const downstreamSections = {
         profile:'landscape', annotation:'regions', markers:'markers', differential:'differential',
-        activity:'genes', pathway:'enrichment', motif:'enrichment'
+        activity:'genes', motif:'enrichment'
     };
     const downstreamSectionIds = new Set(Object.values(downstreamSections));
     const controller = new AbortController();
     const {signal} = controller;
     window.addEventListener('pagehide', event => { if (!event.persisted) controller.abort(); });
     const nativeSections = [
-        ['overview', 'Overview', 'specimen-card'], ['genome', 'Genome Browser', 'peak-track'],
+        ['overview', 'Overview', 'specimen-card'],
+        ['gene-regions', 'Gene & Region Explorer', 'regulatory-element'], ['genome', 'Genome Browser', 'peak-track'],
         ['landscape', 'Accessibility Landscape', 'accessibility-track'], ['matrix', 'Peak Count Matrix', 'cell-signals'],
         ['regions', 'Peaks & Annotation', 'regulatory-element'], ['cells', 'Cell-level Analysis', 'cell-transcript'],
         ['clustering', 'Cell Clustering & UMAP', 'cell-signals'], ['markers', 'Cell-type Marker Peaks', 'peak-track'],
         ['differential', 'Differential Regions', 'differential-bars'], ['genes', 'Gene Activity', 'regulatory-element'],
-        ['enrichment', 'Functional Enrichment', 'pathway-enrichment']
+        ['enrichment', 'Motif Enrichment', 'peak-track']
     ];
     const sectionGroups = downstream ? [
         ['Data exploration', nativeSections.filter(([id])=>!downstreamSectionIds.has(id))],
@@ -61,7 +62,7 @@
     }
     function backUrl(from=url) {
         const dest = new URL(url.pathname, url);
-        for (const key of ['species','study','platform','assembly','tissue','condition','umap','q','page','offset','sort','order']) {
+        for (const key of ['species','study','platform','assembly','tissue','condition','umap','collection','q','page','offset','sort','order']) {
             if (from.searchParams.has(key)) dest.searchParams.set(key, from.searchParams.get(key));
         }
         return dest.pathname + dest.search;
@@ -83,7 +84,7 @@
     const studyInfo = () => released('/assets/atac-studies.json');
     const curationIndex = () => optional('/assets/epigenomics-metadata-json.txt');
     function metadataDownload() {
-        const a = link('Download ATAC and Histone metadata (TSV)', '/assets/epigenomics-metadata-tsv.txt');
+        const a = link('Download V8 ATAC and Histone metadata (TSV)', '/assets/epigenomics-metadata-tsv.txt');
         a.download = 'epigenomics-metadata.tsv';
         return a;
     }
@@ -117,36 +118,13 @@
         }
         return [...libraries.values()].sort((a,b)=>a.study.localeCompare(b.study)||a.sample.localeCompare(b.sample));
     }
-    async function showArchiveList(study) {
-        try {
-            const records=(await archiveLibraries()).filter(r=>!study || r.study===study);
-            if (!records.length) {
-                if (study) root.append(status('No ATAC sample is indexed for '+study+'.'));
-                return;
-            }
-            const box=node('details',null,'atac-archive-list');
-            box.dataset.atacArchiveLibraries='';
-            box.open=Boolean(study);
-            box.append(node('summary','Supplementary ATAC libraries · '+records.length+' · exploratory'),
-                status('Independent candidates outside the V8 catalog. Open a library for archived single-nucleus, gene and peak results.'));
-            const list=node('ul');
-            for (const r of records) {
-                const dest=new URL(url.pathname,url);
-                dest.searchParams.set('study',r.study);dest.searchParams.set('archiveLibrary',r.sample);
-                const tab=legacy && url.searchParams.get('tab');
-                if (tab && !Object.hasOwn(r.sections,tab) && !(r.candidate && Object.hasOwn(window.atacCandidates.sections,tab))) {
-                    dest.searchParams.set('analysis','downstream');dest.searchParams.set('tab',tab);
-                } else {
-                    dest.hash=tab ? 'downstream-'+tab : (r.candidate ? 'overview' : 'downstream-annotation');
-                }
-                const a=link(r.study+' · '+r.sample,dest.href);a.dataset.archiveLibrary=r.sample;
-                const li=node('li');li.append(a);list.append(li);
-            }
-            box.append(list);
-            root.append(box);
-        } catch {
-            root.append(status('The archive-only library catalog could not be loaded. Reload this page to retry.'));
-        }
+    function supplementalRow(r) {
+        if (r.recovered) return {...r,assembly:r.reference,collection:'Verified supplement',umap:'Coordinates available'};
+        const meta=window.atacCandidates.metadata(r);
+        return {...r,id:'extra:'+r.sample,species:meta.species.toLowerCase(),assembly:r.reference,
+            label:meta.study.title+' '+meta.sample,platform:'Single-cell ATAC-seq',tissue:'Skin',
+            condition:r.study==='GSE277165'?'Primary melanoma · '+meta.sample:meta.sample,
+            collection:'Archive supplement',umap:'Coordinates available'};
     }
     async function catalogRecords() {
         const records = [];
@@ -172,23 +150,15 @@
         const finishLoading=window.MultiSAIDLoading?.start("Loading accessibility datasets…");
         try {
             const records = await catalogRecords();
-            const requestedStudy = downstream && url.searchParams.get('study');
-            if (requestedStudy && !records.some(r=>r.study===requestedStudy)) {
-                const title=node('h1','ATAC-seq libraries · '+requestedStudy);
-                const heading=node('div',null,'atac-archive-heading');
-                heading.append(title,link('Browse all ATAC samples',url.pathname));
-                root.replaceChildren(heading);
-                await showArchiveList(requestedStudy);
-                return;
-            }
-            const [meta,coordinates,index] = await Promise.all([studyInfo(),coordinateIndex(),curationIndex()]);
+            const [meta,coordinates,index,extras] = await Promise.all([
+                studyInfo(),coordinateIndex(),curationIndex(),downstream ? archiveLibraries().catch(()=>null) : []]);
             const rows = records.map(r => {
                 const m = meta?.samples?.[r.id];
                 const entry = coordinates?.samples?.[[r.species,r.study,r.sample].join(':')];
                 const umap = entry?.study === r.study && entry.sample === r.sample ? (entry.matched>0?'Coordinates available':'No matched coordinates') : 'Not verified';
                 const source = sources.info(r);
                 const curated = curatedSample(index, r, source);
-                return {...r, umap, assembly:r.reference, sample:sources.label(r),
+                return {...r, collection:'V8', umap, assembly:r.reference, sample:sources.label(r),
                     curated, platform:curated?.assay || r.platform,
                     label:[source.title, m?.title, r.label, curated?.identity, curated?.members,
                         curated?.disease, curated?.treatment, curated?.genotype, curated?.stage,
@@ -196,7 +166,11 @@
                     tissue:curated ? curated.tissue : m?.tissue,
                     condition:curated ? curated.condition : source.condition || m?.condition};
             });
-            const facets = {species:'Species', study:'Studies', assembly:'Assemblies'};
+            const curated=rows.every(r=>r.curated);
+            const archive=(extras || []).filter(r=>r.candidate);
+            const {recovered}=window.atacRegions;
+            rows.push(...[...archive,...recovered].map(supplementalRow));
+            const facets = {species:'Species', study:'Studies', assembly:'Assemblies',collection:'Collections'};
             if (coordinates) facets.umap='UMAP records';
             if (rows.some(r => r.condition)) facets.condition = 'Conditions';
             if (rows.some(r => r.tissue)) facets.tissue = 'Tissues';
@@ -205,11 +179,12 @@
             root.append(listing);
             renderAssayCatalog({host:listing, records:rows, title:'Browse ATAC-seq Datasets',
                 description:legacy ? 'Choose a sample to open the downstream analysis in its detail page.' :
-                    'Browse '+records.length+' chromatin accessibility datasets from '+new Set(rows.map(r=>r.study)).size+' skin studies. Search by ATAC accession or paired matrix accession.',
-                columns:{sample:'ATAC dataset',study:'Study',species:'Species',assembly:'Assembly',platform:'Assay',umap:'UMAP',condition:'Condition',tissue:'Tissue'},
+                    'Browse '+rows.length+' ATAC-seq libraries across '+new Set(rows.map(r=>r.study)).size+' studies. '+
+                    records.length+' V8 libraries, '+archive.length+' archive supplements and '+recovered.length+' verified supplements. ',
+                columns:{sample:'ATAC dataset',study:'Study',species:'Species',assembly:'Assembly',platform:'Assay',collection:'Collection',umap:'UMAP',condition:'Condition',tissue:'Tissue'},
                 facets, secondaryFacets:[], defaultSort:'sample', unit:'samples',
-                searchText:r=>[r.id,r.label,r.sample,r.study,r.species,r.assembly,r.platform,r.condition,r.tissue].join(' ')});
-            if (rows.every(r => r.curated)) {
+                searchText:r=>[r.id,r.label,r.sample,r.study,r.species,r.assembly,r.platform,r.collection,r.condition,r.tissue].join(' ')});
+            if (curated) {
                 listing.querySelector('.page-hero__description').append(' ', metadataDownload());
             } else root.append(status('Curated metadata is unavailable for some datasets. Showing submitted values where available.'));
             if (!meta) root.append(status('Submitted specimen metadata could not be loaded.'));
@@ -217,7 +192,7 @@
                 document.querySelector('#inventory-find-dataset')?.click();
                 history.replaceState(null,'',location.pathname+location.search);
             }
-            if (downstream && !requestedStudy) await showArchiveList();
+            if (downstream && archive.length!==7) root.append(status('Some archive supplements could not be loaded. Reload to retry.'));
         } finally {
             finishLoading?.();
         }
@@ -600,7 +575,7 @@
         const record=matches[0];
         const additional=record.candidate ? window.atacCandidates.sections : {};
         const available={...record.sections,...additional};
-        const visibleSections=sections.filter(([key])=>key==='overview'||Object.values(available).includes(key));
+        const visibleSections=sections.filter(([key])=>key==='overview'||key==='gene-regions'||Object.values(available).includes(key));
         const nav=sectionNav(visibleSections);
         nav.append(node('small','Supplementary · outside V8','atac-use'));
         const {studies} = await studyInfo() || {};
@@ -620,8 +595,42 @@
         document.title=record.sample+' · '+record.study+' | MultiSAID';
         document.querySelector('#inventory-find-dataset')?.addEventListener('click',()=>location.assign(url.pathname+'#catalog-search'));
         restoreAnalysisLink(available,content,Object.keys(record.sections).sort()[0]);
+        window.atacRegions.mount({host:panels['gene-regions'],record,signal,node,link,status,read});
         if (record.candidate) window.atacCandidates.mount({record,panels,signal,node,link,status,geo});
         await window.mountAtacDownstream({record,panels,sections:record.sections,signal});
+        trackNavigation(nav);
+    }
+    async function recoveredDetail(record) {
+        const [m,info]=await Promise.all([window.atacRegions.manifest(record,signal),studyInfo()]);
+        const visible=sections.filter(([id])=>id==='overview' || id==='gene-regions');
+        const nav=sectionNav(visible),content=node('div',null,'mi-content');
+        const study=info?.studies?.[record.study];
+        const hero=window.makeEpigenomicsOverview({
+            nav,id:record.sample,accession:record.study,study,species:record.species,
+            technology:record.platform,condition:record.condition,tissue:record.tissue,sampleTitle:record.label,
+            facts:[['Retained nuclei',number.format(m.cells)],['Native peaks',number.format(m.peaks)],['Assembly',record.reference]]
+        });
+        window.appendEpigenomicsStudy(content,{study,accession:record.study,sample:record.sample});
+        const panels=analysisPanels(content,visible);
+        const qc=node('section',null,'mi-qc');
+        qc.append(node('h2','Metadata & QC'),factList([
+            ['Input nuclei',number.format(m.cellsBefore)],['Depth and TSS eligible',number.format(m.eligible)],
+            ['Doublets removed',number.format(m.doublets)],['UMAP nuclei',number.format(m.projected)]
+        ],'mi-facts'));
+        const provenance=node('details');
+        provenance.append(node('summary','Source checks and embedding method'),
+            node('p','All input barcodes matched the fragment QC table. Retained peaks and counts match the submitted matrix. '+
+                'The exploratory UMAP uses TF-IDF, LSI components 2–31 and 15 neighbors per library. Cell types are unassigned.'),
+            node('p','Singlet matrix SHA-256'),node('code',m.sha256));
+        for (const [file,sha] of Object.entries(m.originals)) provenance.append(node('p',file),node('code',sha));
+        qc.append(provenance);content.append(qc);
+        nav.append(node('small','Verified supplement · outside V8','atac-use'));
+        restoreAnalysisLink({},content);
+        root.classList.add('atac-detail');
+        root.replaceChildren(hero,nav,content);
+        document.title=record.sample+' · '+record.study+' | MultiSAID';
+        document.querySelector('#inventory-find-dataset')?.addEventListener('click',()=>location.assign(backUrl()+'#catalog-search'));
+        window.atacRegions.mount({host:panels['gene-regions'],record,signal,node,link,status,read,recovery:m});
         trackNavigation(nav);
     }
     async function detail(id) {
@@ -642,6 +651,7 @@
             restoreAnalysisLink(analysisSections,root.querySelector('.study-supplement'),'differential');
             const gate=node('small','Archived visualization QC · '+(record.metrics['Public visualization'] || 'Not reported'),'atac-use');
             nav.append(gate);
+            window.atacRegions.mount({host:panels['gene-regions'],record,signal,node,link,status,read});
             const nativeReady=window.renderAtacAnalysis({record,panels,evidenceIndex,embeddingIndex,signal,read,node,link,status,factList,
                 fullMatrix:root.hasAttribute('data-atac-matrices'),downstream});
             if (downstream) {
@@ -668,6 +678,11 @@
         if (sampleRequest===1) {
             if (ids[0] && ids[0].length<=360) {
                 const requested=ids[0];
+                const extra=window.atacRegions.recovered.find(r=>r.id===requested || r.sample===requested);
+                if (extra) return recoveredDetail(extra);
+                if (downstream && /^extra:GSM\d+$/.test(requested)) return archiveDetail(requested.slice(6));
+                if (downstream && /^GSM\d+$/.test(requested) &&
+                    (await archiveLibraries().catch(()=>[])).some(r=>r.sample===requested)) return archiveDetail(requested);
                 if (!requested.includes(':') || /^human:GSE312129:GSM\d+$/.test(requested)) {
                     const record=sources.resolve(await catalogRecords(),requested);
                     if (!record) throw Error('Unknown or ambiguous accession.');
@@ -682,13 +697,14 @@
     function loadSelection() {
         root.setAttribute('aria-busy','true');
         root.replaceChildren(status(sampleRequest?'Loading sample…':'Loading datasets…'));
+        const finish=window.MultiSAIDLoading?.start('Loading accessibility…',{signal});
         start().catch(error=>{
             if (signal.aborted) return;
             console.error('ATAC browser',error.message);
             const msg=status(sampleRequest?'This dataset could not be opened.':'The ATAC catalog could not be loaded.');
             const retry=node('button','Retry');retry.type='button';retry.onclick=loadSelection;
             msg.append(' ',retry,' ',link('Return to Sample Browser',backUrl()));root.replaceChildren(msg);
-        }).finally(()=>{root.removeAttribute('aria-busy');});
+        }).finally(()=>{finish?.();root.removeAttribute('aria-busy');});
     }
     document.addEventListener('DOMContentLoaded',()=>{
         sources=window.atacSources;

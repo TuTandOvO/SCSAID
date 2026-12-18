@@ -277,7 +277,7 @@ window.renderAtacAnalysis = async function ({record, panels, evidenceIndex, embe
     if (!downstream) {
         card('markers').append(note('A validated cell-type marker peak set is unavailable for this sample.'));
         card('differential').append(note('No validated group contrast or differential accessibility statistics are released for this sample.'));
-        card('enrichment').append(note('No validated motif, GO or pathway enrichment results are released for this sample.'));
+        card('enrichment').append(note('No validated motif enrichment results are released for this sample.'));
     }
     const genomic=card('landscape','Native peak distribution');
     async function chromosomeEvidence() {

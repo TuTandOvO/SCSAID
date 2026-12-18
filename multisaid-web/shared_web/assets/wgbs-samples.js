@@ -3,26 +3,32 @@
     const host = document.querySelector('[data-wgbs-browser]');
     if (!host) return;
     const url = new URL(location.href);
+    if (url.searchParams.get('analysis')==='landscape') {
+        window.EpiBrowser.mount(host,url);
+        return;
+    }
+    if (['#enrichment','#wg-private-terms','#wg-private-tss','#landscape','#regions'].includes(url.hash)) {
+        url.hash = ['#landscape','#regions'].includes(url.hash) ? 'study-overview' : 'genome';
+        history.replaceState(history.state,'',url);
+    }
     const controller = new AbortController();
     const signal = controller.signal;
     const release = 'strict_release_20261120';
     const api = '/api/inventory/wgbs/';
     const sections = [
-        ['overview', 'Overview'], ['genes', 'Gene Methylation'], ['genome', 'Genome Browser'],
-        ['differential', 'Differential Regions'], ['enrichment', 'Functional Enrichment'],
-        ['landscape', 'Methylation Landscape'], ['regions', 'Genomic Context'],
-        ['matrix', 'CpG Methylation Matrix'], ['saved', 'Saved Regions']
+        ['overview','Overview'], ['genome','Gene Browser'], ['genes','Gene Methylation'],
+        ['differential','Differential Regions'], ['matrix','CpG Methylation Matrix'], ['saved','Saved Regions']
     ];
     const icons = {
-        overview:'specimen-card', genome:'methylation-track', landscape:'accessibility-track',
+        overview:'specimen-card', genome:'methylation-track',
         matrix:'cell-signals', regions:'peak-track', differential:'differential-bars',
-        genes:'regulatory-element', enrichment:'pathway-enrichment', saved:'specimen-card',
+        genes:'regulatory-element', saved:'specimen-card',
     };
     function analysisNavigation(nav, links) {
         links.setAttribute('aria-label','Sample analyses');
         nav.append(link('← Sample Browser',backHref(),'mi-back'),links);
         for (const [name,items] of [['Explore a gene', sections.slice(0,3)],
-                ['Compare groups', sections.slice(3,5)], ['Sample profiles', sections.slice(5,8)], ['Workspace', sections.slice(8)]]) {
+                ['Compare groups', sections.slice(3,5)], ['Workspace', sections.slice(5)]]) {
             const group=node('div',null,'wg-nav-group'),heading=node('h3',name);
             group.setAttribute('role','group');
             group.setAttribute('aria-label',name);
@@ -217,14 +223,15 @@
                 target.searchParams.set('gene',term.value.trim());
                 const matching=records.find(v=>v.id===library.value);
                 if (target.searchParams.get('assembly')!==matching.reference) target.searchParams.delete('assembly');
-                target.hash='genes';
+                target.hash='genome';
                 location.assign(target);
             };
+            host.querySelector('.page-hero__inner').append(window.EpiBrowser.entry());
             const original=node('details',null,'wg-catalog-note');
             original.append(node('summary','QC and corrected counts'),node('p',
                 'The original scientific assessment is HOLD.'+
                 (qc?' '+records.filter(v=>v.bias==='Unresolved R2 M-bias').length+' libraries have a read-2 bias flag in the original archive.':'')+
-                ' Open a library for corrected single-CpG calls, TSS profiles and applicable comparisons. The original QC and mask diagnostics remain available.'));
+                ' Open a library for corrected single-CpG calls, DMRs and study summaries. The original QC and mask diagnostics remain available.'));
             host.querySelector('.table-card__header')?.after(entry,original);
             if (location.hash==='#catalog-search') document.querySelector('#inventory-find-dataset')?.click();
         } finally {
@@ -247,6 +254,8 @@
             const studyInfo=node('details',null,'wg-fold');
             studyInfo.append(node('summary','Study introduction and publication'));
             window.appendEpigenomicsStudy(studyInfo, {study, accession:r.study, sample:r.sample});
+            studyInfo.id='study-overview';
+            studyInfo.querySelector('summary').textContent='Study overview · publication, coverage, methylation and genomic context';
             content.append(start,studyInfo);
             const qc=node('section',null,'mi-qc'); qc.append(node('h2','Metadata & QC'));
             qc.id='wg-library-qc';
@@ -261,6 +270,12 @@
             quality.append(node('summary','Sample metadata, QC and review history'),qc);
             content.append(quality);
             const panels={};
+            for (const [key,label] of [['landscape','Library and cohort summaries'],['regions','Genomic context']]) {
+                const sub=node('section',null,'wg-panel');
+                sub.append(node('h2',label));
+                panels[key]=sub;
+                studyInfo.append(sub);
+            }
             for (const [key,title] of sections.slice(1)) {
                 const panel=node('section',null,'wg-panel');panel.id=key; panel.append(node('h2',title));content.append(panel);panels[key]=panel;
             }
@@ -335,11 +350,10 @@
                     const earlier = {
                         genome:['Original 10 kb tracks, bin details and saved intervals','bin'],
                         genes:['Reference search and original marker panel','reference','promoter'],
-                        landscape:['Original coverage and TSS profiles','profile'],
+                        landscape:['Original coverage and methylation distributions'],
                         matrix:['Original marker matrix by library','matrix','columns'],
                         regions:['Original 10 kb bin counts and chromosome tables'],
                         differential:['Original differential summaries'],
-                        enrichment:['Original enrichment summaries'],
                     };
                     for (const [id,[label,...fields]] of Object.entries(earlier)) {
                         const panel=panels[id], old=[...panel.children].filter(v=>v.matches('.wg-card,.wg-pair') || id==='landscape' && v.tagName!=='H2');
@@ -349,7 +363,7 @@
                         fold.open=fields.some(k=>state.params.has('wg.'+k));
                         panel.append(fold);
                     }
-                    const internal = await import('/assets/wgbs-internal.js?v=20261216-cohort');
+                    const internal = await import('/assets/wgbs-internal.js?v=20261218-browser');
                     await internal.mount({r,panels,signal,node,state});
                     // Make the diagnostic reachable without expanding the original
                     // 10 kb track. The two windows can have independent coordinates.
@@ -376,7 +390,7 @@
                 } catch (error) {
                     if (!signal.aborted) {
                         qc.append(status('Corrected WGBS results are unavailable. Original QC panels remain usable.'));
-                        for (const key of ['genome','landscape','genes','differential','enrichment']) {
+                        for (const key of ['genome','landscape','genes','differential']) {
                             panels[key].append(status('Corrected results could not be loaded. Reload to retry.'));
                         }
                     }

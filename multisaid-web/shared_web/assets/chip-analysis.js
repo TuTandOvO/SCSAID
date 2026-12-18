@@ -419,6 +419,7 @@
             if (updateAddress) history.replaceState(history.state,'',url);
             url.hash='genome';
             bookmark.href=url.href;
+            syncCrossStudy();
             refreshComparison();
         }
         function draw(region, share=true, gene='') {
@@ -530,7 +531,12 @@
         library.addEventListener('change',changeTrack);
         peer.addEventListener('change',changeTrack);
         form.insertBefore(peerField,submit);
-        navigation.append(bookmark);
+        const cross = window.EpiBrowser.entry();
+        function syncCrossStudy() {
+            window.EpiBrowser.link(cross, library.value, exp.assembly, locus, locusGene);
+        }
+        navigation.append(bookmark,cross);
+        syncCrossStudy();
         regionCard.append(form,navigation,msg,peerNotice,note('Coordinates use 0-based, half-open intervals.'),track);
         updateStates = window.mountChromatinStates?.(regionCard, {assembly:exp.assembly, signal, interval:() => validShare ? locus : null, table});
         const params=new URLSearchParams(location.search);
@@ -840,12 +846,11 @@
     }
 
     function enrichment(ctx,data) {
-        if (!ctx.sections.enrichment.querySelector('[data-histone-review]')) {
-            const go = block(ctx.sections.enrichment,'GO & pathway enrichment');
-            go.append(state('No experiment-specific GO or pathway test with a defined gene background and adjusted P values is included in this release.'));
-        }
         const motif=data?.motif;
-        if (!motif) return;
+        if (!motif) {
+            ctx.sections.enrichment.append(state('No archived sequence motif test for this experiment.'));
+            return;
+        }
         const card=block(ctx.sections.enrichment,'Sequence motif enrichment');
         if (!motif.rows?.length) {
             card.append(state([motif.status,motif.reason].filter(Boolean).join(' · ') || 'No archived motif results for this experiment.'));
@@ -1017,9 +1022,7 @@
         const differential=block(sections.differential,'Differential regions');
         {
             const landscapePanel=block(sections.landscape,'Reference TSS profiles and heatmaps');
-            const enrichmentPanel=block(sections.enrichment,'GO and KEGG enrichment');
-            enrichmentPanel.dataset.histoneReview='true';
-            const refs={landscape:landscapePanel,differential,enrichment:enrichmentPanel};
+            const refs={landscape:landscapePanel,differential};
             if (window.renderHistoneArchive) {
                 window.renderHistoneArchive(ctx,jump,refs,{el,svg,state,note,button,field,select,table,details,locusButton})
                     .catch(error=>{if (!ctx.signal?.aborted) differential.append(state(error.message));});

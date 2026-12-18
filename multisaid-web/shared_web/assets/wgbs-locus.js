@@ -80,6 +80,51 @@
       label.append(input,name);
       controls.append(label);
     }
+    const api=window.EpiBrowser;
+    const tissue=api.eligible(options.sample);
+    const contrast=el('select');
+    const notice=el('div','epi-dmr-info');
+    const results=el('div','epi-dmr-info');
+    let calls=[],task;
+    const area={chrom,start:a,end:b};
+    const tool=el('div','epi-dmr-info');
+    if(tissue.length){
+      const label=el('label',null,'DMR contrast ');
+      for(const item of tissue)contrast.add(new Option(api.labels[item],item));
+      contrast.value=api.preferred(options.sample,options.comparison);
+      label.append(contrast);
+      tool.append(label,el('span','epi-high','Higher'),el('span','epi-low','Lower'));
+      contrast.onchange=()=>{options.onContrast?.(contrast.value);loadDMRs();};
+      signal?.addEventListener('abort',()=>task?.abort(),{once:true});
+    }else notice.textContent='No eligible DMR contrast in this study. Showing measured CpGs.';
+    async function loadDMRs(){
+      task?.abort();
+      const req=task=new AbortController();
+      const finish=window.MultiSAIDLoading?.start('Loading differential methylation…',{signal:req.signal});
+      const name=contrast.value;
+      try{
+        calls=[];redraw();results.replaceChildren();notice.textContent='Loading DMRs…';
+        calls=await api.dmrs(options.sample,name,area,req.signal).then(rows=>{
+          req.signal.throwIfAborted();return rows;
+        });
+        if (aborted())return;
+        const n=calls.filter(x=>x.delta>0).length;
+        notice.textContent=api.comparisonNote(name,options.sample)+' · '+(calls.length?
+          n+' higher and '+(calls.length-n)+' lower in the first group.':api.emptyContrast(name)+'.');
+        if(calls.length){
+          const select=el('select');
+          select.setAttribute('aria-label','Inspect 1 kb DMR');
+          calls.forEach((x,i)=>select.add(new Option(api.describe(x),String(i))));
+          results.append(select,action('View selected DMR',()=>{
+            const x=calls[+select.value];
+            onRegion({chrom,start0:x.start,end0:x.end,label:api.direction(x)+' methylation'});
+          }));
+        }
+        redraw();
+      }catch(error){
+        if(!req.signal.aborted&&!aborted())notice.replaceChildren('DMR track unavailable. ',action('Retry DMRs',loadDMRs));
+      }finally{finish?.();}
+    }
     const summaryText = el('span');
     const all = action('Plot full interval',fill);
     summary.append(summaryText,all);
@@ -89,7 +134,31 @@
     out.setAttribute('role','status');
     notes.append(el('summary',null,'Track definitions and reference'),evidence,
       el('p',null,'Coordinates use a 0-based start and an exclusive end. Each dot is the fraction of methylated reads at a strand-collapsed reference C anchor. The aligned bar shows methylated plus unmethylated reads. A dot at zero is a measured value. Blank positions have no displayed measurement at the chosen minimum depth.'));
-    element.append(controls,summary,chart,hint,out,notes);
+    element.append(controls,summary,tool,notice,chart,results,hint,out,notes);
+    if(onRegion){
+      const pan=el('div','epi-pan','Drag to pan');
+      pan.title='Drag left or right to move the displayed interval';
+      let first;
+      pan.onpointerdown=e=>{
+        if(e.button!==0)return;
+        first=e.clientX;pan.setPointerCapture(e.pointerId);
+      };
+      function preview(e){
+        const ref=assembly==='mm10'?'GRCm38':'GRCh38';
+        return api.shift(area,ref,(first-e.clientX)/Math.max(1,pan.clientWidth),1);
+      }
+      pan.onpointermove=e=>{
+        if(first==null)return;
+        const r=preview(e);pan.textContent=chrom+':'+r.start+'–'+r.end;
+      };
+      pan.onpointerup=e=>{
+        if(first==null)return;
+        const r=preview(e);first=null;pan.textContent='Drag to pan';
+        if(r.start!==a)onRegion({chrom,start0:r.start,end0:r.end});
+      };
+      pan.onpointercancel=()=>{first=null;pan.textContent='Drag to pan';};
+      chart.after(pan);
+    }
     function updateSummary(error=false) {
       const complete = rows.length === total;
       const scope = complete ? fmt(total)+' CpG'+(total===1 ? '' : 's') :
@@ -343,7 +412,8 @@
       const omitted=blocks.filter(z=>z.index>=visibleLanes).length;
       const missing=genes.some(g=>!g.exons);
       const annotationH=layers.annotation ? (count?visibleLanes*39:27) : 0;
-      const start=36+annotationH;
+      const dmrTop=36+annotationH;
+      const start=dmrTop+(tissue.length?64:0);
       const hasData=!!rows.length && (layers.beta || layers.depth);
       const depthY=start+(hasData && layers.beta?dims.beta:0);
       const bottom=depthY+(hasData && layers.depth?dims.depth:0);
@@ -412,6 +482,20 @@
         if (activeGene && visible(activeGene.promoterStart0,activeGene.promoterEnd0))
           hint.append(el('span','wl-band-key','Gold band · '+titleOf(activeGene)+' promoter'));
       }
+      if(tissue.length){
+        text(8,dmrTop+16,'1 kb DMRs · first group vs second',{class:'wl-title'});
+        rule(dmrTop+41);
+        for(const x of calls){
+          const label=api.describe(x);
+          const box=draw(svg,'rect',{x:scale(x.start),y:dmrTop+(x.delta>0?22:43),
+            width:Math.max(1,scale(x.end)-scale(x.start)),height:16,fill:api.color(x),
+            'data-direction':api.direction(x),tabindex:0,role:'button','aria-label':label});
+          draw(box,'title',{},label);
+          box.onpointerenter=box.onfocus=()=>{out.textContent=label;};
+          box.onclick=()=>onRegion({chrom,start0:x.start,end0:x.end,label:api.direction(x)+' methylation'});
+          box.onkeydown=e=>{if(['Enter',' '].includes(e.key)){e.preventDefault();box.onclick();}};
+        }
+      }
       if (layers.beta && rows.length) {
         text(8,start+19,'CpG methylation (β)',{class:'wl-title',fill:teal});
         for (const v of [1,.5,0]) {
@@ -464,6 +548,7 @@
     signal?.addEventListener('abort',()=>observer.disconnect(),{once:true});
     updateSummary();
     loadReference();
+    if(tissue.length)loadDMRs();
     if (rows.length<total && Math.ceil(total/options.limit)<=6) fill();
     return {element,controls,focus};
   }

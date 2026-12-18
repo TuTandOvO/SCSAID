@@ -372,6 +372,7 @@
       (ids.every(id => String(id).startsWith('grid32_')) ? '32 µm grid bin' : 'Pooled unit');
     const pooled = scale !== 'native_visium' && displayUnit !== 'Cell';
     return {ids, x, y, fov: fov || [], layers, displayUnit, pooled,
+      dataset:source.dataset, sourceCell:source.sourceCell, registered:window.STHistology.axis(source.dataset,selected.axis,source.signal),
       notes: source.notes, unit: selected.axis.unit || source.unit, axis_key: selected.axis.axis_key};
   }
   function layer(a, key) {
@@ -386,48 +387,6 @@
     for (const v of a) if (v != null) m.set(v, (m.get(v) || 0) + 1);
     return m;
   };
-  // Share the registered-slide requests with the legacy viewer. Only join
-  // coordinates by a complete, one-to-one barcode match for this exact sample.
-  async function registration(ctx, a) {
-    const live = window.MultiSAIDSpatialLive;
-    if (!live) return null;
-    const matches = (r) => [r.species, r.study, r.sample].join(':') === ctx.id;
-    const record = (await live.catalog()).slides.find(matches);
-    if (!record || ctx.signal.aborted) return null;
-    // On the cell distribution tab, give this slide's much smaller abundance
-    // data a head start over the image. Other tabs keep their lazy requests.
-    if (location.hash === '#cell-distribution' && ctx.supportsAbundance && !navigator.connection?.saveData)
-      ctx.abundance = readAbundance(ctx).catch(() => null);
-    const { slide, spots } = await live.slide(record.sample);
-    if (ctx.signal.aborted || !matches(slide) || spots.length !== a.ids.length ||
-        !Number.isFinite(slide.spot_diameter) || slide.spot_diameter <= 0) return null;
-    const m = new Map(spots.map((r) => [r.barcode, r]));
-    if (m.size !== a.ids.length || new Set(a.ids).size !== a.ids.length ||
-        !a.ids.every((k) => Number.isFinite(m.get(k)?.x) && Number.isFinite(m.get(k)?.y))) return null;
-    const axis = {
-      diameter: slide.spot_diameter,
-      x: a.ids.map((k) => m.get(k).x),
-      y: a.ids.map((k) => m.get(k).y),
-    };
-    // Fix the display transform before the first render. A slow H&E download
-    // must not block coordinates, change spot positions or reset pan/zoom.
-    const img = new Image();
-    const cancel = () => img.removeAttribute('src');
-    ctx.signal.addEventListener('abort', cancel, { once: true });
-    img.decoding = 'async';
-    img.fetchPriority = 'low';
-    img.src = '/api/review/spatial/histology?slide=' + encodeURIComponent(slide.sample);
-    axis.ready = img.decode().then(() => {
-      if (!ctx.signal.aborted && img.naturalWidth === slide.image_width && img.naturalHeight === slide.image_height)
-        axis.img = img;
-    }).catch(() => {
-      // A missing or unreadable image does not invalidate the coordinates.
-    }).finally(() => {
-      ctx.signal.removeEventListener('abort', cancel);
-      axis.done = true;
-    });
-    return axis;
-  }
   async function geometry(ctx) {
     if (ctx.geometry) return ctx.geometry;
     return (ctx.geometry = (async () => {
@@ -442,7 +401,10 @@
       a.compositionScale = model?.scale;
       a.displayUnit = window.STMeasure.unit('',ctx.meta.features.find(r => r.feature === 'Spatial Expression')?.observation_unit);
       if (a.kind !== 'points') throw Error('This sample records areas without spatial coordinates.');
-      a.registered = await registration(ctx, a).catch(() => null);
+      a.signal = ctx.signal;
+      a.registered = window.STHistology.axis(ctx.id, a, ctx.signal);
+      if (location.hash === '#cell-distribution' && ctx.supportsAbundance && !navigator.connection?.saveData)
+        ctx.abundance = readAbundance(ctx).catch(() => null);
       ctx.signal.throwIfAborted();
       return a;
     })());
@@ -509,7 +471,7 @@
         opts.domain,
         a.registered
           ? [
-              ['yes', 'H&E + Domain Overlay'],
+              ['yes', a.registered.stain + ' + Domain Overlay'],
               ['no', 'Domain Overlay'],
             ]
           : [['no', 'Domain Overlay']],
@@ -517,10 +479,11 @@
       background = opts.domain;
     } else if (a.registered)
       background = select(top, 'Tissue', [
-        ['yes', 'H&E overlay'],
+        ['yes', a.registered.stain + ' overlay'],
         ['no', 'Coordinates'],
       ]);
     const canvas = el(p, 'canvas');
+    const tissue = window.STHistology.pair(canvas, a.registered, opts.title || 'Spatial map', draw);
     canvas.dataset.observations = a.ids.length;
     if (a.pooled) canvas.dataset.grid = a.displayUnit;
     canvas.setAttribute('aria-label', opts.title || 'Spatial map');
@@ -532,15 +495,16 @@
     function describeMap() {
       let status = a.pooled ? a.ids.length.toLocaleString('en-US') + ' ' + a.displayUnit + 's on the recorded grid.'
         : a.coordinates ? 'Model coordinates in ' + a.coordinates + '.'
-        : 'Native spatial coordinates. No registered tissue image for this sample.';
+        : 'Native spatial coordinates.';
+      if (!a.registered) status += ' ' + window.STHistology.unavailable(a.dataset, a);
       if (a.registered) {
-        status = 'Registered spot coordinates.';
+        status = (a.pooled || a.coordinates ? status + ' ' : '') + a.registered.method + '.';
         if (a.registered.done && !a.registered.img) {
           background.value = 'no';
           background.disabled = true;
-          status += ' H&E unavailable for this view.';
+          status += ' Image unavailable for this view.';
         } else if (background.value === 'yes') {
-          status += a.registered.img ? ' H&E overlay shown.' : ' Loading the H&E overlay…';
+          status += a.registered.img ? ' Tissue overlay shown.' : ' Loading tissue…';
         }
       }
       if (mode === 'hex') status += ' Hexagonal glyphs only. No rebinning.';
@@ -560,7 +524,7 @@
     if (a.registered && !a.registered.done) a.registered.ready.then(() => {
       if (opts.signal?.aborted || !canvas.isConnected) return;
       describeMap();
-      if (background.value === 'yes') draw();
+
     });
     function draw() {
       const W = canvas.clientWidth,
@@ -583,6 +547,7 @@
           ? (axis.diameter * span) / 2
           : Math.min(10, Math.sqrt((W * H) / (ids.length || 1)) * 0.29) * zoom,
       );
+      tissue?.draw(ox,oy,span);
       const overlay = background?.value === 'yes' && axis.img;
       if (overlay) {
         g.globalAlpha = 0.52;
@@ -646,11 +611,11 @@
           ' · ' +
           (opts.continuous ? fmt(values[best]) : (values[best] ?? 'Unassigned')) +
           ' · ' + (a.pooled ? 'Grid' : a.coordinates ? 'Model' : 'Native') + ' x, y ' + a.x[best] + ', ' + a.y[best] +
-          (a.registered ? ' · Image pixels ' + a.registered.x[best] + ', ' + a.registered.y[best] : '');
+          (a.registered ? ' · Image pixels ' + fmt(a.registered.x[best]) + ', ' + fmt(a.registered.y[best]) : '');
       return best;
     }
     canvas.onpointerdown = (e) => {
-      canvas.setPointerCapture(e.pointerId);
+      e.currentTarget.setPointerCapture(e.pointerId);
       drag = { x: e.clientX, y: e.clientY, dx, dy };
     };
     canvas.onpointermove = (e) => {
@@ -670,7 +635,7 @@
       drag = null;
     };
     canvas.onpointercancel = () => (drag = null);
-    canvas.addEventListener(
+    for (const pane of [canvas,tissue?.ref]) pane?.addEventListener(
       'wheel',
       (e) => {
         if (e.ctrlKey || e.metaKey) {
@@ -683,6 +648,7 @@
     canvas.onkeydown = (e) => {
       if (['+', '=', '-', '0'].includes(e.key)) e.key === '0' ? reset() : zoomBy(e.key === '-' ? 0.8 : 1.25);
     };
+    tissue?.sync();
     return {
       set(v, s = '') {
         if (v.length !== a.ids.length) throw Error('Map values and coordinates have different lengths.');
@@ -1367,6 +1333,7 @@
         throw Error('The SVG and expression maps do not match the reviewed observation lists.');
       a = {...historical, fov:ids.map(() => ''), layers:{}, displayUnit:current.displayUnit,
         notes:{gene:historical.scale}};
+      a.registered = window.STHistology.axis(ctx.id, a, ctx.signal);
       note(right, 'SVG input · ' + historical.scale);
     }
     const adjusted = records.some(r => 'I_adjusted_for_log_depth' in r || 'depth_adjusted_I' in r);
@@ -1812,7 +1779,8 @@
       const types = unique(rows.map((r) => r.type)),
         pick = (r) => {
           choose(r.group);
-          map.focus(canFocus.has(r.type) ? r.type : null);
+          const name = canFocus.has(r.type) ? r.type : window.STScope.standard(ctx.id,r.type);
+          map.focus(name !== 'Unmapped' && canFocus.has(name) ? name : null);
         };
       if (view.value === 'Heatmap' || !rows.length)
         heat(
@@ -2013,6 +1981,7 @@
     const cached = await ctx.abundance;
     if (ctx.signal.aborted) return;
     const payload = cached || await readAbundance(ctx);
+    const parent = await geometry(ctx).catch(() => null);
     if (ctx.signal.aborted) return;
     const { data, key } = payload;
     const catalog = new Map();
@@ -2049,6 +2018,8 @@
         el(mapBox, 'h3', '', title + ' by location');
         const axis = { ids:s.rows.map(r=>r[0]), x:s.rows.map(r=>r[1]), y:s.rows.map(r=>r[2]),
           fov:[], layers:{}, displayUnit:scale, coordinates:s.coordinates };
+        axis.dataset = ctx.id;
+        axis.registered = window.STHistology.axis(ctx.id, axis, stop.signal, parent);
         plot = spatialMap(mapBox, axis, { continuous:true, title, signal:stop.signal });
       }
       plot.set(values, lineage.value + ' · ' + s.valueUnit);
@@ -2073,6 +2044,8 @@
     const labelView = mixed ? 'Label frequencies' : 'Composition';
     const estimateView = model?.kind === 'rna' ? 'RNA contribution' : 'Abundance';
     ctx.supportsAbundance = supported;
+    const qualification = window.STScope?.qualification?.(ctx.id);
+    if (mixed && qualification) note(root, qualification);
     const tools = div(root, 'mx-tools');
     sample(tools, ctx, 'Sample');
     if (!ctx.entry('Cell-type Mapping')) {
@@ -2084,8 +2057,10 @@
       n = counts(values),
       types = [...n.keys()].sort(cmp);
     if (a.compositionError) return warn(root, a.compositionError);
+    // Compare the archived model counts before grouping labels by reference name.
+    const original = a.sourceCell ? a.sourceCell.codes.map(i => a.sourceCell.labels[i]) : values;
     if (model && (model.revision !== compositionRevision || a.ids.length !== +model.rows ||
-        values.filter(v => v != null && v !== 'unresolved').length !== +model.resolved))
+        original.filter(v => v != null && v !== 'unresolved').length !== +model.resolved))
       return warn(root, 'The mapped labels do not match the selected composition revision or spatial units.');
     if (!types.length) return supported ? abundance(root, ctx) :
       warn(root, window.STReview.english(model?.reason || 'No recorded cell-type labels on the mapped observation axis.'));
@@ -2281,7 +2256,11 @@
           root,
           ctx,
         ),
-      ).finally(() => loading.remove());
+      ).finally(() => {
+        loading.remove();
+        if (!ctx.signal.aborted && !root.querySelector('.st-tissue-pair'))
+          root.prepend(window.STHistology.context(root,ctx.id,ctx.signal));
+      });
     });
   }
   document.addEventListener('st:review-changing', () => controller?.abort());

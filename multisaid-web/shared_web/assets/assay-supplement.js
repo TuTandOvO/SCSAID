@@ -69,13 +69,11 @@
             blocks: 'Author EV9 blocks',
             dox: 'Priority windows',
             mapq: 'Mapping quality',
-            test1: 'Spatial test · 1 kb',
-            test50: 'Spatial test · 50 kb',
         };
         const group = choice('Validation contrast', Array.from(source.options, opt => [opt.value, opt.text]));
         const test = choice('Evidence', []);
         const tissue = {
-            tail_Old_Young: ['blocks', 'test1', 'test50'],
+            tail_Old_Young: ['blocks'],
             dorsal_Dox_Old: ['dox', 'mapq'],
             dorsal_Old_Young: [],
         };
@@ -102,13 +100,6 @@
                     ['Before filter','delta_before_mapq'],['After filter','delta_q20'],['Same direction',r=>r.same_direction==null?null:!!r.same_direction],
                     ['Status',r=>r.status.replaceAll('_',' ')]]],
         };
-        for (const key of ['test1','test50']) {
-            tests[key] = ['Circular shifts test whether GO overlap persists after accounting for spatial clustering. Bonferroni adjustment covers the indicated test family.',
-                [['GO ID','term_id'],['Set',r=>r.panel==='stable'?'Strict':r.panel==='masked'?'Screened':'Shared'],
-                    ['Mapping',r=>r.rule==='any'?'Promoter or body':'Promoter'],['Eligible','eligible_members'],['Observed','observed'],['Expected','expected'],
-                    ['P','p'],['Tests',key==='test1'?'m_panel':'m_primary'],['Bonferroni P',key==='test1'?'bonferroni_panel':'bonferroni_primary'],
-                    ['Across both sets','bonferroni_both']]];
-        }
         function display() {
             const key = test.select.value;
             const rows = data[key].filter(r => !r.contrast || r.contrast === group.select.value);

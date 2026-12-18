@@ -1,0 +1,58 @@
+.epi-entry { display:inline-flex; align-items:center; min-height:38px; color:#286090; margin:6px 0; font-weight:200; text-decoration:underline; text-underline-offset:3px }
+.epi-entry::after { content:"→"; margin-left:8px }
+.epi-shell { width:min(1160px,94%); margin:0 auto; color:#333; padding:40px 0 56px; font-size:15px; line-height:1.5; font-weight:300 }
+.epi-intro { text-align:center; padding:12px 0 24px }
+.epi-kicker { color:#2970a2; letter-spacing:.14em; font-size:12px }
+.epi-intro h1 { font-size:clamp(26px,3.4vw,38px); font-weight:300; margin:8px 0 }
+.epi-intro p { font-weight:200; font-size:17px; margin:0 }
+.epi-card { border:1px solid #ddd; border-radius:4px; background:white; margin:0 0 18px; padding:20px 24px }
+.epi-card h2 { font-weight:300; font-size:22px; margin:0 0 12px; overflow-wrap:anywhere }
+.epi-row { display:grid; grid-template-columns:1fr 2fr 1fr auto; gap:12px; align-items:end }
+.epi-nav+.epi-row { grid-template-columns:1fr 1fr 2fr auto; margin-top:14px; padding-top:14px; border-top:1px solid #eee }
+.epi-row label { display:grid; min-width:0; gap:5px; font-weight:300; color:#394c59; font-size:14px }
+.epi-shell :is(select,input,button),.wg-locus .epi-dmr-info select { min-width:0; min-height:36px; padding:6px 10px; border:1px solid #bbb; border-radius:4px; background:#fff; color:#304658; font:300 15px/1.35 var(--multisaid-font); max-width:100% }
+.epi-shell button { cursor:pointer; font-weight:200; color:#286090; border-color:#9bb5c9 }
+.epi-shell button:hover { background:#edf4f9 }
+.epi-shell button.epi-primary { background:#337ab7; border-color:#2e6da4; color:white }
+.epi-shell button:disabled { opacity:.58; cursor:default }
+.epi-shell :focus-visible { outline:2px solid #235987; outline-offset:3px }
+.epi-nav,.epi-chips,.epi-dmr-info { display:flex; align-items:center; flex-wrap:wrap; gap:8px; margin:10px 0 0 }
+.epi-chips>div { display:flex; align-items:center; background:#f1f6fa; padding:2px 4px 2px 12px; color:#284e70; font-size:14px; gap:6px; border-radius:4px; overflow-wrap:anywhere }
+.epi-chips button { background:transparent; border:none; font-size:20px; min-width:36px }
+.epi-browser p,.epi-policy,.epi-dmr-info { font-size:14px; color:#435566; margin:8px 0 }
+.epi-lane { display:grid; grid-template-columns:198px minmax(0,1fr); border-top:1px solid #ddd; padding:13px 0; gap:10px; align-items:center }
+.epi-label { overflow-wrap:anywhere }
+.epi-label span { display:block; font-size:14px; color:#415c71 }
+.epi-chart { position:relative; background:#f5f8fa; min-width:0; cursor:grab; overflow:hidden; touch-action:pan-y; user-select:none }
+.epi-chart svg { width:100%; height:70px; display:block }
+.epi-chart:active { cursor:grabbing }
+.epi-axis { position:absolute; inset:0 4px auto; display:flex; justify-content:space-between; font-size:12px; line-height:16px; pointer-events:none }
+.epi-blank { position:absolute; left:0; top:26px; width:100%; text-align:center; font-size:14px; pointer-events:none }
+.epi-dmr-info { padding:0 0 8px; overflow-wrap:anywhere }
+.epi-dmr-info select { max-width:min(100%,460px) }
+.epi-high,.epi-low { padding:2px 8px; color:white; background:#a34323; border-radius:3px }
+.epi-low { background:#245da0 }
+.epi-readout { display:block; min-height:32px; overflow-wrap:anywhere; font-size:14px }
+.epi-policy summary { cursor:pointer; color:#286090 }
+.epi-policy details { margin-bottom:10px }
+.epi-shell a { color:#286090; text-decoration:underline; text-underline-offset:3px }
+.epi-shell [hidden] { display:none }
+@media(max-width:800px){
+ .epi-shell { padding-top:20px }
+ .epi-card { padding:16px }
+ .epi-row,.epi-nav+.epi-row { grid-template-columns:minmax(0,1fr) minmax(0,1fr) }
+ .epi-row label:nth-child(2),.epi-nav+.epi-row label:nth-child(3) { grid-column:1/-1 }
+ .epi-nav+.epi-row label:nth-child(2) { grid-column:2 }
+ .epi-lane { grid-template-columns:minmax(0,1fr) }
+ .epi-shell :is(button,input,select) { min-height:42px; font-size:16px }
+}
+@media(max-width:480px){
+ .epi-row,.epi-nav+.epi-row { display:flex; flex-direction:column; align-items:stretch }
+ .epi-row :is(input,select) { width:100% }
+ .epi-card { padding:12px }
+}
+.epi-pan { border-block:1px solid #d3dee6; color:#245a85; background:#f5f8fa; padding:9px; text-align:center; font-size:14px; touch-action:pan-y; user-select:none; cursor:grab }
+.epi-pan:active { cursor:grabbing }
+.wg-locus [data-direction] { cursor:pointer }
+.wg-locus [data-direction]:focus-visible { stroke:#222; stroke-width:2px }
+.wg-locus .epi-dmr-info label { min-width:0; max-width:100% }

@@ -314,33 +314,6 @@ window.renderWgbsAnalysis = async function ({r,panels,catalog,masks,signal,read,
         const pair=node('div',null,'wg-pair');panels.landscape.append(pair);
         histogram(pair,'CpG methylation distribution · depth ≥5×',data.betaHistogram,'β');
         histogram(pair,'Depth distribution · covered CpGs',data.depthHistogram,'depth');
-        const profile=card(panels.landscape,'Original marker panel · transcription start sites');
-        profile.append(note('Weighted β in 500 bp bins aligned to transcription direction · '+data.genes.length+' selected skin genes · qualifying CpGs ≥5×.'));
-        const first=data.genes[0], offsets=first.bins.map(b=>b.startOffset);
-        const heat=table('TSS methylation heatmap',['Gene',...offsets.map(v=>(v>0?'+':'')+format(v))],data.genes.map(g=>[
-            button(g.gene,()=>jump({chrom:g.chrom,start:Math.max(0,g.tss0-3000),end:g.tss0+3000})),
-            ...g.bins.map(b=>tile(beta(b.methylated,b.unmethylated),g.gene+' · '+b.startOffset+' to '+b.endOffset+' bp · '+format(b.sites)+' positions'))]));
-        const selected=select([['*','All selected genes'],...data.genes.map(g=>[g.id,g.gene])]);
-        const plot=node('div');
-        function line() {
-            const genes=selected.value==='*'?data.genes:data.genes.filter(g=>g.id===selected.value);
-            const el=chart('TSS methylation profile',720,163);
-            const x=i=>50+(i+.5)*644/offsets.length, y=n=>128-n*100;
-            el.append(svg('line',{x1:50,x2:694,y1:128,y2:128,stroke:'#a7b8c3'}),svg('text',{x:6,y:32},'β 1'),svg('text',{x:13,y:128},'0'));
-            let previous=null;
-            for(let i=0;i<offsets.length;i++){
-                const b=aggregate(genes.map(g=>g.bins[i]));
-                const value=beta(b.methylated,b.unmethylated);
-                if(value===null){previous=null;continue;}
-                const px=x(i),py=y(value);
-                if(previous)el.append(svg('line',{x1:previous[0],y1:previous[1],x2:px,y2:py,stroke:'#33739d','stroke-width':2}));
-                const marker=svg('circle',{cx:px,cy:py,r:4,fill:'#23567c'});
-                marker.append(svg('title',{},offsets[i]+' bp · β '+format(value)+' · '+format(b.sites)+' positions'));el.append(marker);previous=[px,py];
-            }
-            el.append(svg('text',{x:50,y:151},'−3 kb'),svg('text',{x:372,y:151,'text-anchor':'middle'},'TSS'),svg('text',{x:694,y:151,'text-anchor':'end'},'+3 kb'));
-            plot.replaceChildren(el);
-        }
-        remember(selected,'profile',line,'landscape');line();profile.append(field('Profile genes',selected),plot,heat,legend());
         const chrom=card(panels.regions,'Chromosome methylation');
         chrom.append(table('Methylation by chromosome',['Chromosome','Covered positions','Positions ≥5×','Weighted β · covered','Weighted β · ≥5×'],
             data.chromosomes.map(c=>[c.chrom,format(c.covered),format(c.supported),format(beta(c.methylated,c.unmethylated)),format(beta(c.supportedMethylated,c.supportedUnmethylated))])));

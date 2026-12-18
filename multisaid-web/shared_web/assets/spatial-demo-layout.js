@@ -166,26 +166,26 @@ sub:'<path d="M5 4v8h14m-4-4 4 4-4 4"/>'
     const base = '/assays/spatial/';
     const page = main.dataset.stShell;
     const groups = {
+        regions: ['Interactive Region Explorer', [
+            ['roi-selection', 'ROI Selection'],
+            ['region-comparison', 'Region Comparison'],
+        ]],
+        'cross-study': ['Cross-study Explorer', [['cross-study-comparison', 'Cross-study Comparison']]],
         molecular: ['Spatial Molecular Patterns', [
             ['deg', 'Differentially Expressed Genes (DEGs)'],
             ['svg-go', 'SVG → GO'],
             ['pathways', 'Spatially Variable Pathways'],
         ]],
         architecture: ['Tissue Architecture', [
+            ['cell-distribution', 'Cell-type Distribution'],
             ['domains', 'Spatial Domains'],
             ['niches', 'Niche Discovery'],
-            ['cell-distribution', 'Cell-type Distribution'],
         ]],
         interactions: ['Spatial Interactions', [
             ['neighborhood', 'Neighborhood Enrichment'],
             ['cci', 'Spatial CCI'],
             ['gradients', 'Spatial Gradients'],
         ]],
-        regions: ['Interactive Region Explorer', [
-            ['roi-selection', 'ROI Selection'],
-            ['region-comparison', 'Region Comparison'],
-        ]],
-        'cross-study': ['Cross-study Explorer', [['cross-study-comparison', 'Cross-study Comparison']]],
     };
 
     const routes = [];

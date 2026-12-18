@@ -44,8 +44,26 @@ async function check(browser,[route,kind,dataset,anchor,option]){
                     assert.equal(await root.locator('nav a[href="#'+part+'"]').count(),1);
                     assert.equal(await root.locator('#'+part).count(),1);
                 }
-                if(kind==='atac') await root.locator('#atac-expanded-pairs tbody tr').first().waitFor({state:'attached'});
-                else await root.locator('.state-reference summary').waitFor({state:'attached'});
+                if(kind==='atac') {
+                    await root.locator('#atac-expanded-pairs tbody tr').first().waitFor({state:'attached'});
+                    assert.equal(await root.locator('#downstream-pathway').count(),0);
+                    assert.equal(await root.locator('#downstream-motif').count(),1);
+                    assert.equal(await root.locator('nav a[href="#gene-regions"]').count(),1);
+                    const explorer=root.locator('#gene-regions');
+                    await explorer.locator('input').fill('COL1A2');
+                    await explorer.locator('input').press('Enter');
+                    const peak=explorer.locator('button').filter({hasText:'chr7:94367982-94368876'});
+                    await peak.press('Enter');
+                    await explorer.locator('canvas').waitFor();
+                    assert.equal(await peak.getAttribute('aria-pressed'),'true');
+                    assert.match(await explorer.locator('.atac-region-activity').innerText(),/71 \/ 5,299 nuclei/);
+                }
+                else {
+                    await root.locator('.state-reference summary').waitFor({state:'attached'});
+                    assert.equal(await root.locator('#genome .epi-entry').count(),1);
+                    assert.match(await root.locator('#enrichment h2').innerText(),/Motif Enrichment/);
+                    assert.doesNotMatch(await root.locator('#enrichment').innerText(),/GO |KEGG/);
+                }
             }else await root.locator('tbody tr').first().waitFor({state:'attached'});
             for(const width of [1440,390,320]){
                 await page.setViewportSize({width,height:900});

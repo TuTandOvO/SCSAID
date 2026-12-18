@@ -101,6 +101,8 @@
       throw Error('Unexpected spatial dataset.');
     if (data.composition_revision && data.composition_revision !== 'st-composition-20261218-v1')
       throw Error('The composition reference has changed. Reload this sample.');
+    if (params.view === 'overview-map')
+      return window.STScope?.annotate?.(params.dataset, data) || data;
     if (params.view === 'review-index' && params.dataset && window.STScope)
       window.STScope.apply(data);
     return data;
