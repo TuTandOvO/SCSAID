@@ -55,6 +55,31 @@ class HistoneTest(unittest.TestCase):
         self.assertEqual(self.lib['GSM3020122']['treatment'], 'Nutlin-3A')
         self.assertIsNone(self.lib['GSM7074762']['site'])
 
+    def test_conflict_export_preserves_archived_identifiers_and_null_marks(self):
+        data, export, _, _ = build.compile_metadata()
+        conflicts = {f'GSM{i}' for i in range(7074762, 7074767)}
+        observed = set()
+        for row in export:
+            if row['module'] != 'chromatin':
+                self.assertEqual(row['mark'], '')
+                continue
+            gsm = row['gsm']
+            experiment = data['chromatin'][row['dataset']]
+            library = experiment['libraries'][gsm]
+            self.assertEqual(row['identity'], library['identity'])
+            self.assertEqual(row['archived_target'], experiment['target'])
+            if gsm in conflicts:
+                self.assertEqual(row['study'], 'GSE226425')
+                self.assertEqual(row['archived_target'], 'H3K4me3')
+                self.assertIsNone(experiment['mark'])
+                self.assertIsNone(library['mark'])
+                self.assertEqual(row['mark'], 'Unresolved (GEO title H3K4me3, antibody anti-H3K27me3, Invitrogen MA5-11198)')
+                observed.add(gsm)
+            else:
+                self.assertEqual(row['mark'], library['mark'])
+        self.assertEqual(observed, conflicts)
+        self.assertEqual(build.tsv(export).encode(), (build.ASSETS / 'epigenomics-metadata-tsv.txt').read_bytes())
+
     def test_separate_axes(self):
         # Patient P1, postnatal P0, in-vitro differentiation and IP are distinct.
         self.assertEqual(self.lib['GSM4889301']['condition'], 'Psoriasis (lesional)')

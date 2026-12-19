@@ -45,7 +45,10 @@
     display:flex; flex-direction:column; align-items:flex-start; gap:.45rem;
     max-width:100%; margin:0; color:#666; font-size:.74rem; font-weight:400; text-transform:uppercase;
 }
-#spatial-map input[type=checkbox] { margin:0; }
+#spatial-map :is(#ov-image-control,#ov-overlay-control,#ov-visibility-control):not([hidden]) {
+    flex-direction:row; align-items:center; min-height:34px; cursor:pointer;
+}
+#spatial-map input[type=checkbox] { flex:none; width:16px; height:16px; margin:0; accent-color:#337ab7; }
 #spatial-map select, #ov-gene {
     color:#333; background:#fff; border:1px solid #ccc; border-radius:4px;
     height:34px; width:145px; max-width:100%; padding:6px 8px; font:400 .9rem var(--font);
@@ -81,7 +84,10 @@
 @media (max-width:640px) {
     #sample-overview .dataset-hero__meta { grid-template-columns:repeat(2,minmax(0,1fr)); }
     #sample-overview .dataset-hero__eyebrow { flex-wrap:wrap; }
-    #spatial-map .spatial-detail-toolbar { justify-content:flex-start; }
+    #spatial-map .spatial-detail-toolbar.ov-row { justify-content:flex-start; align-items:center; }
+    #spatial-map #ov-controls { flex:1 0 100%; }
+    #spatial-map #ov-controls label { flex:1 1 140px; min-width:0; }
+    #spatial-map #ov-controls :is(select,input) { width:100%; }
     #spatial-map .ov-zoom .btn { padding-inline:.5rem; }
     #ov-canvas { aspect-ratio:1; min-height:245px; }
 }

@@ -3,11 +3,12 @@
 'use strict';
 const assert = require('node:assert/strict');
 global.window = {};
-for (const name of ['scope-metadata', 'qc-metadata', 'scope', 'reference-data', 'reference', 'histology-index']) {
+for (const name of ['scope-metadata', 'qc-metadata', 'scope', 'reference-data', 'matrix-data', 'reference', 'histology-index']) {
     require('../shared_web/assets/spatial-' + name + '.js');
 }
 const { STScopeData: samples, STQuality: quality, STScope: scope,
     STReferenceData: reference, STReference: check, STTissueIndex: tissue } = window;
+const context = require('../shared_web/assets/spatial-adjacent.js');
 const markerEvidence = {
     concordant: 'Label agreement',
     signature: 'Signal only',
@@ -20,9 +21,19 @@ const markerEvidence = {
 const base = 'https://skin-multisaid.com/assays/spatial/';
 const rows = Object.keys(samples).sort().map(id => {
     const s = samples[id], q = quality.records[id], r = reference.records[id], image = tissue[id];
+    const fit = window.STMatrixEvidence[id];
+    const adjacent = context(id).matching;
+    const previews = adjacent.filter(row => row[3]);
     const area = q.method === 'area';
     assert.equal(area, !image, id);
     assert.equal(area, r.status === 'area', id);
+    const direct = scope.annotationSource(id) === 'scsaid';
+    const evidence = [
+        direct && (q.mapped ? 'Direct with names' : 'Direct without names'),
+        r.status === 'concordant' && 'Marker agreement',
+        r.status === 'signature' && 'Marker signal only',
+        fit?.agreed && 'RNA fit agreement'
+    ].filter(Boolean);
     const axis = q.grid || q.native;
     const param = '?dataset=' + encodeURIComponent(id);
     const marker = r.limitedOverlap ? 'Insufficient overlap' : markerEvidence[r.status];
@@ -39,7 +50,13 @@ const rows = Object.keys(samples).sort().map(id => {
             : image.stain === 'Histology' ? 'Stain unspecified'
             : s.study === 'S-BIAD2376' ? 'Donor histology lacks a verified section transform'
             : 'No verified registered H&E',
+        'Adjacent H&E context': previews.length ? 'Donor previews only' : adjacent.length ? 'Grouped slide links only'
+            : s.study === 'S-BIAD2376' ? 'No matching donor' : '',
+        'Donor slide filenames': adjacent.map(row => row[0]).join(', '),
+        'Donor slide archive': adjacent.length ? 'https://doi.org/10.6019/S-BIAD2376' : '',
         'Map positions or areas': s.map,
+        'scSAID evidence': area ? 'Area only' : evidence.join(' + ') || 'No qualifying evidence',
+        'Named direct label or agreement': area ? '' : (direct && q.mapped) || r.status === 'concordant' || fit?.agreed ? 'Yes' : 'No',
         'Annotation source': scope.annotationSources[scope.annotationSource(id)],
         'Original scSAID method': area ? 'Not applicable' : scope.annotationSource(id) === 'scsaid' ? 'Yes' : 'No',
         'Annotation method': scope.qualification(id),
@@ -51,6 +68,12 @@ const rows = Object.keys(samples).sort().map(id => {
         'Marker check': marker,
         'Supported positions': r.counts ? r.counts.reduce((a,b) => a+b, 0) : '',
         'Marker evidence or limitation': check.status(id),
+        'RNA fit eligible lineages': fit?.valid ?? '',
+        'RNA fit dominant spots': fit?.dominant ?? '',
+        'RNA fit comparable spots': fit?.compared ?? '',
+        'RNA fit agreements': fit?.agreed ?? '',
+        'RNA fit evidence or limitation': check.matrixStatus(id),
+        'RNA fit map': fit?.agreed ? base + 'details.html' + param + '&layer=matrix#spatial-map' : '',
         'QC geometry': area ? 'Measured area' : q.grid ? '50 × 50 µm square' : '55 µm spot',
         'QC units': axis[0], 'Flagged units': axis[3],
         'View sample': base + 'details.html' + param,

@@ -20,6 +20,8 @@ FIELDS = ('condition', 'tissue', 'disease', 'treatment', 'genotype', 'stage', 's
 ASSAYS = {'CHIP': 'ChIP-seq', 'CUTRUN': 'CUT&RUN', 'CUTTAG': 'CUT&Tag'}
 NR = 'Not reported'
 GEO = 'https://www.ncbi.nlm.nih.gov/geo/query/acc.cgi?acc='
+GSE226425_CONFLICTS = frozenset(f'GSM{i}' for i in range(7074762, 7074767))
+GSE226425_MARK_NOTE = 'Unresolved (GEO title H3K4me3, antibody anti-H3K27me3, Invitrogen MA5-11198)'
 REASONS = {
     'disease': 'No explicit diagnosis or validated control status. An experimental arm alone is insufficient.',
     'genotype': 'No verified genotype. Strain, perturbation and disease labels alone are insufficient.',
@@ -143,6 +145,12 @@ def histone_rows(release, audit, before):
             before['GSM'][gsm] = original
             changes = histone.curate(study, gsm, raw, studies['studies'][study])
             libraries[gsm] = annotate(audit, key, item, original, changes, gsm)
+            if gsm in GSE226425_CONFLICTS:
+                check(study == 'GSE226425' and meta['target'] == 'H3K4me3' and
+                      libraries[gsm]['mark'] is None and raw['geo_sample_title'].startswith('H3K4me3 ') and
+                      'chip antibody: anti-H3K27me3' in raw['geo_characteristics'] and
+                      'H3K27me3 (Invitrogen, Cat# MA5-11198)' in raw['geo_extract_protocol'],
+                      gsm + ' / review the conflicting histone mark before exporting')
             libraries[gsm]['replicate'] = raw['replicate']
             libraries[gsm]['source'] = lib['source']
         check(libraries, key)
@@ -160,6 +168,7 @@ def histone_rows(release, audit, before):
         item['libraries'] = libraries
         out[key] = item
     check(seen == release['libraries'].keys(), 'library membership')
+    check(GSE226425_CONFLICTS <= seen, 'GSE226425 conflict membership')
     return out
 
 
@@ -180,9 +189,14 @@ def compile_metadata():
     for module, records in data.items():
         for key, item in records.items():
             for member, row in item.get('libraries', {'|'.join(item['members']): item}).items():
+                fields = {f: show(row[f]) if f in row else '' for f in FIELDS}
+                # The TSV explains the conflict. The JSON mark must remain null
+                # so the comparison selector cannot treat the note as a target.
+                if module == 'chromatin' and member in GSE226425_CONFLICTS:
+                    fields['mark'] = GSE226425_MARK_NOTE
                 export.append(dict(module=module, dataset=key, study=item['study'], species=item['species'],
                                    gsm=member, matrix=item.get('matrix',''), replicate=NR if row.get('replicate') == 'not_reported' else row.get('replicate',''),
-                                   **{f: show(row[f]) if f in row else '' for f in FIELDS},
+                                   **fields,
                                    archived_target=item.get('target',''),
                                    dataset_condition=show(item['condition']), dataset_tissue=show(item['tissue'])))
     after = dict(ATAC=data['atac'], Histone=data['chromatin'],

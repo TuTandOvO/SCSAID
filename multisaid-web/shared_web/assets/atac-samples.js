@@ -84,7 +84,7 @@
     const studyInfo = () => released('/assets/atac-studies.json');
     const curationIndex = () => optional('/assets/epigenomics-metadata-json.txt');
     function metadataDownload() {
-        const a = link('Download V8 ATAC and Histone metadata (TSV)', '/assets/epigenomics-metadata-tsv.txt');
+        const a = link('Download V8 ATAC and Histone metadata (TSV)', '/assets/epigenomics-metadata-tsv.txt?v=20261219-evidence');
         a.download = 'epigenomics-metadata.tsv';
         return a;
     }

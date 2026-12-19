@@ -136,6 +136,7 @@
       source: window.STScope.annotationSources[source],
       method: window.STScope.qualification(sample.id),
       marker_check: window.STReference?.status(sample.id),
+      matrix_check: window.STReference?.matrixStatus(sample.id) || undefined,
     };
     panel.export = () => ({...provenance, ...panel.values?.()});
     panel.done = (values, method) => {
@@ -184,7 +185,7 @@
     add(container, 'h4', '', cellOnly ? 'Cell labels by field' : 'Observation labels by field');
     note(container, 'Percent of spatial units with each label in the displayed field, including unresolved and unassigned units. A dash means the label was not recorded here. These percentages do not estimate cell fractions in mixed units.');
     if (sources.some(c => c.axis.referenceMode)) note(container,
-      'Columns marked scSAID show broad marker evidence. Other columns retain their recorded labels. Only compare columns with the same method.');
+      'Columns marked scSAID show broad lineage evidence. Other columns retain their recorded labels. Only compare columns with the same method.');
     const table = add(div(container, 'cp-table-wrap'), 'table');
     const header = table.createTHead().insertRow();
     add(header, 'th', '', 'Label');
@@ -216,6 +217,34 @@
         if (hit != null) td.title = count(hit) + ' / ' + count(s.n);
       }
     }
+  }
+
+  // Match the field summary, keeping distinct study names even when they share
+  // a standardized label. The export needs counts, not another vector of IDs.
+  function labelSummary(native, axis, displayed, field) {
+    const raw = native.sourceCell || native.layers.cell;
+    const standard = axis.layers.cell;
+    const shown = displayed.layers.cell;
+    if (!raw || !standard || !shown) return {status:'unavailable'};
+    if (raw.axis && axis === native) return {status:'separate_grid'};
+    const origin = raw.axis || native;
+    if (origin.ids !== axis.ids || displayed.ids !== axis.ids ||
+        [raw,standard,shown].some(layer => layer.codes?.length !== axis.ids.length))
+      return {status:'unavailable'};
+    const groups = new Map();
+    let observations = 0;
+    for (let i = 0; i < axis.ids.length; i++) {
+      if (field != null && axis.fov[i] !== field) continue;
+      const a = raw.codes[i], b = standard.codes[i], c = shown.codes[i];
+      const key = a + '/' + b + '/' + c;
+      if (!groups.has(key)) groups.set(key, {
+        source_label:raw.labels[a] ?? null, standardized_label:standard.labels[b] ?? null,
+        displayed_label:shown.labels[c] ?? null, count:0,
+      });
+      groups.get(key).count++;
+      observations++;
+    }
+    return {status:'available', field:field ?? null, observations, rows:[...groups.values()]};
   }
 
   async function mapped(panel, ctx, update) {
@@ -258,6 +287,9 @@
         }
         summarize();
       });
+      const matrix = control.querySelector('.st-matrix-toggle');
+      if (matrix) matrix.setAttribute('aria-label', (continuous ? 'Check labels in the field summary' : 'Check cell labels') +
+        ' against the scSAID RNA fit for ' + sample.sample);
       if (toggle) toggle.setAttribute('aria-label', (continuous ? 'Check labels in the field summary' : 'Check cell labels') +
         ' against scSAID markers for ' + sample.sample);
     }
@@ -275,7 +307,9 @@
       observation_unit: axis.displayUnit,
       composition: key === 'cell' || key === 'niche' || (continuous && alignedCell) ? model : undefined,
       label_method: displayed.referenceMode ? displayed.layers.cell.title : undefined,
-      marker_check: displayed.referenceMode ? displayed.notes.cell : undefined,
+      marker_check: displayed.referenceMode && displayed.referenceMode !== 'matrix' ? displayed.notes.cell : undefined,
+      matrix_check: displayed.referenceMode === 'matrix' ? displayed.notes.cell : undefined,
+      label_summary: continuous || key === 'cell' ? labelSummary(native, axis, displayed, map.field?.value) : undefined,
       cell_labels: continuous && alignedCell ? shared.layer(displayed, 'cell') : undefined});
   }
 
@@ -641,7 +675,8 @@
       const info = add(head, 'details', 'cp-method');
       add(info, 'summary', '', 'Resolution and annotations');
       for (const description of [window.STScope?.physical(sample.id),
-          window.STScope?.qualification(sample.id), window.STReference?.status(sample.id)])
+          window.STScope?.qualification(sample.id), window.STReference?.status(sample.id),
+          window.STReference?.matrixStatus(sample.id)])
         if (description) note(info, description);
       const region = add(head, 'a', 'cp-roi', 'Select a region');
       region.href = link(sample, samples, gene, 'regions', 'roi-selection');

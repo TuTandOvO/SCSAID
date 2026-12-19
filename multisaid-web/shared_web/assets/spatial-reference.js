@@ -19,6 +19,8 @@
     const r = record(id), scope = window.STScopeData?.[id];
     if (!r || !scope) return '';
     if (r.limitedOverlap) return 'Fewer than 20 original labels were available for comparison in each qualifying lineage.';
+    if (id === 'mouse:GSE308952:GSM9256713' && r.status === 'discordance')
+      return 'All nine comparable neural labels agreed, below the minimum of 20. No other lineage passed all marker and agreement checks.';
     if (waiting[r.status]) return waiting[r.status];
     const count = r.counts.reduce((a,b) => a+b,0);
     const total = number(count) + ' of ' + number(scope.map) + ' map positions';
@@ -29,14 +31,27 @@
       scope.platform === 'Visium' ? ' A spot can contain multiple cell types.' : '';
     return result + note;
   }
-  function layer(id, source) {
-    const r = record(id), q = window.STScopeData?.[id], cell = source?.layers?.cell;
+  function matrixStatus(id) {
+    const r = window.STMatrixEvidence?.[id];
+    if (!r) return '';
+    if (!r.valid) return 'No lineage passed the scSAID RNA model checks for this section.';
+    if (!r.dominant) return 'No spot had a sufficiently dominant signal in the scSAID RNA fit.';
+    if (!r.compared) return 'The scSAID RNA fit and the recorded labels have no comparable spots.';
+    const overlap = r.compared < 20 ? ' Fewer than 20 spots could be compared.' : '';
+    return 'The scSAID RNA fit and recorded labels agree on broad lineage at ' +
+      number(r.agreed) + ' of ' + number(r.compared) + ' comparable spots (' +
+      number(r.units) + ' total).' + overlap +
+      ' Grey spots lack a comparable result or disagree. A spot can contain multiple cell types.';
+  }
+  function layer(id, source, matrixMode = false) {
+    const r = matrixMode ? window.STMatrixEvidence?.[id] : record(id);
+    const q = window.STScopeData?.[id], cell = source?.layers?.cell;
     if (!r?.packed || !q || !cell || cell.axis || source.referenceMode ||
         source.kind !== 'points' || source.dataset !== id || source.access !== 'public' ||
         source.public_admission !== 'public' || r.axis !== source.axis_key ||
         source.ids?.length !== q.map || cell.codes?.length !== q.map ||
         (r.composition || null) !== (source.composition?.matrix_sha256 || null)) return null;
-    const independent = r.status === 'signature';
+    const independent = !matrixMode && r.status === 'signature';
     const flags = atob(r.packed);
     if (flags.length !== Math.ceil(q.map / (independent ? 2 : 8))) return null;
     const codes = new Array(q.map), totals = data.classes.map(() => 0);
@@ -64,39 +79,56 @@
       codes[i] = nameIndex[index];
     }
     if (totals.some((n,i) => n !== r.counts[i])) return null;
-    const title = independent ? 'scSAID marker signal' : 'Agreement with scSAID markers';
+    const title = matrixMode ? 'Agreement with scSAID RNA fit'
+      : independent ? 'scSAID marker signal' : 'Agreement with scSAID markers';
     const view = {title, labels: independent ? labels.map(label => label + ' signal') : labels, codes};
-    return {...source, sourceCell:raw, referenceMode:r.status,
-            layers:{...source.layers, cell:view}, notes:{...source.notes, cell:status(id)}};
+    return {...source, sourceCell:raw, referenceMode:matrixMode ? 'matrix' : r.status,
+            layers:{...source.layers, cell:view}, notes:{...source.notes, cell:matrixMode ? matrixStatus(id) : status(id)}};
   }
+  const matrix = (id,source) => layer(id,source,true);
   function control(host, id, source, onChange) {
     if (!host || !record(id)) return;
-    const message = document.createElement('p');
-    message.className = 'st-scope';
-    message.textContent = status(id);
-    host.append(message);
-    const alternate = layer(id,source);
-    if (!alternate) {
-      if (record(id).packed) message.textContent = 'The reference check does not match this map version. Showing the original labels.';
-      return;
+    const inputs = [];
+    function option(mode, alternate, description, expected, method, explanation) {
+      if (!description) return;
+      const message = document.createElement('p');
+      message.className = 'st-scope';
+      message.textContent = expected && !alternate
+        ? 'This reference check does not match the current map version.' : description;
+      host.append(message);
+      if (!alternate) return;
+      const label = document.createElement('label'), toggle = document.createElement('input');
+      toggle.type = 'checkbox';
+      toggle.className = 'st-' + mode + '-toggle';
+      inputs.push(toggle);
+      label.append(toggle,document.createTextNode(' Show ' + alternate.layers.cell.title.replace(/^Agreement/, 'agreement')));
+      toggle.addEventListener('change',() => {
+        for (const other of inputs) if (other !== toggle) other.checked = false;
+        onChange(toggle.checked ? alternate : source);
+      });
+      const details = document.createElement('details'), summary = document.createElement('summary');
+      summary.textContent = method;
+      const text = document.createElement('p');
+      text.textContent = explanation;
+      details.append(summary,text);
+      host.append(label,details);
+      return toggle;
     }
-    const label = document.createElement('label'), toggle = document.createElement('input');
-    toggle.type = 'checkbox';
-    label.append(toggle,document.createTextNode(' Show ' + alternate.layers.cell.title));
-    toggle.addEventListener('change',()=>onChange(toggle.checked ? alternate : source));
-    const details = document.createElement('details'), summary = document.createElement('summary');
-    summary.textContent = 'How the scSAID check works';
-    const text = document.createElement('p');
-    const independent = alternate.referenceMode === 'signature';
-    text.textContent = 'The reference uses separate human and mouse studies. Each broad lineage must pass tests on held-out studies. ' +
+    const alternate = layer(id,source);
+    const marker = option('marker', alternate, status(id), record(id).packed, 'How the scSAID check works',
+      'The reference uses separate human and mouse studies. Each broad lineage must pass tests on held-out studies. ' +
       'A call needs at least two detected markers and must still lead after removing its strongest marker. ' +
       'Other markers must support the lineage in the same sample after matching sequencing depth. ' +
-      (independent ? 'This layer shows marker signals only. ' :
+      (alternate?.referenceMode === 'signature' ? 'This layer shows marker signals only. ' :
         'Only positions where the original label and the marker signal agree at broad lineage level are shown. ') +
-      'Unassigned positions lack sufficient evidence for this check. This check does not estimate cell fractions.';
-    details.append(summary,text);
-    host.append(label,details);
-    return toggle;
+      'Unassigned positions lack sufficient evidence for this check. This check does not estimate cell fractions.');
+    option('matrix', matrix(id,source), matrixStatus(id), window.STMatrixEvidence?.[id]?.packed,
+      'How the RNA comparison works',
+      'A second model fits the same spot RNA to scSAID profiles. All lineages compete. A match requires ' +
+      'a supported lineage with at least 60% of fitted RNA, a lead of 15 percentage points, ' +
+      'and the same broad lineage in the recorded label. Only spots with two comparable results count ' +
+      'towards agreement. This descriptive comparison cannot identify individual cells or estimate their proportions.');
+    return marker;
   }
-  window.STReference = Object.freeze({status,layer,control});
+  window.STReference = Object.freeze({status,layer,matrix,matrixStatus,control});
 })();

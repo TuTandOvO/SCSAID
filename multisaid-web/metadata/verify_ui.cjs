@@ -27,6 +27,26 @@ async function verifyCatalog(page, assay, rows) {
     assert.equal(file.suggestedFilename(), 'epigenomics-metadata.tsv');
     assert.ok((await fs.readFile(await file.path())).equals(await fs.readFile(asset('tsv'))));
 
+    // The downloadable V8 index omits the supplementary ATAC collections.
+    // Include those rows in browser counts and sorting without changing the index.
+    if (assay === 'atac') {
+        rows = Object.fromEntries(Object.entries(rows).map(([id,row]) => [id, {...row,collection:'V8'}]));
+        const verified = {species:'mouse', assay:'Single-cell ATAC-seq', collection:'Verified supplement'};
+        rows['mouse:GSE178758:GSM5397136'] = {...verified,study:'GSE178758',condition:'Inner wound · POD7',tissue:'Dorsal wound'};
+        for (const [gsm,day] of [['GSM8539202',12],['GSM8539204',28]]) {
+            rows['mouse:GSE278069:' + gsm] = {...verified,study:'GSE278069',condition:'Day ' + day + ' · Wildtype',tissue:'Skin'};
+        }
+        if (await page.locator('[data-downstream-module="ATAC"]').count()) {
+            const archive = {...verified, collection:'Archive supplement', tissue:'Skin'};
+            rows['extra:GSM7108145'] = {...archive,study:'GSE227783',condition:'P28 control'};
+            rows['extra:GSM7761852'] = {...archive,study:'GSE227783',condition:'24-month control'};
+            for (const [gsm,sample] of [['GSM8515688','pm1'],['GSM8515689','pm2'],['GSM8515691','pm4'],
+                                        ['GSM8515692','pm5'],['GSM8515693','pm6']]) {
+                rows['extra:' + gsm] = {...archive,species:'human',study:'GSE277165',condition:'Primary melanoma · ' + sample};
+            }
+        }
+    }
+
     // Capture the full, paged catalog before testing the facet controls.
     const visible = await catalog.evaluate(host => {
         const records = [];
@@ -51,11 +71,13 @@ async function verifyCatalog(page, assay, rows) {
         assert.equal(record.Condition, show(row.condition), record.id);
         assert.equal(record.Tissue, show(row.tissue), record.id);
         if (assay === 'chromatin') {
-            assert.equal(record.Target, row.target + (row.mark === null ? ' (conflicting records)' : ''));
+            assert.equal(record.Target, row.mark === null ?
+                'Unresolved mark · H3K4me3 title · H3K27me3 antibody' : row.target);
             assert.deepEqual(record['Source libraries'].split(' · ').sort(), [...row.members].sort());
-        }
+        } else assert.equal(record.Collection, row.collection, record.id);
         const values = {species:row.species, study:row.study, platform:record.Assay, assembly:record.Assembly,
-            umap:record.UMAP, target:row.target, condition:row.condition, tissue:row.tissue};
+            umap:record.UMAP, collection:row.collection, target:row.mark === null ? 'Unresolved mark' : row.target,
+            condition:row.condition, tissue:row.tissue};
         for (const [field, value] of Object.entries(values)) {
             const terms = Array.isArray(value) && value.length ? value : [show(value)];
             const counts = facets[field] ||= {};
@@ -89,7 +111,7 @@ async function verifyCatalog(page, assay, rows) {
         }
         return counts;
     });
-    for (const field of assay === 'atac' ? ['species','study','assembly','condition','tissue'] :
+    for (const field of assay === 'atac' ? ['species','study','assembly','collection','condition','tissue'] :
         ['species','study','platform','target','condition','tissue']) assert.ok(observed[field], field);
     for (const [field, counts] of Object.entries(observed)) assert.deepEqual(counts, facets[field], field);
     console.log(assay, visible.length, 'rows and download verified, options tested',
@@ -128,7 +150,11 @@ async function verifyDetail(page, assay, rows, query) {
     for (const gsm of row.members) assert.ok(await qc.locator('a[href$="acc=' + gsm + '"]').count(), gsm);
     if (assay === 'chromatin') {
         assert.equal(facts['Archived public-use review'], 'HOLD');
-        assert.equal(facts['Histone mark'], show(row.mark));
+        assert.equal(facts['Histone mark'], row.mark === null ? 'Unresolved' : show(row.mark));
+        if (row.mark === null) {
+            assert.equal(facts['GEO title target'], row.target);
+            assert.equal(facts['GEO antibody'], 'anti-H3K27me3 · MA5-11198');
+        }
         const libs = qc.locator('.mi-qc-scroll tbody tr');
         assert.equal(await libs.count(), row.members.length);
         for (const tr of await libs.all()) {

@@ -106,7 +106,7 @@
 
     const curationIndex = () => json('/assets/epigenomics-metadata-json.txt').catch(() => null);
     function metadataDownload() {
-        const a = link('Download ATAC and Histone metadata (TSV)', '/assets/epigenomics-metadata-tsv.txt');
+        const a = link('Download ATAC and Histone metadata (TSV)', '/assets/epigenomics-metadata-tsv.txt?v=20261219-evidence');
         a.download = 'epigenomics-metadata.tsv';
         return a;
     }
@@ -121,6 +121,33 @@
             ![row.condition, row.tissue].every(values =>
                 Array.isArray(values) && values.every(value => typeof value === 'string'))) return null;
         return row;
+    }
+
+    // These five archived IDs retain their submitted names. The protocol describes
+    // the reagent, but does not map individual library files to that reagent.
+    function markConflict(experiment) {
+        if (experiment.study !== 'GSE226425' || experiment.target !== 'H3K4me3' ||
+            !experiment.replicates.some(id => /^GSM707476[2-6]$/.test(id))) return null;
+        return {
+            label: 'Unresolved mark · H3K4me3 title · H3K27me3 antibody',
+            antibody: 'anti-H3K27me3', catalog: 'MA5-11198',
+            methods: 'https://pmc-oa-opendata.s3.amazonaws.com/PMC10710069.1/pnas.2315096120.sapp.pdf#page=8',
+        };
+    }
+
+    function markEvidence(conflict, gsm) {
+        const p = el('p', null, 'mi-field-source');
+        p.id = 'mark-evidence';
+        p.append('The ', geo(gsm), ' title and the ',
+            link('published results', 'https://pmc.ncbi.nlm.nih.gov/articles/PMC10710069/#fig07'),
+            ' report H3K4me3. The GEO antibody field and ',
+            link('CUT&RUN protocol (PDF, p. 8)', conflict.methods),
+            ' specify H3K27me3. The protocol lists ',
+            link('Invitrogen ' + conflict.catalog, 'https://www.thermofisher.com/antibody/product/H3K27me3-Antibody-clone-G-299-10-Monoclonal/MA5-11198'),
+            ' without mapping the antibody to individual libraries. We retain the original exploratory results for ',
+            'GSM7074762–GSM7074766 and exclude these libraries from mark comparisons. ',
+            'Do not attribute their signal to either mark.');
+        return p;
     }
 
     function targetLabel(experiment, curated) {
@@ -161,11 +188,13 @@
                     candidate.target === exp.target && candidate.assay === exp.assay && candidate.species === exp.species &&
                     matchesLibraries(candidate.samples, exp.replicates) ? candidate : null;
                 const curated = curatedExperiment(index, exp);
+                const conflict = markConflict(exp);
                 return {
                     id: exp.id, sample: exp.replicates, study: exp.study, species: exp.species,
-                    platform: assayNames[exp.assay] || exp.assay, target: exp.target,
+                    platform: assayNames[exp.assay] || exp.assay, target: conflict ? 'Unresolved mark' : exp.target,
+                    targetLabel: conflict?.label || targetLabel(exp, curated),
                     curated, condition: curated?.condition || meta?.conditions || [], tissue: curated?.tissue || meta?.tissues || [],
-                    titles: meta?.titles || [], annotations: Object.values(curated?.libraries || {}).flatMap(lib =>
+                    titles: meta?.titles || [], catalog: conflict?.catalog, annotations: Object.values(curated?.libraries || {}).flatMap(lib =>
                         [lib.identity, lib.disease, lib.treatment, lib.genotype, lib.stage, lib.site, lib.composition, lib.replicate]),
                 };
             });
@@ -191,8 +220,8 @@
                 secondaryFacets: ['study'],
                 defaultSort: 'sample',
                 unit: 'experiments',
-                formatCell: (r, key) => key === 'target' ? targetLabel(r, r.curated) : null,
-                searchText: r => [r.id, r.sample, r.study, r.species, r.platform, targetLabel(r, r.curated),
+                formatCell: (r, key) => key === 'target' ? r.targetLabel : null,
+                searchText: r => [r.id, r.sample, r.study, r.species, r.platform, r.targetLabel, r.catalog,
                     r.condition, r.tissue, r.titles, r.annotations].flat().join(' '),
             });
             listing.querySelector('.page-hero__inner').append(window.EpiBrowser.entry());
@@ -297,7 +326,7 @@
         update();
     }
 
-    function libraryTable(libraries, curated, withQC = true) {
+    function libraryTable(libraries, curated, conflict, withQC = true) {
         const table = el('table');
         const header = table.createTHead().insertRow();
         const formatNumber = x => number.format(x);
@@ -306,7 +335,8 @@
             ['Library', 'gsm', geo], ['Submitted sample', 'title'],
             ['Source', 'source'], ['Tissue', 'tissue'], ['Condition', 'condition'],
             ...(curated ? [['Disease status', 'disease'], ['Treatment', 'treatment'], ['Genotype', 'genotype'],
-                ['Developmental stage', 'stage'], ['Anatomical site', 'site'], ['Histone mark', 'mark'], ['Sample composition', 'composition']] : []),
+                ['Developmental stage', 'stage'], ['Anatomical site', 'site'], ['Histone mark', 'mark'], ['Sample composition', 'composition']] :
+                conflict ? [['Histone mark', 'mark']] : []),
             ['Layout', 'layout'],
             ['Post-trim reads', 'rawReads', formatNumber], ['Mapped after trimming', 'rawMappingPercent', formatPercent],
             ['Filtered reads', 'finalReads', formatNumber], ['Reads retained', 'retainedPercent', formatPercent],
@@ -334,6 +364,7 @@
                     lib[field] = matched[field];
                 }
             }
+            if (conflict) lib.mark = conflict.label;
             const row = body.insertRow();
             for (const [, key, format] of columns) {
                 const v = lib[key];
@@ -394,6 +425,7 @@
             }
             const libraries = studyEvidence?.experiments[id].libraries || [];
             const curated = curatedExperiment(index, experiment);
+            const conflict = markConflict(experiment);
             const nav = makeNavigation();
             const title = assayNames[experiment.assay] || record.platform;
             const content = el('div', null, 'mi-content');
@@ -404,21 +436,25 @@
             });
             const overview = el('section', null, 'mi-qc chip-overview');
             overview.append(el('h2', 'Metadata & QC'));
+            if (conflict) overview.append(markEvidence(conflict, experiment.replicates[0]));
             const samples = el('span');
             experiment.replicates.forEach((gsm, i) => { if (i) samples.append(', '); samples.append(geo(gsm)); });
             overview.append(factList([
                 ['GEO study', geo(record.study)], ['Source libraries', samples],
                 ...(curated ? [['Condition', curated.condition.join(' · ') || null], ['Tissue', curated.tissue.join(' · ') || null],
                     ['Disease status', curated.disease], ['Treatment', curated.treatment], ['Genotype', curated.genotype],
-                    ['Developmental stage', curated.stage], ['Anatomical site', curated.site], ['Histone mark', curated.mark],
-                    ['Sample composition', curated.composition]] : []),
+                    ['Developmental stage', curated.stage], ['Anatomical site', curated.site]] : []),
+                ...(conflict ? [['Histone mark', 'Unresolved'], ['GEO title target', experiment.target],
+                    ['GEO antibody', conflict.antibody + ' · ' + conflict.catalog]] :
+                    curated ? [['Histone mark', curated.mark]] : []),
+                ...(curated ? [['Sample composition', curated.composition]] : []),
                 ['Peak format', experiment.peak_type], ['Archive', record.metrics?.Archive || catalog.archive], ['Archive method', experiment.method],
                 ['Control policy', experiment.control_policy], ['Archived public-use review', catalog.summary?.public_status],
             ], 'mi-facts'));
             const identifier = el('details', null, 'chip-identifier');
             identifier.append(el('summary', 'Experiment ID'), el('code', record.id));
             overview.append(identifier);
-            if (curated?.mark === null) {
+            if (!conflict && curated?.mark === null) {
                 overview.append(el('p', 'The submitted histone mark and antibody records disagree. The archived target is shown for reference.', 'mi-field-source'));
             }
             if (curated) overview.append(metadataDownload());
@@ -426,14 +462,14 @@
             if (libraries.length) {
                 overview.append(el('p', 'Post-trim reads include mapped and unmapped reads in the initial alignment. ' +
                     'The retention percentage shows how many of those reads passed filtering. Each mate counts separately in paired libraries.',
-                    'mi-field-source'), libraryTable(libraries, curated));
+                    'mi-field-source'), libraryTable(libraries, curated, conflict));
             } else {
                 overview.append(el('p', 'The per-library QC measurements could not be loaded.', 'mi-field-source'));
                 if (curated) {
                     const specimens = curated.members.map(gsm => ({
                         gsm, title: curated.libraries[gsm].identity, source: curated.libraries[gsm].source,
                     }));
-                    overview.append(libraryTable(specimens, curated, false));
+                    overview.append(libraryTable(specimens, curated, conflict, false));
                 }
             }
             if (window.paperReview?.relevant(record.study,experiment.replicates)) {
@@ -447,21 +483,28 @@
             const sections = {};
             const hero = window.makeEpigenomicsOverview({
                 nav, id: experiment.replicates.join(' · '), species: speciesName(record.species),
-                accession: record.study, study, title: targetLabel(experiment, curated) + ' — ' + title,
-                technology: title, sampleTitle: libraries[0]?.title || record.label,
+                accession: record.study, study, title: (conflict?.label || targetLabel(experiment, curated)) + ' — ' + title,
+                technology: title, sampleTitle: conflict ? 'GEO title · ' + (libraries[0]?.title || record.label) : libraries[0]?.title || record.label,
                 facts: [['Archived peaks', number.format(experiment.peaks)],
                     ['Source libraries', experiment.replicates.length], ['Assembly', record.reference]],
             });
             const observed = [hero];
             appendPanels(content, sectionsInfo.slice(1), sections, observed);
+            if (conflict) {
+                for (const section of Object.values(sections)) {
+                    const notice = el('p', conflict.label + ' · ', 'chip-note');
+                    notice.append(link('Review the evidence', '#mark-evidence'));
+                    section.append(notice);
+                }
+            }
             root.classList.add('chip-detail');
             root.replaceChildren(hero, nav, content);
-            document.title = record.label + ' · ' + record.study + ' | MultiSAID';
+            document.title = (conflict?.label || record.label) + ' · ' + record.study + ' | MultiSAID';
             document.querySelector('#inventory-find-dataset')?.addEventListener('click', () => {
                 location.assign(backUrl() + '#catalog-search');
             });
             try {
-                window.renderChipAnalysis({record, experiment, catalog, sections, concordance, studyEvidence, studyError, signal,
+                window.renderChipAnalysis({record, experiment, catalog, sections, concordance, studyEvidence, studyError, signal, conflict,
                     chromosomes: catalog.chromosomes?.[experiment.assembly]});
             } catch (error) {
                 console.error('Unable to load the experiment analyses.', error);

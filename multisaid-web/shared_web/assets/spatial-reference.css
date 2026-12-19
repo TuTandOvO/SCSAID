@@ -133,3 +133,10 @@ body[data-omics="spatial"] main h2.st-with-compare {
   text-align:left;
   margin-block-end:6px;
 }
+
+.st-marker-check .st-scope + .st-scope,
+.st-marker-check details + .st-scope {
+  margin-top: 12px;
+  padding-top: 12px;
+  border-top: 1px solid #d5e2eb;
+}

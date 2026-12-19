@@ -72,3 +72,18 @@ node spatial/check_archived_maps.cjs
 node spatial/check_comparison.cjs
 node tools/check_home_comparison.cjs
 ```
+
+## Adjacent MERFISH histology
+
+Open [D077 S01 R01](https://skin-multisaid.com/assays/spatial/details.html?dataset=human%3AS-BIAD2376%3AD077_SKIN_NS_S01_R01#spatial-map) and expand **Adjacent H&E sections** below the map. [The study methods](https://pmc.ncbi.nlm.nih.gov/articles/PMC13083264/) describe separate sections. A shared donor provides tissue context only. Adjacent H&E cannot identify the same cells, set a coordinate transform or transfer a drawn region.
+
+[Paula Restrepo and Andrew L. Ji, BioImage Archive S-BIAD2376](https://doi.org/10.6019/S-BIAD2376) provide the slides under [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/). Match only the archive's explicit donor list. Of 114 samples, 99 have one or two downsampled tissue previews, 11 have only grouped slide links and four have no donor match. The 16 reviewed WebPs contain tissue views from the reduced image pyramid. Exclude label and macro images, strip metadata and never infer donor IDs from numeric ranges. These previews do not change the count of registered H&E maps.
+
+Use [the extraction tool](../tools/build_spatial_adjacent.py) with the archive file manifest. Inspect each candidate before approving its checksum. Copy the verified slide table into the component and serve the approved WebPs from `assets/st-adjacent/`. The tests verify donor membership, original sizes, file hashes, keyboard focus, loading, cancellation and failure recovery.
+
+```sh
+python3 tools/build_spatial_adjacent.py "$MANIFEST" "$REVIEW" --fetch
+python3 tools/build_spatial_adjacent.py "$MANIFEST" "$REVIEW" --reviewed "$REVIEW/reviewed.json"
+node verify_spatial_adjacent.cjs "$REVIEW" "$MANIFEST"
+node spatial/check_annotation_exports.cjs
+```

@@ -35,3 +35,41 @@ node spatial/test_reference.cjs "$PRIVATE/results"
 ```
 
 Repeat the build command with `--check --live "$PRIVATE/live-reference.jsonl"` to compare every qualified array against live ordered labels. The initial release matched every covered and unassigned position on all 267 alternate maps and verified all 406 public admissions. The feature fails closed on mismatching native axes, pooled layers, changed composition digests or non-public responses.
+
+## RNA fit comparison
+
+Use the [RNA agreement filter](https://skin-multisaid.com/assays/spatial/?viewer=matrix) to find the 40 sections with matches. Open [SSC1](https://skin-multisaid.com/assays/spatial/details.html?dataset=human%3AGSE312129%3ASSC1&layer=matrix#spatial-map) to see why both denominators matter. Only 46 of its 737 spots can be compared, and 45 agree. A match indicates agreement on a broad lineage. The two estimates use the same tissue. Neither identifies an individual cell in a mixed spot. The original cell2location and other primary estimates remain available.
+
+[The archived composition comparison](../tools/st_composition/selection/README.md) supplies a second, nonnegative least squares fit against mean scSAID study profiles. We evaluated all 53 human native Visium maps with a different primary method and a matching alternate fit. Of 64,263 spots, 45,227 passed technical support checks. A lineage must pass the archived depth challenges (minimum rank correlation 0.65, maximum mean absolute error 0.12, absent-lineage false weight p90 at most 0.10), the held-out marker check (at least three genes and adjusted rank correlation of at least 0.30) and the corroboration gate. All fitted lineages compete before applying eligibility. The leader must reach 60% of fitted RNA with a lead of 15 percentage points, fit cosine at least 0.65 and split difference at most 0.15.
+
+- 42 maps have at least one eligible lineage. 7,775 spots have a qualifying dominant lineage. Of these, 6,122 also have a comparable recorded label. At 5,698 the broad labels agree. The 424 disagreements and all incomparable spots stay grey. Seven maps have fewer than 20 comparisons and show a warning. No map-wide precision estimate follows from this selected subset.
+- 40 maps have at least one match. Seventeen also have a marker check. The two checks share 464 positions, so the RNA comparison adds 5,234 distinct positions. Marker and fit layers together show evidence at 1,339,438 native positions including marker-only signals.
+- Eleven maps have no eligible lineage, one has no dominant spots, and one has no comparable source label at a dominant spot. Each shows the reason in the sample details. Pooled assignments are never copied onto individual native spots.
+
+### Remaining coverage
+
+The 186 maps with an explicit scSAID method, 267 with marker evidence and 40 with RNA agreement cover 384 distinct point maps. Only 376 have a named direct assignment or any source agreement. Seven direct models lack resolved labels. One of these plus one other map has marker signal only. Fourteen maps lack all three forms of evidence.
+
+| Maps without qualifying evidence | What prevented a call |
+| --- | --- |
+| GSE206391 P15509_1003_3, P16357_1025_21, P16357_1027_23, P16357_1028_24, P16357_1037_33 and P16357_1038_34, GSE166948 WT_UNWO, GSE178758 V19N18-025-A1 | No accepted lineage at native or pooled scales. The first seven failed the held-out marker check. The last lacked enough qualifying marker leaders. |
+| E-MTAB-13084 WSSKNKCLsp12140366, GSE202011 ST_18_L and GSE206391 P16357_1049_45 | No eligible scSAID fit lineage or supporting marker check. Keep the available source names. |
+| GSE167889 GSM5115022 and GSM5115023 | No dominant spots in the first section. Seven dominant mesenchymal spots in the second had no overlap with its one named immune spot. Neither section passed the separate marker check. |
+| GSE308952 GSM9256713 | Only part of the tissue was labeled. Nine comparable neural matches fell below the required 20. The 470 Stromal annotations remain ambiguous. |
+
+### Reproduce the RNA comparison
+
+Run the first command on the processing server with the frozen composition selection and production receipts. The remaining commands use the private receipt and 53 current public overview-map JSON responses saved under the dataset ID with colons replaced by underscores and the suffix `-overview-map.json`. Keep those inputs outside the release. The builder checks the receipt hash, candidate digests, public admission, ordered IDs, axis key, primary matrix checksum, label fingerprint, eligible lineages and exact counts. The published layer contains only counts, identifiers and agreement bits.
+
+```sh
+umask 077
+PYTHONPATH=tools/st_composition/selection python3 -B spatial/matrix_evidence.py "$ST" "$AUDIT/verified.json"
+python3 -B spatial/build_matrix.py --receipt "$AUDIT/verified.json" --public "$AUDIT/public" \
+  --taxonomy "$ST/scsaid_annotation_20261117/taxonomy.tsv" \
+  --candidates "$ST/st_composition_20261218_01/selection/candidates.tsv" --check
+node spatial/test_matrix.cjs "$AUDIT" "$ST/scsaid_annotation_20261117/taxonomy.tsv" \
+  "$ST/st_composition_20261218_01/selection/candidates.tsv"
+node spatial/check_annotation_exports.cjs
+```
+
+The ROI CSV keeps the source cell label, standardized name, method and resolution status alongside any marker or RNA agreement. Multi-sample rows retain their original axes. A pooled label cannot be joined to native ROI IDs. Cross-study JSON groups the original, standardized and displayed names in each field and records which check was selected. Switching these labels preserves measured gene values.

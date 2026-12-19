@@ -321,8 +321,9 @@
       );
   }
   function save(name, lines) {
-    // Treat user-entered feature names as text when opening a CSV in a spreadsheet.
-    const literal = v => typeof v === 'string' && /^[\s]*[=+@-]/.test(v) && !Number.isFinite(Number(v)) ? "'"+v : v;
+    // Keep source labels and user input literal in spreadsheets. Numeric
+    // measurements, including negative coordinates, remain numbers.
+    const literal = v => typeof v === 'string' && /^[\s\x00-\x1f]*[=+@＝＋－＠-]/u.test(v) ? "'" + v : v;
     const csv = lines
       .map((row) => row.map((v) => '"' + String(literal(v) ?? '').replaceAll('"', '""') + '"').join(','))
       .join('\r\n');
@@ -332,6 +333,24 @@
     a.download = name;
     a.click();
     setTimeout(() => URL.revokeObjectURL(url), 5000);
+  }
+  function exportRegions() {
+    const includeMatrix = selections.some(r => r.matrixMode);
+    const lines = [[
+      'ROI', 'Sample', 'Field', 'Observation', 'x', 'y', 'Coordinate unit', 'Domain',
+      'Cell type', 'Feature', 'Source value', 'scSAID marker check', 'Marker evidence',
+      'Source cell label', 'Annotation method', 'Annotation status',
+      ...(includeMatrix ? ['scSAID matrix check', 'Matrix evidence'] : []), 'Polygon',
+    ]];
+    selections.forEach((r, j) => {
+      const polygon = JSON.stringify(r.poly);
+      for (const p of r.rows) {
+        const [id, x, y, unit, domain, cell, value, marker, raw, status, matrix] = p;
+        lines.push([j + 1, r.dataset, r.fov, id, x, y, unit, domain, cell, r.gene, value, r.checkMode, marker,
+          raw, r.annotationMethod, status, ...(includeMatrix ? [r.matrixMode || 'Unavailable', matrix] : []), polygon]);
+      }
+    });
+    save('spatial-regions.csv', lines);
   }
   const regionMetrics = ['Observations','Measured','Missing','Mean','Median','Above zero (%)'];
   function regionStats(r,shared,exclude,vector) {
@@ -943,28 +962,7 @@
         config.refresh();
         draw();
       };
-      $(host, '[data-export]').onclick = () =>
-        save('spatial-regions.csv', [
-          [
-            'ROI',
-            'Sample',
-            'Field',
-            'Observation',
-            'x',
-            'y',
-            'Coordinate unit',
-            'Domain',
-            'Cell type',
-            'Feature',
-            'Source value',
-            'scSAID marker check',
-            'Marker evidence',
-            'Polygon',
-          ],
-          ...selections.flatMap((r, j) =>
-            r.rows.map((p) => [j + 1, r.dataset, r.fov, ...p.slice(0, 6), r.gene, p[6], r.checkMode, p[7], JSON.stringify(r.poly)]),
-          ),
-        ]);
+      $(host, '[data-export]').onclick = exportRegions;
     }
     if (!config.roi)
       $(host, '[data-mode]').onchange = (e) => {
@@ -1036,7 +1034,7 @@
               'Measured gene',
               'Mean source value (descriptive)',
               'Observation labels',
-              'scSAID marker check',
+              'scSAID checks',
             ],
             selections.map((r, j) => [
               j + 1,
@@ -1134,6 +1132,13 @@
         const reference = window.STReference?.layer(c.ds, m);
         const checkMode = reference?.layers.cell.title || 'Unavailable';
         const evidence = i => reference ? label(reference,i) || 'Insufficient evidence' : '';
+        const matrix = window.STReference?.matrix(c.ds, m);
+        const fitEvidence = i => matrix ? label(matrix, i) || 'No demonstrated agreement' : '';
+        const source = sourceLabels(m);
+        const origin = window.STQuality?.records?.[c.ds]?.method;
+        const annotationMethod = window.STQuality?.methods?.[origin] || m.notes?.cell || 'Unavailable';
+        const separate = m.layers?.cell?.axis || source.layers?.cell?.axis;
+        const aligned = onAxis(m, 'cell') && onAxis(source, 'cell');
         const cellNotice = onAxis(m, 'cell') ? '' : m.layers?.cell?.axis
           ? 'Cell labels use a separate grid. Native ROI observations have no cell-type assignment.'
           : 'No cell labels are available on this observation axis.';
@@ -1145,35 +1150,42 @@
           title: 'Expression map',
           scale: message ? null : expressionScale,
           color: (i) => expressionScale.color(vals[i]),
-          note: (i) => [gene + ' ' + fmt(vals[i]), label(m, i), reference && checkMode + ' · ' + evidence(i)].filter(Boolean).join(' · '),
+          note: (i) => [gene + ' ' + fmt(vals[i]), label(m, i), reference && checkMode + ' · ' + evidence(i),
+            matrix && 'scSAID RNA fit · ' + fitEvidence(i)].filter(Boolean).join(' · '),
           legend:
             (message ||
             esc(gene) +
               ' expression · ' + E(m.notes?.gene || 'Source units') + '. Gray indicates missing expression.') +
             (cellNotice ? '<span>' + cellNotice + '</span>' : ''),
           onPick: (ids, poly, fov) => {
-            const data = ids.map((i) => [
-              m.ids[i],
-              m.x[i],
-              m.y[i],
-              m.unit,
-              label(m, i, 'domain'),
-              label(m, i),
-              vals[i],
-              evidence(i),
-            ]);
+            // Snapshot both names on this sample's native axis. Never look
+            // up a stored observation against a later sample or a pooled grid.
+            const data = ids.map(i => {
+              const cell = label(m, i);
+              const raw = aligned ? label(source, i) : '';
+              const status = separate ? 'Separate grid' : !aligned ? 'Unavailable'
+                : !raw ? 'Unassigned' : cell === 'Unmapped' ? 'Unmapped'
+                : /^(unknown|unresolved)$/i.test(cell) ? 'Unresolved' : 'Recorded';
+              return [m.ids[i], m.x[i], m.y[i], m.unit, label(m, i, 'domain'), cell, vals[i],
+                evidence(i), raw, status, fitEvidence(i)];
+            });
             const measured = ids.map((i) => num(vals[i])).filter((v) => v != null),
               counts = new Map();
             if (!cellNotice) for (const i of ids) {
               const name = label(m, i) || 'Unassigned';
               counts.set(name, (counts.get(name) || 0) + 1);
             }
-            const support = new Map();
-            if (reference) for (const point of data) support.set(point[7], (support.get(point[7]) || 0) + 1);
+            function support(title, column) {
+              const totals = new Map();
+              for (const point of data) totals.set(point[column], (totals.get(point[column]) || 0) + 1);
+              return title + ' · ' + [...totals].map(([k,v]) => k + ' ' + v + '/' + ids.length).join(' · ');
+            }
             selections.push({
               checkMode,
-              check: reference ? checkMode + ' · ' + [...support].map(([k,v]) =>
-                k + ' ' + v + '/' + ids.length).join(' · ') : window.STReference?.status(c.ds) || checkMode,
+              matrixMode: matrix?.layers.cell.title,
+              annotationMethod,
+              check: [reference ? support(checkMode, 7) : window.STReference?.status(c.ds) || checkMode,
+                matrix && support(matrix.layers.cell.title, 10)].filter(Boolean).join(' / '),
               dataset: c.ds,
               axis: m.axis_key,
               axisLength: m.ids.length,

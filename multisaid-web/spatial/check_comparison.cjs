@@ -54,7 +54,7 @@ async function check(browser, width) {
 
     await load('architecture',{dataset:compare},'#cell-distribution');
     const card = q('#cell-distribution');
-    const control = card.locator('.st-marker-check input');
+    const control = card.locator('.st-marker-toggle');
     await control.focus();
     await control.press('Space');
     assert.ok(await control.isChecked());
@@ -109,7 +109,7 @@ async function check(browser, width) {
     assert.deepEqual(roi.searchParams.getAll('sample'),[dataset,compare]);
     for (const topic of ['expression','microenvironment']) {
         if (topic !== 'expression') await q('[data-topic=microenvironment]').click();
-        const toggle = q('.cp-cell .st-marker-check input');
+        const toggle = q('.cp-cell .st-marker-toggle');
         await toggle.nth(0).check();
         await toggle.nth(1).check();
         assert.match(await q('.cp-composition table').innerText(),/scSAID/);

@@ -25,7 +25,12 @@ async function verify(page, assay, id, row) {
     const acc = await qc.locator('a').evaluateAll(links => links.map(a => new URL(a.href).searchParams.get('acc')));
     for (const gsm of row.members) assert.ok(acc.includes(gsm), id + ' ' + gsm);
     if (assay === 'chromatin') {
-        assert.equal(data['Histone mark'],show(row.mark));
+        assert.equal(data['Histone mark'],row.mark === null ? 'Unresolved' : show(row.mark));
+        if (row.mark === null) {
+            assert.equal(row.study, 'GSE226425');
+            assert.equal(data['GEO title target'], row.target);
+            assert.equal(data['GEO antibody'], 'anti-H3K27me3 · MA5-11198');
+        }
         assert.equal(data['Archived public-use review'],'HOLD');
         const cells = await qc.locator('.mi-qc-scroll tbody tr').evaluateAll(rows =>
             rows.map(tr => [...tr.cells].map(td => td.textContent)));

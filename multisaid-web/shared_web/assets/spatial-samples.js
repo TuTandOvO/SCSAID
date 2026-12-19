@@ -56,6 +56,10 @@
         }
         for (const sample of current.searchParams.getAll('sample')) parameters.append('sample',sample);
         if (state.size) parameters.set('return', address(folder, state));
+        if (state.get('viewer') === 'matrix' && window.STMatrixEvidence?.[dataset]?.agreed && !parameters.has('layer')) {
+            parameters.set('layer','matrix');
+            return address(folder + 'details.html', parameters) + '#spatial-map';
+        }
         const hash = (current.searchParams.has('dataset') || current.searchParams.has('id')) && ['#spatial-map','#metadata-qc','#region-markers','#study-information'].includes(location.hash)
             ? location.hash : '#sample-overview';
         return address(folder + 'details.html', parameters) + hash;
@@ -312,6 +316,7 @@
         for (const stain of [...stains].sort(collator.compare))
             form.elements.viewer.add(new Option('Registered · ' + stain, 'stain-' + stain));
         form.elements.viewer.add(new Option('Reviewed coordinates', 'points'));
+        form.elements.viewer.add(new Option('scSAID RNA agreement', 'matrix'));
         form.elements.viewer.add(new Option('Area IDs only', 'areas'));
         form.elements.viewer.value = initial.get('viewer') || '';
         if (!form.elements.viewer.value) form.elements.viewer.value = '';
@@ -477,6 +482,7 @@
             const viewer = form.elements.viewer.value;
             if (!viewer) return true;
             const image = window.STTissueIndex?.[record.id];
+            if (viewer === 'matrix') return Boolean(window.STMatrixEvidence?.[record.id]?.agreed);
             if (viewer === 'registered') return Boolean(image);
             if (viewer.startsWith('stain-')) return window.STHistology.stains(record.id).includes(viewer.slice(6));
             return published.get(record.id)?.map?.kind === viewer;
@@ -945,6 +951,7 @@
             ['Physical resolution', window.STScope?.physical?.(record.id)],
             ['Annotation reference', window.STScope?.qualification?.(record.id)],
             ['scSAID marker check', window.STReference?.status(record.id)],
+            ['scSAID RNA comparison', window.STReference?.matrixStatus(record.id)],
             ['Spatial reference', window.STHistology.stains(record.id).join(' · ') || window.STHistology.unavailable(record.id)]];
         const compact = [...identity, ...coverage,
             ['Stored features', metrics['Stored features']], ['Reference', record.reference],

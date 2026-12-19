@@ -5,6 +5,7 @@ from pathlib import Path
 import sys
 
 from atac.eligibility import FAMILIES, LIMIT, PARENTS, POOLS, SCRATCH, SHORT, check
+from metadata.build import GSE226425_CONFLICTS, GSE226425_MARK_NOTE
 
 
 ROOT = Path(__file__).resolve().parent
@@ -41,6 +42,8 @@ def libraries():
     wgbs = json.loads((ROOT/'assets/wgbs-qc.json').read_text())['samples']
     check(len(tracks) == 375 and len(wgbs) == 26, 'Track inventory')
     check(set(wgbs) == {acc for acc, r in tracks.items() if r['assay'] == 'WGBS'}, 'WGBS inventory')
+    check({acc for acc, r in tracks.items() if r.get('excluded') == 'conflicting_histone_identity'}
+          == GSE226425_CONFLICTS, 'Histone conflict roster')
     reasons = {
         'raw_mapping_below_20_percent': 'Raw mapping below 20%',
         'less_than_50_percent_reads_retained_after_trimming': 'Read retention below 50% after trimming',
@@ -55,8 +58,9 @@ def libraries():
                    'Review corrected read-end bias and verify conversion evidence for this library.',
                    GEO+acc)
         elif reason == 'conflicting_histone_identity':
-            yield (record['assay'], study, acc, 'Excluded from comparison', 'Conflicting mark identity',
-                   'Confirm the assayed histone mark from a corrected sample record or primary protocol.',
+            check(study == 'GSE226425' and record['mark'] is None, acc)
+            yield (record['assay'], study, acc, 'Excluded from comparison', GSE226425_MARK_NOTE,
+                   'Keep excluded until a corrected record or library log confirms the antibody used for this sample.',
                    GEO+acc)
         elif reason:
             yield (record['assay'], study, acc, 'QC exclusion', reasons[reason],

@@ -23,11 +23,10 @@
 #st-picked button { padding:0; width:26px; flex:none; font-size:16px; background:transparent; border-color:transparent; }
 #st-picked button:hover:enabled { background:white; border-color:#a7bcd0; }
 #st-picker { border:1px solid #d7dfe5; border-radius:4px; margin-top:10px; }
-#sc-filters { display:grid; grid-template-columns:repeat(5,minmax(0,1fr)); padding:11px; gap:9px; align-items:end; background:#f7f9fa; }
+#sc-filters { display:grid; grid-template-columns:repeat(4,minmax(0,1fr)); padding:11px; gap:9px; align-items:end; background:#f7f9fa; }
 #sc-filters label:first-child {grid-column:span 2}
 @media(min-width:1291px) {
   #sc-filters { grid-template-columns:repeat(6,minmax(0,1fr)); }
-  #sc-filters label:first-child { grid-column:span 3; }
 }
 #sc-filters label { display:grid; gap:3px; min-width:0; font-size:12px; }
 #sc-filters :is(select,input) { width:100%; font-size:13px; padding-inline:6px; height:32px; }

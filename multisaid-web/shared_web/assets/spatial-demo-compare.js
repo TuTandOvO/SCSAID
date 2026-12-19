@@ -186,7 +186,9 @@
                 const check = window.STReferenceData?.records[record.id]?.status;
                 const markers = check === 'concordant' ? 'Label agreement' : check === 'signature' ? 'Signal only' : 'No alternate layer';
                 const annotation = window.STScope?.annotationSource(record.id);
-                return {...record, accession, image, markers, annotation, condition: condition || review?.condition, tissue: tissue || review?.tissue,
+                const fit = window.STMatrixEvidence?.[record.id];
+                const rna = fit?.agreed ? 'Agreement layer' : fit ? 'No comparable spots' : 'Not assessed';
+                return {...record, accession, image, markers, rna, annotation, condition: condition || review?.condition, tissue: tissue || review?.tissue,
                     site: site || review?.site, observation: review?.map};
             }).sort((a, b) => collator.compare(a.study, b.study) || collator.compare(a.sample, b.sample));
         } catch {
@@ -283,7 +285,7 @@
             tr.insertCell().append(label);
             const map = record.observation;
             for (const value of [record.study, record.species, record.platform, record.image.join(' · '),
-                window.STScope?.annotationSources[record.annotation], record.markers, record.condition, record.tissue,
+                window.STScope?.annotationSources[record.annotation], record.markers, record.rna, record.condition, record.tissue,
                 map && number.format(map.n) + ' ' + (map.kind === 'areas' ? 'areas' : window.STMeasure.unit(record.platform).toLowerCase() + 's')]) {
                 const cell = tr.insertCell();
                 if (value?.length > 65) cell.title = value;

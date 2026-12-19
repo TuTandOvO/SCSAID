@@ -77,6 +77,8 @@
         if (corroborated) layers.reference = {
             ...corroborated.layers.cell, note:corroborated.notes.cell + ' Grey positions lack corroborating evidence.'
         };
+        const matrix = window.STReference?.matrix(dataset, source);
+        if (matrix) layers.matrix = {...matrix.layers.cell, note:matrix.notes.cell};
         const unit = window.STMeasure.unit(record.platform);
         if (unit === 'Spot' && layers.cell && !source.composition) layers.cell = {...layers.cell,title:'Dominant cell-type label'};
         const hd = /visium hd/i.test(record.platform);
@@ -117,7 +119,9 @@
             if (existing) existing.text = title;
             else mode.add(new Option(title,id));
         };
-        Object.entries(layers).forEach(([k,v]) => addLayer(k,v.title));
+        const checks = {matrix:'RNA match',
+            reference:corroborated?.referenceMode === 'signature' ? 'Marker signal' : 'Marker match'};
+        Object.entries(layers).forEach(([k,v]) => addLayer(k,checks[k] || v.title));
         status.textContent = registration ? registration.method + '.'
             : window.STHistology.unavailable(dataset,source);
         $('ov-tools').hidden = false;
@@ -218,12 +222,12 @@
                 const pending = reviewed ? layer.labels.indexOf('unresolved') : -1;
                 const assigned = rows.length - (entries.get(-1) || 0) - (pending >= 0 ? entries.get(pending) || 0 : 0);
                 $('ov-count').textContent = selectedLabel === null
-                    ? caption(assigned, reviewed ? 'assigned' : 'labeled') : caption(shown.length, 'selected');
+                    ? caption(assigned, mode.value === 'matrix' ? 'in agreement' : reviewed ? 'assigned' : 'labeled') : caption(shown.length, 'selected');
                 for (const [code,n] of [...entries].sort((a,b) => (a[0]<0)-(b[0]<0) || String(layer.labels[a[0]]).localeCompare(String(layer.labels[b[0]]),'en',{numeric:true}))) {
                     const b=node('button','');
                     b.type='button'; b.setAttribute('aria-pressed',String(code===selectedLabel));
                     const swatch=node('i',''); swatch.style.backgroundColor=colors(code);
-                    b.append(swatch,node('span',layer.labels[code] || 'Unassigned'),node('small',count(n)));
+                    b.append(swatch,node('span',layer.labels[code] || (mode.value === 'matrix' ? 'No demonstrated agreement' : 'Unassigned')),node('small',count(n)));
                     b.onclick=()=>{selectedLabel=selectedLabel===code ? null : code; legend(); inspect(-1);};
                     box.append(b);
                 }

@@ -16,7 +16,8 @@
     <script defer src="/assets/spatial-qc-metadata.js?v=20261219-units"></script>
     <script defer src="/assets/spatial-scope.js?v=20261219-flow"></script>
     <script defer src="/assets/spatial-reference-data.js?v=20261219-units"></script>
-    <script defer src="/assets/spatial-reference.js?v=20261219-units"></script>
+    <script defer src="/assets/spatial-matrix-data.js?v=20261219-evidence"></script>
+    <script defer src="/assets/spatial-reference.js?v=20261219-evidence"></script>
     <script defer src="/assets/spatial-histology-index.js?v=20261219-focus"></script>
     <script defer src="/assets/spatial-histology.js?v=20261219-focus"></script>
     <script defer src="/assets/spatial-measure.js?v=20261215-query3"></script>
@@ -26,19 +27,19 @@
     <script defer src="/assets/site-header.js?v=20261219-units"></script>
     <script defer src="/assets/spatial-demo-layout.js?v=20261219-units"></script>
     <script defer src="/assets/spatial-overview-metadata.js?v=20261214-study2"></script>
-    <script defer src="/assets/spatial-samples.js?v=20261219-xenium"></script>
+    <script defer src="/assets/spatial-samples.js?v=20261219-evidence"></script>
     <script defer src="/assets/spatial-results.js?v=20261219-flow"></script>
     <script defer src="/assets/spatial-domain-dots.js?v=20261216-comparison"></script>
     <script defer src="/assets/spatial-molecular-exact.js?v=20261219-xenium"></script>
-    <script defer src="/assets/spatial-compare-plots.js?v=20261219-flow"></script>
-    <script defer src="/assets/spatial-demo-compare.js?v=20261219-xenium"></script>
+    <script defer src="/assets/spatial-compare-plots.js?v=20261219-evidence"></script>
+    <script defer src="/assets/spatial-demo-compare.js?v=20261219-evidence"></script>
     <script defer src="/assets/spatial-demo-live.js?v=20261219-refs"></script>
     <link rel="stylesheet" href="/assets/multisaid-header.css?v=20261216-atlas">
-    <link rel="stylesheet" href="/assets/spatial-reference.css?v=20261219-units">
+    <link rel="stylesheet" href="/assets/spatial-reference.css?v=20261219-evidence">
     <link rel="stylesheet" href="/assets/spatial-domain-dots.css?v=20261216-comparison">
     <link rel="stylesheet" href="/assets/spatial-molecular-exact.css?v=20261218-composition1">
     <link rel="stylesheet" href="/assets/spatial-compare-plots.css?v=20261218-qc1">
-    <link rel="stylesheet" href="/assets/spatial-compare.css?v=20261219-flow">
+    <link rel="stylesheet" href="/assets/spatial-compare.css?v=20261219-evidence">
     <link rel="stylesheet" href="/assets/spatial-histology.css?v=20261219-xenium">
 </head>
 <body class="st-expanded-index st-analysis-page" data-omics="spatial" data-module="cross-study">
@@ -74,11 +75,12 @@
       <label>Registered reference<select name="image"><option value="">All samples</option></select></label>
       <label>Annotation source<select name="annotation"><option value="">All sources</option></select></label>
       <label>scSAID marker check<select name="markers"><option value="">All results</option></select></label>
+      <label>scSAID RNA fit<select name="rna"><option value="">All results</option></select></label>
       <button type="reset" class="sc-link">Clear filters</button>
      </form>
      <div class="sc-table" tabindex="0" role="region" aria-label="Available spatial datasets">
       <table>
-       <thead><tr><th scope="col">Sample</th><th scope="col">Study</th><th scope="col">Species</th><th scope="col">Platform</th><th scope="col">Image</th><th scope="col">Annotation</th><th scope="col">Marker check</th><th scope="col">Condition</th><th scope="col">Tissue</th><th scope="col">Observations</th></tr></thead>
+       <thead><tr><th scope="col">Sample</th><th scope="col">Study</th><th scope="col">Species</th><th scope="col">Platform</th><th scope="col">Image</th><th scope="col">Annotation</th><th scope="col">Marker check</th><th scope="col">RNA fit</th><th scope="col">Condition</th><th scope="col">Tissue</th><th scope="col">Observations</th></tr></thead>
        <tbody id="st-sample-rows"></tbody>
       </table>
       <p id="sc-no-match" hidden>No samples match these filters.</p>

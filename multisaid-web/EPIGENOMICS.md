@@ -28,6 +28,8 @@ The three intake manifests partition all 359 source libraries across 47 studies.
 
 The release includes 100 human libraries from 15 studies and 249 mouse libraries from 30 studies, grouped into 324 experiments. Recorded minimum MAPQ was 30 for ChIP-seq and 20 for CUT&RUN and CUT&Tag. The source archive retains GSM774379 with low read retention and GSM5229148 and GSM5229160 with low mapping. The comparison selector excludes these three and five unresolved mark identities in GSE226425. This leaves 341 selectable libraries. FRiP below 1% is flagged for 30 ChIP-seq and six CUT&RUN libraries in the archive. No new quality approval is implied.
 
+For [GSE226425](https://www.ncbi.nlm.nih.gov/geo/query/acc.cgi?acc=GSE226425), the titles of GSM7074762–GSM7074766 and the [published results](https://pmc.ncbi.nlm.nih.gov/articles/PMC10710069/#fig07) report H3K4me3. Each GEO antibody field specifies anti-H3K27me3. The [CUT&RUN protocol on page 8](https://pmc-oa-opendata.s3.amazonaws.com/PMC10710069.1/pnas.2315096120.sapp.pdf#page=8) lists [Invitrogen MA5-11198](https://www.thermofisher.com/antibody/product/H3K27me3-Antibody-clone-G-299-10-Monoclonal/MA5-11198) for H3K27me3 without identifying the individual libraries. The TSV explains the conflict in `mark` and preserves `archived_target`. The JSON mark stays null. The archived exploratory results cannot establish a change in either mark. Keep these five libraries excluded from comparisons until a corrected record or library log resolves their identities.
+
 Signals use native CPM bigWig means over covered bases. Scales are independent by track. The native signal matrix remains available to examine weak signal outside called peaks. The sequence motif view remains available. Single-study GO and KEGG panels are removed from these browsers.
 
 ## Reproducibility
@@ -36,7 +38,10 @@ Run from the web directory. Use a fresh cache when checking a new release. The b
 
 ```sh
 python3 tools/build_epigenomics.py --cache "$(mktemp -d)"
+python3 metadata/build.py --check
+python3 -m unittest discover -s metadata
 node --test tools/test_epigenomics.cjs tools/test_wgbs_export.cjs
+node tools/check_chip_mark_conflicts.cjs
 node tools/check_epigenomics.cjs browser
 node tools/check_epigenomics.cjs details
 node tools/check_epigenomics.cjs interact

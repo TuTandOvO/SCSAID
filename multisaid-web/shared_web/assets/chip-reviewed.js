@@ -1,7 +1,7 @@
 // The archive supplies study-matched results and scientific review labels.
 window.renderHistoneArchive = async function (ctx, jump, refs, ui) {
   const { el, svg, state, note, button, field, select, table, details, locusButton } = ui;
-  const { experiment, signal } = ctx;
+  const { experiment, signal, conflict } = ctx;
   const endpoint = '/api/review/chromatin/analysis?';
   const url = (data) => endpoint + new URLSearchParams({ experiment: experiment.id, ...data });
   async function read(data) {
@@ -37,9 +37,15 @@ window.renderHistoneArchive = async function (ctx, jump, refs, ui) {
         String(v ?? 'NA')
           .replace(/[\t\r\n]/g, ' ')
           .replace(/^(?=[=+@]|-(?!\d))/, "'");
+      // Keep the source contrast and region IDs unchanged, even where they
+      // contain a disputed mark. Carry the uncertainty with every data row.
+      const data = conflict ? [
+        [...columns, 'mark_status', 'archived_target', 'documented_antibody', 'antibody_catalog', 'protocol_url'],
+        ...rows.map(row => [...row, 'unresolved', experiment.target, conflict.antibody, conflict.catalog, conflict.methods]),
+      ] : [columns, ...rows];
       save(
         experiment.study + '-' + filename.replaceAll(' ', '-') + '.tsv',
-        [columns, ...rows].map((row) => row.map(clean).join('\t')).join('\n') + '\n',
+        data.map((row) => row.map(clean).join('\t')).join('\n') + '\n',
         'text/tab-separated-values',
       );
     });
@@ -61,24 +67,26 @@ window.renderHistoneArchive = async function (ctx, jump, refs, ui) {
     return row;
   }
   function chart(title, xname, yname, xticks, ymax) {
+    const description = conflict ? conflict.label + ' · ' + title : title;
     const g = svg('svg', {
-      viewBox: '0 0 720 245',
+      viewBox: conflict ? '0 0 720 270' : '0 0 720 245',
       xmlns: 'http://www.w3.org/2000/svg',
       role: 'img',
-      'aria-label': title,
+      'aria-label': description,
       class: 'chip-chart',
     });
-    g.append(svg('title', {}, title), svg('path', { d: 'M73 20V195H690', stroke: '#66737e', fill: 'none' }));
+    g.append(svg('title', {}, description), svg('path', { d: 'M73 20V195H690', stroke: '#66737e', fill: 'none' }));
     const label = (x, y, t, anchor = 'middle') =>
       g.append(svg('text', { x, y, 'text-anchor': anchor, 'font-size': 12 }, t));
     label(73, 15, yname, 'start');
     label(385, 237, xname);
+    if (conflict) label(360, 260, conflict.label + ' · ' + conflict.catalog);
     for (const [x, txt] of xticks) label(x, 215, txt);
     for (let i = 0; i <= 4; i++) label(66, 199 - i * 43, num((ymax * i) / 4), 'end');
     const frame = el('div', null, 'chip-chart-frame');
     frame.append(g);
     const exportPlot = button('Save SVG', () =>
-      save(title + '.svg', new XMLSerializer().serializeToString(g), 'image/svg+xml'),
+      save((conflict ? 'unresolved-mark-' : '') + title + '.svg', new XMLSerializer().serializeToString(g), 'image/svg+xml'),
     );
     return { g, frame, exportPlot };
   }
@@ -163,7 +171,7 @@ window.renderHistoneArchive = async function (ctx, jump, refs, ui) {
       'Scientific review · HOLD · 3 Dec 2026 · ' +
         catalog.study +
         ' · ' +
-        catalog.target +
+        (conflict ? 'Unresolved mark' : catalog.target) +
         ' · ' +
         catalog.build,
     );
@@ -346,7 +354,7 @@ window.renderHistoneArchive = async function (ctx, jump, refs, ui) {
       root.replaceChildren(
         notice(),
         state(
-          'No applicable reviewed comparison for ' + catalog.study + ' · ' + catalog.target + '. ' +
+          'No applicable reviewed comparison for ' + catalog.study + ' · ' + (conflict ? 'unresolved mark' : catalog.target) + '. ' +
           (review?.reasons[catalog.study + '_' + catalog.target] || 'The archive lacks an eligible study design.') +
           ' No differential regions can be inferred.',
         ),
@@ -354,7 +362,8 @@ window.renderHistoneArchive = async function (ctx, jump, refs, ui) {
     return;
   }
   const choice = select(
-    catalog.contrasts.map((d) => [d.contrast, d.contrast + ' · ' + d.status.replaceAll('_', ' ')]),
+    catalog.contrasts.map((d) => [d.contrast, (conflict ? 'Unresolved mark · ' : '') +
+      d.contrast + ' · ' + d.status.replaceAll('_', ' ')]),
   );
   const diff = el('div');
   differential.replaceChildren(
@@ -385,6 +394,7 @@ window.renderHistoneArchive = async function (ctx, jump, refs, ui) {
     choice.value = value;
     const model = catalog.contrasts.find((d) => d.contrast === value);
     diff.replaceChildren(note(model.basis));
+    if (conflict) diff.append(note('The comparison ID retains the submitted target. These archived differences cannot establish a change in either mark.'));
     if (model.status === 'not_applicable') {
       diff.append(state('Not applicable. Too few eligible regions for inference.'));
       return;
@@ -581,7 +591,7 @@ window.renderHistoneArchive = async function (ctx, jump, refs, ui) {
             if (i && arms.get(ids[i-1])) th.append(el('small', arms.get(ids[i-1])));
           });
           const rows = r.heat.map(row => [
-            value, experiment.study, model.target || experiment.target, experiment.assembly, model.version,
+            value, experiment.study, conflict ? 'Unresolved' : model.target || experiment.target, experiment.assembly, model.version,
             model.status, row.region_id, row.gene_symbol, row.logFC, row.FDR, 'log CPM',
             ...ids.map(id => readSignal(row[id]) === null ? null : row[id]),
           ]);
