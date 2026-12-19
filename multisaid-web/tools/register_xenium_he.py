@@ -156,20 +156,31 @@ def render(image, matrix, shape, exclusions):
     return encoded.tobytes(), decoded, coverage
 
 
-def check_nuclei(path, record, axis, scale, color, coverage, covered):
-    """The independent polygon centers never participate in fitting the transform."""
+def read_outlines(path, record, ids):
     require(digest(path.read_bytes()) == record['polygons'], 'Nucleus polygon checksum')
     polygons = defaultdict(list)
     with gzip.open(path, 'rt') as f:
         rows = csv.reader(f)
         require(next(rows) == ['cell_id','vertex_x','vertex_y','label_id'], 'Unexpected nucleus table')
         for cell, x, y, label in rows:
-            polygons[(cell, label)].append((float(x), float(y)))
-    keep = set(axis['ids'])
+            if cell in ids:
+                polygons[(cell, label)].append((float(x), float(y)))
+    return polygons
+
+
+def hematoxylin(color):
+    vectors = np.array([[.65,.704,.286],[.072,.990,.105]], float)
+    vectors /= np.linalg.norm(vectors, axis=1)[:,None]
+    weights = np.linalg.pinv(vectors)[:,0]
+    od = -np.log((np.arange(256, dtype=np.float32)+1.)/256.)
+    return np.maximum(0, sum(od[color[:,:,2-i]]*float(w) for i,w in enumerate(weights)))
+
+
+def check_nuclei(path, record, axis, scale, color, coverage, covered):
+    """The independent polygon centers never participate in fitting the transform."""
+    polygons = read_outlines(path, record, set(axis['ids']))
     centers = []
-    for (cell, _), vertices in polygons.items():
-        if cell not in keep:
-            continue
+    for vertices in polygons.values():
         require(vertices[0] == vertices[-1], 'Open polygon')
         moment = cv.moments(np.asarray(vertices, np.float32))
         if moment['m00'] >= 1e-5:
@@ -187,11 +198,7 @@ def check_nuclei(path, record, axis, scale, color, coverage, covered):
     eligible = valid.all(axis=0)
     xy, positions = xy[eligible], positions[eligible].astype(np.float32)
     require(len(xy) >= .9*covered, 'Insufficient nuclear coverage')
-    vectors = np.array([[.65,.704,.286],[.072,.990,.105]], float)
-    vectors /= np.linalg.norm(vectors, axis=1)[:,None]
-    weights = np.linalg.pinv(vectors)[:,0]
-    od = -np.log((np.arange(256, dtype=np.float32)+1.)/256.)
-    density = np.maximum(0, sum(od[color[:,:,2-i]]*float(w) for i,w in enumerate(weights)))
+    density = hematoxylin(color)
     intensities = cv.remap(density.astype('float32'), positions, None, cv.INTER_LINEAR)
     control, at_center = intensities[:,1:].mean(axis=1), intensities[:,0]
     ratio = at_center.mean()/control.mean()
@@ -204,6 +211,75 @@ def check_nuclei(path, record, axis, scale, color, coverage, covered):
     changes = np.bincount(index, weights=at_center-control)
     require((changes[n>=25] > 0).all(), 'Check local stain alignment')
     return dict(nuclei=len(xy), enrichment=round(float(ratio), 3), blocks=int((n>=25).sum()))
+
+
+def check_interiors(path, record, ids, scale, source, matrix, coverage):
+    """Check original RGB pixels inside newly visible nuclei against shifted footprints."""
+    outlines = read_outlines(path, record, ids)
+    inverse = cv.invertAffineTransform(matrix)
+    offsets = np.asarray([(0, 0)] + [(r*np.cos(t), r*np.sin(t))
+                         for r in (10., 20.) for t in np.arange(8)*np.pi/4 + np.pi/8])
+    shifts = (offsets * scale) @ inverse[:, :2].T
+    points, xy, sizes = [], [], []
+    height, width = coverage.shape
+    for vertices in outlines.values():
+        require(vertices[0] == vertices[-1], 'Open polygon')
+        boundary = ((np.asarray(vertices)*scale-.5) @ inverse[:,:2].T + inverse[:,2]).astype(np.float32)
+        low = boundary.min(axis=0).astype(int)
+        high = np.ceil(boundary.max(axis=0)).astype(int)
+        pixels = [(x,y) for x in range(int(low[0]), int(high[0]))
+                  for y in range(int(low[1]), int(high[1]))
+                  if cv.pointPolygonTest(boundary, (x,y), False) > 0]
+        if not pixels:
+            continue
+        source_xy = np.asarray(pixels)[:,None,:] + shifts
+        p = (source_xy @ matrix[:,:2].T) + matrix[:,2]
+        x, y = np.floor(p).astype(int).T
+        if x.min() < 0 or y.min() < 0 or x.max() >= width-1 or y.max() >= height-1:
+            continue
+        if any(np.any(coverage[y+j,x+i] != 255) for i,j in ((0,0), (0,1), (1,0), (1,1))):
+            continue
+        moments = cv.moments(np.asarray(vertices, np.float32))
+        require(moments['m00'] > 1e-5, 'Degenerate polygon')
+        xy.append([moments['m10']/moments['m00'], moments['m01']/moments['m00']])
+        points.append(source_xy)
+        sizes.append(len(source_xy))
+    require(len(xy) > 0 and len(xy) >= len(ids)/2, 'Insufficient support in recovered nuclei')
+    points = np.concatenate(points)
+    # Limit conversion to the participating RGB area. No resampling of the nuclear interior.
+    x0, y0 = np.floor(points.min(axis=(0,1))).astype(int)
+    x1, y1 = np.ceil(points.max(axis=(0,1))).astype(int)+2
+    require(x0 >= 0 and y0 >= 0 and x1 <= source.shape[1] and y1 <= source.shape[0],
+            'Invalid original-pixel support')
+    density = hematoxylin(source[y0:y1,x0:x1])
+    local = (points - [x0,y0]).astype(np.float32)
+    samples = np.concatenate([cv.remap(density.astype('float32'), chunk, None, cv.INTER_LINEAR)
+                              for chunk in np.array_split(local, len(local)//30000+1)])
+    scores = np.add.reduceat(samples.astype(float), np.cumsum([0]+sizes[:-1]), axis=0)/np.array(sizes)[:,None]
+    center, controls = scores[:,0], scores[:,1:].mean(axis=1)
+    xy = np.array(xy)
+    quadrant = (xy > np.median(xy,axis=0)).astype(int) @ [1,2]
+    counts = np.bincount(quadrant, minlength=4)
+    require((counts > 0).all(), 'Insufficient quadrant support')
+    delta = np.bincount(quadrant, weights=center-controls)/counts
+    _, index, n = np.unique(np.floor(xy/250).astype(int), axis=0, return_inverse=True, return_counts=True)
+    positive = np.bincount(index, weights=center)
+    negative = np.bincount(index, weights=controls)
+    # Resample whole 250 µm blocks so nearby nuclei remain together.
+    random = np.random.default_rng(312932)
+    draw = random.integers(len(n), size=(5000, len(n)))
+    ratios = positive[draw].sum(axis=1)/negative[draw].sum(axis=1)
+    diff = ((positive-negative)/n)[n>=25]
+    ratio = center.mean()/controls.mean()
+    peak = center.mean()/scores[:,1:].mean(axis=0).max()
+    result = dict(positions=len(ids), outlineCount=len(outlines), nuclei=len(xy), pixels=len(samples),
+                  enrichment=round(float(ratio),4), minimumRatio=round(float(peak),4),
+                  quadrantChanges=np.round(delta,5).tolist(), blockChanges=np.round(diff,5).tolist(),
+                  blocks=int(len(n)), bootstrap95=np.round(np.percentile(ratios,[2.5,97.5]),4).tolist())
+    require(ratio > 1.1 and peak > 1, 'Unconfirmed interior stain in recovered area')
+    require((delta > 0).all() and len(diff) > 0 and (diff > 0).all(),
+            'Inconsistent alignment in recovered tissue')
+    return result
 
 
 def register(args, key, receipt, entry, number):
@@ -248,6 +324,21 @@ def register(args, key, receipt, entry, number):
     master.write_bytes(data)
     polygons = args.nuclei/(prefix+'_nucleus_boundaries.csv.gz')
     full = validate(key, receipt, axis, polygons, scale, pitch, covered, dapi, color, mask)
+    extra = {}
+    if 'recovery' in receipt:
+        # Require new support strictly within the previously masked area.
+        prior = receipt['recovery']
+        excluded = np.zeros_like(mask)
+        for outline in prior['priorExclusions']:
+            cv.fillPoly(excluded, [np.asarray(outline, np.int32)], 255)
+        for outline in receipt['exclude']:
+            current = np.zeros_like(excluded)
+            cv.fillPoly(current, [np.asarray(outline, np.int32)], 255)
+            require(not np.any((current == 255) & (excluded == 0)), 'Exclusion grew')
+        restored = (excluded[y,x] == 255) & (mask[y,x] == 255)
+        ids = set(np.asarray(axis['ids'])[restored])
+        require(len(ids) == prior['positions'], 'Unexpected recovery count')
+        extra['recovery'] = check_interiors(polygons, receipt, ids, scale, rotated, matrix, mask)
     # Preserve RGB detail on SSc7. Even high-quality YUV encoding failed
     # the local nuclear checks in several collagen-rich patches there.
     flags = (['-m', '5', '-near_lossless', '10'] if number == 7 else
@@ -262,7 +353,7 @@ def register(args, key, receipt, entry, number):
     entry.update(stain='H&E', method='H&E registered to Xenium DAPI', file=preview,
                  lossless=file, dapi=entry['file'], missingHE=missing,
                  error95=round(display['errors'][1], 1))
-    return dict(webp=file, preview=preview, covered=covered, missing=missing, full=full, **display)
+    return dict(webp=file, preview=preview, covered=covered, missing=missing, full=full, **display, **extra)
 
 
 def validate(key, receipt, axis, polygons, scale, pitch, covered, dapi, color, mask):

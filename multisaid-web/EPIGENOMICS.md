@@ -8,6 +8,8 @@ Changing tracks retains the active gene or interval. Draft search text stays in 
 
 The five studies include 26 libraries from 40 runs, with 3 human and 23 mouse libraries. The archived preprocessing receipts document Cutadapt 5.2, Bismark 0.25.1 with Bowtie2 2.5.5, and Bismark deduplication. The meeting summary named BWA-MEM. The release uses the bisulfite-aware Bismark alignments.
 
+The [technical review](wgbs/WINDOW_AUDIT.md) compares the original counts with 51 corrected read profiles. All pass the five-percentage-point read-end screen across three reference windows. The sample QC panel distinguishes three ENCODE controls, 11 estimates from a subset of reads and 12 dorsal samples with only mouse-aligned sequence. Each scientific use still needs review.
+
 All 25 paired-end libraries had an original read-2 bias flag. The single-end library lacks a read 2. Use the corrected single-CpG layer for the displayed track. The original native-strand tracks and QC remain accessible for comparison. The scientific review for visualization remains on hold for all 26 libraries.
 
 Each bin reports total methylated reads divided by total reads over corrected CpG anchors at depth ≥5. Group DMRs use the archived GSE231658 comparisons with 1 kb windows, absolute Δβ ≥0.10 and BH q ≤0.05. Higher and lower refer to the first group relative to the second. A library may belong to the same tissue yet fall outside a specific comparison. Membership is displayed separately.
@@ -31,6 +33,8 @@ The release includes 100 human libraries from 15 studies and 249 mouse libraries
 For [GSE226425](https://www.ncbi.nlm.nih.gov/geo/query/acc.cgi?acc=GSE226425), the titles of GSM7074762–GSM7074766 and the [published results](https://pmc.ncbi.nlm.nih.gov/articles/PMC10710069/#fig07) report H3K4me3. Each GEO antibody field specifies anti-H3K27me3. The [CUT&RUN protocol on page 8](https://pmc-oa-opendata.s3.amazonaws.com/PMC10710069.1/pnas.2315096120.sapp.pdf#page=8) lists [Invitrogen MA5-11198](https://www.thermofisher.com/antibody/product/H3K27me3-Antibody-clone-G-299-10-Monoclonal/MA5-11198) for H3K27me3 without identifying the individual libraries. The TSV explains the conflict in `mark` and preserves `archived_target`. The JSON mark stays null. The archived exploratory results cannot establish a change in either mark. Keep these five libraries excluded from comparisons until a corrected record or library log resolves their identities.
 
 Signals use native CPM bigWig means over covered bases. Scales are independent by track. The native signal matrix remains available to examine weak signal outside called peaks. The sequence motif view remains available. Single-study GO and KEGG panels are removed from these browsers.
+
+The [antibody audit](chromatin/identity/README.md) traces the five disputed samples to their original library codes. The [review sheet](chromatin/identity/GSE226425-library-review.csv) lists the evidence needed for each.
 
 ## Reproducibility
 

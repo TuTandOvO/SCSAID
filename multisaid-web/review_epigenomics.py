@@ -39,7 +39,15 @@ def matrices():
 def libraries():
     script = (ROOT/'shared_web/assets/epigenomics-tracks.js').read_text()
     tracks = json.loads(script.split('window.epigenomicsTracks=', 1)[1].rstrip(';\n'))['libraries']
-    wgbs = json.loads((ROOT/'assets/wgbs-qc.json').read_text())['samples']
+    original = json.loads((ROOT/'assets/wgbs-qc.json').read_text())
+    wgbs = original['samples']
+    corrected = json.loads((ROOT/'shared_web/assets/wgbs-corrected-qc.js').read_text()
+                           .removeprefix('window.wgbsCorrectedQC=').rstrip(';\n'))
+    check(corrected['decisionSha256'] == original['decisionSha256']
+          and set(corrected['samples']) == set(wgbs), 'Corrected QC roster')
+    with (ROOT/'chromatin/identity/GSE226425-library-review.csv').open(encoding='utf-8-sig') as f:
+        conflicts = {r['GEO']: r for r in csv.DictReader(f)}
+    check(set(conflicts) == GSE226425_CONFLICTS, 'Antibody verification roster')
     check(len(tracks) == 375 and len(wgbs) == 26, 'Track inventory')
     check(set(wgbs) == {acc for acc, r in tracks.items() if r['assay'] == 'WGBS'}, 'WGBS inventory')
     check({acc for acc, r in tracks.items() if r.get('excluded') == 'conflicting_histone_identity'}
@@ -54,13 +62,26 @@ def libraries():
             row = wgbs[acc]
             check(row['study'] == study and len(row['uses']) == 6 and set(row['uses'].values()) == {'HOLD'}
                   and set(row['pendingTechnical']) == {'mbias_resolved','conversion_verified'}, acc)
-            yield ('WGBS', study, acc, 'Exploratory display only', 'All six scientific uses on hold',
-                   'Review corrected read-end bias and verify conversion evidence for this library.',
-                   GEO+acc)
+            data = corrected['samples'][acc]
+            check(data['study'] == study and data['technical']['endpointScreen'] == 'PASS', acc)
+            control = data['conversion']
+            if control['scope'] == 'external_library':
+                evidence = f"ENCODE {control['library']} control {control['pct']:.3f}%."
+                action = 'Review corrected read ends and the matched library control for each intended use.'
+            elif 'prefixPct' in control:
+                evidence = (f"Sampled control {control['prefixPct']:.3f}% from "
+                            f"{control['prefixCalls']:,} cytosine calls.")
+                action = 'Review corrected read ends and confirm conversion across the full library.'
+            else:
+                check(study == 'GSE231658' and control['prefixMatches'] == 0, acc)
+                evidence = 'Only mouse-aligned reads were deposited. Conversion unverified.'
+                action = 'Obtain unfiltered reads or a library control report and review corrected read ends.'
+            yield ('WGBS', study, acc, 'All six scientific uses on hold',
+                   'Corrected read ends passed the technical screen. ' + evidence, action, GEO+acc)
         elif reason == 'conflicting_histone_identity':
             check(study == 'GSE226425' and record['mark'] is None, acc)
             yield (record['assay'], study, acc, 'Excluded from comparison', GSE226425_MARK_NOTE,
-                   'Keep excluded until a corrected record or library log confirms the antibody used for this sample.',
+                   conflicts[acc]['Requested evidence'],
                    GEO+acc)
         elif reason:
             yield (record['assay'], study, acc, 'QC exclusion', reasons[reason],

@@ -1,7 +1,7 @@
 .wg-cycle-review { margin-block:24px; }
 .wg-cycle-review p, .wg-cycle-review summary { font-size:14px; }
 .wg-cycle-plot { margin:16px 0; max-width:680px; }
-.wg-cycle-plot svg { display:block; width:100%; height:auto; font:12px var(--multisaid-font); fill:#424b50; }
+.wg-cycle-plot svg { display:block; width:100%; height:auto; font:300 12px var(--multisaid-font); fill:#424b50; }
 .wg-cycle-plot figcaption { margin-block-start:4px; font-size:13px; }
 .wg-cycle-counts { overflow:auto; max-height:280px; }
 .wg-cycle-counts table { width:100%; font-size:14px; font-variant-numeric:tabular-nums; }
@@ -40,4 +40,24 @@
 }
 @media (max-width: 560px) {
     #main .wg-review-status summary span:last-child { display: block; padding-left: 1em; }
+}
+
+.wg-cycle-switch { display:flex; flex-wrap:wrap; gap:4px; margin-top:16px; }
+.wg-cycle-switch button {
+    border:1px solid #337ab7;
+    border-radius:4px;
+    color:#225b86;
+    background:white;
+    padding:9px 14px;
+    font:200 14px/1.5 var(--multisaid-font);
+}
+.wg-cycle-switch button[aria-pressed="true"] { background:#286090; border-color:#286090; color:white; }
+.wg-cycle-switch button:focus-visible { outline:2px solid #1a4a70; outline-offset:2px; }
+.wg-cycle-switch + p { margin-block:10px; }
+.wg-cycle-review h3 { margin-block:22px 8px; }
+.wg-cycle-review p, .wg-control-evidence p { line-height:1.55; max-width:76ch; }
+.wg-control-evidence { overflow-wrap:anywhere; }
+@media (max-width:560px) {
+    .wg-cycle-plot svg { font-size:14px; }
+    .wg-cycle-switch button { flex:1 1 auto; padding-inline:8px; }
 }

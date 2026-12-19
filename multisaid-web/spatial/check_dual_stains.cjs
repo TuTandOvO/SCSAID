@@ -43,6 +43,13 @@ async function test(browser, width, sample) {
   const idle = () => spinner.waitFor({ state: 'hidden' });
   await group.locator('button:enabled').first().waitFor();
   const info = await page.evaluate((id) => window.STTissueIndex[id], id);
+  if (sample === 'SSc5') {
+    const receipt = require('./xenium_affines.json')[id];
+    assert.equal(info.missingHE, 932);
+    assert.equal(info.error95, 1.1);
+    assert.equal(info.file, receipt.preview);
+    assert.equal(info.lossless, receipt.webp);
+  }
   const preview = (hash) => '/assets/st-histology/' + hash + '.webp';
   const link = pair.locator('.st-tissue-reference a').first();
   assert.equal(await link.getAttribute('href'), preview(info.file));
@@ -138,6 +145,8 @@ async function test(browser, width, sample) {
   try {
     await test(browser, 1440, 'SSc2');
     await test(browser, 390, 'SSc6');
+    await test(browser, 1440, 'SSc5');
+    await test(browser, 390, 'SSc5');
   } finally {
     await browser.close();
   }

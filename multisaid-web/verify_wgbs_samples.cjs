@@ -156,7 +156,7 @@ async function verifyEveryLibrary(page, origin) {
     const catalog=await (await page.request.get(new URL('/assets/wgbs-evidence/catalog.json',origin).href)).json();
     assert.equal(Object.keys(catalog.samples).length,26);
     const studies=new Set();
-    let unresolved=0;
+    let unresolved=0, external=0, sampled=0, unavailable=0;
     for(const [gsm,entry] of Object.entries(catalog.samples)) {
         const target=new URL(route,origin);
         target.searchParams.set('dataset',gsm);
@@ -171,12 +171,44 @@ async function verifyEveryLibrary(page, origin) {
         await details.locator('summary').click();
         await details.getByRole('link').first().waitFor();
         assert.doesNotMatch(await details.innerText(),/could not be loaded|unavailable|No published-data comparison/i);
-        if((await page.locator('.wg-cycle-review').innerText()).includes('Unresolved R2 M-bias'))unresolved++;
+        const review=page.locator('.wg-cycle-review');
+        const original=review.getByRole('button',{name:'Original',exact:true});
+        const masked=review.getByRole('button',{name:'After masking',exact:true});
+        if((await review.innerText()).includes('Unresolved R2 M-bias'))unresolved++;
+        await masked.press('Enter');
+        assert.equal(await masked.getAttribute('aria-pressed'),'true');
+        assert.ok(await masked.evaluate(el=>el===document.activeElement));
+        assert.match(await review.innerText(),/Scientific use remains on hold/);
+        const data=await page.evaluate(id=>window.wgbsCorrectedQC.samples[id],gsm);
+        assert.equal(data.study,entry.study);
+        const control=await review.locator('.wg-control-evidence').innerText();
+        if(data.conversion.scope==='external_library'){
+            assert.ok(control.includes(data.conversion.library));
+            external++;
+        } else if(data.conversion.prefixPct) {
+            assert.ok(control.includes(data.conversion.prefixPct.toFixed(3)+'%'));
+            sampled++;
+        } else {
+            assert.match(control,/only mouse-aligned reads/);
+            assert.doesNotMatch(control,/0% conversion/);
+            unavailable++;
+        }
+        await review.getByText('Inspect per-cycle counts',{exact:true}).click();
+        for(const [mate,end] of Object.entries(data.ends)){
+            await review.locator('select').selectOption(mate);
+            const rows=review.locator('tbody tr');
+            if(end.start>1) assert.match(await rows.first().innerText(),/Masked/);
+            const values=await rows.nth(end.start-1).locator('td').allTextContents();
+            assert.deepEqual(values.slice(1,3),data.countsByCycle[mate][end.start-1].map(n=>n.toLocaleString('en-US')));
+        }
+        await original.press('Space');
+        assert.equal(await original.getAttribute('aria-pressed'),'true');
         studies.add(entry.study);
         console.log('Verified',gsm,entry.study);
     }
     assert.equal(studies.size,5);
     assert.equal(unresolved,25);
+    assert.deepEqual([external,sampled,unavailable],[3,11,12]);
     console.log('PASS · All 26 library pages, five source studies, 25 read-2 flags, 26 scientific holds; raw cycle plots, region tables, archived bins, and study references render. Global TSS views absent.');
 }
 

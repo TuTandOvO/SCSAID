@@ -588,7 +588,7 @@ export async function mount({ r, panels, signal, node, state }) {
     [0,.25,.5,.75,1].forEach(t => hist.append(svg('text',{x:74+t*520,y:171,'text-anchor':'middle'},String(t))));
     const qc = lib.conversion;
     const text = qc.scope === 'study_mean'
-      ? 'The author reports '+fmt(qc.percent)+'% mean conversion across the study. No library-specific control is available.'
+      ? 'The author reports '+fmt(qc.percent)+'% mean conversion across the study. This average cannot verify a single library.'
       : 'ENCODE reports '+fmt(qc.percent)+'% conversion in the control for this library.';
     const source = node('a','Source');
     source.href = qc.source;
@@ -602,7 +602,7 @@ export async function mount({ r, panels, signal, node, state }) {
         ['Weighted β at ≥5×',x => heat(+x.ge5 ? +x.m5/(+x.m5 + +x.u5) : null)],
       ],lib.chromosomes),button('Export chromosome TSV', () => save('chromosomes',lib.chromosomes)));
     panel.append(note(fmt(data.sample.new_ge5)+' CpGs at ≥5× · '+fmt(data.sample.new_weighted_pct)+'% depth-weighted methylation. The histogram counts each CpG once. β bins include the lower boundary. The final bin includes 1.'),
-      hist,detail,button('Export distribution TSV', () => save('beta-bins',bins)),disclosure('Conversion controls',methods),chr);
+      hist,detail,button('Export distribution TSV', () => save('beta-bins',bins)),disclosure('Conversion controls',window.wgbsConversionEvidence?.(r) || methods),chr);
     return panel;
   }
   function cohortView(panel, cohort, d, matrix) {

@@ -73,7 +73,19 @@ for (const [id, r] of Object.entries(registry)) {
   }
   counts[r.stain] = (counts[r.stain] || 0) + 1;
 }
-assert.deepEqual([covered, missing], [106000, 1787]);
+assert.deepEqual([covered, missing], [106839, 948]);
+const split = 'human:GSE312932:SSc5';
+const { exclude, recovery } = xenium[split];
+assert.equal(recovery.positions, 839);
+assert.equal(registry[split].missingHE, 932);
+assert.equal(registry[split].error95, 1.1);
+assert.deepEqual(exclude[1], recovery.priorExclusions[1], 'Preserve the separate unmatched fragment');
+// This mask was frozen before the source-pixel interior checks.
+assert.equal(createHash('sha256').update(JSON.stringify(exclude) + '\n').digest('hex'),
+  '27f877e93b5ba6730a214c4de4151f8299e60378f1a8e559231b594a0024d0f0');
+for (const [section, missingHE] of [[2, 7], [3, 7], [6, 1], [7, 1]]) {
+  assert.equal(registry['human:GSE312932:SSc' + section].missingHE, missingHE);
+}
 assert.equal(images.size, 414);
 assert.equal(counts['H&E'], 212);
 assert.equal(counts.DAPI, 178);

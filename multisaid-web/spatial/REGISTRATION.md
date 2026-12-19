@@ -28,10 +28,10 @@ A region in either pane selects the same measured centers. The exports retain or
 [GSE312932](https://www.ncbi.nlm.nih.gov/geo/query/acc.cgi?acc=GSE312932) supplies the slide-numbered color scans, Xenium region records, DAPI images and nuclear boundaries. The [study and Figure 7H](https://insight.jci.org/articles/view/198954) associate the stained tissue with the ten Xenium samples. MultiSAID estimates each transformation. Use the H&E alignment for tissue-scale orientation. It cannot establish single-cell boundaries or quantitative stain intensity.
 
 - The [registration tool](../tools/register_xenium_he.py) reads the one-eighth resolution RGB planes. It rotates the image 90° counterclockwise and estimates one affine transformation per section using texture in DAPI and the inverted red channel. The reviewed [matrices, masks and hashes](xenium_affines.json) use zero-based pixel centers. The original DAPI grid and every public observation stay unchanged.
-- A coarse whole-section match initializes four refinements using alternate tiles. The other checkerboard tiles yielded 894 textured, unmasked patches. Of these, 891 on lossless images and 890 on display previews met the correlation and match-separation checks. The table reports the values for the decoded display previews. These are patch statistics. They can miss local damage.
+- A coarse whole-section match initializes four refinements using alternate tiles. The other checkerboard tiles yielded 898 textured, unmasked patches. Of these, 895 on lossless images and 894 on display previews met the correlation and match-separation checks. The table reports the values for the decoded display previews. These are patch statistics. They can miss local damage.
 - The largest lossless SSc1 patch discrepancy was 30.58 µm near a repeated ridge. The 47 nuclei there had higher mean estimated hematoxylin optical density in the retained position (1.725) than after the proposed shift (1.076). No preview patch showed this large a displacement. No local warp was applied.
-- SSc5 has displaced tissue along a split and a separate unmatched fragment. A conservative mask excludes both, including 1,771 mapped cell centers. Another 16 centers across four sections are outside the usable scan. Hatching indicates the excluded pixels. DAPI remains available at all 107,787 positions. H&E covers 106,000 centers.
-- Nuclear polygons never enter the affine fit. Compare each eligible polygon centroid with 16 shifted locations at 12 and 24 µm. Require valid bilinear sampling at all 17 locations. The estimated nuclear stain was stronger at the centers on average in every section, all 40 quadrants and all 945 squares of side 250 µm with at least 25 eligible nuclei. This check covers 104,579 nuclei. A second implementation using polygon shoelace centroids and direct interpolation reproduced the counts and direction on both encodings.
+- H&E covers 106,839 of 107,787 centers. Hatching marks the displaced tissue and a separate unmatched fragment in SSc5 (932 centers). A further 16 centers fall outside their own color scans in SSc2, SSc3, SSc6 and SSc7. We keep neighboring sample crops separate. DAPI remains available at every position.
+- Nuclear polygons never enter the affine fit. Compare each eligible polygon centroid with 16 shifted locations at 12 and 24 µm. Require valid bilinear sampling at all 17 locations. The estimated nuclear stain was stronger at the centers on average in every section, all 40 quadrants and all 953 squares of side 250 µm with at least 25 eligible nuclei. This check covers 105,281 nuclei. A second implementation using polygon shoelace centroids and direct interpolation reproduced the counts and direction on both encodings.
 
 | Section | Covered / mapped centers | Matched / eligible patches | Median / p95 (µm) | Eligible nuclei | Mean stain ratio |
 | --- | ---: | ---: | ---: | ---: | ---: |
@@ -39,12 +39,20 @@ A region in either pane selects the same measured centers. The exports retain or
 | SSc2 | 13,372 / 13,379 | 116 / 117 | 0.428 / 1.207 | 13,252 | 1.499 |
 | SSc3 | 14,311 / 14,318 | 114 / 114 | 0.573 / 1.198 | 14,279 | 1.403 |
 | SSc4 | 6,820 / 6,820 | 58 / 59 | 0.373 / 0.891 | 6,692 | 1.718 |
-| SSc5 | 9,004 / 10,775 | 66 / 66 | 0.452 / 0.973 | 8,572 | 1.504 |
+| SSc5 | 9,843 / 10,775 | 70 / 70 | 0.447 / 1.125 | 9,274 | 1.506 |
 | SSc6 | 8,809 / 8,810 | 67 / 67 | 0.296 / 0.704 | 8,648 | 1.781 |
 | SSc7 | 12,912 / 12,913 | 137 / 137 | 0.570 / 1.273 | 12,782 | 1.493 |
 | SSc8 | 5,909 / 5,909 | 49 / 49 | 0.316 / 0.685 | 5,857 | 1.740 |
 | SSc9 | 13,930 / 13,930 | 100 / 100 | 0.397 / 1.299 | 13,884 | 1.501 |
 | SSc10 | 9,389 / 9,389 | 85 / 85 | 0.295 / 0.707 | 9,318 | 2.087 |
+
+### SSc5 split
+
+Tracing the torn edges on the color scan restored intact tissue around 839 centers. The affine transform, DAPI axis and separate upper fragment mask stayed fixed. All previously visible lossless pixels were unchanged. The registration receipt preserves both masks so the build can identify the restored centers and reject any new loss of coverage.
+
+We froze the revised mask before testing nuclear interiors on the unwarped one-eighth-resolution source. Each interior and all 16 translated copies had to fit entirely within valid coverage. Controls were 10 and 20 µm away in eight directions rotated 22.5° from the centroid checks. For 573 eligible nuclei (2,663 source pixels), mean hematoxylin optical density was 1.511 times the mean control value. The 95% interval was 1.387–1.631 across 5,000 bootstrap draws resampling 25 spatial blocks. All four quadrants and all eight blocks with at least 25 nuclei showed positive differences. This checks tissue alignment within the same section. It does not verify each cell individually.
+
+As a finer diagnostic, 11 of 12 textured, mostly restored 24-pixel patches had unique matches. One match in each encoding exceeded one display pixel of displacement. The ambiguous patch and both outlier locations contained no restored centers. No local warp was applied.
 
 ## Reproduction
 
