@@ -30,8 +30,15 @@ const rows = Object.keys(samples).sort().map(id => {
     return {
         Dataset: id, Study: s.study, Species: id.split(':')[0], Platform: s.platform,
         'Visual reference': image?.stain || 'Area IDs',
-        'H&E evidence': area ? 'No point map' : image.stain === 'H&E' ? 'Confirmed'
-            : image.stain === 'Histology' ? 'Stain unspecified' : 'No verified registered H&E',
+        'Alternate image': image?.dapi ? 'DAPI' : '',
+        'Lossless H&E link': image?.lossless ? 'https://skin-multisaid.com/assets/st-histology/' + image.lossless + '.webp' : '',
+        'H&E uncovered centers': image?.missingHE ?? '',
+        'H&E patch discrepancy p95 (µm)': image?.error95 ?? '',
+        'H&E evidence': area ? 'No point map' : image.dapi ? 'Approximate registration to DAPI'
+            : image.stain === 'H&E' ? 'Confirmed'
+            : image.stain === 'Histology' ? 'Stain unspecified'
+            : s.study === 'S-BIAD2376' ? 'Donor histology lacks a verified section transform'
+            : 'No verified registered H&E',
         'Map positions or areas': s.map,
         'Annotation source': scope.annotationSources[scope.annotationSource(id)],
         'Original scSAID method': area ? 'Not applicable' : scope.annotationSource(id) === 'scsaid' ? 'Yes' : 'No',

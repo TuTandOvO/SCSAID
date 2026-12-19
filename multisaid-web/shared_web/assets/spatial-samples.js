@@ -308,7 +308,7 @@
         let page = Number.isSafeInteger(savedPage) ? savedPage : 1;
         let visible = [];
         search.value = (initial.get('q') || '').slice(0, 128);
-        const stains = new Set(Object.values(window.STTissueIndex || {}).map(entry => entry.stain));
+        const stains = new Set(Object.keys(window.STTissueIndex || {}).flatMap(window.STHistology.stains));
         for (const stain of [...stains].sort(collator.compare))
             form.elements.viewer.add(new Option('Registered · ' + stain, 'stain-' + stain));
         form.elements.viewer.add(new Option('Reviewed coordinates', 'points'));
@@ -465,7 +465,7 @@
             arrow.append(path);
             link.append(arrow);
             const map = published.get(record.id)?.map;
-            const hint = window.STTissueIndex[record.id] ? 'Registered · ' + window.STTissueIndex[record.id].stain : map?.kind === 'points' ? 'Coordinates' : map?.kind === 'areas' ? 'Area IDs' : '';
+            const hint = window.STTissueIndex[record.id] ? 'Registered · ' + window.STHistology.stains(record.id).join(' · ') : map?.kind === 'points' ? 'Coordinates' : map?.kind === 'areas' ? 'Area IDs' : '';
             if (hint) row.querySelector('.cell-id')?.append(element('small', hint, 'ov-availability'));
             const action = row.insertCell();
             action.dataset.label = 'Details';
@@ -478,7 +478,7 @@
             if (!viewer) return true;
             const image = window.STTissueIndex?.[record.id];
             if (viewer === 'registered') return Boolean(image);
-            if (viewer.startsWith('stain-')) return image?.stain === viewer.slice(6);
+            if (viewer.startsWith('stain-')) return window.STHistology.stains(record.id).includes(viewer.slice(6));
             return published.get(record.id)?.map?.kind === viewer;
         }
 
@@ -945,7 +945,7 @@
             ['Physical resolution', window.STScope?.physical?.(record.id)],
             ['Annotation reference', window.STScope?.qualification?.(record.id)],
             ['scSAID marker check', window.STReference?.status(record.id)],
-            ['Spatial reference', window.STTissueIndex[record.id]?.stain || window.STHistology.unavailable(record.id)]];
+            ['Spatial reference', window.STHistology.stains(record.id).join(' · ') || window.STHistology.unavailable(record.id)]];
         const compact = [...identity, ...coverage,
             ['Stored features', metrics['Stored features']], ['Reference', record.reference],
             ['Archived visualization QC', archivedQC], ['Spatial coordinates', metrics['Spatial coordinates']],

@@ -19,7 +19,7 @@ The collection has 406 datasets in 40 studies. All are retained. The inventory m
 
 Run `node spatial/review_status.cjs > spatial-review.csv` from the web directory. The [exporter](spatial/review_status.cjs) uses the same public data as the website. Filter by study or evidence and follow the sample and region links in each row. In the [sample browser](https://skin-multisaid.com/assays/spatial/?annotation=scsaid), choose an annotation source. In Cross-study Comparison combine that filter with the separate marker check. JSON exports include the sample’s source method and the marker check.
 
-- **H&E coverage.** Of 398 point maps, 202 have verified H&E. The remaining 196 have 188 DAPI images, one ssDNA image, two sections of unspecified stain and five cell-outline diagrams. GeoMx reports eight additional area datasets.
+- **H&E coverage.** Of 398 point maps, 212 have H&E. Ten use [estimated tissue-scale registration to DAPI](spatial/REGISTRATION.md#matched-xenium-sections). Switch stains in the [region viewer](https://skin-multisaid.com/assays/spatial/regions.html?dataset=human%3AGSE312932%3ASSc5#roi-selection). The other 186 point maps use 178 DAPI images, one ssDNA image, two sections of unspecified stain and five cell-outline diagrams. GeoMx reports eight additional area datasets.
 - **Annotation provenance.** The meeting estimated 189 scSAID datasets. The released methods support 186, including seven with no resolved standard name. Another 212 point maps use other sources or have no validated assignment. The 265 maps with marker agreement overlap the 186 by 91. Marker agreement is a separate check.
 - **Counting units.** The three annotation counts partition the annotation units. Unresolved units have no accepted label. Unmapped units retain a source name with no unique standard match. Annotation units can be pooled. Marker checks count native positions. Blank counts indicate that the measurement is unavailable or inapplicable.
 
@@ -32,9 +32,13 @@ Run `node spatial/review_status.cjs > spatial-review.csv` from the web directory
 | Keep single-cell ATAC separate | [Select a COL1A2 peak](https://skin-multisaid.com/assays/accessibility/?dataset=human%3AGSE312129%3AGSM9338143&atacGene=COL1A2#gene-regions) to update the UMAP. All 76 qualified libraries across 17 studies are available, including ten supplements. | [ATAC eligibility](atac/REGION_BROWSER.md) |
 | Simplify single-study analysis | Epigenomics pages retain motif results. The single-study GO and KEGG displays and residual corrected-profile links are removed. The spatial gene-set views are separate. | [Public regression checks](tools/check_epigenomics.cjs) |
 
+### Library register
+
+Run `python3 -B review_epigenomics.py > epigenomics-review.csv` from the web directory. The [exporter](review_epigenomics.py) lists 17 excluded scATAC matrices, eight histone exclusions and 26 WGBS libraries under review. Each row links to the source record. QC exclusions are retained as review decisions.
+
 ## Evidence still needed
 
-- Only sections with verified staining and registration are labeled H&E. A DNA image or segmentation diagram cannot establish H&E morphology.
-- Unresolved cell identities need more evidence. Marker agreement cannot establish that every map came from the same atlas model.
+- **Images.** The remaining 186 point maps need a matched H&E scan and registration, or stain confirmation for the two unspecified sections. They include 114 MERFISH samples with no verified section transform to donor histology. The ten newly matched Xenium sections retain 1,787 centers with missing or damaged H&E. All remain selectable on DAPI.
+- **Cell identities.** Of 398 point maps, 179 have an explicit scSAID method with at least one resolved label. Seven additional scSAID maps have no resolved label. The other 212 use another source or lack validated assignments. The [crosswalk](spatial/SPATIAL_QC.md#annotation) leaves 470 ambiguous Stromal units unmapped and distinguishes them from unresolved or unassigned units. Broad marker support cannot resolve every subtype.
 - Seventeen ATAC matrices remain excluded pending fragment recovery, barcode reconciliation or pool assignments. The histone selector contains 341 of 349 libraries. Three fail QC. Five have a mark conflict in [GSE226425](https://www.ncbi.nlm.nih.gov/geo/query/acc.cgi?acc=GSE226425).
 - The 26 WGBS libraries remain under formal review for read-end bias and conversion. The website presents exploratory measurements. The release does not grant scientific approval.

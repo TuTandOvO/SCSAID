@@ -1,0 +1,310 @@
+{
+  "human:GSE312932:SSc1": {
+    "slide": "GSM9357155_SSc1_0041183.ome.tif.gz",
+    "ome": "f903e2475d92a1171ea1daa37f1ea71ca4d2503cb2923b3eb3a36f66b77265bf",
+    "pixels": "c75cf5a65286b09fbf83eef225eabd496dd0dd177a0f670f9ed7247b6b52cc8b",
+    "dapi": "7d82eac2bce5f3817b7648109e73ed5c205ba1a602ca78347cb2d14707a85c1b",
+    "axis": "42dc74dbce21545960fcf5490d43612a0434ba8069ece626f51945adeddd0f13",
+    "count": 11544,
+    "affine": [
+      [
+        0.59324688977,
+        0.00035148457,
+        -479.18143197961
+      ],
+      [
+        0.0003718422,
+        0.59318645071,
+        -85.54204410168
+      ]
+    ],
+    "polygons": "c20486a376a6abe191851d4a6265c02a31787d0f766275c35161921001b2a15c",
+    "webp": "39b5c564d77a9ea5e4dd44154f122ab5587f435fa95208509925ca2757558105",
+    "preview": "33c5fb10b33882e95bdc1189133f2b431604e28ad9a577c535a239682d62fe9e"
+  },
+  "human:GSE312932:SSc2": {
+    "slide": "GSM9357156_SSc2_0041183.ome.tif.gz",
+    "ome": "25c283f15ae2f4f31d4603f2049b6a46dee654302338b772bd5fb92dc80a4b86",
+    "pixels": "e4ad0fc8f2d86c347a42b42c69291025c86073f88fefc971d15c1bb02e6f1ebf",
+    "dapi": "58e36452f4ad7ffa18e133beeedff1cae9c8489fb8555db2730c0027db8dc313",
+    "axis": "fccc76fe574cd80f31f3e4fd00cf6b3d98f5a0a2e68fd02ad3efb92c0f2f3728",
+    "count": 13379,
+    "affine": [
+      [
+        0.59321424878,
+        0.00043110738,
+        -126.21114803617
+      ],
+      [
+        0.00037651205,
+        0.59351433249,
+        -248.06733668834
+      ]
+    ],
+    "polygons": "2ed5fadcea411fff5948d3441743bc7133ea4ef7ce8d2a25c5f497aff82768e5",
+    "webp": "4c943ebc81f9bafe00acfab2b57b2519b4c3554be11426ed64be30efcccd40c4",
+    "preview": "b601711c986eef2c2d6b7674b2eb9cbe499db29a3460243992b1439429a9910b"
+  },
+  "human:GSE312932:SSc3": {
+    "slide": "GSM9357157_SSc3_0041183.ome.tif.gz",
+    "ome": "e840a0ea748c51a1d2d3308652e7886b9997f5fc83ebd7078dcf07cf88526feb",
+    "pixels": "d6c51cf97a10d5d3c1624ce2d37d0c13adc2fbf100091fad9aa3acbc0fc239fd",
+    "dapi": "108718c7cddcc1a46e8871f410610a45fd6fa9753f6e3085cef2630166f45047",
+    "axis": "dd0dbc668a1c0f7c05db95ff100c1efe13116e46c4106e7c5b30fc74e60f77c0",
+    "count": 14318,
+    "affine": [
+      [
+        0.59329430637,
+        0.00037119775,
+        -304.22212989834
+      ],
+      [
+        0.0003956594,
+        0.59318248502,
+        27.68333767941
+      ]
+    ],
+    "polygons": "5b492e4af2c5d16f08ff2622ae2384af496123e18f4fe92c4768f6cf190b8dcc",
+    "webp": "9a515757199cecd5be0aa9936c327a4b94af06026bcc080bd1ebfa55abe9bbcb",
+    "preview": "52a0453dedb18b1c038baa47e469464f25f6478523af3ec62a587f2480d95b59"
+  },
+  "human:GSE312932:SSc4": {
+    "slide": "GSM9357158_SSc4_0041183.ome.tif.gz",
+    "ome": "95254a6c79eaf32aafc19125ae18f4aa93ee73dffeb32b473602729e8227d8b1",
+    "pixels": "3c1a23ac230de06d1c113f3360c2a20abc8de03d7c240fc859c614048e65bafc",
+    "dapi": "4ba1b0438df487a7a495b7b4b0f48c474776d96654c4d793656955b4202ad1b5",
+    "axis": "40de941314c859d78df689c4a0805e684e22b6f05e12b8d9f412dcca68c52fd3",
+    "count": 6820,
+    "affine": [
+      [
+        1.18652574882,
+        0.00050327387,
+        -610.36003298464
+      ],
+      [
+        0.00087945394,
+        1.18721124964,
+        -710.12347116707
+      ]
+    ],
+    "polygons": "462410fe5adcc0bb93d8321fe8dc8cdea6eae195aa8f99399ff251f3cfeeabf4",
+    "webp": "1b5d0eb839595073cce3ab16ed1dd1fe7a0942998d22346577e2d8149b67e251",
+    "preview": "99120a7cca4b195ce20b70eccd45fdddc2c2660e03a59337cf34ccc0d172036e"
+  },
+  "human:GSE312932:SSc5": {
+    "slide": "GSM9357159_SSc5_0041183.ome.tif.gz",
+    "ome": "95afc51eff83370ac138a1eca68a9015757b8a56cefe813d37a9a467323e0a52",
+    "pixels": "514cdc2c790d7890be49b1efa5f1c080667eeac00ab089c74e50e4365e6f5f3e",
+    "dapi": "41faa450794a3756d511cce067805eafee99701c05380cf6936d07e303e6e3b7",
+    "axis": "7447884c569aca150679eb077b228bdb68b936c26c0dff90f452beef3ddf445a",
+    "count": 10775,
+    "affine": [
+      [
+        0.59335654122,
+        0.00033530588,
+        -306.98945359846
+      ],
+      [
+        0.00046518519,
+        0.59321612458,
+        -89.73620643661
+      ]
+    ],
+    "polygons": "c76dded1dc2bb1ec1758108a54e1c0329e7faccdb868cf2edd0071d626ba3e0c",
+    "exclude": [
+      [
+        [
+          885,
+          256
+        ],
+        [
+          990,
+          256
+        ],
+        [
+          1040,
+          640
+        ],
+        [
+          892,
+          745
+        ],
+        [
+          881,
+          930
+        ],
+        [
+          776,
+          1040
+        ],
+        [
+          722,
+          1070
+        ],
+        [
+          666,
+          1070
+        ],
+        [
+          662,
+          1008
+        ],
+        [
+          730,
+          922
+        ],
+        [
+          780,
+          810
+        ],
+        [
+          810,
+          696
+        ],
+        [
+          867,
+          592
+        ],
+        [
+          878,
+          466
+        ]
+      ],
+      [
+        [
+          0,
+          0
+        ],
+        [
+          599,
+          0
+        ],
+        [
+          599,
+          149
+        ],
+        [
+          0,
+          149
+        ]
+      ]
+    ],
+    "webp": "02c0f970a38c75f91c870c0ea8989279d03e17d25098068ac1fb419cf887f4b0",
+    "preview": "8b6f55cad869784a30a96fb91ed4a1301bede08c3e71e281ac27787cfe50cf90"
+  },
+  "human:GSE312932:SSc6": {
+    "slide": "GSM9357160_SSc6_0041181.ome.tif.gz",
+    "ome": "499cd0adef0bb35fc2581f3234f901eb722c2dc9d0744494698f0be6d9922a0f",
+    "pixels": "ff3b932222d8318ccbd59b8a63978b905bf623336f53c39f57f74389102d84a8",
+    "dapi": "d591004a5f20d997268ee1dd6bc28ec0192bded5c06413a4ca95cf38a5e9dc49",
+    "axis": "d7b69fd1ab0a5d5b14197a2f56ec4768680f9973c39f9e0c8469f671c760620b",
+    "count": 8810,
+    "affine": [
+      [
+        1.18686953038,
+        -0.00162324714,
+        -512.21950713471
+      ],
+      [
+        0.00275547135,
+        1.18682787516,
+        5.82690516852
+      ]
+    ],
+    "polygons": "2f0842573e16ea28a5f92d0acfea84df17d1c87293c39d70bacd7aba76d58c2b",
+    "webp": "af20fefb62ab40ca3b7b06365e69fda51f15693c42c7aa538dfaee6aaefb3d72",
+    "preview": "ca27f309d1c131f40a4c7dd63d83c0d46367243ebe2968f80709fc0bbb0e100a"
+  },
+  "human:GSE312932:SSc7": {
+    "slide": "GSM9357161_SSc7_0041181.ome.tif.gz",
+    "ome": "f5be3ac489c0c79455fb6582fb51821b674978116b754935d26e1960790f3f3e",
+    "pixels": "4825a0455c16177905c4f7ea34c92b8d7857a2332cee8c649c1ae8bfa00b3463",
+    "dapi": "d6f86f6d6dec9156c2db1b2c91b7e61d2a206e39aa9d16576f7f3ff0855af673",
+    "axis": "f5ee4d4e893dc2802016a2845d11fc4b802dc4602c25268ddfec3fd29d9044e2",
+    "count": 12913,
+    "affine": [
+      [
+        0.59315084868,
+        -0.00080751996,
+        -436.27100831557
+      ],
+      [
+        0.00159381006,
+        0.59355982375,
+        -7.70994078022
+      ]
+    ],
+    "polygons": "5d470b5d02c6d4b7cffc9c18d8ac77f852c7889205330ee7bdc09968ebcf0f22",
+    "webp": "9444a3a2dc45e7cb70682ff486b3177e151c53cacccc44f1fac529c78b74f421",
+    "preview": "f917d68ed2058e44d5d3fb2ff5c70091f6653be25b0cab8a558e7da404878217"
+  },
+  "human:GSE312932:SSc8": {
+    "slide": "GSM9357162_SSc8_0041181.ome.tif.gz",
+    "ome": "799e88b61a4a77238522c67a02560992f293a7e4c450bb1def0ce57476b1dde0",
+    "pixels": "8d20e1405fb6dd619fa44ab9a7769ab82c2b41d3e0285d50d74ee1fd6822909c",
+    "dapi": "365c7262dcf544e15c322a1a34a36a7d258e8b80e35de1ef8017599e4bf2dabc",
+    "axis": "10b3fff508a80c9104320e1616b13c24732c1660957f338e59bbce5f6131b10c",
+    "count": 5909,
+    "affine": [
+      [
+        1.18638189236,
+        -0.00164779786,
+        -1231.29932902145
+      ],
+      [
+        0.00278325665,
+        1.18667384585,
+        -502.31244494388
+      ]
+    ],
+    "polygons": "74353e3f1fa7cd39df21a3f650fa0a2181e97269262705e1bd4c9c802f787076",
+    "webp": "ebc643fe6be764cc1bcaac5d599c1acf354c7c6738226b1ff6d948bb61156dae",
+    "preview": "285b3107bf16a8bf132dc5869cd15cca3994a4ad5233c10889ba7427217a026d"
+  },
+  "human:GSE312932:SSc9": {
+    "slide": "GSM9357163_SSc9_0041181.ome.tif.gz",
+    "ome": "aa36bc66aa714a494e7b4f4dde08d204ed3e06fa9afbeddb7933c31d128f3f5a",
+    "pixels": "c74359da07494fde63459b65cfa4bf9cadbdabd4a39f78f9a3bc059ef719a4e0",
+    "dapi": "82a420e1623a9b122be5c66503515a574c8e7903d4605f975d308ea53140bc8a",
+    "axis": "23f65a63989052735bac89b5da679efc5cce14b3347fe94ffd66e08ba5a5be51",
+    "count": 13930,
+    "affine": [
+      [
+        0.59319869695,
+        -0.0008558539,
+        -265.54915788746
+      ],
+      [
+        0.00157142287,
+        0.59371537573,
+        -197.9946964585
+      ]
+    ],
+    "polygons": "50986532ef1c1c220473f93ae10c56f268aa0d00dbda42486e0d8545d3f8f37b",
+    "webp": "b0f5f238446274e1834727ac5219df39d6e5805f977d648ff6e8762710ba45a9",
+    "preview": "85cca8769e7809a4ebb22e08edaafb155ba222c2bee8d2eac33410bbec9801a7"
+  },
+  "human:GSE312932:SSc10": {
+    "slide": "GSM9357164_SSc10_0041181.ome.tif.gz",
+    "ome": "40347a113b561a582e6017c5755632ebaf8b2e807de5fd11d95818fd28509a93",
+    "pixels": "9a422bf0ef5de312b68325559c11d162bab242b1931f2a5fe1af3094e4e88f07",
+    "dapi": "8445cf576631258ad7751269589d7da2cddbc6d13a428cfea47abec05fa6afe8",
+    "axis": "70fb2e880449b0b5a334828d3880c666a4d2b8db47e442eb4ba5a2b7cd72d54b",
+    "count": 9389,
+    "affine": [
+      [
+        1.18671496618,
+        -0.0015398142,
+        -184.06375676622
+      ],
+      [
+        0.00264746217,
+        1.18760560581,
+        -587.79344404496
+      ]
+    ],
+    "polygons": "fb7709553ccce65fbbda9392c191dc77713ef9a4fbf5cdb968735065f4b474af",
+    "webp": "2c351f754575c7574be617ebbdc3eacc737bbce73cbf0eaeb98c7c69f581e45b",
+    "preview": "25a7020e754929c669387933f2f355a7a728de9e70fcb093c8e6a53ba5ba8ed2"
+  }
+}

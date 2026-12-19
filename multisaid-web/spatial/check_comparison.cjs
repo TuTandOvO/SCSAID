@@ -34,6 +34,11 @@ async function check(browser, width) {
             new URL(el.href).searchParams.get('return'),location.origin).searchParams.get('annotation')));
         assert.ok(links.length && links.every(x=>x===key));
     }
+    await source.selectOption('');
+    for (const [stain,n] of [['DAPI',188],['H&E',212]]) {
+        await q('select[name=viewer]').selectOption('stain-'+stain);
+        assert.ok((await q('#st-dataset-status').innerText()).startsWith(n+' of 406'));
+    }
     await source.selectOption('scsaid');
     await q('select[name=viewer]').selectOption('stain-H&E');
     assert.ok((await q('#st-dataset-status').innerText()).startsWith('146 of 406'));
@@ -77,9 +82,11 @@ async function check(browser, width) {
     assert.ok(!new URL(page.url()).searchParams.has('annotation'));
     const stains = await page.evaluate(() => Object.values(window.STTissueIndex).reduce((result,v) => {
         result[v.stain] = (result[v.stain] || 0) + 1;
+        if (v.dapi) result.DAPI = (result.DAPI || 0) + 1;
         return result;
     },{}));
-    assert.ok(stains['H&E'] >= 85);
+    assert.equal(stains['H&E'],212);
+    assert.equal(stains.DAPI,188);
     const image = q('#sc-filters [name=image]');
     for (const [name,n] of Object.entries(stains)) {
         await image.selectOption(name);

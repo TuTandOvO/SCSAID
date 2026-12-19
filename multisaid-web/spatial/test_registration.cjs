@@ -25,17 +25,45 @@ window.MultiSAIDLoading = {
 };
 const assertClose = (a, b) => assert.ok(Math.abs(a - b) < 1e-6, a + ' vs ' + b);
 const images = new Map();
-for (const [id, r] of Object.entries(registry)) {
-  assert.ok(scope[id] && !/GeoMx/.test(scope[id].platform), id);
-  assert.match(r.file, digest);
-  const file = '/assets/st-histology/' + r.file + '.webp';
+const xenium = require('./xenium_affines.json');
+function verifyImage(id, hash, r) {
+  assert.match(hash, digest);
+  const file = '/assets/st-histology/' + hash + '.webp';
   if (assets && !images.has(file)) {
     const bytes = fs.readFileSync(path.join(assets, path.basename(file)));
-    assert.equal(createHash('sha256').update(bytes).digest('hex'), r.file, id);
+    assert.equal(createHash('sha256').update(bytes).digest('hex'), hash, id);
     assert.equal(bytes.toString('ascii', 8, 12), 'WEBP');
+    if (r.dapi) {
+      const codec = bytes.toString('ascii', 12, 16);
+      assert.ok(['VP8 ', 'VP8L'].includes(codec), codec);
+      if (hash === r.lossless) assert.equal(codec, 'VP8L');
+      const size = bytes.readUInt32LE(21);
+      const dims = codec === 'VP8L' ? [(size & 16383) + 1, ((size >>> 14) & 16383) + 1]
+        : [bytes.readUInt16LE(26) & 16383, bytes.readUInt16LE(28) & 16383];
+      assert.deepEqual(dims, [r.width, r.height], id);
+    }
   }
   if (images.has(file)) assert.deepEqual(images.get(file), [r.width, r.height]);
   images.set(file, [r.width, r.height]);
+}
+let covered = 0, missing = 0;
+for (const [id, r] of Object.entries(registry)) {
+  assert.ok(scope[id] && !/GeoMx/.test(scope[id].platform), id);
+  verifyImage(id, r.file, r);
+  assert.deepEqual(viewer.stains(id), r.dapi ? ['H&E','DAPI'] : [r.stain]);
+  if (r.dapi) {
+    const review = xenium[id];
+    assert.equal(r.file, review.preview, id);
+    assert.equal(r.lossless, review.webp, id);
+    verifyImage(id, r.lossless, r);
+    assert.equal(r.dapi, review.dapi, id);
+    assert.deepEqual(r.axes, [review.axis]);
+    assert.ok(r.error95 > 0 && r.error95 <= 1/r.scale);
+    assert.ok(Number.isInteger(r.missingHE) && r.missingHE >= 0 && r.missingHE < review.count);
+    verifyImage(id, r.dapi, r);
+    covered += review.count - r.missingHE;
+    missing += r.missingHE;
+  }
   assert.ok(r.axes.length > 0 && r.axes.every((k) => digest.test(k)) && r.axes.length === new Set(r.axes).size, id);
   if (['Cell outlines', 'Nuclear outlines'].includes(r.stain)) assert.match(r.method, /no microscopy/);
   if (r.microns) {
@@ -45,6 +73,11 @@ for (const [id, r] of Object.entries(registry)) {
   }
   counts[r.stain] = (counts[r.stain] || 0) + 1;
 }
+assert.deepEqual([covered, missing], [106000, 1787]);
+assert.equal(images.size, 414);
+assert.equal(counts['H&E'], 212);
+assert.equal(counts.DAPI, 178);
+assert.deepEqual(viewer.stains('absent'), []);
 global.Image = class {
   async decode() {
     [this.naturalWidth, this.naturalHeight] = images.get(this.src);

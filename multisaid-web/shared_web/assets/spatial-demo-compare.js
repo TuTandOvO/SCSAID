@@ -181,7 +181,8 @@
             samples = catalog.map(record => {
                 const [accession, condition, tissue, site] = window.SpatialPublicMetadata?.[record.id] || [];
                 const review = metadata.get(record.id);
-                const image = window.STTissueIndex?.[record.id]?.stain || 'No registered image';
+                const image = window.STHistology.stains(record.id);
+                if (!image.length) image.push('No registered image');
                 const check = window.STReferenceData?.records[record.id]?.status;
                 const markers = check === 'concordant' ? 'Label agreement' : check === 'signature' ? 'Signal only' : 'No alternate layer';
                 const annotation = window.STScope?.annotationSource(record.id);
@@ -268,7 +269,7 @@
                 if (Object.hasOwn(sources, params.get('annotation'))) select.value = params.get('annotation');
                 continue;
             }
-            const values = new Set(samples.map(r => r[select.name]).filter(Boolean));
+            const values = new Set(samples.flatMap(r => r[select.name]).filter(Boolean));
             for (const value of [...values].sort(collator.compare)) select.add(new Option(value, value));
         }
         const items = samples.map(record => {
@@ -281,7 +282,7 @@
             label.append(check, record.sample);
             tr.insertCell().append(label);
             const map = record.observation;
-            for (const value of [record.study, record.species, record.platform, record.image,
+            for (const value of [record.study, record.species, record.platform, record.image.join(' · '),
                 window.STScope?.annotationSources[record.annotation], record.markers, record.condition, record.tissue,
                 map && number.format(map.n) + ' ' + (map.kind === 'areas' ? 'areas' : window.STMeasure.unit(record.platform).toLowerCase() + 's')]) {
                 const cell = tr.insertCell();
@@ -303,7 +304,8 @@
             const words = lower(search.value.trim()).split(/\s+/);
             let count = 0;
             for (const {record, check, tr, text} of items) {
-                tr.hidden = filters.some(f => f.value && record[f.name] !== f.value) || !words.every(w => text.includes(w));
+                tr.hidden = filters.some(f => f.value && (f.name === 'image'
+                    ? !record.image.includes(f.value) : record[f.name] !== f.value)) || !words.every(w => text.includes(w));
                 if (!tr.hidden) count++;
                 check.checked = picked.includes(record);
                 tr.classList.toggle('is-picked', check.checked);
@@ -346,7 +348,7 @@
             picked.forEach((record, index) => {
                 const item = element('li');
                 const text = element('span', (index + 1) + '. ' + record.sample);
-                text.append(element('small', [record.study, record.platform, record.image].join(' · ')));
+                text.append(element('small', [record.study, record.platform, record.image.join(' · ')].join(' · ')));
                 item.append(text);
                 const move = (symbol, action, to) => {
                     const button = element('button', symbol);

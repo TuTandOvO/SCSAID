@@ -91,6 +91,9 @@
         image.alt = tissue.stain + ' · ' + row.name;
         image.loading = initiated ? 'eager' : 'lazy';
         created('small', preview, tissue.stain);
+        if (tissue.dapi) {
+            info.append(' · Approximate H&E alignment. DAPI is available in the region viewer.');
+        }
         if (['Cell outlines','Nuclear outlines'].includes(tissue.stain)) {
             info.append(' · ' + tissue.method);
         }

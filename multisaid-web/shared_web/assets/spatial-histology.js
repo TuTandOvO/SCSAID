@@ -3,9 +3,12 @@
 (() => {
   'use strict';
   const registry = window.STTissueIndex || {};
-  function source(id) {
+  const preview = file => '/assets/st-histology/' + file + '.webp';
+  const hasDapi = r => r.stain === 'H&E' && /^[a-f0-9]{64}$/.test(r.dapi);
+  function stains(id) {
     const r = registry[id];
-    return r && '/assets/st-histology/' + r.file + '.webp';
+    if (!r) return [];
+    return hasDapi(r) ? [r.stain, 'DAPI'] : [r.stain];
   }
   function unavailable(id, axis) {
     if (axis && registry[id]) return 'This layer uses coordinates without a verified image transform.';
@@ -48,6 +51,24 @@
     return link;
   }
   function credit(parent, r, id) {
+    if (hasDapi(r)) {
+      const note = element(parent,'small','st-tissue-credit',
+        'Approximate H&E alignment for tissue-scale orientation only. ' +
+        'The 95th percentile of patch discrepancies is ' + r.error95 + ' µm. ');
+      if (r.missingHE > 0) note.append(r.missingHE.toLocaleString('en-US') +
+        (r.missingHE === 1 ? ' center lies' : ' centers lie') +
+        ' at or beyond the H&E edge or in a damaged area. Hatching marks missing or damaged H&E. DAPI covers all positions. ');
+      const full = element(note,'a','st-he-full','Lossless H&E ↗');
+      full.href = preview(r.lossless || r.file);
+      full.target = '_blank';
+      full.rel = 'noopener noreferrer';
+      note.append(' · ');
+      const link = element(note,'a','st-dapi-preview','Open DAPI preview ↗');
+      link.href = preview(r.dapi);
+      link.target = '_blank';
+      link.rel = 'noopener noreferrer';
+      return note;
+    }
     const outlines = isOutline(r);
     if (!outlines && !r.microns) return null;
     const selection = r.stain === 'Nuclear outlines'
@@ -88,27 +109,38 @@
     if (![sx,sy,tx,ty].every(Number.isFinite) || sx<=0 || sy<=0) return null;
     // Molecular displays use preview pixels. Overview and ROI use native
     // coordinates, so the preview origin and both pixel pitches must be inverted.
-    const registration = {...r, id, x:a.x.map(x => x*sx+tx), y:a.y.map(y => y*sy+ty),
+    const registration = {...r, id, signal, x:a.x.map(x => x*sx+tx), y:a.y.map(y => y*sy+ty),
       bounds:[-tx/sx,(r.width-tx)/sx,-ty/sy,(r.height-ty)/sy],
       frame(x,y,zoom) { return [x-tx*zoom/sx,y-ty*zoom/sy,zoom/sx,zoom/sy]; }
     };
     if (registration.x.some((x,i) => !(x >= 0 && x < r.width &&
         registration.y[i] >= 0 && registration.y[i] < r.height))) return null;
+    registration.ready = readImage(r, r.file, signal).then(img => {
+      if (!signal?.aborted && img) registration.img = img;
+      registration.done = true;
+    });
+    return registration;
+  }
+  async function readImage(r, file, signal) {
+    if (signal?.aborted) return;
     const img = new Image();
     img.decoding = 'async';
     const finish = window.MultiSAIDLoading?.start('Loading spatial reference…', {signal});
     const stop = () => img.removeAttribute('src');
     signal?.addEventListener('abort', stop, {once:true});
-    img.src = source(id);
-    registration.ready = img.decode().then(() => {
-      if (!signal?.aborted && img.naturalWidth === r.width && img.naturalHeight === r.height)
-        registration.img = img;
-    }).catch(() => {}).finally(() => {
-      registration.done = true;
+    try {
+      img.src = preview(file);
+      await img.decode();
+      if (signal?.aborted) return;
+      // A decoded image with a different frame is unsafe to overlay.
+      if (img.naturalWidth !== r.width || img.naturalHeight !== r.height) return null;
+      return img;
+    } catch {
+      // Cancellation and unavailable images leave the previous frame intact.
+    } finally {
       signal?.removeEventListener('abort', stop);
       finish?.();
-    });
-    return registration;
+    }
   }
 
   function element(parent, type, cls, text) {
@@ -137,12 +169,12 @@
       return card;
     }
     const link = element(card, 'a', '');
-    link.href = source(id);
+    link.href = preview(r.file);
     link.target = '_blank';
     link.rel = 'noopener';
     const img = element(link,'img','');
     img.alt = describe(r) + ' · ' + id.split(':').at(-1);
-    const caption = element(card,'div','',isOutline(r) ? r.stain : describe(r) + ' · ' + r.method);
+    const caption = element(card,'div','',hasDapi(r) ? r.method : isOutline(r) ? r.stain : describe(r) + ' · ' + r.method);
     attribution(caption, id, r);
     credit(caption, r, id);
     // Comparison columns already have an action with the correct peer.
@@ -153,13 +185,86 @@
       linkRegion(region);
     }
     const finish = window.MultiSAIDLoading?.start('Loading spatial reference…',{signal});
-    img.onload = () => finish?.();
-    img.onerror = () => {
-      card.textContent = 'The registered image could not be loaded.';
+    function done() {
+      signal?.removeEventListener('abort', cancel);
+      img.onload = img.onerror = null;
       finish?.();
+    }
+    function cancel() {
+      done();
+      img.removeAttribute('src');
+    }
+    if (signal?.aborted) return card;
+    signal?.addEventListener('abort', cancel, {once:true});
+    img.onload = done;
+    img.onerror = () => {
+      link.replaceWith(document.createTextNode('The registered image could not be loaded.'));
+      done();
     };
     img.src = link.href;
     return card;
+  }
+  // Keep the alternate image local to its own pane. Multiple charts can
+  // share one registration, and their expression overlays remain H&E.
+  function stainControl(box, reg, apply) {
+    const group = element(null,'span','st-stain-control');
+    group.setAttribute('role', 'group');
+    group.setAttribute('aria-label', 'Reference image for ' + reg.id.split(':').at(-1));
+    box.prepend(group);
+    element(group,'span','','Reference image');
+    const he = element(group,'button','','H&E');
+    const dapi = element(group,'button','','DAPI');
+    const status = element(group,'span','');
+    status.setAttribute('role','status');
+    let alternate, pending;
+    function activate(image) {
+      he.setAttribute('aria-pressed', String(!image));
+      dapi.setAttribute('aria-pressed', String(!!image));
+      status.textContent = '';
+      apply(image);
+    }
+    he.type = dapi.type = 'button';
+    he.disabled = dapi.disabled = true;
+    he.setAttribute('aria-pressed','true');
+    dapi.setAttribute('aria-pressed','false');
+    he.onclick = () => {
+      pending?.abort();
+      pending = null;
+      dapi.removeAttribute('aria-busy');
+      activate(null);
+    };
+    dapi.onclick = async () => {
+      if (alternate) return activate(alternate);
+      if (pending || reg.signal?.aborted) return;
+      const request = pending = new AbortController();
+      const cancel = () => request.abort();
+      reg.signal?.addEventListener('abort', cancel, {once:true});
+      status.textContent = '';
+      dapi.setAttribute('aria-busy','true');
+      try {
+        const image = await readImage(reg, reg.dapi, request.signal);
+        if (request.signal.aborted || !box.isConnected) return;
+        if (!image) {
+          status.textContent = image === null
+            ? 'DAPI dimensions do not match this map. H&E is still visible.'
+            : 'DAPI unavailable. H&E is still visible. Select DAPI to retry.';
+          return;
+        }
+        alternate = image;
+        activate(image);
+      } finally {
+        reg.signal?.removeEventListener('abort', cancel);
+        if (request === pending) {
+          pending = null;
+          dapi.removeAttribute('aria-busy');
+        }
+      }
+    };
+    reg.ready.then(() => {
+      if (reg.img) he.disabled = dapi.disabled = false;
+      else group.remove();
+    });
+    return group;
   }
   function pair(canvas, reg, label, redraw) {
     if (!reg) return null;
@@ -170,24 +275,35 @@
     map.append(canvas);
     const side = element(box,'div','st-tissue-reference');
     const caption = element(side,'span','st-tissue-label');
-    const link = element(caption,'a','',reg.stain + ' ↗');
-    link.href = source(reg.id);
+    const link = element(caption,'a','');
     link.target = '_blank';
     link.rel = 'noopener';
-    link.title = 'Open ' + describe(reg) + ' preview · ' + reg.method;
-    link.setAttribute('aria-label',link.title);
     caption.append(' · ');
     attribution(caption, reg.id, reg);
     const ref = element(side,'canvas','st-tissue-image');
     const byline = credit(box, reg, reg.id);
-    ref.setAttribute('aria-label', 'Registered ' + describe(reg) + ' for ' + reg.id.split(':').at(-1) +
-      '. View and selection match the adjacent map.');
+    let alternate;
+    function describeImage(image) {
+      const title = image ? 'DAPI nuclear microscopy' : describe(reg);
+      link.textContent = (image ? 'DAPI' : reg.stain) + ' ↗';
+      link.href = preview(image ? reg.dapi : reg.file);
+      link.title = 'Open ' + title + ' preview' + (image ? '' : ' · ' + reg.method);
+      link.setAttribute('aria-label',link.title);
+      ref.setAttribute('aria-label', 'Registered ' + title + ' for ' + reg.id.split(':').at(-1) +
+        '. View and selection match the adjacent map.');
+    }
+    describeImage();
+    const controls = hasDapi(reg) && stainControl(box, reg, image => {
+      alternate = image;
+      describeImage(image);
+      redraw();
+    });
     function ready() {
       if (!box.isConnected) return;
       if (!reg.img) {
         box.classList.add('st-tissue-error');
         ref.hidden = true;
-        byline?.remove();
+        if (!controls) byline?.remove();
         caption.textContent = 'Image unavailable. The coordinates are still accessible.';
       }
       redraw();
@@ -201,7 +317,7 @@
         ref.height = canvas.height;
         const g = ref.getContext('2d');
         g.setTransform(canvas.getContext('2d').getTransform());
-        g.drawImage(reg.img,ox,oy,reg.width*scale,reg.height*scaleY);
+        g.drawImage(alternate || reg.img,ox,oy,reg.width*scale,reg.height*scaleY);
         return g;
       },
       sync() {
@@ -214,8 +330,9 @@
         box.classList.toggle('st-tissue-alone', !visible);
         side.hidden = !visible;
         if (byline) byline.hidden = !visible;
+        if (controls) controls.hidden = !visible;
       }
     };
   }
-  window.STHistology = Object.freeze({axis,context,pair,unavailable,isOutline});
+  window.STHistology = Object.freeze({axis,context,pair,unavailable,isOutline,stains});
 })();

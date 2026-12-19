@@ -4,11 +4,13 @@ All 398 public point maps have a registered visual reference. The 398 samples ha
 
 | Reference | Maps | How to interpret it |
 | --- | ---: | --- |
-| [H&E](https://skin-multisaid.com/assays/spatial/?viewer=stain-H%26E) | 202 | 201 Visium or Visium HD sections and one registered Stereo-seq section |
+| [H&E](https://skin-multisaid.com/assays/spatial/?viewer=stain-H%26E) | 212 | 201 Visium or Visium HD sections, one Stereo-seq section and ten Xenium sections |
 | Histology | 2 | A deposited registered section with no verified stain specification |
 | [DAPI](https://skin-multisaid.com/assays/spatial/?viewer=stain-DAPI) | 188 | 76 Xenium focus planes or projections and 112 MERFISH thumbnail views |
 | ssDNA | 1 | A registered Stereo-seq nuclear stain |
 | Cell outlines | 5 | Deposited cell or adjusted cell-bin polygons |
+
+Ten Xenium maps have two stains. The 398 point maps use 404 distinct preview files including alternate views. The ten matched Xenium sections also have lossless H&E downloads.
 
 ## Selection and limits
 
@@ -19,18 +21,54 @@ A region in either pane selects the same measured centers. The exports retain or
 - **Other segmentation.** [GSE314158](https://www.ncbi.nlm.nih.gov/geo/query/acc.cgi?acc=GSE314158) supports 42,499 outlines for 42,581 released CosMx cells across 116 fields. [GSM9079629](https://www.ncbi.nlm.nih.gov/geo/query/acc.cgi?acc=GSM9079629) has unusable microscopy metadata and tiles. Its segmentation supports 10,121 outlines for 10,126 cells. The separate [GSM9256713](https://www.ncbi.nlm.nih.gov/geo/query/acc.cgi?acc=GSM9256713) scan lacks verified registration. Its adjusted GEF provides 68,156 supported outlines for 68,159 bins. Every native observation remains selectable even when its outline is omitted.
 - **Mouse Xenium.** All six mouse sections in [GSE320484](https://www.ncbi.nlm.nih.gov/geo/query/acc.cgi?acc=GSE320484) and [GSE295061](https://www.ncbi.nlm.nih.gov/geo/query/acc.cgi?acc=GSE295061) have validated DAPI previews. Check the OME metadata, source image and map coordinates before updating a preview.
 
+## Matched Xenium sections
+
+[Open SSc5](https://skin-multisaid.com/assays/spatial/regions.html?dataset=human%3AGSE312932%3ASSc5#roi-selection) and change the right-hand reference between H&E and DAPI. Pan, zoom, ROI boundaries and observation IDs are shared. The left-hand overlay stays independent. The summary links to DAPI and the lossless H&E image. Both stain filters find these sections.
+
+[GSE312932](https://www.ncbi.nlm.nih.gov/geo/query/acc.cgi?acc=GSE312932) supplies the slide-numbered color scans, Xenium region records, DAPI images and nuclear boundaries. The [study and Figure 7H](https://insight.jci.org/articles/view/198954) associate the stained tissue with the ten Xenium samples. MultiSAID estimates each transformation. Use the H&E alignment for tissue-scale orientation. It cannot establish single-cell boundaries or quantitative stain intensity.
+
+- The [registration tool](../tools/register_xenium_he.py) reads the one-eighth resolution RGB planes. It rotates the image 90° counterclockwise and estimates one affine transformation per section using texture in DAPI and the inverted red channel. The reviewed [matrices, masks and hashes](xenium_affines.json) use zero-based pixel centers. The original DAPI grid and every public observation stay unchanged.
+- A coarse whole-section match initializes four refinements using alternate tiles. The other checkerboard tiles yielded 894 textured, unmasked patches. Of these, 891 on lossless images and 890 on display previews met the correlation and match-separation checks. The table reports the values for the decoded display previews. These are patch statistics. They can miss local damage.
+- The largest lossless SSc1 patch discrepancy was 30.58 µm near a repeated ridge. The 47 nuclei there had higher mean estimated hematoxylin optical density in the retained position (1.725) than after the proposed shift (1.076). No preview patch showed this large a displacement. No local warp was applied.
+- SSc5 has displaced tissue along a split and a separate unmatched fragment. A conservative mask excludes both, including 1,771 mapped cell centers. Another 16 centers across four sections are outside the usable scan. Hatching indicates the excluded pixels. DAPI remains available at all 107,787 positions. H&E covers 106,000 centers.
+- Nuclear polygons never enter the affine fit. Compare each eligible polygon centroid with 16 shifted locations at 12 and 24 µm. Require valid bilinear sampling at all 17 locations. The estimated nuclear stain was stronger at the centers on average in every section, all 40 quadrants and all 945 squares of side 250 µm with at least 25 eligible nuclei. This check covers 104,579 nuclei. A second implementation using polygon shoelace centroids and direct interpolation reproduced the counts and direction on both encodings.
+
+| Section | Covered / mapped centers | Matched / eligible patches | Median / p95 (µm) | Eligible nuclei | Mean stain ratio |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| SSc1 | 11,544 / 11,544 | 98 / 100 | 0.464 / 1.289 | 11,295 | 1.425 |
+| SSc2 | 13,372 / 13,379 | 116 / 117 | 0.428 / 1.207 | 13,252 | 1.499 |
+| SSc3 | 14,311 / 14,318 | 114 / 114 | 0.573 / 1.198 | 14,279 | 1.403 |
+| SSc4 | 6,820 / 6,820 | 58 / 59 | 0.373 / 0.891 | 6,692 | 1.718 |
+| SSc5 | 9,004 / 10,775 | 66 / 66 | 0.452 / 0.973 | 8,572 | 1.504 |
+| SSc6 | 8,809 / 8,810 | 67 / 67 | 0.296 / 0.704 | 8,648 | 1.781 |
+| SSc7 | 12,912 / 12,913 | 137 / 137 | 0.570 / 1.273 | 12,782 | 1.493 |
+| SSc8 | 5,909 / 5,909 | 49 / 49 | 0.316 / 0.685 | 5,857 | 1.740 |
+| SSc9 | 13,930 / 13,930 | 100 / 100 | 0.397 / 1.299 | 13,884 | 1.501 |
+| SSc10 | 9,389 / 9,389 | 85 / 85 | 0.295 / 0.707 | 9,318 | 2.087 |
+
 ## Reproduction
 
 Use the matching public responses for each map. Verify any additional SVG ranking axis independently. Never derive a transform by stretching the image to the observation bounds.
 
 1. Prepare source checks with `tools/export_spatial_tissue.py`, `tools/export_spatial_image_axes.py` and `tools/export_spatial_microscopy.py`. For MERFISH use `tools/sample_spatial_mosaic.py` and `tools/export_spatial_mosaic.py`. For boundaries choose the matching `tools/export_*_outlines.py` script. Each script documents its inputs. Keep private receipts and original archives outside the site.
 2. Run `tools/build_spatial_tissue.py` on one source per dataset. Supply additional pairs of source checks and public responses with `--additional`. Keep the TSV from `--audit` private. Publish the indexed WebP previews by SHA-256 in `assets/st-histology/` and update the versioned index together.
-3. Run the checks below from the web directory. The first two run offline. The public checks use playwright-core and an isolated Chromium binary specified with `CHROME_PATH`.
+3. For GSE312932, use the DAPI-only index from step 2. Place the original slide and experiment archives in their GSM folders and the ten original compressed nucleus boundary CSVs together. Extraction requires tifffile, imagecodecs and Pillow. Registration was tested with NumPy 2.4.2, OpenCV 5.1.0 and cwebp 1.5.0. SSc7 uses near-lossless RGB encoding because chroma subsampling failed local checks. Check the generated verification report before publishing the updated index with the ten previews and ten lossless WebPs. Keep the original DAPI files available.
+
+```sh
+python3 tools/register_xenium_he.py extract --src "$GSE312932" --dest "$RGB"
+python3 tools/register_xenium_he.py build --rgb "$RGB" --public "$PUBLIC_AXES" \
+  --previews "$VERIFIED_WEBP_DIR" --initial "$DAPI_INDEX" --nuclei "$POLYGONS" \
+  --dest "$REVIEW" --refit
+```
+
+4. Copy both sets of images to the verified preview directory. Run the checks below from the web directory. The first two run offline. The public checks use playwright-core and an isolated Chromium binary specified with `CHROME_PATH`.
 
 ```sh
 node spatial/test_registration.cjs "$VERIFIED_WEBP_DIR"
 node spatial/test_comparison.cjs
 node spatial/check_regions.cjs
+node spatial/check_dual_stains.cjs
+node spatial/check_archived_maps.cjs
 node spatial/check_comparison.cjs
 node tools/check_home_comparison.cjs
 ```

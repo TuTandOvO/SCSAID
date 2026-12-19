@@ -2081,8 +2081,9 @@
       if (+model.supported && model.reason)
         note(details(root, 'Model selection and limitations'), window.STReview.english(model.reason));
     } else {
-      note(root, window.STReview.english(a.notes?.cell || 'Recorded cell labels') +
-        '. Percentages summarize recorded labels on this observation axis.');
+      // The annotated layer note also contains the raw pipeline description.
+      // Keep the full provenance in Overview and explain the counts here.
+      note(root, qualification || window.STReview.english(a.notes?.cell || 'Recorded cell labels.'));
     }
     const sameDomainAxis = a.layers.domain && !a.layers.domain.axis;
     const incompatible = a.pooled
@@ -2163,7 +2164,8 @@
       (partial ? ' ' + labelled.toLocaleString('en-US') + ' have a recorded label. ' +
         (a.ids.length - labelled).toLocaleString('en-US') + ' have no recorded label and appear in grey on the spatial map.' : '') +
       (n.has('Unknown') ? ' “Unknown” is a recorded category.' : '') +
-      (n.has('unresolved') ? ' Unresolved labels are included.' : '');
+      (n.has('unresolved') ? ' Recorded labels include ' + n.get('unresolved').toLocaleString('en-US') +
+        ' marked unresolved.' : '');
     if (partial || a.pooled) note(right, coverage);
     const map = spatialMap(left, a, { signal: ctx.signal, pick });
     map.set(values);

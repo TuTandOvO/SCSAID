@@ -51,3 +51,33 @@
 .st-tissue-credit a,.st-histology-context .st-tissue-credit a {
   display:inline; font:inherit; color:#337ab7;
 }
+.st-tissue-pair .st-stain-control {
+  grid-column:1/-1;
+  display:flex;
+  flex-wrap:wrap;
+  align-items:center;
+  gap:6px;
+  color:#526877;
+  font-size:13px;
+  font-weight:300;
+  line-height:1.45;
+}
+.st-tissue-pair .st-stain-control[hidden] { display:none; }
+.st-tissue-pair .st-stain-control button {
+  min-height:34px;
+  padding:5px 12px;
+  border:1px solid #bdcad5;
+  border-radius:4px;
+  background:white;
+  color:#275f90;
+  cursor:pointer;
+  font:inherit;
+  font-weight:200;
+}
+.st-tissue-pair .st-stain-control button:hover { background:#eef5fb; }
+.st-tissue-pair .st-stain-control button[aria-pressed=true] {
+  color:white;
+  background:#337ab7;
+  border-color:#2e6da4;
+}
+.st-tissue-pair .st-stain-control button:focus-visible { outline:2px solid #204e75; outline-offset:2px; }
