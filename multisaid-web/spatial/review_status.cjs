@@ -8,7 +8,6 @@ for (const name of ['scope-metadata', 'qc-metadata', 'scope', 'reference-data', 
 }
 const { STScopeData: samples, STQuality: quality, STScope: scope,
     STReferenceData: reference, STReference: check, STTissueIndex: tissue } = window;
-const atlas = new Set(['legacy_comparable', 'candidate_mouse', 'broad', 'corrected_centroids']);
 const markerEvidence = {
     concordant: 'Label agreement',
     signature: 'Signal only',
@@ -34,8 +33,9 @@ const rows = Object.keys(samples).sort().map(id => {
         'H&E evidence': area ? 'No point map' : image.stain === 'H&E' ? 'Confirmed'
             : image.stain === 'Histology' ? 'Stain unspecified' : 'No verified registered H&E',
         'Map positions or areas': s.map,
-        'Original scSAID method': area ? 'Not applicable' : atlas.has(q.method) ? 'Yes' : 'No',
-        'Annotation method': quality.methods[q.method],
+        'Annotation source': scope.annotationSources[scope.annotationSource(id)],
+        'Original scSAID method': area ? 'Not applicable' : scope.annotationSource(id) === 'scsaid' ? 'Yes' : 'No',
+        'Annotation method': scope.qualification(id),
         'Annotation units': area ? '' : q.units,
         'Units with standard name': area ? '' : q.mapped,
         'Unresolved units': area ? '' : q.unresolved,

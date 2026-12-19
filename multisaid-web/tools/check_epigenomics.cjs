@@ -1,9 +1,9 @@
 const {chromium}=require('playwright-core'),fs=require('node:fs'),path=require('node:path'),assert=require('node:assert/strict');
-// node tools/check_epigenomics.cjs [browser|details|interact] [optional staging overlay]
+// node tools/check_epigenomics.cjs [browser|details|interact|context] [optional staging overlay]
 // Use CHROME_PATH for a standalone Chromium build. Screenshots require QA_DIR.
 const suite=process.argv[2]||'browser',overlay=process.argv[3],mode=overlay?'stage':'live';
 const host='https://skin-multisaid.com',out=process.env.QA_DIR;
-assert(['browser','details','interact'].includes(suite));
+assert(['browser','details','interact','context'].includes(suite));
 (async()=>{
  const browser=await chromium.launch({headless:true,executablePath:process.env.CHROME_PATH});
  try{
@@ -117,6 +117,77 @@ assert(['browser','details','interact'].includes(suite));
  await goto('/assays/methylation/?analysis=landscape&tracks=GSM7295284&assembly=GRCh38');
  await page.getByText(/A linked assembly or library/).waitFor();await busy();
  assert.equal(await page.locator('.epi-chart').count(),0);
+ }else if(suite==='context'){
+ const params=()=>new URL(page.url()).searchParams;
+ const button=name=>page.getByRole('button',{name,exact:true});
+ const sel=label=>page.getByLabel(label,{exact:true});
+ const input=sel('Gene, Ensembl ID or interval'),models=sel('Genes in view');
+ const state=async()=>{
+  await models.waitFor();
+  await busy();
+  assert.equal(new URL(await page.locator('.epi-browser a').first().getAttribute('href')).href,page.url());
+ };
+ // The queried model ranks fourth of five on the unprioritized GENCODE axis.
+ const hic='ENSG00000177374', smg='ENSG00000070366';
+ const base='/assays/methylation/?analysis=landscape&assembly=GRCh38';
+ await goto(base+'&gene=HIC1&focus=gene&tracks=GSM3020119');
+ await state();
+ const checkGene=async()=>{
+  assert.equal(params().get('gene'),hic);
+  assert.equal(params().get('focus'),'gene');
+  assert.equal(params().has('locus'),false);
+  assert.equal(await models.inputValue(),hic);
+  assert.match(await page.locator('.epi-chart svg title').first().textContent(),/^HIC1 /);
+  assert.match(await page.locator('.epi-browser h2').innerText(),/HIC1 .*chr17:2052153-2065241/);
+ };
+ await checkGene();
+ await input.fill('DMD');
+ await button('Remove GSM3020119').click();await state();await checkGene();
+ assert.equal(await input.inputValue(),'DMD');
+ await sel('Assay').selectOption('ChIP-seq');
+ await sel('Study').selectOption('GSE111009');
+ await sel('Library and mark').selectOption('GSM3020119');
+ await button('Add track').click();await state();await checkGene();
+ assert.equal(await input.inputValue(),'DMD');
+ assert.ok(await button('Download TSV').isEnabled());
+ await models.selectOption(smg);
+ assert.equal(params().get('model'),smg);
+ assert.equal(params().get('gene'),hic);
+ assert.match(await page.locator('.epi-chart svg title').first().textContent(),/^SMG6 /);
+ await button('Remove GSM3020119').click();await state();
+ assert.equal(await models.inputValue(),smg);
+ await page.reload({waitUntil:'domcontentloaded'});await state();
+ assert.equal(await models.inputValue(),smg);
+ await input.fill('DMD');await input.press('Enter');await state();
+ assert.match(await page.locator('.epi-browser h2').innerText(),/DMD .*chrX:33141609-33341609.*First 200 kb/);
+ assert.equal(params().get('gene'),'ENSG00000198947');
+ assert.equal(params().has('model'),false);
+ await snap('long-gene');
+ await goto(base+'&tracks=&locus=chr1:1000-201001');
+ await page.getByText(/Narrow this interval/).waitFor();await busy();
+ assert.equal(await page.locator('.epi-chart').count(),0);
+ await goto(base+'&locus=chr1:500-600&locus=chr1:600-700');
+ await page.getByText(/duplicate parameters/).waitFor();await busy();
+ assert.equal(await page.locator('.epi-chart').count(),0);
+ const dataset='EXP__human__CHIP__H3K27ac__GSE111009__GSE111009_H3K27ac_Skin_Fibroblas__f29fec1a8d';
+ const chip='/assays/chromatin/?dataset='+dataset+'&sample=GSM3020119&chrom=chr1&start=825683&end=828573';
+ await goto(chip+'&compareSignal=GSM3020123#genome');
+ const cross=page.locator('#genome .epi-entry');
+ await cross.waitFor();
+ const peer=sel('Compare signal with');
+ assert.equal(await peer.inputValue(),'GSM3020123');
+ const tracks=async()=>new URL(await cross.getAttribute('href')).searchParams.get('tracks');
+ assert.equal(await tracks(),'GSM3020119,GSM3020123');
+ await peer.selectOption('');assert.equal(await tracks(),'GSM3020119');
+ await peer.selectOption('GSM3020123');assert.equal(await tracks(),'GSM3020119,GSM3020123');
+ await cross.click();
+ await page.waitForURL(/analysis=landscape/);await busy();
+ await button('Download TSV').waitFor();
+ await page.waitForFunction(()=>document.querySelector('.epi-status')?.textContent.startsWith('2 libraries'));
+ assert.equal(params().get('tracks'),'GSM3020119,GSM3020123');
+ assert.equal(params().get('locus'),'chr1:825683-828573');
+ assert.deepEqual(await page.locator('.epi-label a').allTextContents(),['GSM3020119 · H3K27ac','GSM3020123 · H3K27ac']);
+ await snap('peers');
  }else if(suite==='details'){
  await goto('/assays/methylation/?dataset=GSM7295284&locus=chr18:30264000-30271000#genome');
  await page.locator('.wg-locus [data-direction=Lower]').first().waitFor();await busy();await page.locator('#genome').evaluate(el=>el.scrollIntoView());

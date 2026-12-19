@@ -126,13 +126,44 @@
     const name = standard(id, raw);
     return name === raw || name === 'Unmapped' ? raw : name + ' (' + raw + ')';
   }
+  // Reference provenance is independent of name standardization and marker agreement.
+  const annotationSources = Object.freeze({
+    scsaid: 'scSAID reference',
+    study: 'Study annotations',
+    other: 'Other models',
+    unresolved: 'No accepted lineage',
+    area: 'Areas only',
+  });
+  function annotationSource(id) {
+    switch (quality(id)?.method) {
+      case 'legacy_comparable': case 'candidate_mouse': case 'corrected_centroids': case 'broad':
+        return 'scsaid';
+      case 'merfish': case 'ganier_cell2location': case 'stereo_six': case 'stereo_manual':
+        return 'study';
+      case 'candidate_human': case 'archived': case 'xenium': case 'cosmx':
+      case 'cell2location_prior10': case 'host':
+        return 'other';
+      case 'none': return 'unresolved';
+      case 'area': return 'area';
+      default: return '';
+    }
+  }
   function qualification(id) {
     const q = quality(id);
     if (!q) return '';
     const source = window.STQuality.methods[q.method];
     if (q.method === 'area' || q.method === 'none') return source;
-    const caution = q.method === 'stereo_six' || q.method === 'stereo_manual'
-      ? ' An independent scSAID fit was sensitive to marker selection. This map retains the author labels.' : '';
+    const caution = {
+      stereo_six: ' The scSAID fit was sensitive to marker selection. The author labels are retained.',
+      stereo_manual: ' The scSAID fit was sensitive to marker selection. Only the authors’ annotated regions have source labels.',
+      merfish: ' Most measured cells across this study had a weak fit to the full scSAID reference. The marker check tests broad lineages separately.',
+      ganier_cell2location: ' Marker agreement cannot reproduce the original abundance estimates for mixed spots.',
+      cell2location_prior10: ' Marker agreement cannot reproduce the original abundance estimates for mixed spots.',
+      archived: ' The marker check supports broad groups only and cannot validate every subtype.',
+      xenium: ' Broad marker agreement cannot establish subtype identity on this targeted panel.',
+      cosmx: ' Skin groups use the measured panel. Marker agreement covers only supported broad lineages.',
+      host: ' Only host transcripts are available for the reference check.',
+    }[q.method] || '';
     const missing = q.unmapped?.map(name => name + ' (' +
       window.STQuality.unmapped[window.STScopeData[id].study][name] + ')');
     return source + caution + ' ' + n(q.mapped) + ' of ' + n(q.units) +
@@ -179,7 +210,7 @@
     const note = [data.notes?.cell, qualification(id)].filter(Boolean).join(' ');
     return {...data, sourceCell:cell, layers:{...data.layers, cell:layer}, notes:{...data.notes, cell:note}};
   }
-  window.STScope = Object.freeze({revision,describe,apply,svgSeparate,standard,displayName,qualification,physical,annotate});
+  window.STScope = Object.freeze({revision,describe,apply,svgSeparate,standard,displayName,annotationSource,annotationSources,qualification,physical,annotate});
   if (typeof document === 'undefined') return;
   const clear = () => document.querySelectorAll('[data-st-coverage]').forEach(el => el.remove());
   document.addEventListener('st:review-changing',clear);

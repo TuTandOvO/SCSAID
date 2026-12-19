@@ -131,6 +131,12 @@
       dataset: sample.id, study: sample.study, platform: sample.platform, species: sample.species,
       analysis: title, topic: options.topic, gene: options.gene, caveat: cautions[options.topic],
     };
+    const source = window.STScope?.annotationSource(sample.id);
+    if (source) provenance.sample_annotation = {
+      source: window.STScope.annotationSources[source],
+      method: window.STScope.qualification(sample.id),
+      marker_check: window.STReference?.status(sample.id),
+    };
     panel.export = () => ({...provenance, ...panel.values?.()});
     panel.done = (values, method) => {
       panel.values = values;

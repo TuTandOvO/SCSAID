@@ -7,6 +7,14 @@ require('../shared_web/assets/spatial-qc-metadata.js');
 require('../shared_web/assets/spatial-scope.js');
 const {STScope:scope, STScopeData:index, STQuality:quality} = window;
 const records = Object.entries(quality.records);
+const origins = {};
+for (const [id] of records) {
+  const key = scope.annotationSource(id);
+  assert.ok(scope.annotationSources[key], id);
+  origins[key] = (origins[key] || 0) + 1;
+}
+assert.deepEqual(origins, {scsaid:186, study:146, other:58, unresolved:8, area:8});
+assert.equal(scope.annotationSource('unknown'), '');
 const byStudy = study => records.find(([id]) => index[id].study === study)[0];
 assert.equal(records.length,406);
 assert.deepEqual(Object.keys(quality.records).sort(),Object.keys(index).sort());

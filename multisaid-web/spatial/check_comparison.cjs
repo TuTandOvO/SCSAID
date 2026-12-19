@@ -21,6 +21,26 @@ async function check(browser, width) {
         assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth + 1));
         assert.deepEqual(errors,[]);
     };
+    await load('index',{annotation:'scsaid'});
+    await page.waitForFunction(()=>document.querySelector('#st-dataset-status')?.textContent.includes('of 406'));
+    const source=q('#st-extra-filters [name=annotation]');
+    assert.equal(await source.inputValue(),'scsaid');
+    const origins = Object.entries({scsaid:186,study:146,other:58,unresolved:8,area:8});
+    for(const [key,n] of origins){
+        await source.selectOption(key);
+        assert.equal(new URL(page.url()).searchParams.get('annotation'),key);
+        assert.ok((await q('#st-dataset-status').innerText()).startsWith(n+' of 406'));
+        const links=await q('#st-dataset-rows a.cell-link').evaluateAll(els=>els.map(el=>new URL(
+            new URL(el.href).searchParams.get('return'),location.origin).searchParams.get('annotation')));
+        assert.ok(links.length && links.every(x=>x===key));
+    }
+    await source.selectOption('scsaid');
+    await q('select[name=viewer]').selectOption('stain-H&E');
+    assert.ok((await q('#st-dataset-status').innerText()).startsWith('146 of 406'));
+    await q('#st-dataset-filters button[type=reset]').click();
+    assert.ok((await q('#st-dataset-status').innerText()).startsWith('406 of 406'));
+    await fits();
+
     await load('details',{dataset,layer:'reference'},'#spatial-map');
     await q('#ov-layer option[value=reference]').waitFor({state:'attached'});
     assert.equal(await q('#ov-layer').inputValue(),'reference');
@@ -44,6 +64,17 @@ async function check(browser, width) {
     await q('.cp-intro button:enabled').first().waitFor();
     await q('#st-edit-samples').click();
     const count = () => q('#st-sample-rows tr:not([hidden])').count();
+    const reference=q('#sc-filters [name=annotation]');
+    for (const [key,n] of origins) {
+        await reference.selectOption(key);
+        assert.equal(await count(),n);
+    }
+    await reference.selectOption('scsaid');
+    await q('#sc-filters [name=markers]').selectOption('Label agreement');
+    assert.equal(await count(),91);
+    await q('#sc-filters button[type=reset]').click();
+    await page.waitForFunction(()=>document.querySelectorAll('#st-sample-rows tr:not([hidden])').length===406);
+    assert.ok(!new URL(page.url()).searchParams.has('annotation'));
     const stains = await page.evaluate(() => Object.values(window.STTissueIndex).reduce((result,v) => {
         result[v.stain] = (result[v.stain] || 0) + 1;
         return result;
@@ -77,6 +108,9 @@ async function check(browser, width) {
         assert.match(await q('.cp-composition table').innerText(),/scSAID/);
         const [download] = await Promise.all([page.waitForEvent('download'),page.getByText('Export visible results').click()]);
         const {panels} = JSON.parse(fs.readFileSync(await download.path(),'utf8'));
+        assert.equal(panels[0].sample_annotation.source, 'Other models');
+        assert.match(panels[0].sample_annotation.method, /cell2location/);
+        assert.match(panels[0].sample_annotation.marker_check, /32 of 737/);
         assert.match(panels[0].label_method,/Agreement with scSAID/);
         assert.match(panels[1].label_method,/marker signal/);
         for (const [i,n] of [32,961].entries()) {

@@ -4,6 +4,7 @@
     const endpoint='/assays/methylation/?analysis=landscape';
     const {libraries,sizes,comparisons}=window.epigenomicsTracks;
     const builds={GRCh38:'hg38',GRCm38:'mm10'};
+    const maxSpan=200000;
     const palette={higher:'#a34323',lower:'#245da0',methyl:'#17796e',histone:'#4178a7'};
     const labels={
         dorsal_Old_Young:'Dorsal skin · old vs young',
@@ -37,34 +38,50 @@
         const a=anchor('Epigenomics Landscape',endpoint);
         a.className='epi-entry';return a;
     }
-    function link(a,sample,assembly,region,gene=''){
+    function link(a,sample,assembly,region,gene='',peer=''){
         const url=new URL(endpoint,location.origin);
         url.searchParams.set('assembly',assembly);
-        const exclusion=libraries[sample]?.excluded;
-        if(sample)url.searchParams.set('tracks',exclusion?'':sample);
-        if(region && region.end-region.start<=200000)url.searchParams.set('locus',key(region));
-        else if(gene)url.searchParams.set('gene',gene);
-        a.textContent='Compare across studies';
+        const tracks=[],omitted=[];
+        for(const id of new Set([sample,peer].filter(Boolean))){
+            const info=Object.hasOwn(libraries,id) && libraries[id];
+            if(!info || info.assembly!==assembly)omitted.push(id+' unavailable on '+assembly);
+            else if(info.excluded)omitted.push(id+' excluded ('+info.excluded.replaceAll('_',' ')+')');
+            else tracks.push(id);
+        }
+        // An explicit empty selection prevents the demo libraries replacing a held sample.
+        if(sample||peer)url.searchParams.set('tracks',tracks.join(','));
+        const label=[!tracks.length && omitted.length?'Choose other libraries':'Compare across studies'];
+        if(region && region.end-region.start>maxSpan){
+            const midpoint=Math.floor((region.start+region.end)/2);
+            url.searchParams.set('locus',region.chrom+':'+(midpoint-maxSpan/2)+'-'+(midpoint+maxSpan/2));
+            label.push('central 200 kb');
+        }else if(region)url.searchParams.set('locus',key(region));
+        if(gene)url.searchParams.set('gene',gene);
+        a.textContent=label.concat(omitted).join(' · ');
         a.href=url.href;
         a.title='Open Epigenomics Landscape';
-        if(region && region.end-region.start>200000){
-            const midpoint=Math.floor((region.start+region.end)/2);
-            url.searchParams.set('locus',region.chrom+':'+(midpoint-100000)+'-'+(midpoint+100000));
-            a.textContent+=' · central 200 kb';a.href=url.href;
+    }
+    function geneRegion(assembly,gene,mode){
+        const promoter=mode==='promoter',chrom=gene.chrom;
+        let start=promoter?gene.promoterStart0:Math.max(0,gene.start0-2000);
+        let end=Math.min(sizes[assembly][chrom],promoter?gene.promoterEnd0:gene.end0+2000);
+        const partial=end-start>maxSpan;
+        // Match the WGBS detail view. A long gene opens at its transcription start.
+        if(partial){
+            if(gene.strand==='-')start=end-maxSpan;
+            else end=start+maxSpan;
         }
-        if(exclusion){
-            a.textContent='Choose other libraries · '+sample+' excluded ('+exclusion.replaceAll('_',' ')+')';
-        }
+        return {chrom,start,end,partial};
     }
     function parse(assembly,text){
         const m=/^(chr(?:\d+|X|Y)):([0-9]+)[-–]([0-9]+)$/.exec(text.trim().replaceAll(',',''));
         valid(m && +m[2]<+m[3] && +m[3]<=sizes[assembly]?.[m[1]],'Use a valid primary chromosome on '+assembly+' and 0-based coordinates.');
-        valid(+m[3]-m[2]<=200000,'Narrow this interval to 200 kb or less.');
+        valid(+m[3]-m[2]<=maxSpan,'Narrow this interval to 200 kb or less.');
         return {chrom:m[1],start:+m[2],end:+m[3]};
     }
     function shift(region,assembly,delta,factor,at=.5){
         const size=region.end-region.start;
-        const span=Math.max(1,Math.min(200000,Math.round(size*factor)));
+        const span=Math.max(1,Math.min(maxSpan,Math.round(size*factor)));
         const start=Math.min(sizes[assembly][region.chrom]-span,Math.max(0,Math.round(region.start+size*delta+(size-span)*at)));
         return {chrom:region.chrom,start,end:start+span};
     }
@@ -177,7 +194,7 @@
         options(focus,[['promoter','Promoter'],['gene','Gene ±2 kb']],params.get('focus'));
         query.placeholder='KRT14 or chr17:41618000-41626000';
         query.required=true;query.maxLength=110;
-        query.value=params.get('locus')||params.get('gene')||'KRT14';
+        query.value=params.get('locus')??params.get('gene')??'KRT14';
         const submit=node('button','View region','epi-primary');submit.type='submit';
         form.append(field('Reference',assembly),field('Gene, Ensembl ID or interval',query),field('Gene window',focus),submit);
         const pick=node('div',null,'epi-row'),assay=node('select'),study=node('select'),sample=node('select');
@@ -215,7 +232,7 @@
         shell.append(intro,controls,browser,info);
         const zoomIn=button('Zoom in',()=>move(0,.5)),zoomOut=button('Zoom out',()=>move(0,2));
         nav.append(button('← Pan left',()=>move(-.5,1)),button('Pan right →',()=>move(.5,1)),zoomIn,zoomOut,share,download);
-        let selected=[],region=null,pending=null,exports=[],generation=0;
+        let selected=[],region=null,view=null,pending=null,exports=[],generation=0;
         const available=()=>Object.keys(libraries).filter(id=>libraries[id].assembly===assembly.value&&!libraries[id].excluded);
         function menu(){
             const ids=available();
@@ -238,7 +255,9 @@
             }
         }
         function updateTracks(){
-            if(region||query.value.trim())return run(region);
+            // Keep the applied selection separate from any edits still in the form.
+            if(region)return run(region,view);
+            if(query.value.trim())return run();
             notice.textContent='Enter a gene or interval to view the selected libraries.';
         }
         function select(id){
@@ -252,7 +271,7 @@
         function move(delta,factor,at=.5){
             if(!region)return;
             const next=shift(region,assembly.value,delta,factor,at);
-            if(key(next)!==key(region))run(next);
+            if(key(next)!==key(region))run(next,{model:view.model});
         }
         function exportRows(){
             const top=['assembly','locus','study','library','assay','mark_or_contrast','chrom','start0','end0','value','unit','covered_bases_or_CpGs','depth','BH_q','QC'];
@@ -325,23 +344,44 @@
             axis.append(node('span',r.start.toLocaleString('en-US')),node('span',r.end.toLocaleString('en-US')));
             body.append(axis);
             if(!genes.length)body.append(node('span','No overlapping gene models','epi-blank'));
-            for(const [i,g] of genes.slice(0,3).entries()){
-                const y=20+i*17;
-                const band=(a,b,dy,h,ink)=>{if(b>r.start&&a<r.end)mark(scale(a),Math.max(1,scale(b)-scale(a)),y+dy,h,ink,g.symbol+' '+g.strand);};
-                band(g.promoterStart0,g.promoterEnd0,0,12,'#edbd67');
-                band(g.start0,g.end0,5,2,'#385f80');
-                for(const [a,b] of g.exons||[])band(a,b,1,10,'#385f80');
-            }
             const names=node('div',null,'epi-dmr-info');
             if(genes.length){
-                names.append(node('span','Gold · promoter. Blue · gene and exons. '+(genes.length>3?'Showing 3 of '+genes.length+'.':'')));
+                names.append(node('span','Gold · promoter. Blue · gene and exons. '+(genes.length>3?'Showing 3 of '+genes.length+'. ':'')+
+                    (genes.length>1?'The selected gene is shown first.':'')));
                 const list=node('select');list.setAttribute('aria-label','Genes in view');
-                options(list,genes.map((g,i)=>[String(i),g.symbol+' ('+g.strand+') · '+g.id]));
-                names.append(list,button('View promoter',()=>{query.value=genes[+list.value].id;focus.value='promoter';run();}));
+                const matches=genes.filter(g=>g.id===view.model || g.symbol.toUpperCase()===view.model?.toUpperCase());
+                const primary=view.gene?.id || genes[0].id;
+                options(list,genes.map(g=>[g.id,g.symbol+' ('+g.strand+') · '+g.id]),matches.length===1?matches[0].id:primary);
+                function renderModels(){
+                    view.model=list.value;
+                    // A model selector changes the order of the lanes, never the interval.
+                    const url=new URL(share.href);
+                    if(view.model===primary)url.searchParams.delete('model');
+                    else url.searchParams.set('model',view.model);
+                    if(url.href!==share.href){
+                        history.replaceState(history.state,'',url);
+                        share.href=url.href;
+                    }
+                    const first=genes.find(g=>g.id===list.value);
+                    const visible=[first,...genes.filter(g=>g!==first).slice(0,2)];
+                    const svg=body.querySelector('svg');
+                    svg.replaceChildren();
+                    svg.setAttribute('aria-label','Gene spans, exons and promoters · '+visible.map(g=>g.symbol).join(', '));
+                    for(const [i,g] of visible.entries()){
+                        const y=20+i*17;
+                        const band=(a,b,dy,h,ink)=>{if(b>r.start&&a<r.end)mark(scale(a),Math.max(1,scale(b)-scale(a)),y+dy,h,ink,g.symbol+' '+g.strand);};
+                        band(g.promoterStart0,g.promoterEnd0,0,12,'#edbd67');
+                        band(g.start0,g.end0,5,2,'#385f80');
+                        for(const [a,b] of g.exons||[])band(a,b,1,10,'#385f80');
+                    }
+                }
+                list.onchange=renderModels;
+                renderModels();
+                names.append(list,button('View promoter',()=>{query.value=list.value;focus.value='promoter';run();}));
             }
             plotHost.append(names);
         }
-        async function run(next=null){
+        async function run(next=null,prior=null){
             cancel();
             const id=generation, ref=assembly.value, ids=[...selected];
             touches.clear();gesture=null;
@@ -352,8 +392,10 @@
             readout.textContent='';notice.textContent='Locating interval…';
             plotHost.replaceChildren();exports=[];
             try{
-                let gene;
+                const mode=prior?.mode || focus.value;
+                let gene=prior?.gene;
                 if(!next){
+                    region=view=null;
                     const value=query.value.trim();
                     if(value.includes(':'))next=parse(ref,value);
                     else{
@@ -361,19 +403,19 @@
                         signal.throwIfAborted();
                         valid(matches.length===1,matches.length?'Multiple loci match. Use an Ensembl ID.':'Gene not found on this assembly. Check the symbol or enter coordinates.');
                         gene=matches[0];
-                        const promoter=focus.value==='promoter';
-                        next={chrom:gene.chrom,start:promoter?gene.promoterStart0:Math.max(0,gene.start0-2000),
-                            end:Math.min(sizes[ref][gene.chrom],promoter?gene.promoterEnd0:gene.end0+2000)};
+                        next=geneRegion(ref,gene,mode);
                     }
                 }
                 region=parse(ref,key(next));
                 const r=region;
-                if(!gene)query.value=key(r);
-                current.textContent=(gene?gene.symbol+' · ':'')+key(r);
-                zoomIn.disabled=r.end-r.start===1;zoomOut.disabled=r.end-r.start>=200000;
+                const reloading=prior?.region===next;
+                view={region:r,gene,mode,partial:reloading?prior.partial:next.partial,model:prior?.model||gene?.id};
+                if(!gene&&!reloading)query.value=key(r);
+                current.textContent=(gene?gene.symbol+' · ':'')+key(r)+(view.partial?' · First 200 kb in transcriptional order':'');
+                zoomIn.disabled=r.end-r.start===1;zoomOut.disabled=r.end-r.start>=maxSpan;
                 const u=new URL(endpoint,location.origin);
                 u.searchParams.set('assembly',ref);u.searchParams.set('tracks',ids.join(','));
-                if(gene){u.searchParams.set('gene',gene.id);u.searchParams.set('focus',focus.value);}
+                if(gene){u.searchParams.set('gene',gene.id);u.searchParams.set('focus',mode);}
                 else u.searchParams.set('locus',key(r));
                 history.replaceState(history.state,'',u);
                 share.href=u.href;
@@ -404,10 +446,8 @@
                 }
                 const [genes]=await Promise.all([reference,worker(),worker()]);
                 signal.throwIfAborted();
-                if(genes){
-                    if(gene)genes.sort((a,b)=>Number(b.id===gene.id)-Number(a.id===gene.id));
-                    drawGenes(genes,r);
-                }else warnings.push('Gene annotation unavailable.');
+                if(genes)drawGenes(genes,r);
+                else warnings.push('Gene annotation unavailable.');
                 for(const item of queue){
                     if(!item.data)continue;
                     if(item.contrast)displayDMRs(item.sample,item.contrast,item.data,r,ref);
@@ -416,14 +456,14 @@
                 const nStudies=new Set(ids.map(s=>libraries[s].study)).size;
                 const summary=ids.length?ids.length+(ids.length===1?' library':' libraries')+' · '+nStudies+(nStudies===1?' study':' studies')+' · '+ref:'Add a library for this reference.';
                 notice.textContent=warnings.length?warnings.join(' '):summary;
-                if(warnings.length)notice.append(' ',button('Retry',()=>run(r)));
+                if(warnings.length)notice.append(' ',button('Retry',()=>run(r,view)));
                 if(ids.some(k=>libraries[k].assay==='WGBS'&&!eligible(k).length))
                     plotHost.append(node('p','No eligible DMR comparison for '+ids.filter(k=>libraries[k].assay==='WGBS'&&!eligible(k).length).join(', ')+'.'));
                 download.disabled=!exports.length||!!warnings.length;
             }catch(e){
                 if(id===generation){
                     notice.textContent=e.message;current.textContent='No interval displayed';
-                    region=null;plotHost.replaceChildren();
+                    region=view=null;plotHost.replaceChildren();
                 }
             }finally{
                 if(id===generation){stop.hidden=true;pending=null;}
@@ -470,7 +510,7 @@
         form.onsubmit=e=>{e.preventDefault();run();};
         study.onchange=assay.onchange=sample.onchange=menu;
         assembly.onchange=()=>{
-            cancel();selected=[];region=null;query.value='';refresh();plotHost.replaceChildren();
+            cancel();selected=[];region=view=null;query.value='';refresh();plotHost.replaceChildren();
             current.textContent='Select a region';notice.textContent='Reference changed. Choose libraries and enter a gene or interval.';
             readout.textContent='';share.removeAttribute('href');download.disabled=true;
             history.replaceState(history.state,'',endpoint+'&assembly='+assembly.value+'&tracks=');
@@ -481,11 +521,19 @@
         selected=linked.filter(s=>available().includes(s));
         refresh();
         window.addEventListener('pagehide',()=>cancel(),{once:true});
-        if(!Object.hasOwn(builds,initial)||selected.length!==linked.length){
+        const ambiguous=['assembly','locus','gene','focus','tracks','model'].some(k=>params.getAll(k).length>1);
+        if(ambiguous || !Object.hasOwn(builds,initial)||selected.length!==linked.length){
             notice.textContent='A linked assembly or library is unavailable, incompatible or excluded by quality checks. Choose compatible tracks.';
-            if(!Object.hasOwn(builds,initial))query.value='';
+            if(ambiguous)notice.textContent='This link contains duplicate parameters. Check the reference, libraries and interval before continuing.';
+            if(ambiguous || !Object.hasOwn(builds,initial))query.value='';
             stop.hidden=true;download.disabled=true;share.removeAttribute('href');
-        }else run();
+        }else if(params.has('locus')){
+            try{run(parse(initial,params.get('locus')),{model:params.get('model') || params.get('gene')});}
+            catch(e){
+                notice.textContent=e.message;
+                stop.hidden=true;download.disabled=true;share.removeAttribute('href');
+            }
+        }else run(null,{model:params.get('model')});
     }
-    window.EpiBrowser=Object.freeze({mount,entry,link,dmrs,eligible,preferred,emptyContrast,comparisonNote,labels,describe,color,direction,shift,histogram,parse});
+    window.EpiBrowser=Object.freeze({mount,entry,link,dmrs,eligible,preferred,emptyContrast,comparisonNote,labels,describe,color,direction,shift,histogram,parse,geneRegion});
 })();

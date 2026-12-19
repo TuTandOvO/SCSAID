@@ -184,7 +184,8 @@
                 const image = window.STTissueIndex?.[record.id]?.stain || 'No registered image';
                 const check = window.STReferenceData?.records[record.id]?.status;
                 const markers = check === 'concordant' ? 'Label agreement' : check === 'signature' ? 'Signal only' : 'No alternate layer';
-                return {...record, accession, image, markers, condition: condition || review?.condition, tissue: tissue || review?.tissue,
+                const annotation = window.STScope?.annotationSource(record.id);
+                return {...record, accession, image, markers, annotation, condition: condition || review?.condition, tissue: tissue || review?.tissue,
                     site: site || review?.site, observation: review?.map};
             }).sort((a, b) => collator.compare(a.study, b.study) || collator.compare(a.sample, b.sample));
         } catch {
@@ -261,6 +262,12 @@
         let delay, active;
         const filters = [...form.querySelectorAll('select')];
         for (const select of filters) {
+            if (select.name === 'annotation') {
+                const sources = window.STScope?.annotationSources || {};
+                for (const [key, label] of Object.entries(sources)) select.add(new Option(label, key));
+                if (Object.hasOwn(sources, params.get('annotation'))) select.value = params.get('annotation');
+                continue;
+            }
             const values = new Set(samples.map(r => r[select.name]).filter(Boolean));
             for (const value of [...values].sort(collator.compare)) select.add(new Option(value, value));
         }
@@ -274,7 +281,8 @@
             label.append(check, record.sample);
             tr.insertCell().append(label);
             const map = record.observation;
-            for (const value of [record.study, record.species, record.platform, record.image, record.markers, record.condition, record.tissue,
+            for (const value of [record.study, record.species, record.platform, record.image,
+                window.STScope?.annotationSources[record.annotation], record.markers, record.condition, record.tissue,
                 map && number.format(map.n) + ' ' + (map.kind === 'areas' ? 'areas' : window.STMeasure.unit(record.platform).toLowerCase() + 's')]) {
                 const cell = tr.insertCell();
                 if (value?.length > 65) cell.title = value;
@@ -321,8 +329,17 @@
             refresh(true);
             search.focus();
         };
-        form.oninput = () => { filter(); rows.closest('.sc-table').scrollTop = 0; };
-        form.onreset = () => requestAnimationFrame(filter);
+        function filterSamples() {
+            filter();
+            rows.closest('.sc-table').scrollTop = 0;
+            const url = new URL(location.href);
+            const source = form.elements.annotation.value;
+            if (source) url.searchParams.set('annotation', source);
+            else url.searchParams.delete('annotation');
+            if (url.href !== location.href) history.replaceState(history.state, '', url);
+        }
+        form.oninput = filterSamples;
+        form.onreset = () => requestAnimationFrame(filterSamples);
         form.onsubmit = event => event.preventDefault();
         function showPicked() {
             const list = document.createDocumentFragment();

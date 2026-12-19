@@ -533,10 +533,10 @@
         form.insertBefore(peerField,submit);
         const cross = window.EpiBrowser.entry();
         function syncCrossStudy() {
-            window.EpiBrowser.link(cross, library.value, exp.assembly, locus, locusGene);
+            window.EpiBrowser.link(cross, library.value, exp.assembly, locus, locusGene, peer.value);
+            if (!cross.parentNode) navigation.append(cross);
         }
-        navigation.append(bookmark,cross);
-        syncCrossStudy();
+        navigation.append(bookmark);
         regionCard.append(form,navigation,msg,peerNotice,note('Coordinates use 0-based, half-open intervals.'),track);
         updateStates = window.mountChromatinStates?.(regionCard, {assembly:exp.assembly, signal, interval:() => validShare ? locus : null, table});
         const params=new URLSearchParams(location.search);

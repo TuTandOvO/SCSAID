@@ -1,7 +1,7 @@
 'use strict';
 const test=require('node:test'),assert=require('node:assert/strict');
 const fs=require('node:fs'),path=require('node:path'),vm=require('node:vm');
-const env={window:{},URLSearchParams};
+const env={window:{},URL,URLSearchParams,location:{origin:'https://skin-multisaid.com'}};
 for(const file of ['epigenomics-tracks.js','epigenomics-browser.js']){
     vm.runInNewContext(fs.readFileSync(path.join(__dirname,'../shared_web/assets',file),'utf8'),env);
 }
@@ -36,6 +36,53 @@ test('Panning and zooming preserve integer, bounded, assembly-specific coordinat
     for(const k of ['chr22:0-1','chr1:4-4','chr1:10-0','chr1:1-200002','chrY:999999999-1000000000']){
         assert.throws(()=>api.parse('GRCm38',k));
     }
+});
+test('A long gene starts at its 5′ end and explicit intervals still respect the 200 kb limit',()=>{
+    const gene={chrom:'chrX',start0:31097676,end0:33339609,strand:'-',promoterStart0:33339108,promoterEnd0:33341609};
+    const region=overrides=>api.geneRegion('GRCh38',{...gene,...overrides},'gene');
+    const minus=region({});
+    assert.equal(minus.end,gene.end0+2000);
+    assert.equal(minus.start,minus.end-200000);
+    assert.equal(minus.partial,true);
+    const plus=region({strand:'+'});
+    assert.equal(plus.start,gene.start0-2000);
+    assert.equal(plus.end,plus.start+200000);
+    const edge=region({start0:1000,end0:198000});
+    assert.equal(edge.start,0);
+    assert.equal(edge.end,200000);
+    assert.equal(edge.partial,false);
+    assert.equal(region({end0:sizes.GRCh38.chrX}).end,sizes.GRCh38.chrX);
+    const promoter=api.geneRegion('GRCh38',gene,'promoter');
+    assert.equal(promoter.start,gene.promoterStart0);
+    assert.equal(promoter.end,gene.promoterEnd0);
+    assert.equal(promoter.partial,false);
+    assert.throws(()=>api.parse('GRCh38','chrX:31097676-33339609'),/200 kb/);
+});
+test('Cross-study links carry compatible histone peers and explicitly disclose omitted libraries',()=>{
+    const a={},r={chrom:'chr1',start:825683,end:828573};
+    const primary='GSM3020119',other='GSM3020123',held='GSM7074762';
+    const link=(first,second,region=r)=>{
+        api.link(a,first,'GRCh38',region,'',second);
+        const u=new URL(a.href);
+        assert.equal(u.origin,env.location.origin);
+        assert.equal(u.pathname,'/assays/methylation/');
+        assert.equal(u.searchParams.get('assembly'),'GRCh38');
+        assert.equal(u.searchParams.get('analysis'),'landscape');
+        return u.searchParams;
+    };
+    const both=link(primary,other);
+    assert.equal(both.get('tracks'),primary+','+other);
+    assert.equal(both.get('locus'),'chr1:825683-828573');
+    assert.equal(link(primary,primary).get('tracks'),primary);
+    assert.equal(link(primary,mouse).get('tracks'),primary);
+    assert.match(a.textContent,/GSM7295284 unavailable/);
+    assert.equal(link(held,other).get('tracks'),other);
+    assert.match(a.textContent,/GSM7074762 excluded/);
+    assert.equal(link(held,'').get('tracks'),'');
+    assert.equal(link(primary,held,{chrom:'chr1',start:400000,end:700000}).get('locus'),'chr1:450000-650000');
+    assert.match(a.textContent,/central 200 kb.*excluded/);
+    assert.equal(link(mouse,'not-a-library').get('tracks'),'');
+    assert.equal(link('GSM3633635','').get('tracks'),'GSM3633635');
 });
 test('Depth weighting preserves measured zeroes and gaps across uneven bins',()=>{
     const bins=api.histogram([[11,{m:1,depth:5}],[13,{m:2,depth:10}],[14,{m:9,depth:10}],[19,{m:0,depth:5}]],{start:11,end:20},4);

@@ -2,6 +2,8 @@
 
 [Compare studies](https://skin-multisaid.com/assays/methylation/?analysis=landscape) at a human GRCh38 or mouse GRCm38 locus. The browser accepts a symbol, an Ensembl gene ID or a 0-based half-open interval of up to 200 kb. Each track keeps its source assembly and measurement units. Gaps indicate missing measurements. A measured zero remains zero, including in TSV downloads. Cross-study differences can reflect assay, tissue, treatment or batch.
 
+Changing tracks retains the active gene or interval. Draft search text stays in the input until submitted. If a full gene and flanking sequence exceed 200 kb, the viewer starts at the transcriptional end nearest the promoter and labels the partial view. Select a gene model to bring it to the first lane without changing the interval. Histone comparisons carry eligible same-assembly peers into the combined browser.
+
 ## Methylation
 
 The five studies include 26 libraries from 40 runs, with 3 human and 23 mouse libraries. The archived preprocessing receipts document Cutadapt 5.2, Bismark 0.25.1 with Bowtie2 2.5.5, and Bismark deduplication. The meeting summary named BWA-MEM. The release uses the bisulfite-aware Bismark alignments.
@@ -38,6 +40,7 @@ node --test tools/test_epigenomics.cjs tools/test_wgbs_export.cjs
 node tools/check_epigenomics.cjs browser
 node tools/check_epigenomics.cjs details
 node tools/check_epigenomics.cjs interact
+node tools/check_epigenomics.cjs context
 ```
 
 The interaction check deliberately intercepts a request in its own test tab to exercise cancellation, failed retrieval and retry. It also verifies an exported positive DMR and independently recomputes read-weighted methylation for a bin. See the [single-cell ATAC audit](atac/REGION_BROWSER.md) and [spatial audit](spatial/SPATIAL_QC.md) for separate coverage and limitations.

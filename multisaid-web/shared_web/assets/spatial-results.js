@@ -82,10 +82,19 @@
   const initial = new URL(location.href);
   let samples = [],
     active = '',
+    sampleRequest,
     revision = 0;
   const mounts = new Map(),
     pending = new WeakMap();
   async function api(params, signal) {
+    const finish = window.MultiSAIDLoading?.start('Loading spatial results…', {signal, announce:false});
+    try {
+      return await readResult(params, signal);
+    } finally {
+      finish?.();
+    }
+  }
+  async function readResult(params, signal) {
     const result = await window.readSpatialResource(endpoint + '?' + new URLSearchParams(params), {
       signal,
       cache: 'no-store',
@@ -131,7 +140,35 @@
       .map(([k, v]) => field(k) + '  ' + english(v ?? '—'))
       .join(' · ');
   const uniq = (a) => Array.from(new Set(a));
-  function graph(box, rows, columns, onPick, mode = '', threshold = 0.05, minEffect = 0) {
+  // Archived tables can contain filtered coordinates, local fields or pooled
+  // observations without a verified axis key. Show the section at its own
+  // scale. Never infer a transform from the extents of a chart subset.
+  function sampleReference(plot, {dataset, signal, gene}) {
+    if (!window.STHistology || !dataset || signal?.aborted) return;
+    const frame = document.createElement('div');
+    frame.className = 'sr-map-frame';
+    plot.before(frame);
+    frame.append(plot);
+    const card = window.STHistology.context(frame, dataset, signal);
+    card.dataset.reference = dataset;
+    const caption = card.querySelector('div');
+    if (!caption) return;
+    const label = document.createElement('span');
+    label.textContent = dataset.split(':').slice(1).join(' · ') + ' · Separate view. Zoom applies to the plot only.';
+    caption.prepend(label);
+    // A gene opened from a marker or pathway row belongs to this chart,
+    // even if the page-level gene search changes later.
+    const link = card.querySelector('a[data-region-source]');
+    if (gene && link) {
+      const url = new URL(link.href);
+      url.searchParams.set('gene', gene);
+      url.searchParams.set('layer', 'gene');
+      delete link.dataset.regionSource;
+      link.href = url.href;
+    }
+  }
+  function graph(box, rows, columns, onPick, options) {
+    const {mode = '', threshold = 0.05, minEffect = 0} = options;
     box.replaceChildren();
     if (!rows.length) return;
     const x = pick(columns, 'x x_um v20_x x_centroid spatial_pxl_col_in_fullres'),
@@ -177,7 +214,8 @@
     const plot = $(box, '.sr-chart'),
       key = $(box, '.sr-key'),
       caption = $(box, '[data-caption]');
-    let body = '',
+    let spatial = false,
+      body = '',
       height = 392,
       scale = 1;
     const note = (t) => (caption.textContent = t);
@@ -280,6 +318,7 @@
       const volcano = chosen === 'volcano',
         profile = chosen === 'profile',
         map = !volcano && !profile;
+      spatial = map;
       const points = rows
         .map((r, i) => [
           num(r[map ? x : profile ? axis : effect]),
@@ -377,8 +416,12 @@
       return;
     }
     plot.innerHTML = svg(body, height);
-    $(box, '[data-display]').onchange = (e) =>
-      graph(box, rows, columns, onPick, e.target.value, threshold, minEffect);
+    if (spatial) sampleReference(plot, options);
+    $(box, '[data-display]').onchange = (e) => {
+      const focused = e.target === document.activeElement;
+      graph(box, rows, columns, onPick, {...options, mode:e.target.value});
+      if (focused) $(box, '[data-display]')?.focus({preventScroll:true});
+    };
     box.querySelectorAll('[data-zoom]').forEach(
       (b) =>
         (b.onclick = () => {
@@ -523,7 +566,7 @@
         target.textContent = 'No recorded values for this selection.';
         return;
       }
-      graph(target, records(d.projection, d.chart), d.projection, pick);
+      graph(target, records(d.projection, d.chart), d.projection, pick, {dataset:meta.dataset, signal});
       if (d.stride > 1)
         add(target, 'p', 'sr-sub').textContent =
           `${d.chart.length.toLocaleString()} of ${d.count.toLocaleString()} matching rows displayed.`;
@@ -603,7 +646,7 @@
             add(detail, 'p').textContent = [row.go_id, row.term].filter(Boolean).join(' · ');
             if (row.hit_genes) network(add(detail, 'div'), row, rows, linked);
           };
-          graph(add(chart, 'div'), rows, d.columns, open, 'rank');
+          graph(add(chart, 'div'), rows, d.columns, open, {mode:'rank', dataset:meta.dataset, signal});
           linkedTable(body, 'GO Results Table', rows, ['go_id','term','ontology','hit_n','fdr_bh'], open);
           open(rows[0]);
         } catch (e) { if (ticket === turn) report(message, e); }
@@ -1261,8 +1304,10 @@
     }
     const sampleControl = id === 'deg' ? '' : chooser(samples, meta.dataset, 'Sample / Technology');
     const resultLabel = id === 'deg' ? 'Result table' : 'Analysis view';
+    const restoreFocus = id === 'roi-selection' && $(root, '.sr-select [data-choose]') === document.activeElement;
     root.innerHTML = `<div class="sr-line sr-select">${sampleControl}${all.length ? `<label class="sr-grow">${resultLabel}<select data-result>${all.map((o) => opt(o.id, o.title)).join('')}</select></label>` : ''}${reviewBadge}</div><div data-content></div>`;
     const picker = $(root, '[data-choose]');
+    if (restoreFocus) picker.focus({preventScroll:true});
     if (picker) picker.onchange = (e) => {
       if (!e.target.value) return;
       if (id !== 'roi-selection') return switchSample(e.target.value, id);
@@ -1271,13 +1316,15 @@
       const request = new AbortController();
       pending.get(root)?.abort();
       pending.set(root, request);
-      select.disabled = true;
+      // Keep the sample selector active for a subsequent change. A new
+      // selection must never appear alongside the previous sample's image.
+      const previous = $(root, '[data-result]');
+      if (previous) previous.disabled = true;
+      body.textContent = 'Opening archived sample…';
       api({ view: 'review-index', dataset: select.value }, request.signal)
         .then((next) => { if (!request.signal.aborted) render(root, id, next); })
         .catch((err) => {
           if (request.signal.aborted) return;
-          select.disabled = false;
-          select.value = meta.dataset;
           render(root, id, meta);
           const warning = add(root, 'p');
           warning.textContent = err.message;
@@ -1406,6 +1453,7 @@
                 records(map.projection, map.chart),
                 map.projection,
                 (r) => ($(target, '[data-map-info]').textContent = describe(r)),
+                {dataset:meta.dataset, signal, gene},
               );
             } catch (err) {
               if (!signal.aborted && target.dataset.request === request) target.textContent = err.message;
@@ -1464,9 +1512,8 @@
               }
               inspect(full || r);
             },
-            '',
-            num(query.fdr) ?? 0.05,
-            num(query.effect) ?? 0,
+            {dataset:meta.dataset, signal, gene:isGene ? query.target : '',
+              threshold:num(query.fdr) ?? 0.05, minEffect:num(query.effect) ?? 0},
           );
           if (id === 'roi-selection' && o.feature === 'Region Explorer') nativeSelection(out, data, query, signal);
           if (page[0].hit_genes) inspect(page[0]);
@@ -1581,6 +1628,8 @@
     if (sample === active) return;
     active = sample;
     currentMeta = null;
+    sampleRequest?.abort();
+    sampleRequest = new AbortController();
     const token = ++revision;
     document.dispatchEvent(new Event('st:review-changing'));
     const notices = [];
@@ -1602,7 +1651,7 @@
       box.textContent = 'Opening ' + sample + '…';
     }
     try {
-      const meta = await api({ view: 'review-index', dataset: sample });
+      const meta = await api({ view: 'review-index', dataset: sample }, sampleRequest.signal);
       if (token !== revision) return;
       for (const { notice, more } of notices) {
         notice.remove();
@@ -1641,7 +1690,7 @@
   async function start() {
     const style = document.createElement('link');
     style.rel = 'stylesheet';
-    style.href = '/assets/spatial-results.css?v=20261208-analysis';
+    style.href = '/assets/spatial-results.css?v=20261219-archive';
     document.head.append(style);
     const index = await indexReady;
     terms = Object.entries(index.english || {}).sort(([a], [b]) => b.length - a.length);

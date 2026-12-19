@@ -10,7 +10,7 @@
     const number = new Intl.NumberFormat('en-US', {maximumFractionDigits: 8});
     const collator = new Intl.Collator('en', {numeric: true, sensitivity: 'base'});
     const contextKeys = ['gene','assembly','chrom','start','end','library','experiment','methylome','compare','slide','layer'];
-    const browserKeys = [...contextKeys, 'q', 'species', 'condition', 'tissue', 'study', 'platform', 'viewer', 'sort', 'order', 'page', 'offset'];
+    const browserKeys = [...contextKeys, 'q', 'species', 'condition', 'tissue', 'study', 'platform', 'viewer', 'annotation', 'sort', 'order', 'page', 'offset'];
     const unknown = '__unavailable__';
 
     function element(tag, text, className) {
@@ -315,7 +315,12 @@
         form.elements.viewer.add(new Option('Area IDs only', 'areas'));
         form.elements.viewer.value = initial.get('viewer') || '';
         if (!form.elements.viewer.value) form.elements.viewer.value = '';
-        extraFilters.open = ['q', 'study', 'platform', 'viewer'].some(key => initial.has(key));
+        const annotation = form.elements.annotation;
+        for (const [key, title] of Object.entries(window.STScope?.annotationSources || {}))
+            annotation.add(new Option(title, key));
+        const source = initial.get('annotation');
+        if (Object.hasOwn(window.STScope?.annotationSources || {}, source)) annotation.value = source;
+        extraFilters.open = ['q', 'study', 'platform', 'viewer', 'annotation'].some(key => initial.has(key));
         const headerSearch = byId('inventory-find-dataset');
         const extraHome = extraFilters.parentElement;
         function positionExtra() {
@@ -359,6 +364,7 @@
             if (chosen.size > 1) {
                 const link = new URL(detailsLink(id, currentFilters()), location.href);
                 link.pathname = folder + 'cross-study.html';
+                if (annotation.value) link.searchParams.set('annotation', annotation.value);
                 link.hash = 'cross-study-comparison';
                 link.searchParams.delete('compare');
                 link.searchParams.delete('sample');
@@ -467,6 +473,7 @@
         }
 
         function matchesView(record) {
+            if (annotation.value && window.STScope?.annotationSource(record.id) !== annotation.value) return false;
             const viewer = form.elements.viewer.value;
             if (!viewer) return true;
             const image = window.STTissueIndex?.[record.id];
@@ -476,6 +483,7 @@
         }
 
         function draw() {
+            if (!records.length) return;
             const terms = search.value.trim().toLowerCase().split(/\s+/).filter(Boolean);
             const matches = records.filter(record => {
                 const text = [...sortable.map(key => record[key]), record.label, record.sample, record.reference, category[record.condition]].join(' ').toLowerCase();
@@ -510,7 +518,7 @@
             next.disabled = page >= pages;
             status.textContent = `${number.format(matches.length)} of ${number.format(records.length)} spatial datasets.` +
                 ' Public annotations are linked to the source records in each overview. Unverified fields remain blank.' +
-                (viewerUnavailable ? ' Tissue viewer availability could not be checked.' : '');
+                (viewerUnavailable ? ' Legacy slide metadata could not be loaded.' : '');
             syncSelection();
         }
 
@@ -530,6 +538,7 @@
         form.addEventListener('reset', event => {
             event.preventDefault();
             search.value = '';
+            if (!records.length) for (const key of facetKeys) initial.delete(key);
             for (const control of form.elements) {
                 if (control.tagName === 'SELECT') control.value = '';
             }
@@ -562,9 +571,7 @@
             const finishLoading = window.MultiSAIDLoading?.start("Loading spatial datasets…");
             try {
                 table.setAttribute('aria-busy', 'true');
-                form.inert = true;
-                extraFilters.inert = true;
-                retry.hidden = true;
+                retry.setAttribute('aria-disabled', 'true');
                 status.textContent = 'Loading the spatial dataset catalog…';
                 try {
                     const [rows, catalog, metadata] = await Promise.all([
@@ -594,23 +601,27 @@
                         const value = facetValue(key, initial.get(key));
                         if (value && [...control.options].some(option => option.value === value)) control.value = value;
                     }
-                    form.elements.viewer.disabled = viewerUnavailable;
-                    if (viewerUnavailable) form.elements.viewer.value = '';
+                    // The public registry and area metadata remain usable if the legacy slide list fails.
                     draw();
+                    if (document.activeElement === retry) {
+                        retry.textContent = 'Catalog loaded';
+                        retry.addEventListener('blur', () => { retry.hidden = true; }, {once:true});
+                    } else retry.hidden = true;
                 } catch (error) {
                     status.textContent = error.message;
+                    retry.removeAttribute('aria-disabled');
                     retry.hidden = false;
                 } finally {
                     table.removeAttribute('aria-busy');
-                    form.inert = false;
-                    extraFilters.inert = false;
                 }
             } finally {
                 finishLoading?.();
             }
         }
 
-        retry.addEventListener('click', load);
+        retry.addEventListener('click', () => {
+            if (!retry.hasAttribute('aria-disabled')) load();
+        });
         load();
     }
 

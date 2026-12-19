@@ -17,7 +17,7 @@ The collection has 406 datasets in 40 studies. All are retained. The inventory m
 
 ### Dataset register
 
-Run `node spatial/review_status.cjs > spatial-review.csv` from the web directory. The [exporter](spatial/review_status.cjs) uses the same public data as the website. Filter by study or evidence and follow the sample and region links in each row.
+Run `node spatial/review_status.cjs > spatial-review.csv` from the web directory. The [exporter](spatial/review_status.cjs) uses the same public data as the website. Filter by study or evidence and follow the sample and region links in each row. In the [sample browser](https://skin-multisaid.com/assays/spatial/?annotation=scsaid), choose an annotation source. In Cross-study Comparison combine that filter with the separate marker check. JSON exports include the sample’s source method and the marker check.
 
 - **H&E coverage.** Of 398 point maps, 202 have verified H&E. The remaining 196 have 188 DAPI images, one ssDNA image, two sections of unspecified stain and five cell-outline diagrams. GeoMx reports eight additional area datasets.
 - **Annotation provenance.** The meeting estimated 189 scSAID datasets. The released methods support 186, including seven with no resolved standard name. Another 212 point maps use other sources or have no validated assignment. The 265 maps with marker agreement overlap the 186 by 91. Marker agreement is a separate check.
