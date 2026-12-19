@@ -15,6 +15,14 @@ The collection has 406 datasets in 40 studies. All are retained. The inventory m
 | Handle area-only data | [Select GeoMx areas](https://skin-multisaid.com/assays/spatial/regions.html?dataset=human%3AGSE319968%3AGSE319968#roi-selection) by checkbox or exact ID. Compare recorded groups and export a TSV. | [Area measurements](spatial/SPATIAL_QC.md#area-only-data) |
 | Compare studies side by side | [Select samples and switch topics](https://skin-multisaid.com/assays/spatial/cross-study.html?dataset=human%3AGSE312129%3ASSC1&compare=human%3AGSE206391%3AP15509_1001_1&gene=KRT14). Explore expression, molecular patterns, architecture, microenvironments and interactions. Distinct study groups remain separate in the JSON export. | [Comparison tests](spatial/test_comparison.cjs) |
 
+### Dataset register
+
+Run `node spatial/review_status.cjs > spatial-review.csv` from the web directory. The [exporter](spatial/review_status.cjs) uses the same public data as the website. Filter by study or evidence and follow the sample and region links in each row.
+
+- **H&E coverage.** Of 398 point maps, 202 have verified H&E. The remaining 196 have 188 DAPI images, one ssDNA image, two sections of unspecified stain and five cell-outline diagrams. GeoMx reports eight additional area datasets.
+- **Annotation provenance.** The meeting estimated 189 scSAID datasets. The released methods support 186, including seven with no resolved standard name. Another 212 point maps use other sources or have no validated assignment. The 265 maps with marker agreement overlap the 186 by 91. Marker agreement is a separate check.
+- **Counting units.** The three annotation counts partition the annotation units. Unresolved units have no accepted label. Unmapped units retain a source name with no unique standard match. Annotation units can be pooled. Marker checks count native positions. Blank counts indicate that the measurement is unavailable or inapplicable.
+
 ## Epigenomics
 
 | Decision | Published behavior | Evidence |

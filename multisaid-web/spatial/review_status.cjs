@@ -1,0 +1,59 @@
+// Emit the spatial review register from the same public records as the website.
+// Run with node spatial/review_status.cjs > spatial-review.csv
+'use strict';
+const assert = require('node:assert/strict');
+global.window = {};
+for (const name of ['scope-metadata', 'qc-metadata', 'scope', 'reference-data', 'reference', 'histology-index']) {
+    require('../shared_web/assets/spatial-' + name + '.js');
+}
+const { STScopeData: samples, STQuality: quality, STScope: scope,
+    STReferenceData: reference, STReference: check, STTissueIndex: tissue } = window;
+const atlas = new Set(['legacy_comparable', 'candidate_mouse', 'broad', 'corrected_centroids']);
+const markerEvidence = {
+    concordant: 'Label agreement',
+    signature: 'Signal only',
+    area: 'Area measurements',
+    pooled: 'Pooled locations',
+    few: 'Too few candidates',
+    markers: 'Insufficient marker support',
+    discordance: 'Insufficient agreement'
+};
+const base = 'https://skin-multisaid.com/assays/spatial/';
+const rows = Object.keys(samples).sort().map(id => {
+    const s = samples[id], q = quality.records[id], r = reference.records[id], image = tissue[id];
+    const area = q.method === 'area';
+    assert.equal(area, !image, id);
+    assert.equal(area, r.status === 'area', id);
+    const axis = q.grid || q.native;
+    const param = '?dataset=' + encodeURIComponent(id);
+    const marker = r.limitedOverlap ? 'Insufficient overlap' : markerEvidence[r.status];
+    assert.ok(marker && check.status(id) && scope.qualification(id), id);
+    return {
+        Dataset: id, Study: s.study, Species: id.split(':')[0], Platform: s.platform,
+        'Visual reference': image?.stain || 'Area IDs',
+        'H&E evidence': area ? 'No point map' : image.stain === 'H&E' ? 'Confirmed'
+            : image.stain === 'Histology' ? 'Stain unspecified' : 'No verified registered H&E',
+        'Map positions or areas': s.map,
+        'Original scSAID method': area ? 'Not applicable' : atlas.has(q.method) ? 'Yes' : 'No',
+        'Annotation method': quality.methods[q.method],
+        'Annotation units': area ? '' : q.units,
+        'Units with standard name': area ? '' : q.mapped,
+        'Unresolved units': area ? '' : q.unresolved,
+        'Unmapped units': area ? '' : q.units - q.mapped - q.unresolved,
+        'Unmapped labels': (q.unmapped || []).map(name => name + ' (' + quality.unmapped[s.study][name] + ')').join(', '),
+        'Marker check': marker,
+        'Supported positions': r.counts ? r.counts.reduce((a,b) => a+b, 0) : '',
+        'Marker evidence or limitation': check.status(id),
+        'QC geometry': area ? 'Measured area' : q.grid ? '50 × 50 µm square' : '55 µm spot',
+        'QC units': axis[0], 'Flagged units': axis[3],
+        'View sample': base + 'details.html' + param,
+        'Select regions': base + 'regions.html' + param + '#roi-selection'
+    };
+});
+const columns = Object.keys(rows[0]);
+function cell(value) {
+    assert.ok(value != null && !/^\s*[=+@-]/.test(String(value)), 'Invalid CSV field');
+    return '"' + String(value).replaceAll('"', '""') + '"';
+}
+const lines = [columns, ...rows.map(row => columns.map(c => row[c]))];
+process.stdout.write('\ufeff' + lines.map(line => line.map(cell).join(',')).join('\r\n') + '\r\n');
