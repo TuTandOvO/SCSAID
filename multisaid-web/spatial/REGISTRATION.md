@@ -6,9 +6,9 @@ All 398 public point maps have a registered visual reference. The 398 samples ha
 | --- | ---: | --- |
 | [H&E](https://skin-multisaid.com/assays/spatial/?viewer=stain-H%26E) | 202 | 201 Visium or Visium HD sections and one registered Stereo-seq section |
 | Histology | 2 | A deposited registered section with no verified stain specification |
-| [DAPI](https://skin-multisaid.com/assays/spatial/?viewer=stain-DAPI) | 186 | 74 Xenium focus planes or projections and 112 MERFISH thumbnail views |
+| [DAPI](https://skin-multisaid.com/assays/spatial/?viewer=stain-DAPI) | 187 | 75 Xenium focus planes or projections and 112 MERFISH thumbnail views |
 | ssDNA | 1 | A registered Stereo-seq nuclear stain |
-| Cell outlines | 7 | Deposited cell or adjusted cell-bin polygons |
+| Cell outlines | 6 | Deposited cell or adjusted cell-bin polygons |
 
 ## Selection and limits
 
