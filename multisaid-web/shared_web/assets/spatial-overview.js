@@ -14,11 +14,52 @@
         el.textContent = value;
         return el;
     };
-    const colors = i => i < 0 ? missing : palette[i % palette.length];
+    const regionPalette = [...palette,'#df962f','#5a548f','#1b9eb8','#ab5577','#538dda'];
+    const colors = (i,series) => i < 0 ? missing : series[i % series.length];
     const axis = spots => ({
         ids: spots.map(s => s.barcode), x: spots.map(s => s.x), y: spots.map(s => s.y),
         fov: spots.map(() => ''), layers: {}, markers: {}, notes: {}, unit: 'registered image pixels'
     });
+
+    // Author clusters describe tissue in the study's own sections. Never use
+    // them to infer cell identity, transfer a label or change the source map.
+    async function authorRegions(dataset, source) {
+        const data = window.STAuthorRegionData;
+        const row = data?.sections?.[dataset];
+        if (!row || !globalThis.crypto?.subtle || source.dataset !== dataset ||
+            source.kind !== 'points' || source.access !== 'public' || source.public_admission !== 'public' ||
+            row.axis !== source.axis_key || row.codes.length !== source.ids?.length ||
+            source.x?.length !== row.codes.length || source.y?.length !== row.codes.length) return null;
+        // Bind the published assignments to the exact ordered identifiers and
+        // full-resolution pixel positions, including every unlabeled spot.
+        const text = JSON.stringify([dataset, source.ids, source.x, source.y,
+            row.gsm, row.sample, data.labels, row.codes]);
+        const digest = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(text));
+        const key = Array.from(new Uint8Array(digest), b => b.toString(16).padStart(2,'0')).join('');
+        if (key !== row.check) return null;
+        const codes = Array.from(row.codes, letter => letter === '.' ? -1 : letter.charCodeAt(0) - 65);
+        if (codes.some(code => code < -1 || code >= data.labels.length)) return null;
+        return {
+            title:'Author regions', codes, labels:data.labels, sample:row.sample, gsm:row.gsm,
+            note:'The authors grouped spots across study sections by gene expression. ' +
+                'Cluster numbers and names follow Data File S3 for ' + row.sample + ' (' + row.gsm + ').'
+        };
+    }
+
+    function regionActions(parent, layer, source) {
+        const paper = node('a', 'Data File S3');
+        paper.href = 'https://www.ebi.ac.uk/biostudies/files/S-EPMC10502701/NIHMS1915255-supplement-data_file_S3.xlsx';
+        paper.target = '_blank';
+        paper.rel = 'noopener noreferrer';
+        const download = node('a', 'Download spot labels (TSV)');
+        const rows = [['dataset','geo_sample','author_sample','spot','pixel_x','pixel_y','author_cluster','author_region']];
+        layer.codes.forEach((code,i) => rows.push([source.dataset,layer.gsm,layer.sample,source.ids[i],
+            source.x[i],source.y[i],code < 0 ? '' : code,code < 0 ? '' : layer.labels[code].replace(/^\d+ /,'')]));
+        download.download = layer.gsm + '-author-regions.tsv';
+        download.href = 'data:text/tab-separated-values;charset=utf-8,' +
+            encodeURIComponent(rows.map(row => row.join('\t')).join('\n') + '\n');
+        parent.append(' ',paper,' · ',download);
+    }
 
     async function open({record, slide, read, address, scope}) {
         const dataset = record.id;
@@ -79,6 +120,10 @@
         };
         const matrix = window.STReference?.matrix(dataset, source);
         if (matrix) layers.matrix = {...matrix.layers.cell, note:matrix.notes.cell};
+        if (window.STAuthorRegionData?.sections?.[dataset]) {
+            const regions = await authorRegions(dataset,source).catch(() => null);
+            if (regions) layers.authorRegions = regions;
+        }
         const unit = window.STMeasure.unit(record.platform);
         if (unit === 'Spot' && layers.cell && !source.composition) layers.cell = {...layers.cell,title:'Dominant cell-type label'};
         const hd = /visium hd/i.test(record.platform);
@@ -88,6 +133,7 @@
             }
         }
         const mode = $('ov-layer'), field = $('ov-field'), gene = $('ov-gene');
+        const series = layer => layer === layers.authorRegions ? regionPalette : palette;
         const canvas = $('ov-canvas'), ctx = canvas.getContext('2d');
         const imageToggle = $('tissueVisible'), annotationToggle = $('regionVisible'), spotsToggle = $('ov-points-visible');
         const url = new URL(location.href);
@@ -148,11 +194,12 @@
             ctx.globalAlpha = +$('ov-opacity').value/100;
             const r = radius(), layer = layers[mode.value];
             if (!layer) return;
+            const swatches = series(layer);
             for (const i of shown) {
                 const [x,y] = pointAt(i);
                 if (x < -r || y < -r || x > width+r || y > height+r) continue;
                 const v = layer.values?.[i];
-                ctx.fillStyle = layer.codes ? (annotationToggle.checked ? colors(layer.codes[i]) : '#a4afb9') : v == null ? missing :
+                ctx.fillStyle = layer.codes ? (annotationToggle.checked ? colors(layer.codes[i],swatches) : '#a4afb9') : v == null ? missing :
                     scale.color(v);
                 if (r <= 1.3) ctx.fillRect(x-r,y-r,2*r,2*r);
                 else { ctx.beginPath(); ctx.arc(x,y,r,0,Math.PI*2); ctx.fill(); if (r>=3 && layer.codes) {ctx.strokeStyle='#fff';ctx.lineWidth=.5;ctx.stroke();} }
@@ -226,12 +273,19 @@
                 for (const [code,n] of [...entries].sort((a,b) => (a[0]<0)-(b[0]<0) || String(layer.labels[a[0]]).localeCompare(String(layer.labels[b[0]]),'en',{numeric:true}))) {
                     const b=node('button','');
                     b.type='button'; b.setAttribute('aria-pressed',String(code===selectedLabel));
-                    const swatch=node('i',''); swatch.style.backgroundColor=colors(code);
+                    const swatch=node('i',''); swatch.style.backgroundColor=colors(code,series(layer));
                     b.append(swatch,node('span',layer.labels[code] || (mode.value === 'matrix' ? 'No demonstrated agreement' : 'Unassigned')),node('small',count(n)));
-                    b.onclick=()=>{selectedLabel=selectedLabel===code ? null : code; legend(); inspect(-1);};
+                    b.onclick=()=>{
+                        const restoreFocus = document.activeElement === b;
+                        const index = Array.from(box.children).indexOf(b);
+                        selectedLabel=selectedLabel===code ? null : code;
+                        legend();
+                        inspect(-1);
+                        if (restoreFocus) box.children[index]?.focus({preventScroll:true});
+                    };
                     box.append(b);
                 }
-                if (layer.labels.length>palette.length) box.append(node('small','Colors repeat. Select a label to isolate it.'));
+                if (layer.labels.length>series(layer).length) box.append(node('small','Colors repeat. Select a label to isolate it.'));
             } else {
                 const n=rows.reduce((count,i)=>count+Number(layer.values[i]!=null),0);
                 $('ov-count').textContent=caption(n,'measured');
@@ -269,6 +323,11 @@
                 : mode.value==='cell' && scope?.study==='GSE308952'
                 ? ' Labels cover only the region near nerve bundles.' : '';
             $('ov-note').textContent=axisNote+coverage+' '+reference+' Drag to pan. Scroll to zoom. Select a point to inspect it.';
+            if (mode.value === 'authorRegions') {
+                const summary = $('ov-note');
+                summary.textContent='Each region groups spots with similar expression. A spot may contain several cell types. Grey spots have no published region. ';
+                regionActions(summary,layer,source);
+            }
             $('ov-method').textContent=note;
             $('ov-overlay-control').hidden = !layer.codes;
             $('ov-visibility-control').hidden = !registeredAxis();
@@ -365,6 +424,7 @@
         canvas.onlostpointercapture=()=>{drag=null;};
         tissueView?.sync();
         $('ov-save').onclick=()=>{
+            if (frame) { cancelAnimationFrame(frame); paint(); }
             const link=node('a','');
             link.download=('ST-'+(data?'reviewed-':'')+record.sample+'-'+mode.value+'-'+feature+'.png').replace(/[^\w.-]/g,'_');
             const layer=layers[mode.value];
