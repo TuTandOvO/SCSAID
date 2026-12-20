@@ -115,3 +115,15 @@ test('cohort reads are bounded, stable under reordering and cancellable',async()
     await new Promise(resolve=>setTimeout(resolve,30));
     assert.equal(completed,1);assert.equal(active,0);
 });
+
+test('pair exports identify both studies independently of the page used to download them',async()=>{
+    const {wgbsPairSource}=await mod;
+    const page={sample:'GSM3633635',study:'GSE127285'};
+    const pair={sample_a:'GSM3633681',sample_b:'GSM3633992'};
+    const studies={GSM3633681:{study:'GSE127290'},GSM3633992:{study:'GSE127326'}};
+    assert.deepEqual(wgbsPairSource(pair,studies,page),{
+        ...pair,source_study_a:'GSE127290',source_study_b:'GSE127326',
+        page_sample:'GSM3633635',page_study:'GSE127285',scientific_review:'HOLD'
+    });
+    assert.throws(()=>wgbsPairSource(pair,{GSM3633681:studies.GSM3633681},page),/Missing study/);
+});

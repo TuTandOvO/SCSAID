@@ -6,6 +6,7 @@ import sys
 
 from atac.eligibility import FAMILIES, LIMIT, PARENTS, POOLS, SCRATCH, SHORT, check
 from atac.verify_roster import UPDATED_PASSES
+from wgbs.build_control_review import ASSET, PREFIX, validate
 from metadata.build import GSE226425_CONFLICTS, GSE226425_MARK_NOTE
 
 
@@ -34,6 +35,8 @@ def libraries():
     wgbs = original['samples']
     corrected = json.loads((ROOT/'shared_web/assets/wgbs-corrected-qc.js').read_text()
                            .removeprefix('window.wgbsCorrectedQC=').rstrip(';\n'))
+    review = json.loads(ASSET.read_text().removeprefix(PREFIX).rstrip(';\n'))
+    validate(review, corrected)
     check(corrected['decisionSha256'] == original['decisionSha256']
           and set(corrected['samples']) == set(wgbs), 'Corrected QC roster')
     with (ROOT/'chromatin/identity/GSE226425-library-review.csv').open(encoding='utf-8-sig') as f:
@@ -62,7 +65,24 @@ def libraries():
             elif 'prefixPct' in control:
                 evidence = (f"Sampled control {control['prefixPct']:.3f}% from "
                             f"{control['prefixCalls']:,} cytosine calls.")
+                audit = review['samples'][acc]
+                units = 'pairs' if control.get('prefixPairs') else 'reads'
+                if audit['discarded']:
+                    lost = audit['discarded']
+                    unit = units if lost > 1 else units[:-1]
+                    evidence += f" Control extraction discarded {lost:,} {unit} in the sample."
+                if audit['ambiguous']:
+                    evidence += (f" After excluding {audit['excluded']:,} unique mouse matches, "
+                                 f"{control['prefixSpecific']:,} reads remained including "
+                                 f"{audit['ambiguous']:,} ambiguous mouse matches.")
                 action = 'Review corrected read ends and confirm conversion across the full library.'
+                if full := audit.get('full'):
+                    before, after = full['before'], full['after']
+                    evidence += (f" Full-input check partial. Of {full['input']:,} {units}, control extraction "
+                                 f"discarded {full['discarded']:,}. Conversion before and after duplicate removal "
+                                 f"was {100*before[0]/before[1]:.3f}% and {100*after[0]/after[1]:.3f}% "
+                                 f"across {before[1]:,} and {after[1]:,} calls respectively.")
+                    action = 'Review corrected read ends, extraction losses and sensitivity to duplicate removal.'
             else:
                 check(study == 'GSE231658' and control['prefixMatches'] == 0, acc)
                 evidence = 'Only mouse-aligned reads were deposited. Conversion unverified.'

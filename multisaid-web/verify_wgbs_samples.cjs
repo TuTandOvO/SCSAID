@@ -205,6 +205,21 @@ async function verifyEveryLibrary(page, origin) {
             external++;
         } else if(data.conversion.prefixPct) {
             assert.ok(control.includes(data.conversion.prefixPct.toFixed(3)+'%'));
+            assert.doesNotMatch(control,/lambda control only/);
+            const check = await page.evaluate(id=>window.wgbsControlReview.samples[id],gsm);
+            assert.equal(control.includes('The sampled check is partial'),check.discarded>0);
+            assert.equal(control.includes('Full-input check · partial'),Boolean(check.full));
+            if(gsm==='GSM1051162') assert.match(control,/40 unique mouse matches, 53,362 reads remained.*123 reads with ambiguous mouse matches/);
+            if(check.full) {
+                const panel=review.locator('.wg-control-evidence');
+                await panel.locator('summary').press('Enter');
+                const text=await panel.innerText();
+                for(const [n,total] of [check.full.before,check.full.after]) {
+                    assert.ok(text.includes((100*n/total).toFixed(3)+'% ('+n.toLocaleString('en-US')+
+                        ' of '+total.toLocaleString('en-US')+' calls)'));
+                }
+                if(gsm==='GSM1051162') assert.match(text,/3.91%.*85.54%/);
+            }
             sampled++;
         } else {
             assert.match(control,/only mouse-aligned reads/);

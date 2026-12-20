@@ -88,7 +88,9 @@ test('Depth weighting preserves measured zeroes and gaps across uneven bins',()=
     const bins=api.histogram([[11,{m:1,depth:5}],[13,{m:2,depth:10}],[14,{m:9,depth:10}],[19,{m:0,depth:5}]],{start:11,end:20},4);
     assert.equal(bins[0].end,13);assert.equal(bins[0].value,.2);
     assert.equal(bins[1].value,.55);assert.equal(bins[1].depth,20);assert.equal(bins[1].covered,2);
-    assert.equal(bins[2].value,null);assert.equal(bins[3].value,0);
+    assert.deepEqual(Array.from(bins,b=>[b.m,b.depth,b.value]),[[1,5,.2],[11,20,.55],[0,0,null],[0,5,0]]);
+    const single=api.histogram([],{start:999,end:1000},1);
+    assert.deepEqual([single[0].covered,single[0].depth,single[0].value],[0,0,null]);
 });
 test('DMRs validate pagination, identity, direction, boundaries and release scope',async()=>{
     const region={chrom:'chr3',start:36534999,end:36535001};

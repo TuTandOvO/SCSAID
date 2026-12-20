@@ -101,6 +101,47 @@
         return a;
     }
 
+    function sampledControl(info,record,qc,inspected) {
+        const audit=window.wgbsControlReview;
+        const review=audit?.decisionSha256===decision && audit.version===window.wgbsCorrectedQC.version
+            ? audit.samples?.[record.sample] : null;
+        const unit=qc.prefixPairs?'pair':'read';
+        const units=n=>count.format(n)+' '+unit+(n===1?'':'s');
+        info.append(node('p','Sampled conversion was '+qc.prefixPct.toFixed(3)+'% in '+inspected+
+            '. After duplicate removal, '+units(qc.prefixDedup)+' contributed '+count.format(qc.prefixCalls)+
+            ' cytosine calls. This estimate covers only the sampled reads.'));
+        if(!review) {
+            info.append(node('p','Additional control counts are unavailable. Scientific use remains on hold.'));
+            return;
+        }
+        if(review.discarded) info.append(node('p','The sampled check is partial. Control extraction discarded '+
+            units(review.discarded)+'.'));
+        if(review.ambiguous) {
+            info.append(node('p','After excluding '+count.format(review.excluded)+' unique mouse matches, '+
+                units(qc.prefixSpecific)+' remained. These included '+count.format(review.ambiguous)+
+                ' reads with ambiguous mouse matches.'));
+        } else {
+            info.append(node('p','The mouse alignment check retained '+units(qc.prefixSpecific)+
+                ' that matched the lambda control.'));
+        }
+        const full=review.full;
+        if(!full || full.scientificUse!=='HOLD' || full.status!=='PARTIAL') return;
+        const rate=([converted,calls])=>(100*converted/calls).toFixed(3)+'% ('+
+            count.format(converted)+' of '+count.format(calls)+' calls)';
+        info.append(node('p','Full-input check · partial. The check covered all '+units(full.input)+
+            '. Control extraction discarded '+units(full.discarded)+'. Scientific use remains on hold.'));
+        const details=node('details');
+        details.append(node('summary','Compare conversion before and after duplicate removal'),
+            node('p','Before removal, '+units(full.specific)+' gave '+rate(full.before)+
+                '. After removal, '+units(full.retained)+' gave '+rate(full.after)+'.'));
+        if(full.firstInput) details.append(node('p','The first of '+qc.prefixRuns+' runs supplied '+
+            (100*full.firstInput/full.input).toFixed(2)+'% of input reads and '+
+            (100*full.firstRetained/full.retained).toFixed(2)+
+            '% of retained control reads. Duplicate selection can affect this estimate.'));
+        details.append(node('p','The sampled reads are part of this input. The two estimates overlap.'));
+        info.append(details);
+    }
+
     function conversion(record) {
         const qc=correctedSample(record)?.conversion;
         if(!qc) return null;
@@ -117,10 +158,7 @@
             const inspected=qc.prefixPairs ? 'the first '+count.format(qc.prefixPairs)+' read pairs'
                 : count.format(qc.prefixReads)+' single reads from the starts of '+qc.prefixRuns+' runs';
             if(Number.isFinite(qc.prefixPct)) {
-                info.append(node('p','Estimated conversion in the sampled reads was '+qc.prefixPct.toFixed(3)+
-                    '%. Of '+inspected+', '+count.format(qc.prefixSpecific)+' matched the lambda control only. '+
-                    'After removing duplicates, '+count.format(qc.prefixDedup)+' contributed '+
-                    count.format(qc.prefixCalls)+' cytosine calls. This estimate covers only the sampled reads.'));
+                sampledControl(info,record,qc,inspected);
             } else if(qc.prefixMatches!=null) {
                 info.append(node('p','No unique lambda control matches were found in '+inspected+
                     '. Conversion for this library remains unverified.'));

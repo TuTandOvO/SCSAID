@@ -363,7 +363,7 @@
                         fold.open=fields.some(k=>state.params.has('wg.'+k));
                         panel.append(fold);
                     }
-                    const internal = await import('/assets/wgbs-internal.js?v=20261219-controls');
+                    const internal = await import('/assets/wgbs-internal.js?v=20261220-pairs');
                     await internal.mount({r,panels,signal,node,state});
                     // Make the diagnostic reachable without expanding the original
                     // 10 kb track. The two windows can have independent coordinates.

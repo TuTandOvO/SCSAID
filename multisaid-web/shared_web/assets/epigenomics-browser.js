@@ -4,7 +4,7 @@
     const endpoint='/assays/methylation/?analysis=landscape';
     const {libraries,sizes,comparisons}=window.epigenomicsTracks;
     const builds={GRCh38:'hg38',GRCm38:'mm10'};
-    const maxSpan=200000;
+    const maxSpan=200000, minCpGDepth=5;
     const palette={higher:'#a34323',lower:'#245da0',methyl:'#17796e',histone:'#4178a7'};
     const labels={
         dorsal_Old_Young:'Dorsal skin · old vs young',
@@ -142,12 +142,15 @@
         const x=libraries[sample];
         return [x.study,sample,x.mark||x.assay,x.tissue,x.condition,x.frip<.01?'FRiP <1%':''].filter(Boolean).join(' · ');
     }
+    // Match the integer, end-exclusive boundaries in histogram, including
+    // uneven bins when the interval length is not a multiple of the count.
+    const binIndex=(offset,n,span)=>Math.ceil((offset+1)*n/span)-1;
     function histogram(column,region,n){
         const span=region.end-region.start;
         const bins=Array.from({length:n},(_,i)=>({start:region.start+Math.floor(span*i/n),
             end:region.start+Math.floor(span*(i+1)/n),m:0,depth:0,covered:0,value:null}));
         for(const [pos,row] of column){
-            const bin=bins[Math.ceil((pos+1-region.start)*n/span)-1];
+            const bin=bins[binIndex(pos-region.start,n,span)];
             bin.covered++;bin.m+=row.m;bin.depth+=row.depth;bin.value=bin.m/bin.depth;
         }
         return bins;
@@ -157,8 +160,8 @@
         valid(info?.assembly===assembly && !info.excluded,'This track is unavailable on the active assembly.');
         const bins=Math.min(160,region.end-region.start);
         if(info.assay==='WGBS'){
-            const {readCpGColumn}=await import('/assets/wgbs-internal.js?v=20261218-browser');
-            const col=await readCpGColumn({sample,assembly:builds[assembly],view:'sites',locus:key(region),depth:5},'public',read,signal);
+            const {readCpGColumn}=await import('/assets/wgbs-internal.js?v=20261220-pairs');
+            const col=await readCpGColumn({sample,assembly:builds[assembly],view:'sites',locus:key(region),depth:minCpGDepth},'public',read,signal);
             return histogram(col,region,bins);
         }
         const data=await window.readChipSignal({experiment:{replicates:[sample],assembly},sample,...region,bins,signal});
@@ -178,6 +181,53 @@
             if(label)draw(bar,'title',{},label);
             return bar;
         };
+    }
+    // One tab stop per methylation track. Keep its selected bin visible when
+    // the pointer leaves, or when another track is inspected for comparison.
+    function bindCpGBins(chart,id,bins,r){
+        const group=node('div'),summary=node('p','','epi-bin-readout');
+        chart.replaceWith(group);
+        group.append(chart,summary);
+        chart.tabIndex=0;
+        chart.setAttribute('role','slider');
+        chart.setAttribute('aria-label',id+' CpG bin');
+        chart.setAttribute('aria-valuemin','1');
+        chart.setAttribute('aria-valuemax',bins.length);
+        const marker=draw(chart.querySelector('svg'),'rect',{y:1,height:68,fill:'none',
+            stroke:'#173f60','stroke-width':1,'vector-effect':'non-scaling-stroke',
+            'pointer-events':'none','aria-hidden':'true'});
+        let index=-1;
+        const span=r.end-r.start;
+        function inspect(i){
+            i=Math.max(0,Math.min(i,bins.length-1));
+            if(i===index)return;
+            index=i;
+            const b=bins[i];
+            const coverage=b.covered+(b.covered===1?' CpG':' CpGs')+' at ≥'+minCpGDepth+'×';
+            const measurement=b.depth ? 'β '+fmt(b.value)+' · '+b.m.toLocaleString('en-US')+
+                (b.m===1?' methylated call / ':' methylated calls / ')+b.depth.toLocaleString('en-US')+' total calls (summed depth)' : 'No methylation estimate';
+            summary.textContent=r.chrom+':'+b.start+'–'+b.end+' · '+coverage+' · '+measurement;
+            chart.setAttribute('aria-valuenow',i+1);
+            chart.setAttribute('aria-valuetext','Bin '+(i+1)+' of '+bins.length+' · '+summary.textContent);
+            marker.setAttribute('x',1000*(b.start-r.start)/span);
+            marker.setAttribute('width',1000*(b.end-b.start)/span);
+        }
+        chart.onkeydown=e=>{
+            const keys={ArrowLeft:index-1,ArrowDown:index-1,ArrowRight:index+1,ArrowUp:index+1,
+                PageDown:index-10,PageUp:index+10,Home:0,End:bins.length-1};
+            if(!Object.hasOwn(keys,e.key)||e.altKey||e.metaKey||e.ctrlKey)return;
+            e.preventDefault();
+            inspect(keys[e.key]);
+        };
+        function at(clientX){
+            const rect=chart.getBoundingClientRect();
+            if(!rect.width)return;
+            const pos=Math.max(0,Math.min(span-1,Math.floor((clientX-rect.left)*span/rect.width)));
+            inspect(binIndex(pos,bins.length,span));
+        }
+        chart.onpointermove=e=>{if(!e.buttons && e.pointerType==='mouse')at(e.clientX);};
+        inspect(bins.findIndex(b=>b.covered));
+        return at;
     }
     function mount(host,url){
         document.title='Epigenomics Landscape | MultiSAID';
@@ -209,7 +259,7 @@
         const download=button('Download TSV',exportRows);
         const info=node('div',null,'epi-policy');
         info.append(node('p','Exploratory · QC hold. Each library is shown independently. Histone tracks use separate CPM scales. Gaps indicate missing measurements.'),
-            node('p','WGBS shows read-weighted β at CpGs with depth ≥5. Higher and lower refer to the first group in each 1 kb DMR contrast. Independent studies cannot establish paired effects.'));
+            node('p','WGBS shows read-weighted β at CpGs with depth ≥'+minCpGDepth+'. Higher and lower refer to the first group in each 1 kb DMR contrast. Independent studies cannot establish paired effects.'));
         const scope=node('details');
         scope.append(node('summary','Coverage and quality checks'),node('p',
             '26 WGBS libraries from 5 studies and 341 histone libraries are selectable. One low-retention library, two low-mapping libraries and five conflicting histone identities are excluded here. Low FRiP is flagged. DMR calls are available only for tested mouse skin contrasts in GSE231658. The human libraries include two sites from one donor.'));
@@ -227,6 +277,9 @@
         controls.append(form,examples,pick,chips);
         const current=node('h2','Select a region');
         const hint=node('p','0-based, end exclusive · Drag to pan the tracks. Use the zoom controls or pinch on a track.');
+        const binHint=node('span',' Tap a WGBS track or focus it and use the arrow keys to inspect CpG bins.');
+        hint.append(binHint);
+        const inspectBin=new WeakMap();
         const status=node('div',null,'epi-nav');status.append(notice,stop);
         browser.append(current,nav,hint,status,plotHost,readout);
         shell.append(intro,controls,browser,info);
@@ -244,6 +297,7 @@
         }
         function refresh(){
             menu();
+            binHint.hidden=!selected.some(id=>libraries[id].assay==='WGBS');
             chips.replaceChildren();
             for(const id of selected){
                 const chip=node('div'),remove=button('×',()=>{
@@ -275,7 +329,10 @@
         }
         function exportRows(){
             const top=['assembly','locus','study','library','assay','mark_or_contrast','chrom','start0','end0','value','unit','covered_bases_or_CpGs','depth','BH_q','QC'];
-            const content=[top,...exports].map(row=>row.map(v=>String(v??'NA').replace(/[\t\r\n]/g,' ')).join('\t')).join('\n')+'\n';
+            // Preserve legacy column positions and histone-only files. DMRs
+            // and histone signals do not have per-bin methylation counts.
+            if(exports.some(row=>row.length>top.length))top.push('methylated_calls','total_calls','minimum_CpG_depth');
+            const content=[top,...exports].map(row=>top.map((_,i)=>String(row[i]??'NA').replace(/[\t\r\n]/g,' ')).join('\t')).join('\n')+'\n';
             const href=URL.createObjectURL(new Blob([content],{type:'text/tab-separated-values'}));
             const a=anchor('Download',href);a.download='epigenomics-'+assembly.value+'-'+region.chrom+'-'+region.start+'.tsv';a.click();
             setTimeout(()=>URL.revokeObjectURL(href),30000);
@@ -304,13 +361,18 @@
                     const height=max?Math.max(1,b.value/max*65):1;
                     show(u,w,69-height,height,wg?palette.methyl:palette.histone);
                 }
-                exports.push([ref,key(r),x.study,id,x.assay,x.mark||'CpG',r.chrom,b.start,b.end,b.value,unit,b.covered,b.depth,null,x.frip<.01?'HOLD · low FRiP':'HOLD']);
+                exports.push([ref,key(r),x.study,id,x.assay,x.mark||'CpG',r.chrom,b.start,b.end,b.value,unit,b.covered,b.depth,null,x.frip<.01?'HOLD · low FRiP':'HOLD',
+                    ...(wg?[b.m,b.depth,minCpGDepth]:[])]);
             }
-            if(!bins.some(b=>b.covered))body.append(node('span','No measured signal in this interval','epi-blank'));
+            if(!bins.some(b=>b.covered))body.append(node('span',wg?'No CpGs at ≥'+minCpGDepth+'× in this interval':'No measured signal in this interval','epi-blank'));
+            if(wg){
+                inspectBin.set(body,bindCpGBins(body,id,bins,r));
+                return;
+            }
             body.onpointermove=e=>{
                 const rect=body.getBoundingClientRect(),pos=r.start+Math.floor((e.clientX-rect.left)/rect.width*span);
                 const b=bins.find(b=>b.start<=pos&&pos<b.end);
-                if(b)readout.textContent=id+' · '+r.chrom+':'+b.start+'–'+b.end+' · '+(b.value==null?'No coverage':fmt(b.value)+' '+unit+' · '+b.covered+(wg?' CpGs':' covered bases'));
+                if(b)readout.textContent=id+' · '+r.chrom+':'+b.start+'–'+b.end+' · '+(b.value==null?'No coverage':fmt(b.value)+' '+unit+' · '+b.covered+' covered bases');
             };
         }
         function displayDMRs(id,contrast,calls,r,ref){
@@ -479,7 +541,7 @@
             plotHost.setPointerCapture(e.pointerId);
             touches.set(e.pointerId,e.clientX);
             const rect=chart.getBoundingClientRect();
-            if(touches.size===1)gesture={x:e.clientX,rect};
+            if(touches.size===1)gesture={x:e.clientX,y:e.clientY,rect,inspect:inspectBin.get(chart)};
             else if(touches.size===2)gesture={rect,span:distance(),center:([...touches.values()].reduce((a,b)=>a+b)/2-rect.left)/rect.width};
         };
         function preview(e){
@@ -503,6 +565,7 @@
             if(e.type==='pointerup'&&region){
                 if(g.span&&g.factor)move(0,g.factor,g.center);
                 else if(Math.abs(g.x-e.clientX)>4)move((g.x-e.clientX)/g.rect.width,1);
+                else if(Math.abs(g.y-e.clientY)<=4)g.inspect?.(e.clientX);
             }
         }
         plotHost.onpointermove=preview;

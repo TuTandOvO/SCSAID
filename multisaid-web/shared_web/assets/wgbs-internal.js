@@ -1,3 +1,14 @@
+// Pair summaries can span studies and need independent provenance for both libraries.
+export function wgbsPairSource(item, libraries, page) {
+  const a = libraries[item.sample_a]?.study, b = libraries[item.sample_b]?.study;
+  if (!a || !b) throw Error('Missing study information for the selected library pair.');
+  return {
+    sample_a: item.sample_a, source_study_a: a,
+    sample_b: item.sample_b, source_study_b: b,
+    page_sample: page.sample, page_study: page.study, scientific_review: 'HOLD',
+  };
+}
+
 // Read the frozen applied query in archive order, retaining original page offsets.
 // Reuse the visible page and serialize requests to avoid bursts on large results.
 export async function collectWgbsRows(query, visible, shownOffset, scope, read, signal, progress) {
@@ -267,12 +278,12 @@ export async function mount({ r, panels, signal, node, state }) {
   }
   function save(name, items, page = {}) {
     const rows = items.map((item) => ({
-      sample: r.sample,
+      ...(page.pairs ? wgbsPairSource(item, page.pairs, r) : {sample: r.sample}),
       assembly,
       version: data.version,
       ...item,
       ...(['diff','terms'].includes(item.view) ? {library_in_comparison:participates(item.contrast)} : {}),
-      source_study: page.libraries?.[item.sample]?.study ?? r.study,
+      ...(!page.pairs ? {source_study: page.libraries?.[item.sample]?.study ?? r.study} : {}),
       source_scope: page.scope ?? data.scope,
       source_page_offset: page.offset ?? item.source_page_offset,
       ...(page.filters ? {applied_filters: page.filters, scientific_review: 'HOLD'} : {}),
@@ -658,7 +669,7 @@ export async function mount({ r, panels, signal, node, state }) {
       table('Pairwise window correlations', [
         ['Library A', x => x.sample_a], ['Library B', x => x.sample_b],
         ['Pearson r', x => fmt(x.Pearson)],['RMS difference (pp)',x => fmt(x.rms_pp)],
-      ],correlations),button('Export correlations TSV',() => save('window-correlations',correlations)));
+      ],correlations),button('Export correlations TSV',() => save('window-correlations',correlations,{pairs:d.libraries})));
     const scope = human?'Three human libraries represent two donors. GSM3633681 and GSM3633992 share a donor. Differences in site, age or sex are descriptive only.'
       : 'Each point represents one male mouse. Dorsal skin and tail epidermis are analysed separately.';
     panel.append(node('h4','Sample relationships · '+data.sample.tissue.replace(/^(lower leg|suprapubic) skin$/,'human skin')),
@@ -672,7 +683,7 @@ export async function mount({ r, panels, signal, node, state }) {
         ['Region',x => x.region],['Library A',x => x.sample_a],['Library B',x => x.sample_b],
         ['Regions',x => fmt(x.unique_regions)],['Median Δ',x => fmt(x.median_pp)],
         ['Median |Δ|',x => fmt(x.median_abs_pp)],['Pearson r',x => fmt(x.Pearson)],
-      ],d.human),button('Export pair summaries TSV',() => save('human-regions',d.human)));
+      ],d.human),button('Export pair summaries TSV',() => save('human-regions',d.human,{pairs:d.libraries})));
     matrix.append(node('h4','Shared human marker regions'),
       note('Site means across all three libraries at 5–100×. Fewer than 10 common CpGs gives insufficient support for a regional comparison. Choose a region to inspect CpGs in this library.'),
       table('Matched human marker regions',[

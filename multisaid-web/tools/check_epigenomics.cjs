@@ -7,7 +7,7 @@ assert(['browser','details','interact','context'].includes(suite));
 (async()=>{
  const browser=await chromium.launch({headless:true,executablePath:process.env.CHROME_PATH});
  try{
- const page=await browser.newPage({viewport:{width:1440,height:960}});
+ const page=await browser.newPage({viewport:{width:1440,height:960},hasTouch:suite==='interact'});
  page.setDefaultTimeout(165000);
  const errors=[];
  page.on('pageerror',e=>{console.log('PAGE ERROR',e.stack?.slice(0,410));errors.push(e.message)});
@@ -56,6 +56,11 @@ assert(['browser','details','interact','context'].includes(suite));
  const download=page.waitForEvent('download');await page.getByText('Download TSV').click();
  const rows=fs.readFileSync(await (await download).path(),'utf8').trim().split('\n');
  console.log('export',rows.length);assert.equal(rows.length,322);
+ const mixed=rows.map(line=>line.split('\t'));
+ assert.deepEqual(mixed[0].slice(15),['methylated_calls','total_calls','minimum_CpG_depth']);
+ assert.ok(mixed.every(row=>row.length===18));
+ assert.ok(mixed.some(row=>row[10]==='CPM'));
+ for(const row of mixed.slice(1))if(row[10]!=='β')assert.deepEqual(row.slice(15),['NA','NA','NA']);
  await page.getByLabel('Gene, Ensembl ID or interval').fill('chr1:1-800000');
  await page.getByText('View region',{exact:true}).click();await page.getByText('Narrow this interval',{exact:false}).waitFor();await busy();
  }else if(suite==='interact'){
@@ -91,14 +96,43 @@ assert(['browser','details','interact','context'].includes(suite));
  const download=page.waitForEvent('download');await page.getByText('Download TSV').click();
  const rows=fs.readFileSync(await (await download).path(),'utf8').trim().split('\n').map(x=>x.split('\t'));
  assert.equal(Number(rows.find(x=>x[7]==='36534000'&&x[10]==='Δβ')[9]),.296521499245285);
+ assert.deepEqual(rows.find(x=>x[10]==='Δβ').slice(15),['NA','NA','NA']);
  const site=rows.find(x=>x[10]==='β'&&Number(x[11])>0);
  const match=await page.evaluate(async ([start,end])=>{
   const q=new URLSearchParams({sample:'GSM7295284',assembly:'mm10',view:'sites',locus:'chr3:'+start+'-'+end,depth:5,offset:0});
   const {rows}=await (await fetch('/api/review/wgbs/analysis?'+q)).json();
-  return rows.reduce((a,b)=>a+b.m,0)/rows.reduce((a,b)=>a+b.depth,0);
+  return [rows.reduce((a,b)=>a+b.m,0),rows.reduce((a,b)=>a+b.depth,0),rows.length];
  },site.slice(7,9));
- assert.equal(Number(site[9]),match);
- console.log('verified positive DMR and independent β',match);
+ assert.deepEqual(site.slice(15).map(Number),[match[0],match[1],5]);
+ assert.equal(Number(site[12]),match[1]);assert.equal(Number(site[11]),match[2]);
+ assert.equal(Number(site[9]),match[0]/match[1]);
+ const bins=rows.filter(row=>row[10]==='β');
+ const track=page.getByRole('slider',{name:'GSM7295284 CpG bin'});
+ const selection=track.locator('..').locator('.epi-bin-readout');
+ const inspect=async n=>{
+  assert.equal(await track.getAttribute('aria-valuenow'),String(n));
+  const row=bins[n-1],text=await selection.innerText();
+  assert.ok(text.includes(row[6]+':'+row[7]+'–'+row[8]) && text.includes('≥5×'));
+  assert.ok((await track.getAttribute('aria-valuetext')).includes(text));
+  if(+row[16]){
+   assert.ok(text.includes(Number(row[15]).toLocaleString('en-US')+(Number(row[15])===1?' methylated call /':' methylated calls /')));
+   assert.ok(text.includes(Number(row[16]).toLocaleString('en-US')+' total calls'));
+  }else{
+   assert.equal(row[9],'NA');assert.match(text,/No methylation estimate/);
+  }
+ };
+ const initialURL=page.url();
+ await track.focus();await track.press('Home');await inspect(1);
+ await track.press('ArrowRight');await inspect(2);
+ await track.press('End');await inspect(bins.length);
+ assert.ok(await track.evaluate(el=>el===document.activeElement));
+ await track.tap();
+ const tapped=Number(await track.getAttribute('aria-valuenow'));
+ assert.ok(tapped>1 && tapped<bins.length);
+ await page.locator('.epi-intro h1').click();
+ await inspect(tapped);
+ assert.equal(page.url(),initialURL);
+ console.log('verified positive DMR, independently summed calls, keyboard and tap',match);
  // Intentionally fail one round of site and DMR requests after checking cancellation.
  const block='**/api/review/wgbs/analysis?*';
  let unlock;
@@ -150,6 +184,10 @@ assert(['browser','details','interact','context'].includes(suite));
  await button('Add track').click();await state();await checkGene();
  assert.equal(await input.inputValue(),'DMD');
  assert.ok(await button('Download TSV').isEnabled());
+ const histone=page.waitForEvent('download');await button('Download TSV').click();
+ const histoneRows=fs.readFileSync(await (await histone).path(),'utf8').trim().split('\n');
+ assert.ok(histoneRows.every(line=>line.split('\t').length===15));
+ assert.equal(await page.getByRole('slider',{name:/CpG bin/}).count(),0);
  await models.selectOption(smg);
  assert.equal(params().get('model'),smg);
  assert.equal(params().get('gene'),hic);
