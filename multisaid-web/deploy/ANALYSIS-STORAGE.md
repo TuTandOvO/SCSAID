@@ -1,17 +1,29 @@
 # Website analysis storage
 
-The production timer checks at 04:15 Asia/Shanghai daily. The service runs with a read-only filesystem. It logs aggregate file counts, allocated bytes, files at least 50 MB, the largest file, job classifications and space available to ordinary users. Shared results cannot be attributed to individual visits. The report omits job IDs, file contents and visitor data.
+The timer runs daily at 04:15 Asia/Shanghai and catches up after downtime. Production has the approved cleanup override for orphaned CellPhoneDB jobs. The base service and direct invocation without `--apply` report only.
 
 ```sh
+# Read-only inventory
+/usr/bin/python3 -IB /usr/local/libexec/multisaid-analysis-storage.py
 systemctl list-timers multisaid-analysis-storage.timer
-systemctl start multisaid-analysis-storage.service
+systemctl show multisaid-analysis-storage.service -p ReadWritePaths -p Result
 journalctl -u multisaid-analysis-storage.service -n 10 -o cat
 ```
 
-Install `analysis_storage.py` as root at `/usr/local/libexec/multisaid-analysis-storage.py` with mode 0600 and both units under `/etc/systemd/system` with mode 0644. Reload the unit definitions and verify a successful report before enabling the timer. Run `python3 -B test_analysis_storage.py` in this directory for synthetic tests.
+The report includes allocated file bytes before the run, files of at least 50 MB, the largest file, job counts, removed file bytes, remaining CellPhoneDB usage and available disk space. Directory blocks are excluded. The report omits job IDs, result contents and visitor data. A shared job cannot be attributed to a specific visit.
 
-Only CellPhoneDB results can qualify as unreachable. The checker verifies the reviewed service source, process, local listener, an exact missing-job response, and unchanged root-owned job files with the expected layout. Jobs must predate both the current process and a seven-day grace period. Active files, new layouts, links, unknown jobs and mounts are excluded. A backend change requires reviewing the result lifecycle again before updating the source digest.
+## What expires
 
-The optional `--apply` mode requires explicit permission to modify shared scSAID job storage. It is disabled in the supplied service. It isolates each candidate on the same filesystem and checks it again before removing its validated files individually. Incomplete removals remain in a private hold for operator review. Investigate any `manual_review` count or failed run.
+Only jobs in `/root/SkinDB/cpdb_results` that predate both the running backend and the seven-day grace period can expire. The program checks the reviewed backend digest, process, local listener, explicit missing-job response, file layout, ownership, links, timestamps and open handles. The cleaner skips unknown layouts, current or registered jobs and open files. Unexpected mounts, backend changes or ambiguous responses stop cleanup.
 
-Keep reusable differential expression and enrichment results, source data, published assets and current jobs. psoSpotter manages its own 30-minute expiration.
+Each verified orphan is moved to a private directory on the same filesystem and checked again. Only matching files are unlinked. Investigate failed runs and any `manual_review` count. Interrupted cleanup can leave a private hold. Never remove holds by age. Review the lifecycle before updating the pinned backend digest.
+
+Reusable differential expression and enrichment caches, source data, released assets and current jobs stay intact. psoSpotter manages its own 30-minute expiration.
+
+## Service setup
+
+Run `python3 -B test_analysis_storage.py` here for synthetic tests. Install `analysis_storage.py` as root at `/usr/local/libexec/multisaid-analysis-storage.py` with mode 0600. Install the service and timer under `/etc/systemd/system` with mode 0644. Reload systemd and verify the read-only report before enabling the timer.
+
+Only on the authorized production host, install `multisaid-analysis-storage-cleanup.conf` as `/etc/systemd/system/multisaid-analysis-storage.service.d/cleanup.conf` with mode 0644. Reload systemd. Confirm the writable exception is exactly the job directory. Starting this service manually will now delete eligible orphans. The program refuses deletion outside the restricted mount namespace.
+
+To return to monitoring only, move the cleanup override outside the unit directory and run `systemctl daemon-reload`. Confirm the service no longer has a writable path or the apply flag. Keep the timer enabled.

@@ -159,13 +159,25 @@ def trusted(info, mode):
             and info.st_dev == JOBS.stat().st_dev)
 
 
-def check_mounts():
-    # is_mount() cannot recognize same-filesystem bind mounts.
+def check_mounts(*, applying=False):
+    # Only the unit's self-bind may expose this directory as writable.
+    # A redirected root or child mount could cause deletion outside the job tree.
     prefix = os.fsencode(JOBS)
-    with open("/proc/self/mountinfo", "rb") as mounts:
-        for line in mounts:
-            where = line.split()[4]
-            require(where != prefix and not where.startswith(prefix + b"/"))
+    binds = 0
+    for namespace in ("1", "self"):
+        with open(f"/proc/{namespace}/mountinfo", "rb") as mounts:
+            for line in mounts:
+                fields = line.split()
+                where = fields[4]
+                require(not where.startswith(prefix + b"/"))
+                if where == prefix:
+                    require(namespace == "self" and fields[3] == prefix)
+                    require(b"rw" in fields[5].split(b","))
+                    binds += 1
+    require(binds <= 1 and os.path.samefile(JOBS, "/proc/1/root" + str(JOBS)))
+    if applying:
+        require(binds == 1 and os.access(JOBS, os.W_OK))
+        require(not any(os.access(p, os.W_OK) for p in ("/", BASE.parent, BASE, SERVER.parent)))
 
 
 def snapshot(directory):
@@ -186,9 +198,16 @@ def snapshot(directory):
 def active_inodes():
     """Include open descriptors, working directories and files mapped without an fd."""
     busy = set()
-    for proc in Path("/proc").glob("[0-9]*"):
+    require(os.path.samefile("/proc/1/ns/pid", "/proc/self/ns/pid"))
+    require(Path("/proc/1/comm").read_bytes().strip() == b"systemd")
+    procfs = [s.split() for s in Path("/proc/self/mountinfo").read_bytes().splitlines()
+              if s.split()[4] == b"/proc"]
+    require(len(procfs) == 1 and b"hidepid=" not in procfs[0][-1])
+    for proc in Path("/proc").iterdir():
+        if not proc.name.isdigit():
+            continue
         try:
-            for path in [proc / "cwd", *(proc / "fd").iterdir()]:
+            for path in [proc / "root", proc / "cwd", *(proc / "fd").iterdir()]:
                 try:
                     info = path.stat()
                     busy.add((info.st_dev, info.st_ino))
@@ -223,18 +242,20 @@ def eligible(path, record, before, busy):
 
 def remove_orphan(path, original, process):
     """Isolate a reviewed job on the same volume before unlinking exact files."""
-    check_mounts()
+    require(path.parent == JOBS and JOB_NAME.fullmatch(path.name))
+    check_mounts(applying=True)
     require(generation() == process and snapshot(path) == original)
     require(unused(original, active_inodes()) and missing(path.name))
     hold = Path(tempfile.mkdtemp(dir=JOBS, prefix=".storage-check-"))
     isolated = hold / path.name
     try:
+        require(generation() == process and snapshot(path) == original)
         path.rename(isolated)
         moved = snapshot(isolated)
         # Renaming the directory can change its ctime. Verify all other metadata.
         require(moved and {**moved, "": replace(moved[""], changed=original[""].changed)} == original)
         require(unused(moved, active_inodes()) and missing(path.name))
-        check_mounts()
+        check_mounts(applying=True)
         require(generation() == process and not os.path.lexists(path) and snapshot(isolated) == moved)
         fd = os.open(isolated, os.O_DIRECTORY | os.O_NOFOLLOW | os.O_RDONLY)
         try:
@@ -259,7 +280,7 @@ def scan(apply=False):
         info = directory.lstat()
         require(stat.S_ISDIR(info.st_mode) and info.st_uid == 0 and not info.st_mode & 0o022)
     require(SERVER.resolve(strict=True) == SERVER and not JOBS.is_mount())
-    check_mounts()
+    check_mounts(applying=apply)
     summary = {name: usage(path) for name, path in WATCH.items()}
     summary["cpdb_results"] = usage(JOBS)
     process = generation()
@@ -288,16 +309,19 @@ def scan(apply=False):
     if apply:
         for directory, record in candidates.items():
             remove_orphan(directory, record, process)
+    remaining = usage(JOBS) if apply else summary["cpdb_results"]
     return {"mode": "apply" if apply else "report", "storage": summary,
             "cpdb_jobs": dict(counts), "cpdb_file_bytes": dict(sizes),
             "removed_jobs": len(candidates) if apply else 0,
+            "removed_file_bytes": sizes.get("unreachable", 0) if apply else 0,
+            "remaining_cpdb": remaining,
             "available_bytes": shutil.disk_usage("/").free}
 
 
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__, allow_abbrev=False)
     parser.add_argument("--apply", action="store_true",
-                        help="Remove validated orphans only with explicit scSAID authorization")
+                        help="Remove verified orphans inside the authorized systemd sandbox")
     args = parser.parse_args()
     try:
         print(json.dumps(scan(args.apply), sort_keys=True))

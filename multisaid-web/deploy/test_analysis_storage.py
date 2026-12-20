@@ -22,7 +22,7 @@ class JobPolicy(unittest.TestCase):
         self.file.chmod(0o644)
         self.mock("JOBS", self.root)
         self.mock("trusted", lambda info, mode: info.st_mode == mode and info.st_uid == os.getuid())
-        self.mock("check_mounts", lambda: None)
+        self.mock("check_mounts", lambda **kwargs: None)
         self.mock("active_inodes", set)
         self.mock("generation", lambda: "process")
         self.missing = self.mock("missing", return_value=True)
@@ -92,11 +92,28 @@ class JobPolicy(unittest.TestCase):
         self.assertEqual(self.check(), "changed")
         self.assertTrue(self.file.exists())
 
+    def test_detect_changes_while_verifying_status(self):
+        def change(_):
+            self.file.write_text("new data")
+            return True
+        self.missing.side_effect = change
+        with self.assertRaises(RuntimeError):
+            self.remove()
+        self.assertEqual(self.file.read_text(), "new data")
+
     def test_registration_after_rename_retains_isolate(self):
         self.missing.side_effect = [True, False]
         with self.assertRaises(RuntimeError):
             self.remove()
         self.assertFalse(self.job.exists())
+        held, = self.root.glob(".storage-check-*")
+        self.assertEqual((held / self.job.name / self.file.name).read_text(), "synthetic")
+
+    def test_opened_after_rename(self):
+        item = self.record["meta.tsv"]
+        self.mock("active_inodes", side_effect=[set(), {(item.device, item.inode)}])
+        with self.assertRaises(RuntimeError):
+            self.remove()
         held, = self.root.glob(".storage-check-*")
         self.assertEqual((held / self.job.name / self.file.name).read_text(), "synthetic")
 
@@ -156,6 +173,35 @@ class Status(unittest.TestCase):
         with patch("builtins.open", unittest.mock.mock_open(read_data=mount)):
             with self.assertRaises(RuntimeError):
                 audit.check_mounts()
+
+    def test_only_sandbox_self_bind_is_writable(self):
+        target = os.fsencode(audit.JOBS)
+        mount = b"123 100 8:1 " + target + b" " + target + b" rw - ext4 /dev/vda rw\n"
+        scenarios = [
+            (b"", mount, True, False, True),
+            (mount, mount, True, False, False),
+            (b"", mount.replace(target, b"/elsewhere", 1), True, False, False),
+            (b"", mount, False, False, False),
+            (b"", mount, True, True, False),
+            (b"", b"", True, False, False),
+            (b"", mount + mount, True, False, False),
+            (b"", mount.replace(b" rw ", b" ro "), True, False, False),
+        ]
+        for host, local, same, parent_rw, ok in scenarios:
+            def fake_open(name, mode):
+                return unittest.mock.mock_open(read_data=host if "/1/" in name else local)()
+
+            def writable(path, mode):
+                return path == audit.JOBS or parent_rw
+
+            with self.subTest(host=host, local=local, same=same, parent_rw=parent_rw), \
+                    patch("builtins.open", fake_open), patch("os.path.samefile", return_value=same), \
+                    patch("os.access", writable):
+                if ok:
+                    audit.check_mounts(applying=True)
+                else:
+                    with self.assertRaises(RuntimeError):
+                        audit.check_mounts(applying=True)
 
 
 if __name__ == "__main__":
