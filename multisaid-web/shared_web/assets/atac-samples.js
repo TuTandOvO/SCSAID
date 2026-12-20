@@ -605,7 +605,7 @@
         const [m,info]=await Promise.all([window.atacRegions.manifest(record,signal),studyInfo()]);
         const visible=sections.filter(([id])=>id==='overview' || id==='gene-regions');
         const nav=sectionNav(visible),content=node('div',null,'mi-content');
-        const study=record.deposit?.study ?? info?.studies?.[record.study] ?? window.atacCandidates?.study?.(record.study);
+        const study=record.deposit?.study ?? record.studyNote ?? info?.studies?.[record.study] ?? window.atacCandidates?.study?.(record.study);
         const hero=window.makeEpigenomicsOverview({
             nav,id:record.sample,accession:record.study,study,species:record.species,
             technology:record.platform,condition:record.condition,tissue:record.tissue,sampleTitle:record.label,
@@ -623,6 +623,12 @@
             node('p','All input barcodes matched the fragment QC table. Retained peaks and counts match the submitted matrix. '+
                 'The exploratory UMAP uses TF-IDF, LSI components 2–31 and 15 neighbors per library. Cell types are unassigned.'),
             node('p','Singlet matrix SHA-256'),node('code',m.sha256));
+        if (record.study==='GSE230842') {
+            provenance.append(node('p','We reconstructed fragments from the archived reads for quality checks. '+
+                'UMAP trustworthiness at 15 neighbors is '+m.trust15.toFixed(3)+' on a scale from 0 to 1. '+
+                'Higher scores indicate better preservation of local neighborhoods. Use the map to explore individual peaks. '+
+                'The positions alone cannot establish cell identities or disease effects.'));
+        }
         for (const [file,sha] of Object.entries(m.originals)) provenance.append(node('p',file),node('code',sha));
         if (record.deposit) {
             provenance.append(node('p','Quality control used the fragment file deposited by the authors. '+

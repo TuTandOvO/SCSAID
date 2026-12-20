@@ -26,13 +26,26 @@ def table(root, name):
 
 
 FOLLOWUP = 'ai_minutes_recovery_20261219_01'
-UPDATED_SHORT = {'GSM7088429': (460835, 511327)}
+UPDATED_SHORT = {'GSM7088429': (460835, 511327), 'GSM7244925': (11475, 11480)}
+HUMAN_HOLD_SAMPLE = 'GSM7244925_ATAC_NORMAL_matrix.mtx_processed'
 # Input, depth/TSS eligible, excluded doublets, retained and singlet checksum.
 UPDATED_PASSES = {
+    'GSM7244926': (20054, 17195, 332, 16863, '1e8a25b0949a2384dcf8593d099c30f41e8dd134dbd90b001824f48de1125e81'),
     'GSM7108146': (9248, 8139, 443, 7696, '27c6f0165f70df79f2420fb7d36bc10705f45a6ea7110a6a40e61dc3a82d0a56'),
     'GSM8539203': (20007, 1548, 14, 1534, '38540fba4beb3304e42af1580cf62964bb75fc4560f84a9af1425a0539f6d564'),
     'GSM5696149': (8618, 8611, 1171, 7440, 'a8555f92337dd20092950589884e11ae5495b670bc30c4c1a578fcc641663874'),
     'GSM8539201': (9858, 2697, 95, 2602, '28db61f2e19725bd6925a930257660fffdca090e4467f6f829a81a92521c3e69'),
+}
+
+
+HUMAN_QC = {
+    'GSM7244926': {
+        'sample': 'GSM7244926_ATAC_PSORIASIS_matrix.mtx_processed',
+        'receipt': '868d5ec86fd2bea411d08d6b1d99016464810fbfad90a080d2310bac386abd44',
+        'qc': 'b8e953f63f18293cdebb83c75b34e48a5b258fc77d12fcf48dd22fb9adde28bf',
+        'probabilities': '152edb60ad4efdfd57343c489a81002c99d0134f6aabb120963d06df3e9e158c',
+        'metrics': 'e518402cfad0d5e75bbea8bb4ad82a04874e0a81e67f46eef4a1c5a12d9db032',
+    },
 }
 
 
@@ -120,7 +133,12 @@ def verify_author_files(work, source_sha):
 def followup(root, gsm, study, sample, original):
     """Verify an independent recovery against the same pinned historical source."""
     recovery = root/FOLLOWUP
-    if gsm == 'GSM7108146':
+    if gsm in HUMAN_QC or gsm == 'GSM7244925':
+        name = HUMAN_HOLD_SAMPLE if gsm == 'GSM7244925' else HUMAN_QC[gsm]['sample']
+        if (study, sample) != ('GSE230842', name):
+            raise ValueError('Unexpected GSE230842 recovery identity')
+        recovery = recovery/'long'
+    elif gsm == 'GSM7108146':
         if (study, sample) != ('GSE227783', 'GSM7108146_12month_Ctrl_matrix.mtx_processed'):
             raise ValueError('Unexpected GSE227783 recovery identity')
         recovery = recovery/'long'
@@ -137,8 +155,30 @@ def followup(root, gsm, study, sample, original):
         }
         if any(file_sha256(path) != expected for path, expected in checked.items()):
             raise ValueError('Changed GSE227783 recovery checksums')
+    if gsm == 'GSM7244925':
+        metrics = qc_root/'GSEs'/study/sample/'fragment_QC_metrics.tsv.gz'
+        checked = {
+            receipt: '4e6a64388b92271f4df3761ba13ce80ca647cfd78d8ed6ab16e6f6daa97cb263',
+            qc_root/'fragment_qc_result.json': '09f80967c1170451d1b33019334f45bebfa75619bc940dc02760a436b0890eb7',
+            metrics: '97a389e0c7c854cd12ade52d6436f2786527097ec43a17ad611f8b95162ad576',
+        }
+        if (Path(qc['qc_table']) != metrics or record.get('result') != qc or qc['doublets'] != 'not_computed'
+                or 'release_object' in record or any(file_sha256(p) != v for p, v in checked.items())):
+            raise ValueError('Changed GSE230842 hold evidence')
+    if gsm in HUMAN_QC:
+        pins = HUMAN_QC[gsm]
+        metrics = qc_root/'GSEs'/study/sample/'fragment_QC_metrics.tsv.gz'
+        checked = {
+            receipt: pins['receipt'],
+            qc_root/'fragment_qc_result.json': pins['qc'],
+            receipt.parent/'doublet_scores.tsv.gz': pins['probabilities'],
+            metrics: pins['metrics'],
+        }
+        if (Path(qc['qc_table']) != metrics or any(file_sha256(p) != v for p, v in checked.items())):
+            raise ValueError('Changed GSE230842 recovery checksums')
     source = Path(original['source_object'])
-    build = 'hg38' if gsm in UPDATED_SHORT else 'mm10'
+    build = 'hg38' if gsm in UPDATED_SHORT or gsm in HUMAN_QC else 'mm10'
+    species = 'human' if build == 'hg38' else 'mouse'
     if (any((row['gse'],row['sample'])!=(study,sample) for row in (record,qc))
             or qc['input_status']!='fragment_metrics_completed' or qc['reference_build']!=build
             or qc['reference_status']!='verified_source_metadata' or Path(qc['path']).resolve()!=source.resolve()
@@ -160,7 +200,7 @@ def followup(root, gsm, study, sample, original):
             or record['cells_before']!=before or record['cells_scored']!=eligible
             or record['depth_tss_eligible_cells']!=eligible or record['doublets_removed']!=removed
             or record['cells_after']!=retained or removed+retained!=eligible
-            or record['species']!='mouse' or record['assembly']!=build
+            or record['species']!=species or record['assembly']!=build
             or record['fragment_qc_table']!=qc['qc_table'] or record['source_object']!=qc['path']
             or obj.parent.resolve()!=receipt.parent.resolve() or obj.stat().st_size!=record['bytes']
             or record['sha256']!=pin or file_sha256(obj)!=pin):
@@ -199,8 +239,8 @@ def audit(root, historical=False):
     studies.update(row['study'] for row in report['records'].values()
                    if row['scope'] in ('archive supplement','verified supplement'))
     report['studies'] = len(studies)
-    if report['counts']!={'archive supplement':7,'verified supplement':7,
-                         'incomplete match':8,'no strict receipt':5}:
+    if report['counts']!={'archive supplement':7,'verified supplement':8,
+                         'incomplete match':9,'no strict receipt':3}:
         raise ValueError('Review follow-up eligibility')
     return report
 

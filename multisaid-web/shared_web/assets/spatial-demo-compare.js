@@ -268,11 +268,14 @@
             if (select.name === 'annotation') {
                 const sources = window.STScope?.annotationSources || {};
                 for (const [key, label] of Object.entries(sources)) select.add(new Option(label, key));
-                if (Object.hasOwn(sources, params.get('annotation'))) select.value = params.get('annotation');
-                continue;
+            } else {
+                const values = new Set(samples.flatMap(r => r[select.name]).filter(Boolean));
+                for (const value of [...values].sort(collator.compare)) select.add(new Option(value, value));
             }
-            const values = new Set(samples.flatMap(r => r[select.name]).filter(Boolean));
-            for (const value of [...values].sort(collator.compare)) select.add(new Option(value, value));
+            const requestedValue = params.get(select.name);
+            if (requestedValue && [...select.options].some(option => option.value === requestedValue)) {
+                select.value = requestedValue;
+            }
         }
         const items = samples.map(record => {
             const tr = rows.insertRow();
@@ -337,9 +340,10 @@
             filter();
             rows.closest('.sc-table').scrollTop = 0;
             const url = new URL(location.href);
-            const source = form.elements.annotation.value;
-            if (source) url.searchParams.set('annotation', source);
-            else url.searchParams.delete('annotation');
+            for (const {name, value} of filters) {
+                if (value) url.searchParams.set(name, value);
+                else url.searchParams.delete(name);
+            }
             if (url.href !== location.href) history.replaceState(history.state, '', url);
         }
         form.oninput = filterSamples;

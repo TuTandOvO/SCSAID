@@ -11,16 +11,16 @@ async function verifyAtacCatalog(page, origin, width) {
     await page.goto(url.href);
     const catalog=page.locator('[data-atac-browser] .assay-demo-catalog');
     await catalog.getByRole('heading',{name:'Browse ATAC-seq Datasets'}).waitFor();
-    assert.match(await catalog.locator('.catalog-status').textContent(),/80 samples/);
+    assert.match(await catalog.locator('.catalog-status').textContent(),/81 samples/);
     const scope=catalog.locator('select[name=collection]');
-    for (const [filter,n] of [['V8',66],['Archive supplement',7],['Verified supplement',7],['',80]]) {
+    for (const [filter,n] of [['V8',66],['Archive supplement',7],['Verified supplement',8],['',81]]) {
         await scope.selectOption(filter);
         assert.match(await catalog.locator('.catalog-status').textContent(),new RegExp(n+' samples'));
     }
     const newborn='mouse:GSE189210:GSM5696149';
     const entries=await page.evaluate(()=>window.MultiSAIDSearchRecords(window.MultiSAIDSearchRecords([])));
     assert.equal(entries.filter(r=>r.id===newborn).length,1);
-    assert.ok((await catalog.innerText()).includes('80 ATAC-seq libraries across 18 studies'));
+    assert.ok((await catalog.innerText()).includes('81 ATAC-seq libraries across 19 studies'));
     const studyFilter=catalog.locator('select[name=study]');
     await studyFilter.selectOption('GSE189210');
     await catalog.getByRole('link',{name:'View details for '+newborn,exact:true}).waitFor();
@@ -162,7 +162,7 @@ async function verifyAnalyses(page,origin,save,requireFullMatrix) {
     await page.getByRole('button',{name:/Krt14.*View TSS/}).click();
     await page.waitForFunction(()=>document.querySelector('a[href*="locus=chr11"]')!==null);
     await page.goto(root.href);await page.locator('#inventory-umap').selectOption('Coordinates available');
-    assert.match(await page.locator('.catalog-status').textContent(),/80 samples/);
+    assert.match(await page.locator('.catalog-status').textContent(),/81 samples/);
     if (save) await page.screenshot({path:path.join(save,'atac-catalog.png')});
 }
 module.exports={verifyAtacCatalog};
@@ -177,7 +177,7 @@ if (require.main===module) (async()=>{
         for(const width of [1440,390,320]) {
             await page.setViewportSize({width,height:900});
             await verifyAtacCatalog(page,origin,width);
-            console.log(width+' px · 80 real samples, scoped filters, native peaks, reviewed cCRE handoff and responsive navigation');
+            console.log(width+' px · 81 real samples, scoped filters, native peaks, reviewed cCRE handoff and responsive navigation');
         }
         await page.setViewportSize({width:1440,height:1000});
         await verifyAnalyses(page,origin,save,process.argv.includes('--full-matrices'));

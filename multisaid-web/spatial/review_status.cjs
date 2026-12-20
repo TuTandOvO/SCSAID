@@ -6,6 +6,7 @@ global.window = {};
 for (const name of ['scope-metadata', 'qc-metadata', 'scope', 'reference-data', 'matrix-data', 'reference', 'histology-index']) {
     require('../shared_web/assets/spatial-' + name + '.js');
 }
+require('../shared_web/assets/spatial-author-regions.js');
 const { STScopeData: samples, STQuality: quality, STScope: scope,
     STReferenceData: reference, STReference: check, STTissueIndex: tissue } = window;
 const context = require('../shared_web/assets/spatial-adjacent.js');
@@ -19,6 +20,45 @@ const markerEvidence = {
     discordance: 'Insufficient agreement'
 };
 const base = 'https://skin-multisaid.com/assays/spatial/';
+// Author regions describe native spots. Keep them separate from cell identities
+// and from the pooled annotation units on some sections.
+const authors = window.STAuthorRegionData;
+const sources = {
+    GSE202011: ['Data File S3', 'https://www.ebi.ac.uk/biostudies/files/S-EPMC10502701/NIHMS1915255-supplement-data_file_S3.xlsx'],
+    GSE206391: ['Supplementary Fig. 3A', 'https://pmc.ncbi.nlm.nih.gov/articles/PMC9747967/#MOESM4'],
+    GSE241124: ['GEO AnnoType', 'https://www.ncbi.nlm.nih.gov/geo/query/acc.cgi?acc=GSE241124']
+};
+const byStudy = {GSE202011: authors, ...authors.studies};
+assert.deepEqual(Object.keys(byStudy).sort(), Object.keys(sources).sort());
+for (const [study, data] of Object.entries(byStudy)) {
+    for (const id of Object.keys(data.sections)) assert.equal(samples[id]?.study, study, id);
+}
+function authorRegions(id, sample, param) {
+    const data = byStudy[sample.study];
+    const row = data?.sections[id];
+    const [source, url] = sources[sample.study] || [];
+    let labeled = '', unassigned = '';
+    if (data) {
+        assert.ok(row?.sample && /^GSM\d+$/.test(row.gsm), id);
+        assert.equal(row.codes.length, sample.map, id);
+        labeled = 0;
+        for (const code of row.codes) {
+            if (code === '.') continue;
+            assert.ok(data.labels[code.charCodeAt(0) - 65], id);
+            labeled++;
+        }
+        unassigned = sample.map - labeled;
+    }
+    return {
+        'Author sample': row?.sample ?? '',
+        'Author accession': row?.gsm ?? '',
+        'Author region source': source ?? '',
+        'Author region source link': url ?? '',
+        'Spots with author region': labeled,
+        'Spots without author region': unassigned,
+        'Author region map': row ? base + 'details.html' + param + '&layer=authorRegions#spatial-map' : ''
+    };
+}
 const rows = Object.keys(samples).sort().map(id => {
     const s = samples[id], q = quality.records[id], r = reference.records[id], image = tissue[id];
     const fit = window.STMatrixEvidence[id];
@@ -97,7 +137,8 @@ const rows = Object.keys(samples).sort().map(id => {
         'QC geometry': area ? 'Measured area' : q.grid ? '50 × 50 µm square' : '55 µm spot',
         'QC units': axis[0], 'Flagged units': axis[3],
         'View sample': base + 'details.html' + param,
-        'Select regions': base + 'regions.html' + param + '#roi-selection'
+        'Select regions': base + 'regions.html' + param + '#roi-selection',
+        ...authorRegions(id, s, param)
     };
 });
 const columns = Object.keys(rows[0]);

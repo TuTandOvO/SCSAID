@@ -1,4 +1,4 @@
-"""Replay three ATAC shortfall rosters, one author recovery and three pooled matrices.
+"""Replay four ATAC shortfall rosters, one author recovery and three pooled matrices.
 
 Inputs are read-only. This check never prints cell identifiers or changes eligibility.
 The HDF5 check needs h5py and numpy. Aggregate and pooled checks use the standard library.
@@ -38,7 +38,15 @@ def inspect(root, gsm, matched, total):
     ]
     if gsm in UPDATED_SHORT:
         require(not receipts, gsm)
-        receipts = [root / FOLLOWUP / gsm / 'strict_qc' / 'fragment_qc_result.json']
+        folder = root / FOLLOWUP
+        if gsm == 'GSM7244925':
+            from verify_roster import HUMAN_HOLD_SAMPLE, followup, table
+
+            held = table(root, 'unified_release_20261123_v6/held_objects.tsv')
+            key = ('GSE230842', HUMAN_HOLD_SAMPLE)
+            require(followup(root, gsm, *key, held[key])['scope'] == 'incomplete match', gsm)
+            folder = folder / 'long'
+        receipts = [folder / gsm / 'strict_qc' / 'fragment_qc_result.json']
     require(len(receipts) == 1, gsm)
     record = json.loads(receipts[0].read_bytes())
     require(
@@ -80,6 +88,9 @@ def inspect(root, gsm, matched, total):
         missing = size[absent]
         reported = obs['n_peaks_detected'][:][absent].astype('float64')
         require(np.isfinite(reported).all() and (reported == np.floor(reported)).all(), gsm)
+
+        if gsm == 'GSM7244925':
+            require(missing.tolist() == [241, 75, 124, 68, 97] and np.array_equal(missing, reported), gsm)
 
         def describe(values):
             return [int(values.min()), float(np.median(values)), int(values.max())]
@@ -178,7 +189,9 @@ def shortfalls(args, summary):
     if args.historical:
         label, roster = 'Original', HISTORICAL_SHORT
     elif args.pre_author:
-        label, roster = 'First follow-up', {**HISTORICAL_SHORT, **UPDATED_SHORT}
+        label, roster = 'First follow-up', {**HISTORICAL_SHORT, 'GSM7088429': UPDATED_SHORT['GSM7088429']}
+    elif args.post_author:
+        label, roster = 'After author recovery', {k: v for k, v in SHORT.items() if k != 'GSM7244925'}
     else:
         label, roster = 'Current', SHORT
     for gsm, (found, total) in sorted(roster.items()):
@@ -198,7 +211,12 @@ def shortfalls(args, summary):
             gsm,
         )
         require(0 <= low <= median <= high and d['missing_entries'] == d['n_peaks_detected'], gsm)
-        if missing == 1:
+        if gsm == 'GSM7244925':
+            require((total, found, missing) == (11480, 11475, 5) and (low, median, high) == (68, 97, 241)
+                    and empty == one == small == d['missing_ge_500'] == d['matched_empty'] == 0
+                    and d['matched_ge_500'] == 8987, gsm)
+            compare(row(gsm, total, found, missing, low, int(median), high), summary)
+        elif missing == 1:
             require(low == median == high and high > 0 and not empty, gsm)
             require(d['missing_ge_500'] == int(high >= 500), gsm)
             compare(row(gsm, total, found, high), summary)
@@ -235,8 +253,10 @@ def shortfalls(args, summary):
         )
         if args.pre_author:
             all_counts = dict(matched=2946795, total=3235244, missing=288449, nonempty=79252)
-        else:
+        elif args.post_author:
             all_counts = dict(matched=2938178, total=3226626, missing=288448, nonempty=79251)
+        else:
+            all_counts = dict(matched=2949653, total=3238106, missing=288453, nonempty=79256)
     require(large == expected, 'large shortfalls')
     require(totals == all_counts, 'all shortfalls')
     compare(row(label, len(roster), totals['total'], totals['matched'], totals['missing'],
@@ -410,11 +430,12 @@ if __name__ == '__main__':
     periods = p.add_mutually_exclusive_group()
     periods.add_argument('--historical', action='store_true', help='Replay the original eight shortfalls')
     periods.add_argument('--pre-author', action='store_true', help='Replay nine shortfalls before the author recovery')
+    periods.add_argument('--post-author', action='store_true', help='Replay eight shortfalls before GSE230842')
     p.add_argument('--author', type=Path, help='GSM5696149 author recovery directory')
     args = p.parse_args()
     if not any([args.root, args.receipts, args.pools, args.sra, args.author]):
         p.error('Supply at least one evidence source.')
-    if (args.historical or args.pre_author) and not (args.root or args.receipts):
+    if (args.historical or args.pre_author or args.post_author) and not (args.root or args.receipts):
         p.error('A shortfall replay needs --root or --receipts.')
     report = args.summary.read_text(encoding='utf-8')
     if args.root or args.receipts:

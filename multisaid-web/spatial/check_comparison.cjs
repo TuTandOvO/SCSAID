@@ -77,16 +77,35 @@ async function check(browser, width) {
     await reference.selectOption('scsaid');
     await q('#sc-filters [name=markers]').selectOption('Label agreement');
     assert.equal(await count(),91);
+    await q('#sc-filters [name=rna]').selectOption('Agreement layer');
+    assert.equal(await count(),0);
+    await reference.selectOption('study');
+    const narrowed = await count();
+    assert.equal(narrowed,9);
+    const filters = {annotation:'study', markers:'Label agreement', rna:'Agreement layer'};
+    const shared = new URL(page.url());
+    for (const [key,value] of Object.entries(filters)) assert.equal(shared.searchParams.get(key),value);
+    await page.reload({waitUntil:'domcontentloaded'});
+    await q('.cp-intro button:enabled').first().waitFor();
+    await q('#st-edit-samples').click();
+    assert.equal(await count(),narrowed);
+    for (const [key,value] of Object.entries(filters)) {
+        assert.equal(await q('#sc-filters [name='+key+']').inputValue(),value);
+    }
+    assert.deepEqual(new URL(page.url()).searchParams.getAll('sample'),[dataset,compare]);
     await q('#sc-filters button[type=reset]').click();
     await page.waitForFunction(()=>document.querySelectorAll('#st-sample-rows tr:not([hidden])').length===406);
-    assert.ok(!new URL(page.url()).searchParams.has('annotation'));
+    for (const key of Object.keys(filters)) assert.ok(!new URL(page.url()).searchParams.has(key));
     const stains = await page.evaluate(() => Object.values(window.STTissueIndex).reduce((result,v) => {
         result[v.stain] = (result[v.stain] || 0) + 1;
         if (v.dapi) result.DAPI = (result.DAPI || 0) + 1;
+        if (v.ssDNA) result.ssDNA = (result.ssDNA || 0) + 1;
         return result;
     },{}));
     assert.equal(stains['H&E'],212);
     assert.equal(stains.DAPI,188);
+    assert.equal(stains.ssDNA,2);
+    assert.equal(stains['Cell outlines'],5);
     const image = q('#sc-filters [name=image]');
     for (const [name,n] of Object.entries(stains)) {
         await image.selectOption(name);

@@ -49,7 +49,8 @@ def audit(directory, pins, genes):
     gsm = directory.name
     manifest = (directory / 'manifest.json').read_bytes()
     m = json.loads(manifest)
-    require(m['library'] == gsm and (m['study'], m['sha256']) == pins[gsm] and m['assembly'] == 'GRCm38', gsm)
+    assembly = 'GRCh38' if pins[gsm][0] == 'GSE230842' else 'GRCm38'
+    require(m['library'] == gsm and (m['study'], m['sha256']) == pins[gsm] and m['assembly'] == assembly, gsm)
     require(m['scope'] == 'recovered' and m['step'] == 2048 and 0 < m['projected'] <= m['cells'] < 65536, gsm)
     require(m['eligible'] == m['doublets'] + m['cells'] <= m['cellsBefore'] and 0.5 < m['trust15'] <= 1, gsm)
     require(len(m['blocks']) == math.ceil(m['peaks'] / m['step']), gsm)
@@ -120,6 +121,11 @@ if __name__ == '__main__':
         for n in source.body
         if isinstance(n, ast.Assign) and n.targets[0].id == 'PINS'
     ]
-    genes = list(gene_rows(args.genes, ['Col1a2', 'Vim', 'Krt14', 'Actb']))
+    reference = sha256(args.genes.read_bytes()).hexdigest()
     for directory in args.directories:
+        human = pins[directory.name][0] == 'GSE230842'
+        expected = ('40613e42bbddf18d73fc31ce5d287a8a99737bf16173a3a28db960942e3265fa' if human else
+                    'be34f0e17335f46188d3d988dc277000a9f7f9767cd82126b9a5c90a78d86dd4')
+        require(reference == expected, 'Use the pinned gene reference for the assembly being checked')
+        genes = gene_rows(args.genes, ['COL1A2', 'VIM', 'KRT14', 'ACTB'])
         audit(directory, pins, genes)

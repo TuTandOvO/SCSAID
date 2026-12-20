@@ -19,15 +19,7 @@ def matrices():
         yield ('scATAC', series[acc], acc, 'Excluded',
                f'{found:,} of {total:,} barcodes matched',
                f"Reconcile {total-found:,} unmatched barcode{'s' if total-found > 1 else ''} and repeat fragment QC.", GEO+acc)
-    repairs = {
-        'GSM7244925': 'Complete SRR24332472.',
-        'GSM7244926': 'Complete SRR24332471.',
-        **{acc: 'Rebuild fragments from the source alignment with adequate temporary storage.' for acc in SCRATCH},
-    }
-    check(set(repairs) == (LIMIT.keys() - UPDATED_PASSES.keys()) | set(SCRATCH), 'Fragment recovery roster')
-    for acc, repair in repairs.items():
-        yield ('scATAC', series[acc], acc, 'Excluded', 'Fragment recovery incomplete',
-               repair+' Verify barcodes and repeat singlet QC.', GEO+acc)
+    check(not SCRATCH and LIMIT.keys() <= (UPDATED_PASSES.keys() | SHORT.keys()), 'Unresolved fragment recovery')
     for pool, (total, unique) in POOLS.items():
         yield ('scATAC', 'GSE232908', pool+' matrix ('+', '.join(sorted(PARENTS[pool]))+')',
                'Excluded', f'{total:,} full identifiers with {unique:,} distinct suffixes',
@@ -89,7 +81,7 @@ def libraries():
 
 if __name__ == '__main__':
     atac, epi = list(matrices()), list(libraries())
-    check(len(atac) == 13 and len(epi) == 34 and len({r[2] for r in atac+epi}) == 47, 'Review counts')
+    check(len(atac) == 12 and len(epi) == 34 and len({r[2] for r in atac+epi}) == 46, 'Review counts')
     out = csv.writer(sys.stdout)
     out.writerow(['Assay', 'Study', 'Library or matrix', 'Status', 'Evidence', 'Disposition', 'Source'])
     out.writerows(sorted(atac+epi))

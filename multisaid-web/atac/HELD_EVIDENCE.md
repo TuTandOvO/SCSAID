@@ -1,6 +1,6 @@
 # ATAC barcode evidence
 
-**Thirteen source matrices remain excluded** from the [region browser](REGION_BROWSER.md). Eight have incomplete barcode matches, two lack completed strict QC and three use pooled identifiers with unresolved assignments. A separate check of the deposited author files resolved the historical shortfall for GSM5696149. [GSM7108146](REGION_BROWSER.md#seven-additional-mouse-libraries) passed after alignment resumed. Its original run had timed out before barcode coverage could be measured, so it appears in none of the shortfall tables below.
+**Twelve source matrices remain excluded** from the [region browser](REGION_BROWSER.md). Nine lack exact fragment matches for every barcode and three use pooled identifiers with unresolved assignments. A separate check of deposited author files resolved the historical shortfall for GSM5696149. [GSM7108146](REGION_BROWSER.md#seven-additional-mouse-libraries) and GSM7244926 passed after alignment resumed. Their original runs had timed out before barcode coverage could be measured. Neither appears in the shortfall tables below.
 
 ## Historical and current comparisons
 
@@ -10,9 +10,22 @@ Each comparison follows the original matrix row order. A positive fragment recor
 | --- | ---: | ---: | ---: | ---: | ---: | ---: |
 | Original | 8 | 2,723,917 | 2,485,960 | 237,957 | 176,964 | 60,993 |
 | First follow-up | 9 | 3,235,244 | 2,946,795 | 288,449 | 209,197 | 79,252 |
-| Current | 8 | 3,226,626 | 2,938,178 | 288,448 | 209,197 | 79,251 |
+| After author recovery | 8 | 3,226,626 | 2,938,178 | 288,448 | 209,197 | 79,251 |
+| Current | 9 | 3,238,106 | 2,949,653 | 288,453 | 209,197 | 79,256 |
 
-The first follow-up added [GSM7088429](https://www.ncbi.nlm.nih.gov/geo/query/acc.cgi?acc=GSM7088429), which had lacked a completed receipt. Its 50,492 unmatched rows remain on hold. The current comparison excludes GSM5696149 after a separate full-library recovery. Both earlier comparisons remain reproducible.
+The first follow-up added [GSM7088429](https://www.ncbi.nlm.nih.gov/geo/query/acc.cgi?acc=GSM7088429), which had lacked a completed receipt. Its 50,492 unmatched rows remain on hold. The author recovery resolved GSM5696149. The current comparison adds GSM7244925 after its alignment completed. All three earlier comparisons remain reproducible.
+
+### Five unmatched rows in GSE230842
+
+For [GSM7244925](https://www.ncbi.nlm.nih.gov/geo/query/acc.cgi?acc=GSM7244925), the normal skin ATAC library, the original matrix contains five rows without a matching fragment record. In matrix order these rows have 241, 75, 124, 68 and 97 nonzero peak entries. The last three columns summarize the number of peak entries in those five rows.
+
+| Sample | Matrix rows | Matched | Unmatched | Minimum | Median | Maximum |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: |
+| GSM7244925 | 11,480 | 11,475 | 5 | 68 | 97 | 241 |
+
+The five rows contain 605 nonzero entries totaling 1,149 counts in the deposited matrix. The alignment for SRR24332472 yielded 40,110,366 distinct fragment records. Recounting all of them confirmed the same five gaps. The [GEO sample](https://www.ncbi.nlm.nih.gov/geo/query/acc.cgi?acc=GSM7244925) lists barcodes, a peak file and the count matrix. A matching fragment file or an alignment with the original barcode tags would allow an independent check.
+
+Strict QC stopped before doublet scoring. The entire library remains excluded pending verified fragment assignments and a repeat of strict QC. The independently verified psoriasis library GSM7244926 cannot supply a normal control.
 
 ### Single-row gaps
 
@@ -119,12 +132,13 @@ The checked sources do not establish the missing assignments. Obtain fragments c
 
 ## Reproduction
 
-Run from the ATAC code directory. The default command checks the current eight shortfalls against individual matrix and fragment rows. It requires h5py and NumPy. Substitute `--receipts "$SUMMARIES"` for `--root "$ATAC_ROOT"` in the first three commands to replay the aggregate counts using the nine original JSON summaries.
+Run from the ATAC code directory. The default command checks the current nine shortfalls against individual matrix and fragment rows. It requires h5py and NumPy. Substitute `--receipts "$SUMMARIES"` for `--root "$ATAC_ROOT"` in the first four commands to replay the aggregate counts using the nine original JSON summaries and the additional GSM7244925 summary.
 
 ```sh
 python3 -B verify_held_evidence.py --root "$ATAC_ROOT"
 python3 -B verify_held_evidence.py --root "$ATAC_ROOT" --historical
 python3 -B verify_held_evidence.py --root "$ATAC_ROOT" --pre-author
+python3 -B verify_held_evidence.py --root "$ATAC_ROOT" --post-author
 python3 -B verify_held_evidence.py --author "$ATAC_ROOT/ai_minutes_recovery_20261219_01/GSM5696149"
 python3 -B verify_held_evidence.py --pools "$GEO_ATAC_ROOT/GSE232908/_series" --sra "$SRA_XML"
 ```

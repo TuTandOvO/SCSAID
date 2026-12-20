@@ -1,28 +1,29 @@
 # ATAC region browser
 
-The [ATAC catalog](https://skin-multisaid.com/assays/accessibility/) in this revision combines 80 libraries in 18 studies and 462,536 retained nuclei. The original V8 manifest remains unchanged. Recompute eligibility with `python3 verify_roster.py "$ATAC_ROOT"` on the processing host. Use the directory containing the frozen V8 and V6 releases and the independent recovery.
+The [ATAC catalog](https://skin-multisaid.com/assays/accessibility/) combines 81 libraries in 19 studies and 479,399 retained nuclei. The original V8 manifest remains unchanged. Recompute eligibility with `python3 verify_roster.py "$ATAC_ROOT"` on the processing host. Use the directory containing the frozen V8 and V6 releases and the independent recovery.
 
 | Collection | Libraries | Nuclei | Source of the selected peak |
 | --- | ---: | ---: | --- |
 | V8 with matching native peak axes | 62 | 391,304 | Native count query with source SHA-256, sample, build and interval checks. Up to 4,000 nuclei are plotted. |
 | V8 with re-called peaks in GSE308361 | 4 | 3,641 | GEO fragment records overlapping re-called intervals. All retained nuclei are plotted. |
 | Archive supplements | 7 | 41,055 | Strict singlet counts joined to public cell IDs and peak intervals. |
-| Verified supplements | 7 | 26,536 | Strict singlet counts independently matched to submitted GEO matrices. |
+| Verified supplements | 8 | 43,399 | Strict singlet counts independently matched to submitted GEO matrices. |
 
 ## Eligibility audit
 
 The 66 V8 matrices span 14 studies with 39 human and 27 mouse matrices. The earlier held list contributes 27 distinct records. The historical recovery admitted ten. All 17 remaining source matrices matched their frozen SHA-256 values. The original V6 file lists unknown builds for GSE226926 and GSE232908. GEO resolves both builds. Each matrix still requires fragment and singlet evidence.
 
-The independent recovery in `ai_minutes_recovery_20261219_01` verified four more libraries, GSM5696149, GSM7108146, GSM8539201 and GSM8539203. It also completed the fragment comparison for GSM7088429, which remains on HOLD. The current roster therefore has 14 supplements and 13 exclusions. The [barcode audit](HELD_EVIDENCE.md) details the eight measured shortfalls and three pooled matrices. Two additional libraries lack a completed receipt.
+The independent recovery in `ai_minutes_recovery_20261219_01` verified five more libraries, GSM5696149, GSM7108146, GSM7244926, GSM8539201 and GSM8539203. It also completed the fragment comparison for GSM7088429, which remains on HOLD. The current roster therefore has 15 supplements and 12 exclusions. The [barcode audit](HELD_EVIDENCE.md) details the nine measured shortfalls and three pooled matrices.
 
-### Eight measured barcode shortfalls
+### Nine measured barcode shortfalls
 
-The fragment QC receipts below compare barcodes across the submitted matrix before singlet selection. All eight have HOLD receipts. Even one missing barcode requires reconciliation and a new passing receipt.
+The fragment QC receipts below compare barcodes across the submitted matrix before singlet selection. All nine have HOLD receipts. Even one missing barcode requires reconciliation and a new passing receipt.
 
 | Study | Sample | Matched / expected | Missing |
 | --- | --- | ---: | ---: |
 | [GSE226926](https://www.ncbi.nlm.nih.gov/geo/query/acc.cgi?acc=GSE226926) | GSM7088428 | 453,152 / 495,588 | 42,436 |
 | GSE226926 | [GSM7088429](https://www.ncbi.nlm.nih.gov/geo/query/acc.cgi?acc=GSM7088429) | 460,835 / 511,327 | 50,492 |
+| [GSE230842](https://www.ncbi.nlm.nih.gov/geo/query/acc.cgi?acc=GSE230842) | GSM7244925 | 11,475 / 11,480 | 5 |
 | [GSE277165](https://www.ncbi.nlm.nih.gov/geo/query/acc.cgi?acc=GSE277165) | GSM8515690 | 4,526 / 4,527 | 1 |
 | GSE277165 | GSM8515694 | 10,338 / 10,339 | 1 |
 | [GSE293399](https://www.ncbi.nlm.nih.gov/geo/query/acc.cgi?acc=GSE293399) | GSM8881628 | 551,040 / 602,396 | 51,356 |
@@ -32,14 +33,15 @@ The fragment QC receipts below compare barcodes across the submitted matrix befo
 
 The historical GSM7088429 check verified four human GRCh38 SRA inputs. Only SRR23747722 yielded fragments. Job 470110 tasks 6–8 exited with code 1 for SRR23747723–25. The independent recovery completed the comparison across the combined library. Its 50,492 unmatched rows include 18,259 with peak entries.
 
-### Two incomplete recoveries
+### Human skin in GSE230842
 
-The original jobs for [GSM7244925 and GSM7244926](https://www.ncbi.nlm.nih.gov/geo/query/acc.cgi?acc=GSE230842) reached their run-time limits. These human GRCh38 libraries remain excluded pending complete barcode matches and passing singlet receipts.
+The original alignment jobs 470163 and 470146 reached their time limits. The follow-up covered all 26 segments across the two runs. Fragment QC matched all 20,054 submitted barcodes in the psoriasis library. For the normal skin library, SRR24332472 yielded fragment matches for 11,475 of 11,480 barcodes. No singlet map was released for this library. The [study](https://www.ncbi.nlm.nih.gov/geo/query/acc.cgi?acc=GSE230842) contains one ATAC library per condition. Neither disease effects nor within-person changes can be established with these libraries.
 
-| Sample | Original job | Run to verify |
-| --- | --- | --- |
-| GSM7244925 | 470163 | SRR24332472 |
-| GSM7244926 | 470146 | SRR24332471 |
+| KRT14 map | Skin | Run | Submitted | Depth and TSS eligible | Doublets removed | Retained | Native peaks | Retained nonzero entries | Retained counts | Trustworthiness |
+| --- | --- | --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| [GSM7244926](https://skin-multisaid.com/assays/accessibility/?dataset=human%3AGSE230842%3AGSM7244926&atacGene=KRT14#gene-regions) | Psoriasis | SRR24332471 | 20,054 | 17,195 | 332 | 16,863 | 103,354 | 17,864,141 | 37,408,154 | 0.6589 |
+
+We checked the GRCh38 peaks and counts against the original GEO matrices in order. The UMAP shows retained nuclei from the psoriasis library. Trustworthiness measures local agreement with the LSI representation at 15 neighbors. Higher values indicate better agreement. Use these projections to inspect individual peaks. Positions alone cannot establish cell identity or regulatory effects.
 
 ### Input checks for the three time-limited runs
 
@@ -53,7 +55,7 @@ The [nine original files](matrix_inputs.json) matched the corresponding GEO down
 
 The deposited GSM7244925 peak file uses the spelling `ATAC_NORMALl_peaks.bed.gz`. The barcode and matrix names use `ATAC_NORMAL_`. The verifier uses the exact file names in the source record.
 
-Run `python3 -B verify_matrix_inputs.py "$ATAC_ROOT"` in the ATAC code directory with h5py, NumPy, SciPy and threadpoolctl. The [regression test](test_matrix_inputs.py) exercises the ordered axes, an empty row, a duplicate coordinate and permutations that preserve counts. The input check covers all three historical timeouts. Only GSM7108146 has since passed the separate fragment and singlet checks.
+Run `python3 -B verify_matrix_inputs.py "$ATAC_ROOT"` in the ATAC code directory with h5py, NumPy, SciPy and threadpoolctl. The [regression test](test_matrix_inputs.py) exercises the ordered axes, an empty row, a duplicate coordinate and permutations that preserve counts. The input check covers all three historical timeouts. GSM7108146 and GSM7244926 passed the separate fragment and singlet checks. GSM7244925 has five unmatched barcodes.
 
 ### Three pooled matrices
 
@@ -93,7 +95,7 @@ The original GSM8539201 job 470224 exhausted temporary disk space. Its historica
 
 The original GSM8539203 job stopped at a storage limit. A new run matched all 20,007 barcodes. Of these, 1,548 passed the depth and TSS checks, and 14 had doublet scores above 0.5. All 1,534 retained nuclei appear in the [day 21 skin map](https://skin-multisaid.com/assays/accessibility/?dataset=GSM8539203&atacGene=Col1a2#gene-regions). The 33 blocks preserve 9,183,926 counts across 65,962 original peaks. The first Col1a2 interval at chr6:4504788-4505865 has 158 positive nuclei. The manifest SHA-256 is `5057ba1e760c46ea243e34e4246ba444a95071169fbb3e7ba92df02363eac521`.
 
-Run `python3 recovered_projection.py "$ATAC_ROOT" "$OUT/assets/atac-recovered-v1/$GSM" "$GSM"` per accession in a new output directory. Dependencies include NumPy, SciPy, h5py, scikit-learn and umap-learn. The exporter checks all input barcodes, exact peaks, all retained counts, QC metrics and doublet calls. It computes an exploratory per-library UMAP from TF-IDF and LSI components 2–31 with 15 neighbors. Cell types remain unassigned. Gene queries use the GRCm38 gene body plus 2 kb at either end.
+Run `python3 recovered_projection.py "$ATAC_ROOT" "$OUT/assets/atac-recovered-v1/$GSM" "$GSM"` per accession in a new output directory. Dependencies include NumPy, SciPy, h5py, scikit-learn and umap-learn. The exporter checks all input barcodes, exact peaks, all retained counts, QC metrics and doublet calls. It computes an exploratory per-library UMAP from TF-IDF and LSI components 2–31 with 15 neighbors. Cell types remain unassigned. Queries cover the gene body plus 2 kb at either end. Human libraries use GRCh38 and these mouse libraries use GRCm38.
 
 ## Eleven existing libraries
 
@@ -107,8 +109,8 @@ The four re-called matrices have different peak axes from native V8. The recount
 
 ## Verification and release
 
-All 18 file-backed maps use numbered nuclei. Their gzip blocks contain exact sparse columns in little-endian format. The first array stores unsigned 32-bit column pointers. The remaining arrays hold unsigned 16-bit row deltas and counts. Cumulative deltas wrap at 65,536. Rebuilding checks every decompressed block against the matrix. The client pins the manifest bytes and verifies the decompressed index and selected block before plotting. An updated export needs updated manifest hashes in the browser asset.
+All 19 file-backed maps use numbered nuclei. Their gzip blocks contain exact sparse columns in little-endian format. The first array stores unsigned 32-bit column pointers. The remaining arrays hold unsigned 16-bit row deltas and counts. Cumulative deltas wrap at 65,536. Rebuilding checks every decompressed block against the matrix. The client pins the manifest bytes and verifies the decompressed index and selected block before plotting. An updated export needs updated manifest hashes in the browser asset.
 
-From the web root, run `python3 -B atac/verify_recovered_assets.py --genes assets/chip-evidence/GRCm38-genes.tsv.gz "$OUT/assets/atac-recovered-v1/$GSM"` to check the exported matrix totals, hashes, plotted nuclei and first-peak counts. The verified GSM8539201 manifest SHA-256 is `91ab4fe79772f95d00f62b5a6732cd2b9eb2f603a6c654ff2d37a874ac004eca`.
+From the web root, run `python3 -B atac/verify_recovered_assets.py --genes assets/chip-evidence/GRCm38-genes.tsv.gz "$OUT/assets/atac-recovered-v1/$GSM"` to check the exported matrix totals, hashes, plotted nuclei and first-peak counts. Use the matching reference for each run. For GSE230842, pass `--genes assets/chip-evidence/GRCh38-genes.tsv.gz`. The verified GSM8539201 manifest SHA-256 is `91ab4fe79772f95d00f62b5a6732cd2b9eb2f603a6c654ff2d37a874ac004eca`.
 
-Publish all data blocks before enabling updated asset references. Run `node atac/verify_regions.cjs [overlay ...]` from the web root using playwright-core and CHROME_PATH. This covers all 18 file-backed maps, a native peak, keyboard selection, spinners, cancellation and a deliberately invalid response. Run without arguments to check production.
+Publish all data blocks before enabling updated asset references. Run `node atac/verify_regions.cjs [overlay ...]` from the web root using playwright-core and CHROME_PATH. This covers all 19 file-backed maps, a native peak, keyboard selection, spinners, cancellation and a deliberately invalid response. Run without arguments to check production.

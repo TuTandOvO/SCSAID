@@ -6,13 +6,14 @@
         ['GSE178758','GSM5397136','Dorsal wound · Inner POD7'],
         ['GSE189210','GSM5696149','Trunk skin · Postnatal day 0 · Wild type'],
         ['GSE227783','GSM7108146','Skin · 12-month control'],
+        ['GSE230842','GSM7244926','Skin · Psoriasis','human','GRCh38'],
         ['GSE278069','GSM8539201','Skin · Unwounded · Wild type'],
         ['GSE278069','GSM8539202','Skin · Day 12 · Wild type'],
         ['GSE278069','GSM8539203','Skin · Day 21 · Wild type'],
         ['GSE278069','GSM8539204','Skin · Day 28 · Wild type']
-    ].map(([study,title,label])=>({
-        type:'accessibility', study, title, aliases:[title], species:'mouse',
-        description:'GRCm38 · '+label+' · Verified supplement', id:'mouse:'+study+':'+title,
+    ].map(([study,title,label,species='mouse',assembly='GRCm38'])=>({
+        type:'accessibility', study, title, aliases:[title], species,
+        description:assembly+' · '+label+' · Verified supplement', id:species+':'+study+':'+title,
         recovered:true
     }));
     window.MultiSAIDSearchRecords = rows => rows.concat(additionalAtac.filter(x=>!rows.some(r=>r.id===x.id)));

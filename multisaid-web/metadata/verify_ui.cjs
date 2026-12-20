@@ -35,6 +35,7 @@ async function verifyCatalog(page, assay, rows) {
         rows['mouse:GSE178758:GSM5397136'] = {...verified,study:'GSE178758',condition:'Inner wound · POD7',tissue:'Dorsal wound'};
         rows['mouse:GSE189210:GSM5696149'] = {...verified,study:'GSE189210',condition:'Postnatal day 0 · Wild type',tissue:'Trunk skin'};
         rows['mouse:GSE227783:GSM7108146'] = {...verified,study:'GSE227783',condition:'12-month control',tissue:'Skin'};
+        rows['human:GSE230842:GSM7244926'] = {...verified,species:'human',study:'GSE230842',condition:'Psoriasis',tissue:'Skin'};
         rows['mouse:GSE278069:GSM8539201'] = {...verified,study:'GSE278069',condition:'Unwounded · Wildtype',tissue:'Skin'};
         for (const [gsm,day] of [['GSM8539202',12],['GSM8539203',21],['GSM8539204',28]]) {
             rows['mouse:GSE278069:' + gsm] = {...verified,study:'GSE278069',condition:'Day ' + day + ' · Wildtype',tissue:'Skin'};

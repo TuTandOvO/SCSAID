@@ -17,6 +17,7 @@ from sklearn.manifold import trustworthiness
 from sklearn.preprocessing import normalize
 
 PINS = {
+    "GSM7244926": ("GSE230842", "1e8a25b0949a2384dcf8593d099c30f41e8dd134dbd90b001824f48de1125e81"),
     "GSM7108146": ("GSE227783", "27c6f0165f70df79f2420fb7d36bc10705f45a6ea7110a6a40e61dc3a82d0a56"),
     "GSM5397136": ("GSE178758", "683e7cf447b6a717bb9902dbff9a428edc1d02098c661b3828b4192f4dc932a2"),
     "GSM5696149": ("GSE189210", "a8555f92337dd20092950589884e11ae5495b670bc30c4c1a578fcc641663874"),
@@ -55,6 +56,9 @@ def counts(h):
     return x
 
 
+HUMAN_COUNTS = {
+    'GSM7244926': (103354, 17864141, 37408154),
+}
 GEO_PREFIXES = {
     'GSM7108146': '_12month_Ctrl_',
     'GSM5696149': '_',
@@ -69,18 +73,22 @@ RECOVERY_20261219 = ('GSM5696149','GSM8539201','GSM8539203','GSM7108146')
 
 def verify(root, gsm):
     study, pin = PINS[gsm]
+    if __package__:
+        from .verify_roster import HUMAN_QC, followup, table
+    else:
+        from verify_roster import HUMAN_QC, followup, table
+    human = gsm in HUMAN_QC
+    species, build, assembly = ('human', 'hg38', 'GRCh38') if human else ('mouse', 'mm10', 'GRCm38')
     sample = gsm + '_12month_Ctrl_matrix.mtx_processed' if gsm == 'GSM7108146' else gsm
-    if gsm in ('GSM5696149', 'GSM7108146'):
-        if __package__:
-            from .verify_roster import followup, table
-        else:
-            from verify_roster import followup, table
+    if human:
+        sample = HUMAN_QC[gsm]['sample']
+    if human or gsm in ('GSM5696149', 'GSM7108146'):
         original = table(root,'unified_release_20261123_v6/held_objects.tsv')[study,sample]
         verified = followup(root,gsm,study,sample,original)
         require(verified['matrix'] == pin, 'Unexpected author recovery')
-    if gsm in RECOVERY_20261219:
+    if human or gsm in RECOVERY_20261219:
         recovery = root/'ai_minutes_recovery_20261219_01'
-        if gsm == 'GSM7108146':
+        if human or gsm == 'GSM7108146':
             recovery = recovery/'long'
         src = recovery/gsm/'strict_qc'/'singlets'/study/sample/'receipt.json'
     else:
@@ -91,11 +99,11 @@ def verify(root, gsm):
     require(h5.parent == src.parent and h5.stat().st_size == record['bytes'] and
             digest(h5) == record['sha256'] == pin and record['gse'] == study and
             name.split('_')[0] == gsm and record['status'] == 'PASS' and
-            record['species'] == 'mouse' and record['assembly'] == 'mm10', 'Receipt mismatch')
+            record['species'] == species and record['assembly'] == build, 'Receipt mismatch')
     qc = json.loads((src.parents[3]/'fragment_qc_result.json').read_text())
-    require(qc['gse'] == study and qc['sample'] == name and qc['reference_build'] == 'mm10' and
+    require(qc['gse'] == study and qc['sample'] == name and qc['reference_build'] == build and
             qc['matched_barcodes'] == qc['matrix_barcodes'] == record['cells_before'], 'Incomplete barcode match')
-    if gsm in RECOVERY_20261219:
+    if human or gsm in RECOVERY_20261219:
         require(name == sample and qc['input_status'] == 'fragment_metrics_completed' and
                 qc['reference_status'] == 'verified_source_metadata' and
                 qc['path'] == record['source_object'] and qc['qc_table'] == record['fragment_qc_table'],
@@ -128,17 +136,35 @@ def verify(root, gsm):
         rows = names(source, 'obs')
         ix = {k: i for i, k in enumerate(rows)}
         require(len(rows) == len(ix) and set(rows) == set(q) and names(source, 'var') == peaks, 'Standard axes')
-        require((counts(source)[[ix[k] for k in ids]] != x).nnz == 0, 'Standard counts')
+        standard = counts(source)
+        require((standard[[ix[k] for k in ids]] != x).nnz == 0, 'Standard counts')
+        peak_depths = standard.sum(axis=1).A1
+        del standard
     folder = src.parents[4] if gsm == 'GSM5696149' else root.parents[1]/'ATAC'/study/gsm
-    prefix = gsm + GEO_PREFIXES[gsm]
-    files = [folder/(prefix+s) for s in ('barcodes.tsv.gz','peaks.bed.gz','matrix.mtx.gz')]
+    suffixes = ('barcodes.tsv.gz','peaks.bed.gz','matrix.mtx.gz')
+    if human:
+        # GEO spells the GSM7244925 peak-file prefix NORMALl. Match exact filenames by suffix.
+        inputs = json.loads(Path(__file__).with_name('matrix_inputs.json').read_bytes())[gsm]
+        original_files = inputs['geo_sha256']
+        require(inputs['study'] == study and inputs['assembly'] == build and
+                inputs['input_sha256'] == original['source_sha256'] and
+                len(original_files) == 3 and all(Path(n).name == n and n.startswith(gsm+'_')
+                                                for n in original_files), 'GSE230842 inputs')
+        files = []
+        for suffix in suffixes:
+            name, = [n for n in original_files if n.endswith('_'+suffix)]
+            files.append(folder/name)
+        require({p.name:digest(p) for p in files} == original_files, 'Changed GSE230842 GEO inputs')
+    else:
+        prefix = gsm + GEO_PREFIXES[gsm]
+        files = [folder/(prefix+s) for s in suffixes]
     with gzip.open(files[0],'rt') as f:
         barcodes = [gsm+'::'+r.strip() for r in f]
     with gzip.open(files[1],'rt') as f:
         intervals = [f'{a}:{b}-{c}' for a,b,c,*_ in csv.reader(f,delimiter='\t')]
     require(barcodes == rows and intervals == peaks, 'GEO axes')
-    if gsm in ('GSM5696149', 'GSM7108146'):
-        expected_peaks = 172155 if gsm == 'GSM7108146' else 92285
+    if human or gsm in ('GSM5696149', 'GSM7108146'):
+        expected_peaks = HUMAN_COUNTS[gsm][0] if human else (172155 if gsm == 'GSM7108146' else 92285)
         require(len(peaks) == expected_peaks and list(q) == barcodes and
                 all(key == gsm+'::'+r['source_barcode'] for key,r in q.items()), 'Author IDs')
         require(all(int(q[i]['tss_flank_insertions']) >= 10 for i in ids) and
@@ -150,25 +176,28 @@ def verify(root, gsm):
             'GSM7108146_12month_Ctrl_peaks.bed.gz': '3c8d44dbd11f9588a751dea9891081193757fb7efb3087304a23c7517bdc2294',
         }
         require({p.name:digest(p) for p in files} == expected, 'Changed GSE227783 GEO inputs')
+    if human or gsm == 'GSM7108146':
         with gzip.open(src.parent/'doublet_scores.tsv.gz', 'rt') as f:
             scores = list(csv.DictReader(f, delimiter='\t'))
-        eligible = [i for i in rows if int(q[i]['nuclear_records']) >= 1000 and
+        eligible = [i for i, n in zip(rows, peak_depths)
+                    if n >= 10 and int(q[i]['nuclear_records']) >= 1000 and
                     int(q[i]['tss_flank_insertions']) >= 10 and float(q[i]['TSS_101bp_over_distal_200bp']) >= 4]
         probs = np.array([float(r['doublet_probability']) for r in scores])
-        require(len(eligible) == 8139 and [r['barcode_id'] for r in scores] == eligible and
+        require(len(eligible) == record['cells_scored'] and [r['barcode_id'] for r in scores] == eligible and
                 ((0 <= probs) & (probs <= 1)).all(), 'Scoring membership')
         require(ids == [i for i, p in zip(eligible, probs) if p <= .5] and
                 np.allclose(score, probs[probs <= .5], rtol=1e-12, atol=1e-12) and
-                x.nnz == 44456733 and x.sum() == 107543968, 'Scored GSE227783 singlets')
+                (len(peaks), x.nnz, x.sum()) == (HUMAN_COUNTS[gsm] if human else (172155, 44456733, 107543968)),
+                'Scored singlets')
     print(gsm, 'Checked all original GEO axes', flush=True)
     matrix = io.mmread(str(files[2])).T.tocsr()
     require(matrix.shape == (len(rows), len(peaks)) and (matrix[[ix[k] for k in ids]] != x).nnz == 0,
             'GEO counts')
-    if gsm in ('GSM5696149', 'GSM7108146'):
+    if human or gsm in ('GSM5696149', 'GSM7108146'):
         with h5py.File(record['source_object'], 'r') as source:
             require((counts(source) != matrix).nnz == 0, 'Full deposited peak matrix')
     print(gsm, 'All original GEO counts matched', flush=True)
-    report = dict(library=gsm,study=study,assembly='GRCm38',sha256=pin,
+    report = dict(library=gsm,study=study,assembly=assembly,sha256=pin,
                   originals={p.name:digest(p) for p in files},
                   cellsBefore=len(rows),eligible=record['cells_scored'],doublets=record['doublets_removed'],
                   cells=len(ids),peaks=len(peaks),nonzero=x.nnz,total=int(x.sum()),scope='recovered')

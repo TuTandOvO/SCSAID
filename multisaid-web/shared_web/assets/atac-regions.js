@@ -23,23 +23,33 @@
             }
         }
     };
+    const studyNotes={
+        GSE230842:{
+            title:"Celastrol targets LRP1 to inhibit fibroblast-macrophage crosstalk and ameliorates psoriasis progression",
+            summary:'The researchers examined gene expression and chromatin accessibility in human skin.',
+            design:'The study includes one ATAC library from normal skin and one from psoriasis skin. The normal skin library matched 11,475 of 11,480 submitted barcodes to fragment records. Only the psoriasis library passed the checks for this browser. A disease comparison is unavailable.',
+            pmids:['40177548']
+        }
+    };
     const recovered=[
         ['GSM5397136','GSE178758','Inner wound · POD7','Dorsal wound','scATAC-seq Inner POD7'],
         ['GSM5696149','GSE189210','Postnatal day 0 · Wild type','Trunk skin','wild-type neonate scATAC-seq'],
         ['GSM7108146','GSE227783','12-month control','Skin','12month Ctrl'],
+        ['GSM7244926','GSE230842','Psoriasis','Skin','scATAC-seq for patient 2','human','GRCh38'],
         ['GSM8539201','GSE278069','Unwounded · Wildtype','Skin','Unwounded [scATAC-seq]'],
         ['GSM8539202','GSE278069','Day 12 · Wildtype','Skin','Day 12 [scATAC-seq]'],
         ['GSM8539203','GSE278069','Day 21 · Wildtype','Skin','Day 21 [scATAC-seq]'],
         ['GSM8539204','GSE278069','Day 28 · Wildtype','Skin','Day 28 [scATAC-seq]']
-    ].map(([sample,study,condition,tissue,label])=>({
-        id:'mouse:'+study+':'+sample,sample,study,condition,tissue,label,species:'mouse',
-        platform:'Single-cell ATAC-seq',reference:'GRCm38',recovered:true,deposit:authorDeposits[sample]
+    ].map(([sample,study,condition,tissue,label,species='mouse',reference='GRCm38'])=>({
+        id:species+':'+study+':'+sample,sample,study,condition,tissue,label,species,
+        platform:'Single-cell ATAC-seq',reference,recovered:true,deposit:authorDeposits[sample],studyNote:studyNotes[study]
     }));
     const recoveredRoot='/assets/atac-recovered-v1/';
     const pins={
         "GSM5397136": "84294ee5f350f66eafbc796f6469685dee7792e6188dfc256019a7260955176d",
         "GSM5696149": "7c50ab55767c0abce1137c927aee0e9811ae140ea3e886050efee3d06f577ff3",
         "GSM7108146": "45548cf978df6910ccfbcba6b48b48240bfe251353feea50c6253a111fc2237e",
+        "GSM7244926": "76a5a33227dd1a4cf6468709587875e5cb268b2441faf230c80b95e6874153ba",
         "GSM8539201": "91ab4fe79772f95d00f62b5a6732cd2b9eb2f603a6c654ff2d37a874ac004eca",
         "GSM8539202": "e8dcd47d68b4fd135ab33e17cc078f7b4ca4f037b3c4eef686f38609e466792f",
         "GSM8539203": "5057ba1e760c46ea243e34e4246ba444a95071169fbb3e7ba92df02363eac521",

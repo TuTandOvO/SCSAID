@@ -13,6 +13,8 @@ const cases = [
     ['mouse:GSE189210:GSM5696149','Krt14','291 / 7,440',1440],
     ['GSM7108146','Col1a2','383 / 7,696',320],
     ['mouse:GSE227783:GSM7108146','Krt14','1,250 / 7,696',1440],
+    ['human:GSE230842:GSM7244926','KRT14','3,255 / 16,863',1440],
+    ['GSM7244926','COL1A2','49 / 16,863',320],
     ['GSM8539201','Col1a2','120 / 2,602',320],
     ['mouse:GSE278069:GSM8539201','Krt14','653 / 2,602',1440],
     ['GSM8539202','Col1a2','107 / 3,002',320],
@@ -101,6 +103,18 @@ async function check(browser,[dataset,gene,expected,width]) {
         assert.equal(await page.locator('#downstream-pathway').count(),0);
         assert(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+1));
         assert.deepEqual(errors,[]);
+        if (dataset.endsWith('GSM7244926')) {
+            const hero=await page.locator('.mi-hero').innerText();
+            assert.match(hero,/Human .*Psoriasis/);
+            assert.match(hero,/GRCh38/);
+            assert.match(await page.locator('.mi-study').innerText(),/one ATAC library/);
+            const qc=page.locator('.mi-qc');
+            await qc.locator('summary').press('Enter');
+            const source=await qc.innerText();
+            assert.match(source,/GSM7244926_ATAC_PSORIASIS_peaks\.bed\.gz/);
+            assert.match(source,/reconstructed fragments/);
+            assert.match(source,/UMAP trustworthiness at 15 neighbors/);
+        }
         if (dataset.endsWith('GSM7108146')) {
             const hero=await page.locator('.mi-hero').innerText();
             assert.match(hero,/12-month control/);
