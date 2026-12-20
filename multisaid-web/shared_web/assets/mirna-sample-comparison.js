@@ -30,7 +30,9 @@
         return response.json();
     }
 
-    async function exactExpression(dataset, query, signal) {
+    async function exactExpression(record, query, signal) {
+        const dataset = record.id;
+        const total = record.metrics?.['Mature-assigned reads'];
         const needle = query.toLowerCase();
         let match = null;
         let offset = 0;
@@ -39,7 +41,9 @@
             const page = await inventory('query', {dataset, tool: 'mature_expression', q: query, offset}, signal);
             const columns = ['Mature names', 'Accessions', 'Cluster', 'Reads', 'CPM'];
             const indices = columns.map(column => page.columns.indexOf(column));
-            if (indices.includes(-1)) throw new Error('The expression table is missing a required column.');
+            if (indices.includes(-1) || page.offset !== offset || !Array.isArray(page.rows)) {
+                throw new Error('The archived expression table has an unexpected format.');
+            }
             for (const row of page.rows) {
                 const [names, accessions, cluster, reads, cpm] = indices.map(index => row[index]);
                 const aliases = [names, accessions, cluster].flatMap(value => value.split(','));
@@ -47,13 +51,15 @@
                 if (match && match.cluster !== cluster) {
                     throw new Error('This name matches multiple mature clusters. Enter an exact cluster ID.');
                 }
-                if (!Number.isSafeInteger(reads) || reads < 0 || !Number.isFinite(cpm) || cpm < 0) {
-                    throw new Error(`Expression values for ${dataset} are incomplete.`);
+                if (!Number.isSafeInteger(total) || total <= 0 || !Number.isSafeInteger(reads) ||
+                    reads < 0 || reads > total || !Number.isFinite(cpm) || cpm < 0 ||
+                    Math.abs(cpm - reads * 1e6 / total) > 0.00000051) {
+                    throw new Error(`Expression values for ${dataset} disagree with the archived read total.`);
                 }
                 match = {names, accessions, cluster, reads, cpm};
             }
             if (page.next_offset === null) return match;
-            if (!Number.isSafeInteger(page.next_offset) || page.next_offset <= offset) {
+            if (!page.rows.length || page.next_offset !== offset + page.rows.length) {
                 throw new Error('Expression results could not be paged. Please try again.');
             }
             offset = page.next_offset;
@@ -96,7 +102,7 @@
         // lookup indexes detections only, so confirm the exact cluster key before
         // representing an absent index row as zero reads in this measured sample.
         const indexed = query.toLowerCase() === feature.cluster.toLowerCase() ? null :
-            await exactExpression(records[missing].id, feature.cluster, signal);
+            await exactExpression(records[missing], feature.cluster, signal);
         matches[missing] = indexed ?? {...feature, reads: 0, cpm: 0, undetected: true};
     }
 
@@ -471,7 +477,9 @@
         const table = element('table');
         table.className = 'review-table';
         const feature = matches.find(Boolean);
-        table.createCaption().textContent = `${feature.names} · ${feature.cluster}`;
+        const totals = records.map((record, i) => matches[i]
+            ? record.id + ' (' + number.format(record.metrics['Mature-assigned reads']) + ' assigned reads)' : '').filter(Boolean);
+        table.createCaption().textContent = [feature.names, feature.cluster, ...totals].join(' · ');
         const columns = ['Sample', 'Reads', 'CPM', 'Archived public review'];
         const header = table.createTHead().insertRow();
         for (const title of columns) {
@@ -521,6 +529,8 @@
         notice.setAttribute('role', 'status');
         const results = element('div');
         results.className = 'mirna-comparison-results';
+        results.setAttribute('role', 'region');
+        results.setAttribute('aria-label', 'Sample comparison results');
         panel.append(heading, element('p', `Reference sample: ${record.id}. Compare expression descriptively within this study, species and mature reference. CPM uses all uniquely assigned mature reads in each sample.`), form, notice, results);
 
         let active;
@@ -528,6 +538,7 @@
             active?.abort();
             active = undefined;
             results.replaceChildren();
+            results.removeAttribute('tabindex');
             notice.textContent = '';
         }
         signal.addEventListener('abort', reset, {once: true});
@@ -563,7 +574,7 @@
                         throw new Error('Choose a second sample from the same study, species and mature reference.');
                     }
                     const records = [record, second];
-                    const matches = await Promise.all(records.map(sample => exactExpression(sample.id, query, request.signal)));
+                    const matches = await Promise.all(records.map(sample => exactExpression(sample, query, request.signal)));
                     if (request.signal.aborted) return;
                     const clusters = new Set(matches.filter(Boolean).map(item => item.cluster));
                     if (clusters.size > 1) throw new Error('The identifier resolves to different clusters. Enter a shared cluster ID.');
@@ -574,6 +585,7 @@
                     await addMeasuredZero(records, matches, query, request.signal);
                     if (request.signal.aborted) return;
                     results.append(resultTable(records, matches));
+                    results.tabIndex = 0;
                     const undetected = matches.findIndex(result => result?.undetected);
                     notice.textContent = undetected >= 0 ? `The cluster was measured in both samples. No reads were detected in ${records[undetected].id}.` :
                         matches.every(Boolean) ? 'Expression loaded for both samples.' :

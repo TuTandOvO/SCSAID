@@ -9,10 +9,14 @@
 .mirna-comparison form small:not(:empty) { flex-basis: 100%; color: var(--dim); }
 .mirna-comparison form small:empty, .mirna-comparison p:empty { display: none; }
 .mirna-comparison p { margin: 8px 0 16px; font-size: 14px; }
-.mirna-comparison-results { max-width: 100%; overflow: auto; }
+.mirna-comparison-results { max-width: 100%; overflow: auto; container-type: inline-size; }
 .mirna-comparison-results table { width: 100%; min-width: 0; font-size: 14px; }
 .mirna-comparison-results caption { padding: 12px 0; font-weight: 600; text-align: left; }
-.mirna-comparison-results :is(th, td) { padding: 8px; }
+.mirna-comparison-results :is(th, td) { padding: 8px; overflow-wrap: normal; font-variant-numeric: tabular-nums; }
+.mirna-comparison-results tbody :is(th, td) { white-space: nowrap; }
+@container (max-width: 370px) {
+    .mirna-comparison-results :is(th, td) { padding: 7px 3px; font-size: 13px; }
+}
 #mirna-detail { --mi-accent: #20a6d2; --mi-header: 50px; color: #333; font-family: var(--multisaid-font); }
 #mirna-detail[hidden] { display:none; }
 .mi-index { position: fixed; z-index: 3; left: 0; top: var(--mi-header); bottom: 0; width: 240px; padding: 8px 16px 32px; background: white; border-right: 1px solid #ddd; }

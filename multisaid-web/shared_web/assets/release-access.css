@@ -3,7 +3,7 @@
 #omics-data p {margin:6px 0;color:var(--dim)}
 #omics-data .release-notes {margin-top:16px;border-top:1px solid var(--line)}
 #omics-data .release-notes details {padding:11px 0;border-bottom:1px solid var(--line)}
-#omics-data summary {font-size:15px;font-weight:600;overflow-wrap:anywhere}
+#omics-data summary {font-size:15px;font-weight:300;overflow-wrap:anywhere}
 #release-filters {display:grid;grid-template-columns:1fr 1.8fr auto auto;align-items:end;gap:10px;background:var(--surface);padding:14px;margin:16px 0}
 #release-filters label {font-size:13px;min-width:0}
 #release-filters :is(select,input),#omics-data button {height:36px;color:var(--ink);font-size:14px;background:#fff;border:1px solid var(--control-line);border-radius:var(--radius);padding:4px 10px}
@@ -29,3 +29,15 @@
   #release-list a {padding:3px 0}
   #omics-data {padding:15px}
 }
+
+.release-page .workflow :is(pre,code) {font:300 14px/1.65 var(--multisaid-font);overflow-wrap:anywhere}
+.release-page .workflow summary {font-weight:300}
+#omics-data button {font-weight:200}
+#release-list code {user-select:all}
+#release-list details button {height:32px;margin:4px 0 4px 10px}
+#release-list [role=status], #release-message {grid-column:1/-1;color:var(--dim);font-size:14px;overflow-wrap:anywhere}
+#release-list [role=status]:empty {display:none}
+#release-list a {min-width:52px;text-align:right}
+#programmatic-access h3 {margin:22px 0 5px;font-size:1.08rem}
+#programmatic-access details {margin-top:12px}
+#programmatic-access pre {white-space:pre-wrap;padding:12px;background:var(--surface);border:1px solid var(--line);border-radius:var(--radius)}

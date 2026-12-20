@@ -639,7 +639,9 @@
         const body = table.createTBody();
         const noMatch = node('p', 'No detected cluster matches this search.', 'mp-state');
         noMatch.hidden = true;
-        results.append(node('p', 'Detected sequence clusters ranked by normalized expression in this sample.', 'mp-hint'), field, frame, noMatch);
+        const assignedReads = record.metrics['Mature-assigned reads'];
+        results.append(node('p', 'Clusters ranked by expression. CPM uses all ' + integer.format(assignedReads) +
+            ' mature-assigned reads in this archived sample.', 'mp-hint'), field, frame, noMatch);
         frame.append(table);
         const detail = box('miRNA Detail');
         const facts = node('dl', undefined, 'mp-facts');
@@ -768,10 +770,13 @@
         both.append(profile, detail);
         const save = button('Download table', () => {
             const quote = v => '"' + String(v).replaceAll('"','""') + '"';
-            const content = [['Sample','Rank','Mature names','Accessions','Cluster','Mapped reads','CPM','log2(CPM + 1)']];
+            const content = [['Sample','Rank','Mature names','Accessions','Cluster','Mapped reads','CPM','log2(CPM + 1)',
+                'Study','Species','Reference','Mature-assigned reads','Public review','Source release']];
             ranked.forEach((r,i) => {
                 if (!rows.get(r.cluster).hidden)
-                    content.push([record.id,i+1,r.names,r.accessions,r.cluster,r.reads,r.cpm,r.value]);
+                    content.push([record.id,i+1,r.names,r.accessions,r.cluster,r.reads,r.cpm,r.value,
+                        record.study, record.species, record.reference, assignedReads,
+                        record.metrics['Public review'] ?? 'Unreported', 'mirna_processed_v1']);
             });
             const entry = anchor('Download', URL.createObjectURL(new Blob([content.map(row=>row.map(quote).join(',')).join('\r\n')],{type:'text/csv;charset=utf-8'})));
             entry.download=record.id+'-expression.csv';

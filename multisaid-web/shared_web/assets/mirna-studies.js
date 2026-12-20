@@ -15,10 +15,10 @@ window.createMirnaSection = function ({tab, work, read, params, update, signal})
   const link = params => path + '?' + esc(new URLSearchParams(params));
   const events = work;
   const num = (v) => v !== null && v !== undefined && String(v).trim() !== '' && Number.isFinite(Number(v));
-  // Identifiers such as Entrez IDs are stored as strings. Never round their digits.
+  // Keep every digit of counts and identifiers, including leading zeroes in strings.
   const fmt = (v) =>
-    typeof v === 'string' && /^[-+]?\d+$/.test(v)
-      ? v
+    Number.isSafeInteger(v) || (typeof v === 'string' && /^[-+]?\d+$/.test(v))
+      ? String(v)
       : !num(v)
         ? v || '—'
         : String(+Number(v).toPrecision(5));
@@ -92,17 +92,16 @@ window.createMirnaSection = function ({tab, work, read, params, update, signal})
     esc(title) +
     '</title></circle>';
   const palette = ['#1f719c', '#ba5946', '#19846e', '#7756a6', '#aa7031', '#397fc4', '#bb568a'];
-  function csv(name, rows, keys = Object.keys(rows[0] || {}), credit) {
-    if (credit) {
-      keys = [...keys, 'source_credit'];
-      rows = rows.map((r) => ({ ...r, source_credit: credit }));
-    }
+  function csv(name, rows, {credit, exportContext = {}} = {}) {
+    const keys = Object.keys(rows[0] || {});
+    const context = credit ? {...exportContext, source_credit: credit} : exportContext;
     const quote = (value) => {
       let s = String(value ?? '');
       if (!num(s) && /^\s*[=+@-]/.test(s)) s = "'" + s;
       return '"' + s.replaceAll('"', '""') + '"';
     };
-    const body = [keys, ...rows.map((r) => keys.map((k) => r[k]))]
+    const extra = Object.values(context);
+    const body = [[...keys, ...Object.keys(context)], ...rows.map((r) => [...keys.map((k) => r[k]), ...extra])]
       .map((r) => r.map(quote).join(','))
       .join('\r\n');
     const a = document.createElement('a');
@@ -193,7 +192,7 @@ window.createMirnaSection = function ({tab, work, read, params, update, signal})
       host.onclick = (e) => {
         const b = e.target.closest('button');
         if (!b) return;
-        if (b.hasAttribute('data-csv')) csv(options.filename || id, sorted, undefined, options.credit);
+        if (b.hasAttribute('data-csv')) csv(options.filename || id, sorted, options);
         else if (b.dataset.sort) {
           state.dir = k === b.dataset.sort ? -state.dir : 1;
           state.sort = b.dataset.sort;
@@ -601,8 +600,11 @@ window.createMirnaSection = function ({tab, work, read, params, update, signal})
         after,
       };
     const factors = reviewed?.tmm[layer.id];
-    const useTmm = p.scale === 'tmm';
-    let data = await read('matrix', {layer:layer.id, scale:useTmm ? 'source' : p.scale || 'source'});
+    const scale = p.scale || 'source';
+    if (!['source', 'normalized', 'tmm'].includes(scale)) throw Error('Unknown measurement scale. Reset the expression selection.');
+    const useTmm = scale === 'tmm';
+    let data = await read('matrix', {layer:layer.id, scale:useTmm ? 'source' : scale});
+    if (scale === 'normalized' && !data.alternate) throw Error('No alternate scale is available for this layer.');
     if (useTmm) {
       if (!factors || !['counts','fractional_counts'].includes(data.unit) ||
           data.samples.some(s => !(factors[s.gsm] > 0)))
@@ -693,6 +695,11 @@ window.createMirnaSection = function ({tab, work, read, params, update, signal})
       .filter((r) => byName(r, p.search || ''))
       .sort((a, b) => (b.values[focus.i] ?? -Infinity) - (a.values[focus.i] ?? -Infinity));
     const chosen = p.mirna ? ranked.find((r) => exact(r, p.mirna)) : ranked[0];
+    const exportBase = [id, layer.id, scale].join('-');
+    const provenance = {
+      study: id, species: layer.species, layer: layer.layer, layer_id: layer.id,
+      scale, measurement_unit: data.unit, source_release: c.release,
+    };
     const matrix = ranked.map((r) => ({
       id: r.id,
       name: r.name,
@@ -713,12 +720,14 @@ window.createMirnaSection = function ({tab, work, read, params, update, signal})
             ? ['name', 'accession', 'value']
             : ['name', 'accession', 'id', 'value'],
           labels: { value: focus.gsm },
+          filename: exportBase + '-' + focus.gsm + '-rank',
+          exportContext: { ...provenance, sample: focus.gsm },
           active: (r) => r.id === chosen?.id,
           render: { name: (r) => action('mirna', r.id, r.name) },
         },
       );
       $('mr-matrix-export').disabled = !matrix.length;
-      $('mr-matrix-export').onclick = () => csv(id + '-' + (p.scale || 'source'), matrix);
+      $('mr-matrix-export').onclick = () => csv(exportBase + '-matrix', matrix, { exportContext: provenance });
     });
     if (p.mirna && !chosen)
       html += empty('No exact match for ' + esc(p.mirna) +
@@ -832,7 +841,11 @@ window.createMirnaSection = function ({tab, work, read, params, update, signal})
           '<details><summary>Profile values by library</summary><div id="mr-profile"></div></details>',
       );
       after.push(() =>
-        table('mr-profile', selected, { render: { gsm: (r) => action('sample', r.gsm, r.gsm) } }),
+        table('mr-profile', selected, {
+          filename: exportBase + '-profile',
+          exportContext: { ...provenance, id: chosen.id, name: chosen.name, accession: chosen.accession },
+          render: { gsm: (r) => action('sample', r.gsm, r.gsm) },
+        }),
       );
       const top = Number(p.top) || 20,
         shown = ranked.slice(0, Math.min(top, 100));
@@ -1627,7 +1640,7 @@ window.createMirnaSection = function ({tab, work, read, params, update, signal})
               try {
                 csv(
                   item.version + '-' + query.direction + '-' + query.evidence,
-                  (await read('network', { ...query, export: 'all' })).rows, undefined, first.credits?.targets,
+                  (await read('network', { ...query, export: 'all' })).rows, { credit: first.credits?.targets },
                 );
               } catch {
                 b.textContent = 'Download failed · retry';

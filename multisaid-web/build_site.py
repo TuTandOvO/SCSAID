@@ -1444,6 +1444,8 @@ def build(output, *, review=False, spatial_review=False, mirna_review=False, chr
         if public_data and not downstream_review:
             from deploy.overlay_review import install
             install(staging, private=False)
+            from releases.supplements import install as install_supplements
+            install_supplements(staging)
         if public_histone_overlap and not downstream_review:
             histone = staging / "assays/chromatin/index.html"
             contents = histone.read_text(encoding="utf-8")
