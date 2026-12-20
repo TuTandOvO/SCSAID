@@ -6,6 +6,26 @@ const a = 'human:GSE312129:SSC1',
   b = 'human:GSE206391:P15509_1001_1';
 const check = (p) => p.waitForFunction(() => !document.querySelector('.multisaid-loading:popover-open'));
 
+async function checkRegionLauncher(page, width) {
+  const host = page.locator('#research-assistant');
+  const floating = host.locator('#launch');
+  const mobile = width <= 640;
+  const trigger = mobile ? page.locator('.st-ask-assistant') : floating;
+  await trigger.waitFor();
+  assert.equal(await page.getByRole('button', { name: 'AI Assistant', exact: true }).count(), 1);
+  assert.equal(await floating.isVisible(), !mobile);
+  if (mobile) {
+    const back = await page.locator('.sample-browser-back').boundingBox();
+    const box = await trigger.boundingBox();
+    assert.ok(back.x + back.width <= box.x && back.y < box.y + box.height && box.y < back.y + back.height);
+  }
+  await trigger.press('Enter');
+  await host.locator('#side textarea').waitFor();
+  await page.keyboard.press('Escape');
+  await host.locator('#side').waitFor({ state: 'hidden' });
+  assert.ok(await trigger.evaluate((el) => el === el.getRootNode().activeElement));
+}
+
 async function run(browser) {
   const errors = [];
   async function open(width, page, params, hash) {
@@ -65,6 +85,7 @@ async function run(browser) {
       }
     }
     await img.waitFor();
+    await checkRegionLauncher(p, width);
     await select();
     await region.locator('[data-export]:enabled').waitFor();
     if (!(await gene.isVisible())) await region.locator('.sx-find').first().click();

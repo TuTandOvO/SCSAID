@@ -21,7 +21,7 @@
         !document.getElementById('multisaid-assistant-loader')) {
         const script = document.createElement('script');
         script.id = 'multisaid-assistant-loader';
-        script.src = '/assets/research-sidebar.js?v=20261218-lookup';
+        script.src = '/assets/research-sidebar.js?v=20261220-roi';
         document.head.append(script);
     }
 

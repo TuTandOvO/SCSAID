@@ -393,3 +393,32 @@
   min-width: 52px;
   padding-block: 0;
 }
+
+/* Keep the two shortcuts in the sticky row above the analysis menu.
+   Let the text wrap at large font sizes without narrowing the menu. */
+.st-reference-sidebar:has(> .st-ask-assistant:not([hidden])) {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: center;
+}
+.st-reference-sidebar:has(> .st-ask-assistant) > :is(.analysis-menu-toggle, .st-module-index) {
+  grid-column: 1 / -1;
+}
+.st-reference-sidebar:has(> .st-ask-assistant) .sample-browser-back {
+  max-width: 100%;
+  overflow-wrap: anywhere;
+}
+.st-reference-sidebar .st-ask-assistant:not([hidden]) {
+  display: inline-flex;
+  gap: 6px;
+  align-items: center;
+  min-height: 38px;
+  padding: 4px 16px 4px 8px;
+  background: transparent;
+  color: var(--ms-deep, #23527c);
+  border: 0;
+  font: inherit;
+  font-size: 13px;
+  font-weight: 200;
+  cursor: pointer;
+}

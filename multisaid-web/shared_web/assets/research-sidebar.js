@@ -57,6 +57,11 @@
     host.hidden = true;
     css.onload = () => {
         host.hidden = false;
+        // The deferred spatial layout creates the Sample Browser link.
+        if (document.body.matches('[data-omics="spatial"][data-module="regions"]')) {
+            if (document.querySelector('[data-st-navigation] .sample-browser-back')) attachRegionLauncher();
+            else document.addEventListener('DOMContentLoaded', attachRegionLauncher, {once:true});
+        }
         // The upstream scRNA transition transforms <body>, which otherwise
         // makes even fixed descendants scroll with its full document height.
         if (host.showPopover) {
@@ -417,9 +422,35 @@
         save();render(true);
         input.focus({preventScroll:true});
     }
+    // Keep the ROI canvas and CSV controls clear on phones. The assistant
+    // stays in its original shadow root so drafts and open tasks survive resize.
+    let regionLauncher;
+    function attachRegionLauncher() {
+        const back = document.querySelector('[data-st-navigation] .sample-browser-back');
+        if (!back) return;
+        const mobile = matchMedia('(max-width:640px)');
+        const button = document.createElement('button');
+        button.type = 'button';
+        button.className = 'st-ask-assistant';
+        button.innerHTML = icon('mark') + 'AI Assistant';
+        button.onclick = () => toggle(pane.hidden);
+        back.after(button);
+        function sync() {
+            const focused = root.activeElement === $('#launch') || document.activeElement === button;
+            regionLauncher = mobile.matches ? button : null;
+            button.hidden = !regionLauncher;
+            button.setAttribute('aria-expanded', String(!pane.hidden));
+            $('#launch').hidden = !pane.hidden || mobile.matches;
+            if (focused && pane.hidden) (regionLauncher || $('#launch')).focus({preventScroll:true});
+        }
+        mobile.addEventListener('change', sync);
+        sync();
+    }
+
     function toggle(open, focus=true) {
         pane.hidden=!open;
-        $('#launch').hidden=open;
+        $('#launch').hidden=open || !!regionLauncher;
+        regionLauncher?.setAttribute('aria-expanded',String(open));
         $('#launch').setAttribute('aria-expanded',String(open));
         clearInterval(timer);
         if (open) {
@@ -430,7 +461,7 @@
             if (focus) input.focus({preventScroll:true});
         } else {
             $('#tasks').hidden=true;
-            if (focus) $('#launch').focus({preventScroll:true});
+            if (focus) (regionLauncher || $('#launch')).focus({preventScroll:true});
         }
         try { sessionStorage.setItem(key+'.open',String(open)); } catch { /* private browsing */ }
         if (task.goal || task.draft) save();
