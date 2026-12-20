@@ -1,4 +1,4 @@
-"""Verify three additional ATAC objects against retained counts and GEO, then export
+"""Verify additional ATAC objects against retained counts and GEO, then export
 small bounded peak blocks for the browser. Run on the processing host in a new
 output directory. No modification of frozen inputs or export of source barcodes.
 """
@@ -18,6 +18,9 @@ from sklearn.preprocessing import normalize
 
 PINS = {
     "GSM5397136": ("GSE178758", "683e7cf447b6a717bb9902dbff9a428edc1d02098c661b3828b4192f4dc932a2"),
+    "GSM5696149": ("GSE189210", "a8555f92337dd20092950589884e11ae5495b670bc30c4c1a578fcc641663874"),
+    "GSM8539203": ("GSE278069", "38540fba4beb3304e42af1580cf62964bb75fc4560f84a9af1425a0539f6d564"),
+    "GSM8539201": ("GSE278069", "28db61f2e19725bd6925a930257660fffdca090e4467f6f829a81a92521c3e69"),
     "GSM8539202": ("GSE278069", "6aa8918c5f9c9a32875b28df8ef319c2436eae918665e6fa6d60dcee521cc9bf"),
     "GSM8539204": ("GSE278069", "8c563f855b45254c5fd143af70c3e6a372804cfd739c16743e5bcea92068e6d7"),
 }
@@ -51,9 +54,31 @@ def counts(h):
     return x
 
 
+GEO_PREFIXES = {
+    'GSM5696149': '_',
+    'GSM5397136': '_POD7-I_',
+    'GSM8539201': '_UW_filtered_peak_',
+    'GSM8539202': '_D12_filtered_peak_',
+    'GSM8539203': '_D21_filtered_peak_',
+    'GSM8539204': '_D28_filtered_peak_',
+}
+RECOVERY_20261219 = ('GSM5696149','GSM8539201','GSM8539203')
+
+
 def verify(root, gsm):
     study, pin = PINS[gsm]
-    src, = (root/'held_recovery_20261121').glob('**/singlets/'+study+'/'+gsm+'*/receipt.json')
+    if gsm == 'GSM5696149':
+        if __package__:
+            from .verify_roster import followup, table
+        else:
+            from verify_roster import followup, table
+        original = table(root,'unified_release_20261123_v6/held_objects.tsv')[study,gsm]
+        verified = followup(root,gsm,study,gsm,original)
+        require(verified['matrix'] == pin, 'Unexpected author recovery')
+    if gsm in RECOVERY_20261219:
+        src = root/'ai_minutes_recovery_20261219_01'/gsm/'strict_qc'/'singlets'/study/gsm/'receipt.json'
+    else:
+        src, = (root/'held_recovery_20261121').glob('**/singlets/'+study+'/'+gsm+'*/receipt.json')
     record = json.loads(src.read_text())
     name = record['sample']
     h5 = Path(record['release_object'])
@@ -64,6 +89,11 @@ def verify(root, gsm):
     qc = json.loads((src.parents[3]/'fragment_qc_result.json').read_text())
     require(qc['gse'] == study and qc['sample'] == name and qc['reference_build'] == 'mm10' and
             qc['matched_barcodes'] == qc['matrix_barcodes'] == record['cells_before'], 'Incomplete barcode match')
+    if gsm in RECOVERY_20261219:
+        require(name == gsm and qc['input_status'] == 'fragment_metrics_completed' and
+                qc['reference_status'] == 'verified_source_metadata' and
+                qc['path'] == record['source_object'] and qc['qc_table'] == record['fragment_qc_table'],
+                'New QC and singlet receipts disagree')
     require(record['depth_tss_eligible_cells'] == record['cells_scored'] ==
             record['cells_after'] + record['doublets_removed'], 'Doublet count mismatch')
     with h5py.File(h5, 'r') as h:
@@ -93,18 +123,26 @@ def verify(root, gsm):
         ix = {k: i for i, k in enumerate(rows)}
         require(len(rows) == len(ix) and set(rows) == set(q) and names(source, 'var') == peaks, 'Standard axes')
         require((counts(source)[[ix[k] for k in ids]] != x).nnz == 0, 'Standard counts')
-    folder = root.parents[1]/'ATAC'/study/gsm
-    prefix = gsm + ('_POD7-I_' if gsm == 'GSM5397136' else '_D12_filtered_peak_' if gsm == 'GSM8539202' else '_D28_filtered_peak_')
+    folder = src.parents[4] if gsm == 'GSM5696149' else root.parents[1]/'ATAC'/study/gsm
+    prefix = gsm + GEO_PREFIXES[gsm]
     files = [folder/(prefix+s) for s in ('barcodes.tsv.gz','peaks.bed.gz','matrix.mtx.gz')]
     with gzip.open(files[0],'rt') as f:
         barcodes = [gsm+'::'+r.strip() for r in f]
     with gzip.open(files[1],'rt') as f:
         intervals = [f'{a}:{b}-{c}' for a,b,c,*_ in csv.reader(f,delimiter='\t')]
     require(barcodes == rows and intervals == peaks, 'GEO axes')
+    if gsm == 'GSM5696149':
+        require(len(peaks) == 92285 and list(q) == barcodes and
+                all(key == gsm+'::'+r['source_barcode'] for key,r in q.items()), 'Author IDs')
+        require(all(int(q[i]['tss_flank_insertions']) >= 10 for i in ids) and
+                (x.sum(axis=1).A1 >= 10).all(), 'Strict flank or peak depth')
     print(gsm, 'Checked all original GEO axes', flush=True)
     matrix = io.mmread(str(files[2])).T.tocsr()
     require(matrix.shape == (len(rows), len(peaks)) and (matrix[[ix[k] for k in ids]] != x).nnz == 0,
             'GEO counts')
+    if gsm == 'GSM5696149':
+        with h5py.File(record['source_object'], 'r') as source:
+            require((counts(source) != matrix).nnz == 0, 'Full deposited peak matrix')
     print(gsm, 'All original GEO counts matched', flush=True)
     report = dict(library=gsm,study=study,assembly='GRCm38',sha256=pin,
                   originals={p.name:digest(p) for p in files},
@@ -168,7 +206,7 @@ def export(x, peaks, report, coords, out, step=2048):
         require((check != block).nnz == 0,'Block readback')
         hashes.append(hashlib.sha256(b).hexdigest())
     (out/'manifest.json').write_text(json.dumps(dict(**report,step=step,blocks=hashes,index=peak_hash)))
-    print('VERIFIED',gsm,len(hashes),'blocks',flush=True)
+    print('VERIFIED',gsm,len(hashes),'blocks, manifest SHA-256',digest(out/'manifest.json'),flush=True)
 
 
 if __name__ == '__main__':

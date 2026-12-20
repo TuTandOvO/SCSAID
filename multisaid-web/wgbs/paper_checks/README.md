@@ -1,18 +1,26 @@
 # WGBS 原始研究与发布轨道抽查
 
-本次核查覆盖 3 个独立数据来源、5 个 GEO 系列、26 个网站样本。3 个 ENCODE 系列合计为一个来源。研究原文给出的结论、原作者发布的测量与网站重处理数据的数值比较分别列出。期间保留各样本的原始科学使用状态。全部逐样本分母、百分比和坐标见[测量记录](measurements.json)。
+本次核查覆盖 3 个独立数据来源、5 个 GEO 系列、26 个网站样本。3 个 ENCODE 系列合计为一个来源。研究原文给出的结论、原作者发布的测量与网站重处理数据的数值比较分别列出。期间保留各样本的原始科学使用状态。[原始测量记录](measurements.json)保留归档轨道的分母、百分比和坐标。另见[三个人类皮肤文库的 30 个窗口及匹配 CpG 位点比较](human-windows.csv)。
 
 ## ENCODE 人类皮肤
 
-三个实验均是皮肤 WGBS。GEO 引用的 2012 年 ENCODE 联盟文章早于这些实验发布。因此取对应实验作者正式发布的 GRCh38 CpG bedMethyl 作独立数值基准。每个文件按相同的确定性规则取开头第一条染色体的 1,000,000 至 1,100,000 bp，分为 10 个 10 kb 窗口；该规则允许按字节范围读取大文件。两端都只纳入测序深度 ≥5 的记录。源端按覆盖深度加权公开的整数甲基化百分比，网站端由 Bismark 的甲基化与未甲基化计数计算。两种流程认定有可靠覆盖的具体 CpG 可有差异。
+三个文库来自两位供体。GSM3633681 和 GSM3633992 来自同一位供体的不同部位，不能视为独立供体重复。GEO 引用的 [2012 年 ENCODE 联盟论文](https://pubmed.ncbi.nlm.nih.gov/22955616/)早于这些实验，因此采用各实验正式发布的 GRCh38 CpG 轨道作数值对照。GSM3633635 和 GSM3633992 的轨道来自较早的 Bismark 分析，GSM3633681 的轨道来自 gemBS 比对文件 [ENCFF502SJA](https://www.encodeproject.org/files/ENCFF502SJA/)。
 
-| GEO / 原始文件 | 组织与染色体 | 两端有数据的窗口 | 绝对差中位数 / 最大值（百分点） |
-|---|---|---:|---:|
-| GSE127285 / ENCFF219GCQ | 小腿皮肤，chr12 | 10/10 | 0.11 / 0.49 |
-| GSE127290 / ENCFF649IEY | 耻骨上皮肤，chr1 | 10/10 | 1.24 / 10.30 |
-| GSE127326 / ENCFF121VIX | 小腿皮肤，chrX | 10/10 | 0.18 / 0.71 |
+三次测序的 ENA 记录（[SRR8659888](https://www.ebi.ac.uk/ena/browser/view/SRR8659888)、[SRR8659892](https://www.ebi.ac.uk/ena/browser/view/SRR8659892)、[SRR8659927](https://www.ebi.ac.uk/ena/browser/view/SRR8659927)）与处理清单中六个 FASTQ 文件的文件名、压缩字节数和 MD5 逐项一致。完整读取六个已存 FASTQ 后，重新计算的 MD5 和压缩文件大小均与 ENA 相符。三个人类文库的六个基线及校正 CpG 文件和六个索引的 SHA-256 均通过核验。另行核查了剪切、比对、去重、提取和质控共 15 份处理回执。剪切回执没有保存原始输入文件的校验值。ENCODE 与 ENA 的测序编号和读对数一致，压缩文件的 MD5 不同。确认读段内容是否一致还需按配对关系核对序列和质量值。详见[输入来源与处理记录](../WINDOW_AUDIT.md#human-inputs-and-shared-cpgs)。
 
-GSM3633681 在 chr1:1,070,000–1,080,000 的差异最大。原作者轨道的 72 条合格记录给出 74.35%，网站 78 条记录给出 64.05%。这个窗口应保留差异标注；差异的确切原因需对齐双方的逐位点调用、剪切、比对及覆盖门槛才能判断。此抽查限于表列窗口，不能推断全基因组一致率。ENCFF649IEY 来自 GSM3633681 指向的 ENCSR166VVF 单文库实验；另外两个源文件来自对应的 GEO 样本附件。[ENCSR128RMY](https://www.encodeproject.org/experiments/ENCSR128RMY/) · [ENCSR166VVF](https://www.encodeproject.org/experiments/ENCSR166VVF/) · [ENCSR930WUY](https://www.encodeproject.org/experiments/ENCSR930WUY/) · [联盟论文](https://pubmed.ncbi.nlm.nih.gov/22955616/)
+每个文件取首条染色体上从 1,000,000 到 1,100,000 的区间，按 0 起点、左闭右开划分为十个连续的 10 kb 窗口。ENCODE 端按覆盖深度加权发布的甲基化百分比，MultiSAID 端用甲基化读数除以总读数。下表列出每个文库十个窗口的绝对差中位数和最大值，单位均为百分点。
+
+| 样本与 ENCODE 文件 | 组织与染色体 | 原始分链记录 | 校正后各自达标的位点 | 校正后共同达标的位点 | 共同 CpG 数 |
+|---|---|---:|---:|---:|---:|
+| [GSE127285](https://www.encodeproject.org/experiments/ENCSR128RMY/) · GSM3633635 · [ENCFF219GCQ](https://www.encodeproject.org/files/ENCFF219GCQ/) | 小腿皮肤，chr12 | 0.11 / 0.49 | 0.90 / 1.32 | 0.90 / 1.32 | 1,066 |
+| [GSE127290](https://www.encodeproject.org/experiments/ENCSR166VVF/) · GSM3633681 · [ENCFF649IEY](https://www.encodeproject.org/files/ENCFF649IEY/) | 耻骨上皮肤，chr1 | 1.24 / 10.30 | 1.52 / 6.32 | 1.65 / 2.96 | 1,812 |
+| [GSE127326](https://www.encodeproject.org/experiments/ENCSR930WUY/) · GSM3633992 · [ENCFF121VIX](https://www.encodeproject.org/files/ENCFF121VIX/) | 小腿皮肤，chrX | 0.18 / 0.71 | 0.79 / 1.75 | 0.79 / 1.75 | 2,265 |
+
+原始比较按链分别筛选深度 ≥5 的记录。复核时，将 ENCODE 负链记录的起点减 1，对齐正链 C，合并两条链的深度后筛选深度 ≥5 的 CpG。MultiSAID 的校正计数剔除了 R2 起始五个碱基。先比较双方各自达标的全部位点，再只比较双方均达标的位点。两种比较均保留各自的深度权重。
+
+**GSM3633681 的最大原始差异。** 在 chr1 [1,070,000, 1,080,000) 内，ENCODE 的 72 条分链记录给出 74.35%，MultiSAID 原始轨道的 78 条记录给出 64.05%。合并双链后，ENCODE 为 68.15%。MultiSAID 未屏蔽时为 61.32%，屏蔽后为 61.83%，相差 0.52 个百分点。仅 ENCODE 达标的 16 个位点平均为 85.00%，仅 MultiSAID 达标的 20 个位点平均为 52.78%。在共同达标的 90 个位点上，两者分别为 65.73% 和 63.23%，相差 2.50 个百分点。
+
+共同位点上的最大差异出现在相邻的 chr1 [1,060,000, 1,070,000) 窗口，为 2.96 个百分点。位点筛选和深度权重可以解释部分差异，剩余差异的成因尚未确定。这 30 个窗口合计覆盖 5,143 个共同 CpG，无法据此推断全基因组一致率。三个人类文库的六类科学用途共 18 项决定均保留 **HOLD**。
 
 ## Hon 等，成年小鼠组织甲基化图谱，GSE42836
 
@@ -40,10 +48,14 @@ GSM3633681 在 chr1:1,070,000–1,080,000 的差异最大。原作者轨道的 7
 
 背部样本两项组间方向与原文一致。原文的 MML 来自 informME 的 150 bp 单元，与本次 read 加权的全局百分比定义不同。此次不复算原文 P 值、甲基化熵、PRC2 靶点富集或差异区域，也没有从描述性组均值得出新的处理效应结论。
 
+原始归档百分比与校正后的双链合并结果采用不同的计数规则。[三种计数口径的对照表](../WINDOW_AUDIT.md#replication-and-corrected-group-summaries)列出了各组的原始值、未屏蔽值和屏蔽后的值。两项背部皮肤比较共用四只老年对照鼠。
+
 ## 复查
 
-从仓库根目录运行以下命令；Python 仅需标准库。缓存目录只保存校验过的原始文件或压缩字节片段。下载链接、读取范围与 SHA-256 固定在脚本中。脚本对区域测量调用已有的只读区间接口，对整样本指标调用样本详情接口。可用同样提供这两个接口的本地预览地址替换正式域名。
+以下命令复查原始归档轨道。从仓库根目录运行，Python 仅需标准库。缓存目录只保存校验过的原始文件或压缩字节片段。下载链接、读取范围与 SHA-256 固定在脚本中。脚本对区域测量调用已有的只读区间接口，对整样本指标调用样本详情接口。可用同样提供这两个接口的本地预览地址替换正式域名。
 
 ```sh
 python3 multisaid-web/wgbs/paper_checks/check_sources.py /tmp/multisaid-wgbs-paper-cache --origin https://skin-multisaid.com > /tmp/multisaid-wgbs-paper-results.json
 ```
+
+复核校正结果时，在同一批窗口分别读取未屏蔽与校正后的逐 CpG 计数。两版数据对应 `internal_downstream_20261202_01/cpg` 和 `internal_downstream_20261202_02/counts`。按上文的深度门槛分别筛选，再用正链 C 的坐标取交集。计算各窗口的深度加权百分比和绝对差，按文库汇总十个窗口的中位数及最大值。

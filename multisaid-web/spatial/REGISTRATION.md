@@ -81,13 +81,81 @@ node spatial/check_comparison.cjs
 node tools/check_home_comparison.cjs
 ```
 
+## Standalone Xenium histology
+
+Ten [GSE306130](https://www.ncbi.nlm.nih.gov/geo/query/acc.cgi?acc=GSE306130) samples have an independent **H&E reference** below the spatial map. [Moran Amit and Shorook Na’ara, Zenodo 22675354](https://doi.org/10.5281/zenodo.22675354) provide the original slides under [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/). The [study](https://doi.org/10.1016/j.cell.2026.07.031) distinguishes the two cohorts. The thumbnails retain the orientation of the original slides. DAPI supplies the coordinate reference for all ten maps. The H&E thumbnails do not identify mapped cells, accept regions of interest or count toward registered H&E coverage.
+
+| Reference | GEO | Source TIFF | Interpretation |
+| --- | --- | --- | --- |
+| [TMA_003393](https://skin-multisaid.com/assays/spatial/details.html?dataset=human%3AGSE306130%3ATMA_003393#st-adjacent) | GSM9193806 | TMA1_36606.tif | Multiple cores stained after Xenium |
+| [TMA_003406](https://skin-multisaid.com/assays/spatial/details.html?dataset=human%3AGSE306130%3ATMA_003406#st-adjacent) | GSM9193807 | TMA2_41305.tif | Multiple cores stained after Xenium |
+| [23_SCC](https://skin-multisaid.com/assays/spatial/details.html?dataset=human%3AGSE306130%3A23_SCC#st-adjacent) | GSM9193797 | 23_SCC.tif | Separate serial section |
+| [218_SCC](https://skin-multisaid.com/assays/spatial/details.html?dataset=human%3AGSE306130%3A218_SCC#st-adjacent) | GSM9193799 | 218_SCC.tif | Separate serial section |
+| [336_SCC](https://skin-multisaid.com/assays/spatial/details.html?dataset=human%3AGSE306130%3A336_SCC#st-adjacent) | GSM9193800 | 336_SCC.tif | Separate serial section |
+| [564_BCC](https://skin-multisaid.com/assays/spatial/details.html?dataset=human%3AGSE306130%3A564_BCC#st-adjacent) | GSM9193801 | 564_BCC.tif | Separate serial section |
+| [654_BCC](https://skin-multisaid.com/assays/spatial/details.html?dataset=human%3AGSE306130%3A654_BCC#st-adjacent) | GSM9193802 | 654_BCC.tif | Separate serial section |
+| [723_SCC](https://skin-multisaid.com/assays/spatial/details.html?dataset=human%3AGSE306130%3A723_SCC#st-adjacent) | GSM9193803 | 723_SCC.tif | Separate serial section |
+| [738_SCC](https://skin-multisaid.com/assays/spatial/details.html?dataset=human%3AGSE306130%3A738_SCC#st-adjacent) | GSM9193804 | 738_SCC.tif | Separate serial section |
+| [813_SCC](https://skin-multisaid.com/assays/spatial/details.html?dataset=human%3AGSE306130%3A813_SCC#st-adjacent) | GSM9193805 | 813_SCC.tif | Separate serial section |
+
+The authors’ core layouts and whole-slide tissue patterns independently confirm the array identities. A global affine fit on alternating patches of the 1.7 µm DAPI projections produced held-out 95th-percentile discrepancies of 2.217 µm for TMA1 and 1.739 µm for TMA2. Both exceed the one-pixel limit. For 738_SCC, 447 of 473 patches matched on the public DAPI image, yet six of 711 local squares failed the H&E cell-center check.
+
+**654_BCC passed both tissue and shifted-center checks.** Its public DAPI image has 6.8 µm pixels, too coarse for a direct comparison at the required resolution. We used the 1.7 µm level-3 DAPI projection from the same source and verified its coordinate axis against the public map. All 309 held-out patches matched, with a 95th-percentile error of 0.724 µm. Of 150,218 mapped cell centers, 150,213 were eligible for comparison. The H&E signal at those centers was 1.623 times the mean signal at shifted positions. All 464 tested squares showed a positive difference.
+
+**813_SCC passed the same checks.** Both searches ranked the named specimen first among ten candidates. On the 1.7 µm projection, 537 of 546 held-out patches matched, with a 95th-percentile error of 1.257 µm. The two alternative candidates matched zero patches. Of 187,005 mapped centers, 186,996 supported all shifts. H&E signal at these centers was 1.814 times the shifted mean, with positive differences in all 830 squares.
+
+The serial-section images provide tissue context only. These checks cannot establish that the H&E and Xenium images depict the same physical section. The sample archives lack the independent nuclear outlines used for registered Xenium overlays.
+
+Keep 4_SCC and 6_BCC unlinked. Each scan's tissue geometry agreed more closely with the other sample's DAPI image. That disagreement cannot establish which source to correct. Use only the reviewed sample pairs above. The [review register](review_status.cjs) reports these separate images in the Xenium H&E columns and preserves the donor columns and registered-map counts.
+
+### Rebuild the ten tissue previews
+
+Download the ten listed TIFFs from the linked Zenodo record into `$TIFFS`. Run [the offline builder](../tools/build_spatial_xenium_references.py) with NumPy, Pillow and cwebp 1.5.0. It checks each TIFF’s SHA-256, averages complete 8 × 8 RGB pixel blocks for the two arrays and 4 × 4 for the serial sections, and checks the reduced RGB bytes. It writes ten metadata-free, 720-pixel-long-edge WebPs by reviewed SHA-256 to `$REVIEW/assets/st-adjacent/`. For a split build, `--reduced` accepts previously verified RGB PNGs with the same stems and enforces the same reduced-pixel and WebP checksums.
+
+```sh
+python3 tools/build_spatial_xenium_references.py "$TIFFS" "$REVIEW"
+```
+
+## Published H&E panels
+
+The release candidate adds eight independent Xenium references. Open **H&E reference** below the spatial map. Selecting a region still uses the verified DAPI coordinates. The original figure orientation, annotations and scale bars are preserved. Use each excerpt for visual context only.
+
+- [Kirby et al., 2025](https://doi.org/10.1172/JCI172595) supplied the post-Xenium wound images in [Supplementary Figure S14D and F](https://pmc-oa-opendata.s3.amazonaws.com/PMC11910212.1/jci-135-172595-s008.pdf#page=14). The authors highlighted the wound area. RLKO2 and WT2 are mirrored relative to the public maps. The WT2 scale bar also disagrees with the approximate DAPI geometry.
+- [Lee et al., 2026](https://doi.org/10.1038/s12276-026-01692-5) supplied [S8a](https://pmc-oa-opendata.s3.amazonaws.com/PMC13144478.1/12276_2026_1692_MOESM1_ESM.pdf#page=9) and [S9d](https://pmc-oa-opendata.s3.amazonaws.com/PMC13144478.1/12276_2026_1692_MOESM1_ESM.pdf#page=10). Each covers a small part of the published map.
+
+Both papers use [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/). We extracted only the indicated figure panels and encoded their rendered pixels as lossless WebPs. Each specimen ranked first in two independent comparisons against the other specimens in the study. One compared the H&E image with DAPI. The other compared the authors’ accompanying plot with the released cell centers. All 177,803 public positions matched their source identifiers within 0.0005 µm on each axis. The percentages below estimate the fraction of released centers within a panel’s approximate rectangular footprint. They cannot establish the accuracy of local alignment.
+
+| Specimen | GEO | Figure | Estimated frame coverage | Caution |
+| --- | --- | --- | ---: | --- |
+| [RLKO1](https://skin-multisaid.com/assays/spatial/details.html?dataset=mouse%3AGSE278431%3ARLKO1#st-adjacent) | [GSM8546224](https://www.ncbi.nlm.nih.gov/geo/query/acc.cgi?acc=GSM8546224) | S14D row 1 | 99.99% | Author wound highlight |
+| [RLKO2](https://skin-multisaid.com/assays/spatial/details.html?dataset=mouse%3AGSE278431%3ARLKO2#st-adjacent) | [GSM8546225](https://www.ncbi.nlm.nih.gov/geo/query/acc.cgi?acc=GSM8546225) | S14D row 2 | 100.00% | Mirrored |
+| [RLKO3](https://skin-multisaid.com/assays/spatial/details.html?dataset=mouse%3AGSE278431%3ARLKO3#st-adjacent) | [GSM8546226](https://www.ncbi.nlm.nih.gov/geo/query/acc.cgi?acc=GSM8546226) | S14D row 3 | 99.91% | Author wound highlight |
+| [WT1](https://skin-multisaid.com/assays/spatial/details.html?dataset=mouse%3AGSE278431%3AWT1#st-adjacent) | [GSM8546227](https://www.ncbi.nlm.nih.gov/geo/query/acc.cgi?acc=GSM8546227) | S14F row 1 | 100.00% | Author wound highlight |
+| [WT2](https://skin-multisaid.com/assays/spatial/details.html?dataset=mouse%3AGSE278431%3AWT2#st-adjacent) | [GSM8546228](https://www.ncbi.nlm.nih.gov/geo/query/acc.cgi?acc=GSM8546228) | S14F row 2 | 99.96% | Mirrored, scale uncertain |
+| [WT3](https://skin-multisaid.com/assays/spatial/details.html?dataset=mouse%3AGSE278431%3AWT3#st-adjacent) | [GSM8546229](https://www.ncbi.nlm.nih.gov/geo/query/acc.cgi?acc=GSM8546229) | S14F row 3 | 100.00% | Author wound highlight |
+| [E18_reseg](https://skin-multisaid.com/assays/spatial/details.html?dataset=mouse%3AGSE286129%3AE18_reseg#st-adjacent) | [GSM8718496](https://www.ncbi.nlm.nih.gov/geo/query/acc.cgi?acc=GSM8718496) | S8a | 11.45% | Partial field |
+| [PD2_reseg](https://skin-multisaid.com/assays/spatial/details.html?dataset=mouse%3AGSE286129%3APD2_reseg#st-adjacent) | [GSM8718497](https://www.ncbi.nlm.nih.gov/geo/query/acc.cgi?acc=GSM8718497) | S9d | 29.42% | Partial field |
+
+### Rebuild and verify
+
+Download the two linked PDFs and preserve their original names. The builder checks their hashes, page dimensions, panel bounds, and the decoded pixels of each WebP. Use Poppler 26.02.0 and libwebp 1.5.0 to reproduce the reviewed bytes.
+
+```sh
+python3 -B tools/build_spatial_paper_references.py "$PDF_DIR" "$OUTPUT"
+python3 -B tools/build_spatial_paper_references.py "$PDF_DIR" "$OUTPUT" --verify
+```
+
+Compare the eight dataset IDs, accessions, figures and hashes in `references.json` with `paperPanels` in `shared_web/assets/spatial-adjacent.js`. Only the eight WebPs belong in `assets/st-adjacent/`. Keep these excerpts outside the registered stain index and ROI exports.
+
 ## Adjacent MERFISH histology
 
 Open [D077 S01 R01](https://skin-multisaid.com/assays/spatial/details.html?dataset=human%3AS-BIAD2376%3AD077_SKIN_NS_S01_R01#spatial-map) and expand **Adjacent H&E sections** below the map. [The study methods](https://pmc.ncbi.nlm.nih.gov/articles/PMC13083264/) describe separate sections. A shared donor provides tissue context only. Adjacent H&E cannot identify the same cells, set a coordinate transform or transfer a drawn region.
 
 [Paula Restrepo and Andrew L. Ji, BioImage Archive S-BIAD2376](https://doi.org/10.6019/S-BIAD2376) provide the slides under [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/). Match only the archive's explicit donor list. Of 114 samples, 99 have one or two downsampled tissue previews, 11 have only grouped slide links and four have no donor match. The 16 reviewed WebPs contain tissue views from the reduced image pyramid. Exclude label and macro images, strip metadata and never infer donor IDs from numeric ranges. These previews do not change the count of registered H&E maps.
 
-Use [the extraction tool](../tools/build_spatial_adjacent.py) with the archive file manifest. Inspect each candidate before approving its checksum. Copy the verified slide table into the component and serve the approved WebPs from `assets/st-adjacent/`. The tests verify donor membership, original sizes, file hashes, keyboard focus, loading, cancellation and failure recovery.
+[Supplementary Table 1](https://static-content.springer.com/esm/art%3A10.1038%2Fs41588-026-02552-8/MediaObjects/41588_2026_2552_MOESM3_ESM.xlsx) confirms all 114 sample barcodes, donors, runs and regions. The four unmatched samples in rows 3–6 belong to D004, D011 and D018, who are absent from all 19 H&E donor lists. The two D018 regions belong to distinct imaging runs. Neither the sample names nor donor links establish that a particular H&E scan depicts the same section.
+
+Use [the extraction tool](../tools/build_spatial_adjacent.py) with the archive file manifest. Inspect each candidate before approving its checksum. Copy the verified slide table into the component and serve the approved WebPs from `assets/st-adjacent/`. Run the shared tests after both builders have populated the same preview directory. They verify donor membership, specimen identities, original sizes, file hashes, deep links, keyboard focus, loading, cancellation and failure recovery.
 
 ```sh
 python3 tools/build_spatial_adjacent.py "$MANIFEST" "$REVIEW" --fetch

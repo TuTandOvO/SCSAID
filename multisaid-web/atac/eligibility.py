@@ -1,4 +1,4 @@
-"""Recheck evidence behind the 17 excluded matrices. Never admit a library."""
+"""Recheck historical ATAC exclusions and subsequent independent receipts."""
 import argparse
 import gzip
 import hashlib
@@ -6,8 +6,13 @@ import json
 from pathlib import Path
 import re
 
+if __package__:
+    from .verify_roster import FOLLOWUP, UPDATED_PASSES, UPDATED_SHORT, audit, table
+else:
+    from verify_roster import FOLLOWUP, UPDATED_PASSES, UPDATED_SHORT, audit, table
+
 # Keys refer to submitted matrices. Three of them are series-wide pooled files.
-SHORT = {
+HISTORICAL_SHORT = {
     'GSM5696149': (8617, 8618), 'GSM7088428': (453152, 495588),
     'GSM8515690': (4526, 4527), 'GSM8515694': (10338, 10339),
     'GSM8881628': (551040, 602396), 'GSM8881629': (596961, 633136),
@@ -18,10 +23,12 @@ LIMIT = {
     'GSM7244925': 'gse230842_normal_20261123/log/align.470163.1.out',
     'GSM7244926': 'gse230842_followup_20261123/log/align.470146.1.out',
 }
-SCRATCH = {
+HISTORICAL_SCRATCH = {
     'GSM8539201': ('470224', 'No space left on device'),
     'GSM8539203': ('470245', 'ATAC_LOCAL_SCRATCH_FREE_SPACE_STOP'),
 }
+SHORT = {k:v for k,v in {**HISTORICAL_SHORT, **UPDATED_SHORT}.items() if k not in UPDATED_PASSES}
+SCRATCH = {k:v for k,v in HISTORICAL_SCRATCH.items() if k not in UPDATED_PASSES}
 POOLS = {'AN': (5474, 3753), 'TE': (2585, 2042), 'UV': (6615, 6553)}
 MATRIX_SHA256 = {
     'AN': '1e3fc7495fa1507ca73a56aebb324d9edca90be8004db5636f6a290941382b3d',
@@ -38,7 +45,7 @@ FAMILIES = {
     'GSE189210': ['GSM5696149'], 'GSE226926': ['GSM7088428', 'GSM7088429'],
     'GSE227783': ['GSM7108146'], 'GSE230842': ['GSM7244925', 'GSM7244926'],
     'GSE232908': ['GSM7391740', 'GSM7391741', 'GSM7391742'],
-    'GSE277165': ['GSM8515690', 'GSM8515694'], 'GSE278069': list(SCRATCH),
+    'GSE277165': ['GSM8515690', 'GSM8515694'], 'GSE278069': list(HISTORICAL_SCRATCH),
     'GSE293399': ['GSM8881628', 'GSM8881629', 'GSM8881630', 'GSM8881631'],
 }
 
@@ -98,19 +105,18 @@ def pooled(directory):
         print(pool, len(peaks), 'features,', len(keys), 'qualified IDs,', len(suffixes), 'unique suffixes')
 
 
-def processing(root):
-    from verify_roster import audit, table
+def processing(root, historical=False):
     observed = {}
-    for sample, row in audit(root)['records'].items():
+    for sample, row in audit(root,historical=True)['records'].items():
         if row['scope'] not in ('incomplete match', 'no strict receipt'):
             continue
         key = sample.split('_')[1] if sample.startswith('GSE232908_') else sample.split('_')[0]
         check(key not in observed, key)
         observed[key] = row
-    check(set(observed) == set(SHORT) | set(LIMIT) | set(SCRATCH) | set(POOLS) | {'GSM7088429'}, 'roster')
+    check(set(observed) == set(HISTORICAL_SHORT) | set(LIMIT) | set(HISTORICAL_SCRATCH) | set(POOLS) | {'GSM7088429'}, 'roster')
     for key, row in observed.items():
-        if key in SHORT:
-            check((row.get('matched'), row.get('expected')) == SHORT[key], key)
+        if key in HISTORICAL_SHORT:
+            check((row.get('matched'), row.get('expected')) == HISTORICAL_SHORT[key], key)
         else:
             check(row['scope'] == 'no strict receipt', key)
     for (gse, sample), row in table(root, 'unified_release_20261123_v6/held_objects.tsv').items():
@@ -124,7 +130,7 @@ def processing(root):
     recovery = root / 'held_recovery_20261121'
     for gsm, log in LIMIT.items():
         check('TERM_RUNLIMIT' in (recovery / log).read_text(), gsm)
-    for gsm, (job, reason) in SCRATCH.items():
+    for gsm, (job, reason) in HISTORICAL_SCRATCH.items():
         work = recovery / 'gse278069_source_probe_20261123/next_libraries' / gsm
         check(reason in (work / ('fragment.' + job + '.err')).read_text(), gsm)
         partial = work / 'fragments' / ('.' + gsm + '.' + job + '.tsv.gz')
@@ -144,7 +150,15 @@ def processing(root):
         if run != runs[0]:
             task = tasks.index('GSM7088429\t' + run) + 1
             check('Exited with exit code 1.' in (palm / f'log/align.470110.{task}.out').read_text(), run)
-    print('Verified 17 source hashes, 8 measured shortfalls, 6 interrupted recoveries and 3 pooled holds.')
+    print('Historical audit verified 17 source hashes, 8 measured shortfalls, 6 interrupted recoveries and 3 pooled holds.')
+    if historical:
+        return
+    current = audit(root)
+    short = {key.split('_')[0]:(d['matched'],d['expected']) for key,d in current['records'].items()
+             if d['scope']=='incomplete match'}
+    check(short==SHORT,'current shortfalls')
+    print('Follow-up', FOLLOWUP, 'verified', len(UPDATED_PASSES), 'new passes,',
+          len(SHORT), 'shortfalls,', len(LIMIT)+len(SCRATCH), 'incomplete and', len(POOLS), 'pooled matrices.')
 
 
 if __name__ == '__main__':
@@ -152,12 +166,13 @@ if __name__ == '__main__':
     cli.add_argument('--geo', type=Path, help='GEO family SOFT directory, with original *.soft.gz names')
     cli.add_argument('--pools', type=Path, help='GSE232908 series-level matrix directory')
     cli.add_argument('--root', type=Path, help='Frozen processing root, as in verify_roster.py')
+    cli.add_argument('--historical', action='store_true', help='Verify only the frozen recovery with --root')
     args = cli.parse_args()
-    if not any(vars(args).values()):
+    if not (args.geo or args.pools or args.root):
         cli.error('Supply --geo, --pools or --root.')
     if args.geo:
         geo(args.geo)
     if args.pools:
         pooled(args.pools)
     if args.root:
-        processing(args.root.resolve())
+        processing(args.root.resolve(),historical=args.historical)

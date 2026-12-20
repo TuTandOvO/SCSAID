@@ -1,10 +1,13 @@
 (() => {
     'use strict';
 
-    // Append the three verified additions without mutating the frozen search release.
+    // Append verified additions without mutating the frozen search release.
     const additionalAtac = [
         ['GSE178758','GSM5397136','Dorsal wound · Inner POD7'],
+        ['GSE189210','GSM5696149','Trunk skin · Postnatal day 0 · Wild type'],
+        ['GSE278069','GSM8539201','Skin · Unwounded · Wild type'],
         ['GSE278069','GSM8539202','Skin · Day 12 · Wild type'],
+        ['GSE278069','GSM8539203','Skin · Day 21 · Wild type'],
         ['GSE278069','GSM8539204','Skin · Day 28 · Wild type']
     ].map(([study,title,label])=>({
         type:'accessibility', study, title, aliases:[title], species:'mouse',

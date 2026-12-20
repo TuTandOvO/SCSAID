@@ -22,7 +22,7 @@ const base = 'https://skin-multisaid.com/assays/spatial/';
 const rows = Object.keys(samples).sort().map(id => {
     const s = samples[id], q = quality.records[id], r = reference.records[id], image = tissue[id];
     const fit = window.STMatrixEvidence[id];
-    const adjacent = context(id).matching;
+    const {matching: adjacent, xenium, paper} = context(id);
     const previews = adjacent.filter(row => row[3]);
     const area = q.method === 'area';
     assert.equal(area, !image, id);
@@ -54,6 +54,19 @@ const rows = Object.keys(samples).sort().map(id => {
             : s.study === 'S-BIAD2376' ? 'No matching donor' : '',
         'Donor slide filenames': adjacent.map(row => row[0]).join(', '),
         'Donor slide archive': adjacent.length ? 'https://doi.org/10.6019/S-BIAD2376' : '',
+        'Xenium H&E context': xenium ? (xenium.kind === 'tma' ? 'Unregistered tissue microarray' : 'Separate serial section') : '',
+        'Xenium H&E accession': xenium?.gsm || '',
+        'Xenium H&E filename': xenium?.name || '',
+        'Xenium H&E archive': xenium?.archive || '',
+        'Xenium H&E original': xenium?.download || '',
+        'Xenium H&E reference': xenium ? base + 'details.html' + param + '#st-adjacent' : '',
+        'Published H&E panel': paper?.figure || '',
+        'Published H&E scope': paper ? (paper.partial ? 'Partial field' : 'Wound section') : '',
+        'Published H&E notes': paper ? ['Unregistered', paper.reflected && 'Mirrored', paper.uncertainScale && 'Scale uncertain'].filter(Boolean).join(' · ') : '',
+        'Published H&E accession': paper?.gsm || '',
+        'Published H&E study': paper?.study || '',
+        'Published H&E source': paper ? paper.source + '#page=' + paper.page : '',
+        'Published H&E reference': paper ? base + 'details.html' + param + '#st-adjacent' : '',
         'Map positions or areas': s.map,
         'scSAID evidence': area ? 'Area only' : evidence.join(' + ') || 'No qualifying evidence',
         'Named direct label or agreement': area ? '' : (direct && q.mapped) || r.status === 'concordant' || fit?.agreed ? 'Yes' : 'No',

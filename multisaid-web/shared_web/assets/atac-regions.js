@@ -6,18 +6,41 @@
         GRCm38:'/assets/chip-evidence/GRCm38-genes.tsv.gz',
         GRCm39:'/assets/atac-evidence/GRCm39-genes.tsv.gz'
     };
+    // GEO GSE189210, GSM5696149. Study summary and design are condensed from the family SOFT.
+    const authorDeposits={
+        GSM5696149:{
+            "study": {
+                "title": "Parallel single cell multi-omics analysis of neonatal skin reveals transitional fibroblast states that restrict differentiation into distinct fates",
+                "summary": "The study examined how gene expression and chromatin accessibility vary among fibroblasts in newborn mouse skin.",
+                "design": "The researchers pooled trunk skin cells from four wild-type littermates on postnatal day 0. They ran single-cell RNA sequencing and ATAC sequencing separately on this pool. The two assays do not identify the same individual cells.",
+                "pmids": [
+                    "34922949"
+                ]
+            },
+            "checks": {
+                "GSM5696149_fragments.tsv.gz": "dcac1e8184e5f2d02e1618b40c848df51d660b04c89f1b17951c929363455fe8",
+                "GSM5696149_singlecell.csv.gz": "55f0688a3900bff656f1f17319d39efb33dae850c9fb2fde726b471000d55b23"
+            }
+        }
+    };
     const recovered=[
         ['GSM5397136','GSE178758','Inner wound · POD7','Dorsal wound','scATAC-seq Inner POD7'],
+        ['GSM5696149','GSE189210','Postnatal day 0 · Wild type','Trunk skin','wild-type neonate scATAC-seq'],
+        ['GSM8539201','GSE278069','Unwounded · Wildtype','Skin','Unwounded [scATAC-seq]'],
         ['GSM8539202','GSE278069','Day 12 · Wildtype','Skin','Day 12 [scATAC-seq]'],
+        ['GSM8539203','GSE278069','Day 21 · Wildtype','Skin','Day 21 [scATAC-seq]'],
         ['GSM8539204','GSE278069','Day 28 · Wildtype','Skin','Day 28 [scATAC-seq]']
     ].map(([sample,study,condition,tissue,label])=>({
         id:'mouse:'+study+':'+sample,sample,study,condition,tissue,label,species:'mouse',
-        platform:'Single-cell ATAC-seq',reference:'GRCm38',recovered:true
+        platform:'Single-cell ATAC-seq',reference:'GRCm38',recovered:true,deposit:authorDeposits[sample]
     }));
     const recoveredRoot='/assets/atac-recovered-v1/';
     const pins={
         "GSM5397136": "84294ee5f350f66eafbc796f6469685dee7792e6188dfc256019a7260955176d",
+        "GSM5696149": "7c50ab55767c0abce1137c927aee0e9811ae140ea3e886050efee3d06f577ff3",
+        "GSM8539201": "91ab4fe79772f95d00f62b5a6732cd2b9eb2f603a6c654ff2d37a874ac004eca",
         "GSM8539202": "e8dcd47d68b4fd135ab33e17cc078f7b4ca4f037b3c4eef686f38609e466792f",
+        "GSM8539203": "5057ba1e760c46ea243e34e4246ba444a95071169fbb3e7ba92df02363eac521",
         "GSM8539204": "6611e951e871221768783a236397f39ea42a77e4d2965f0c9e426ba2646dfed1"
     };
     const archivePins={

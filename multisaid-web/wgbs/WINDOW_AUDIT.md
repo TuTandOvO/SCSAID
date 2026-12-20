@@ -21,6 +21,22 @@ All 26 corrected BED files and their indexes matched the frozen checksums. The p
 
 Use sites with 5–100 reads in every participating mouse. Divide summed methylated reads by summed depth per mouse, then subtract the two group means. All four effects matched the public primary and strict calls. The dorsal age contrast returned `no_calls`. A call-free interval of the dorsal treatment contrast returned `empty_filter`.
 
+## Human inputs and shared CpGs
+
+The European Nucleotide Archive reports for [SRR8659888](https://www.ebi.ac.uk/ena/browser/view/SRR8659888), [SRR8659892](https://www.ebi.ac.uk/ena/browser/view/SRR8659892) and [SRR8659927](https://www.ebi.ac.uk/ena/browser/view/SRR8659927) match all six mate filenames, compressed sizes and MD5 values in the processing manifest. They cover 2,614,634,619 read pairs of 2 × 151 bases and 371,323,552,309 compressed bytes. Reading all six stored FASTQs reproduced the ENA sizes and MD5 values. Their modification times precede the respective trimming completion times. All six unmasked and corrected CpG files and their six indexes matched the recorded SHA-256 values. The ENCODE records agree on run accessions and read counts. Their compressed FASTQ checksums differ from ENA's. Assessing sequence and quality equivalence across repositories would require comparing mate-specific content.
+
+We independently checked 15 archived processing receipts across trimming, alignment, deduplication, extraction and QC. They document Cutadapt 5.2 and paired hg38 alignment with Bismark 0.25.1 and Bowtie2 2.5.5. The deduplicated BAM sizes match the corrected count manifest. All three original QC receipt hashes match the archived native evidence. The trimming receipts identify runs and outputs but contain no raw input checksums. The manifest comparison and processing history therefore establish separate parts of the evidence chain.
+
+The [ENCODE comparison](paper_checks/README.md) covers ten consecutive 10 kb windows per library on the first chromosome in each source file, GRCh38 [1,000,000, 1,100,000). The archived comparison applied depth ≥5 per strand. For the corrected comparison we combined both strands at the positive-strand C, retained dyads with at least five reads in each source and compared only the shared sites. Each source keeps its own depth weights. The table gives absolute differences in percentage points across the ten windows per library.
+
+| Library and source | Chromosome | Shared CpGs | Median | Maximum |
+| --- | --- | ---: | ---: | ---: |
+| GSM3633635 · [ENCFF219GCQ](https://www.encodeproject.org/files/ENCFF219GCQ/) | chr12 | 1,066 | 0.90 | 1.32 |
+| GSM3633681 · [ENCFF649IEY](https://www.encodeproject.org/files/ENCFF649IEY/) | chr1 | 1,812 | 1.65 | 2.96 |
+| GSM3633992 · [ENCFF121VIX](https://www.encodeproject.org/files/ENCFF121VIX/) | chrX | 2,265 | 0.79 | 1.75 |
+
+For GSM3633681, the original 10.30-point gap at chr1 [1,070,000, 1,080,000) was 2.50 points on 90 shared dyads. The internal estimate rose from 61.32% to 61.83% after masking and reapplying the coverage filter, a shift of 0.52 points before rounding. The largest shared-site gap was 2.96 points in the preceding window. The 5,143 shared dyads in these selected windows cannot establish genome-wide agreement. Three libraries from two donors provide no independent disease contrast. All 18 human scientific-use decisions remain **HOLD**.
+
 ## Corrected read ends
 
 The original harmonized check flagged every paired library. For an unmasked extraction, the trigger was an absolute difference of at least 5 percentage points between either five-cycle R2 endpoint and cycles 15–29. Each percentage uses pooled CpG counts, 100 × Σm / Σ(m + u). GSM1051162 is single-end.
@@ -38,7 +54,7 @@ All 51 read profiles passed for both endpoints. The corrected extraction uses or
 
 ## Conversion evidence
 
-The GEO sample, ENCODE experiment, library, replicate, paired input files, alignment and gemBS report agree for three human libraries. Each reported rate belongs to the indicated library.
+The GEO sample, ENCODE experiment, library, replicate, paired input files, alignment and gemBS report agree for three human libraries. Each reported rate belongs to the indicated library. The control read counts describe sampling depth. The rates come directly from the external gemBS reports. Separate ENCODE Bismark reports for [GSM3633635](https://www.encodeproject.org/bismark-quality-metrics/de267998-f9b2-4daf-a9f1-b0406b162161/) and [GSM3633992](https://www.encodeproject.org/bismark-quality-metrics/b10cbba5-77ac-411d-8127-41ed1a12d043/) give 0.4% methylation on lambda in each context, corresponding to about 99.6% conversion.
 
 | Sample | Library | Control reads | Conversion |
 | --- | --- | ---: | ---: |
@@ -48,11 +64,41 @@ The GEO sample, ENCODE experiment, library, replicate, paired input files, align
 
 The mouse papers give study means of [99.5% for GSE231658](https://pmc.ncbi.nlm.nih.gov/articles/PMC13144388/) and [99.4% for GSE42836](https://pmc.ncbi.nlm.nih.gov/articles/PMC4095776/). The archived CHH estimate is a separate proxy.
 
-We tested the first 250,000 archived pairs in each GSE231658 library. In the ten tail libraries, all 1,057 matching pairs survived host exclusion. Deduplication left 783 pairs. The masked measurements ranged from 99.544% to 99.790% across 3,048–5,087 cytosine calls per library. Each prefix estimate pools CpG, CHG and CHH calls on the control. A prefix samples the start of a run and cannot establish whole-library conversion.
+We tested the first 250,000 archived pairs in each GSE231658 library. The ten tail libraries yielded 1,062 unique control hits in the alignment logs. Five pairs were discarded during sequence extraction, one each in GSM8800284, GSM8800285 and GSM8800287 and two in GSM8800292. None of the remaining 1,057 pairs mapped to the host. The 20 control splitting reports reproduced 53,362 calls before duplicate removal and 38,694 after. Deduplication left 783 pairs. The masked measurements ranged from 99.544% to 99.790% across 3,048–5,087 cytosine calls per library. Each prefix estimate pools CpG, CHG and CHH calls on the control. A prefix samples the start of a run and cannot establish whole-library conversion.
 
 **Why the 12 dorsal libraries still lack controls.** Their prefixes had no matching pairs. The [SRA submission records](https://www.ncbi.nlm.nih.gov/sra/?term=PRJNA967261) and [ENA project](https://www.ebi.ac.uk/ena/browser/view/PRJNA967261) reconcile to all 44 archived FASTQ checksums. The ten tail submissions were paired FASTQs. The 12 dorsal submissions (SRR24442243–SRR24442254) were mm10 BAMs. Across 1,485,389,832 spots, SRA records 2,970,779,664 primary alignments covering all submitted bases. Its alignment references contain only mouse chromosomes 1–19, X, Y and M. Sampling additional positions in those files would still select only mouse-aligned reads. The authors report adding 1% unmethylated lambda DNA. [Dataset EV1](https://pmc-oa-opendata.s3.amazonaws.com/PMC13144388.1/44320_2026_195_MOESM3_ESM.xlsx) records CpG coverage and depth. Independent conversion estimates require the original pre-alignment reads or per-library control reports.
 
-For **GSM1051162**, the 15 single-end runs contributed 250,000 reads each. All runs contained control matches. Of 53,402 matches, 40 also mapped to the host. Joint deduplication across runs left 38,440 reads. The 730,108 converted cytosines among 733,936 calls yield **99.478429%** in this pooled sample. The published 99.4% remains a study mean.
+For **GSM1051162**, the 15 single-end runs contributed 250,000 reads each. All runs contained control matches. Of 53,419 unique hits, 17 were discarded during control sequence extraction. The host check on 53,402 retained matches excluded 40 unique host hits. The remaining 53,362 reads include 123 nonunique host hits. In a separate sensitivity check, removing those 123 hits before deduplication dropped 83 previously retained reads and selected 15 other representatives. The stricter sample retained 38,372 reads and 729,778 conversions in 733,599 calls (99.479143%). The original joint deduplication across runs left 38,440 reads. The 730,108 converted cytosines among 733,936 calls yield **99.478429%** in this pooled sample. The stricter result differs by just 0.000715 percentage points. Both measurements cover sampled prefixes. The published 99.4% remains a study mean.
+
+## Replication and corrected group summaries
+
+The 26 libraries represent 22 tail or dorsal mice in GSE231658, one additional mouse sequenced in 15 runs in [GSM1051162](https://www.ncbi.nlm.nih.gov/geo/query/acc.cgi?acc=GSM1051162), and two human donors across three ENCODE libraries. [GSM3633681](https://www.ncbi.nlm.nih.gov/geo/query/acc.cgi?acc=GSM3633681) and [GSM3633992](https://www.ncbi.nlm.nih.gov/geo/query/acc.cgi?acc=GSM3633992) share a donor. The two dorsal contrasts reuse four aged controls.
+
+The [published-data comparison](paper_checks/README.md) preserves the original inventory. In the table below, the two dyad columns combine strands and require five reads per CpG in the corresponding extraction. For each mouse, divide total methylated calls by total calls across covered reference CpGs. Average the resulting percentages equally across mice. Masking can change the included CpGs.
+
+| Tissue and group | Mice | Inventory | Unmasked dyads | Corrected dyads |
+| --- | ---: | ---: | ---: | ---: |
+| Dorsal, young | 3 | 71.12% | 71.55% | 72.24% |
+| Dorsal, aged | 4 | 69.50% | 69.75% | 70.36% |
+| Dorsal, aged OSKM | 5 | 70.47% | 70.89% | 71.71% |
+| Tail, young | 5 | 72.96% | 73.28% | 74.51% |
+| Tail, aged | 5 | 69.89% | 70.27% | 71.41% |
+
+All three comparisons preserve direction. These are descriptive summaries. [Camacho et al.](https://doi.org/10.1038/s44320-026-00195-9) use informME windows. The original differential analysis found no significant dorsal age windows among 1,841,130 tested. A change in the global average alone cannot establish an effect at a particular locus.
+
+## Full-input control review
+
+The release still reports the sampled checks separately. The follow-up compared the complete input counts, trimming and alignment reports, control extraction discards, duplicate removal and call totals. All three reports are **partial** because some control alignments were discarded during reference sequence extraction. All three had zero host extraction discards. No scientific decision changed.
+
+| Library | Input | Control discards | Control-specific before duplicate removal | Retained | Observed conversion after duplicate removal |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| [GSM1051162](https://www.ncbi.nlm.nih.gov/geo/query/acc.cgi?acc=GSM1051162) | 511,802,540 reads across 15 runs | 2,370 | 7,160,298 | 96,776 | 99.337% |
+| [GSM8800285](https://www.ncbi.nlm.nih.gov/geo/query/acc.cgi?acc=GSM8800285) | 331,190,657 pairs | 399 | 154,533 | 111,052 | 99.743% |
+| [GSM8800286](https://www.ncbi.nlm.nih.gov/geo/query/acc.cgi?acc=GSM8800286) | 388,933,009 pairs | 433 | 179,935 | 126,976 | 99.742% |
+
+The first of the 15 single-end runs contributed 3.91% of the input and 85.54% of the retained control reads. Review sensitivity to duplicate selection and the extraction losses before interpreting any estimate. Eight further paired libraries need full-input checks.
+
+For all 12 dorsal libraries in [GSE231658](https://www.ncbi.nlm.nih.gov/geo/query/acc.cgi?acc=GSE231658), the authors’ post-deduplication counts in Table EV1 match the archived paired spots and ENA counts by library, totaling 1,485,389,832 pairs. The earlier reported total of 2,822,240,624 pairs needs independent confirmation. The difference spans several processing stages. Counts alone cannot prove read identity or provide missing conversion controls.
 
 ## Scientific status
 

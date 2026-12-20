@@ -9,7 +9,13 @@ const overlays = process.argv.slice(2);
 const cases = [
     ['human:GSE312129:GSM9338143','COL1A2','237 / 5,299',1440],
     ['GSM5397136','Col1a2','538 / 1,601',390],
+    ['GSM5696149','Col1a2','3,218 / 7,440',320],
+    ['mouse:GSE189210:GSM5696149','Krt14','291 / 7,440',1440],
+    ['GSM8539201','Col1a2','120 / 2,602',320],
+    ['mouse:GSE278069:GSM8539201','Krt14','653 / 2,602',1440],
     ['GSM8539202','Col1a2','107 / 3,002',320],
+    ['GSM8539203','Col1a2','158 / 1,534',320],
+    ['mouse:GSE278069:GSM8539203','Vim','335 / 1,534',1440],
     ['GSM8539204','Vim','348 / 2,661',390],
     ['extra:GSM7108145','Krt14','3,367 / 6,454',320],
     ['extra:GSM7761852','Krt14','2,726 / 7,817',390],
@@ -93,6 +99,21 @@ async function check(browser,[dataset,gene,expected,width]) {
         assert.equal(await page.locator('#downstream-pathway').count(),0);
         assert(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+1));
         assert.deepEqual(errors,[]);
+        if (dataset.endsWith('GSM5696149')) {
+            assert.match(await page.locator('.mi-hero').innerText(),/Postnatal day 0 .*Trunk skin/);
+            const study=page.locator('.mi-study');
+            assert.match(await study.innerText(),/four wild-type littermates/);
+            assert.equal(await study.locator('a[href="https://pubmed.ncbi.nlm.nih.gov/34922949/"]').count(),1);
+            for (const acc of ['GSE189210','GSM5696149']) {
+                assert.equal(await page.locator('.study-supplement a[href$="acc='+acc+'"]').count(),1);
+            }
+            const details=page.locator('.mi-qc details');
+            await details.locator('summary').press('Enter');
+            assert.match(await details.innerText(),/all 8,618 input barcodes/);
+            for (const file of ['fragments.tsv.gz','singlecell.csv.gz','peaks.bed.gz']) {
+                assert.ok((await details.innerText()).includes('GSM5696149_'+file));
+            }
+        }
         if (dataset.startsWith('human:GSE312129')) await errorAndCancellation(page,panel);
         console.log('PASS',dataset,gene,width,expected);
     } catch (error) {

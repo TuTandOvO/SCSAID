@@ -33,7 +33,9 @@ async function verifyCatalog(page, assay, rows) {
         rows = Object.fromEntries(Object.entries(rows).map(([id,row]) => [id, {...row,collection:'V8'}]));
         const verified = {species:'mouse', assay:'Single-cell ATAC-seq', collection:'Verified supplement'};
         rows['mouse:GSE178758:GSM5397136'] = {...verified,study:'GSE178758',condition:'Inner wound · POD7',tissue:'Dorsal wound'};
-        for (const [gsm,day] of [['GSM8539202',12],['GSM8539204',28]]) {
+        rows['mouse:GSE189210:GSM5696149'] = {...verified,study:'GSE189210',condition:'Postnatal day 0 · Wild type',tissue:'Trunk skin'};
+        rows['mouse:GSE278069:GSM8539201'] = {...verified,study:'GSE278069',condition:'Unwounded · Wildtype',tissue:'Skin'};
+        for (const [gsm,day] of [['GSM8539202',12],['GSM8539203',21],['GSM8539204',28]]) {
             rows['mouse:GSE278069:' + gsm] = {...verified,study:'GSE278069',condition:'Day ' + day + ' · Wildtype',tissue:'Skin'};
         }
         if (await page.locator('[data-downstream-module="ATAC"]').count()) {

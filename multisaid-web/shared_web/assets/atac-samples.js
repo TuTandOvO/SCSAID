@@ -604,7 +604,7 @@
         const [m,info]=await Promise.all([window.atacRegions.manifest(record,signal),studyInfo()]);
         const visible=sections.filter(([id])=>id==='overview' || id==='gene-regions');
         const nav=sectionNav(visible),content=node('div',null,'mi-content');
-        const study=info?.studies?.[record.study];
+        const study=record.deposit?.study ?? info?.studies?.[record.study];
         const hero=window.makeEpigenomicsOverview({
             nav,id:record.sample,accession:record.study,study,species:record.species,
             technology:record.platform,condition:record.condition,tissue:record.tissue,sampleTitle:record.label,
@@ -623,6 +623,13 @@
                 'The exploratory UMAP uses TF-IDF, LSI components 2–31 and 15 neighbors per library. Cell types are unassigned.'),
             node('p','Singlet matrix SHA-256'),node('code',m.sha256));
         for (const [file,sha] of Object.entries(m.originals)) provenance.append(node('p',file),node('code',sha));
+        if (record.deposit) {
+            provenance.append(node('p','Quality control used the fragment file deposited by the authors. '+
+                'Fragment counts for all '+number.format(m.cellsBefore)+' input barcodes agreed with the authors’ cell table before filtering.'));
+            for (const [file,sha] of Object.entries(record.deposit.checks)) {
+                provenance.append(node('p',file),node('code',sha));
+            }
+        }
         qc.append(provenance);content.append(qc);
         nav.append(node('small','Verified supplement · outside V8','atac-use'));
         restoreAnalysisLink({},content);

@@ -171,6 +171,24 @@ async function verifyEveryLibrary(page, origin) {
         await details.locator('summary').click();
         await details.getByRole('link').first().waitFor();
         assert.doesNotMatch(await details.innerText(),/could not be loaded|unavailable|No published-data comparison/i);
+        const evidence=await details.innerText();
+        if (entry.study==='GSE231658') {
+            assert.match(evidence,/Original group means/);
+            assert.match(evidence,/both strands at CpGs with at least five reads after masking/);
+            assert.equal(evidence.includes('same four aged controls'),gsm.startsWith('GSM729'));
+        } else if (gsm==='GSM1051162') {
+            assert.match(evidence,/15 sequencing runs.*one mouse/);
+        } else {
+            assert.match(evidence,/GSM3633681 and GSM3633992 share a donor/);
+            assert.match(evidence,/Original counts.*summed depth/);
+            assert.match(evidence,/Matched sites after masking/);
+            const expectedSites = {
+                GSM3633635: /108 CpGs.*87\.23%.*88\.55%.*1\.32 percentage points/,
+                GSM3633681: /10\.30 points.*90 CpGs.*65\.73%.*63\.23%.*2\.50 percentage points.*2\.96 points at chr1:1,060,000–1,070,000/s,
+                GSM3633992: /235 CpGs.*76\.10%.*77\.19%.*1\.09 percentage points.*1\.75 points at chrX:1,040,000–1,050,000/
+            };
+            assert.match(evidence,expectedSites[gsm]);
+        }
         const review=page.locator('.wg-cycle-review');
         const original=review.getByRole('button',{name:'Original',exact:true});
         const masked=review.getByRole('button',{name:'After masking',exact:true});

@@ -25,7 +25,17 @@ def table(root, name):
     return entries
 
 
-def audit(root):
+FOLLOWUP = 'ai_minutes_recovery_20261219_01'
+UPDATED_SHORT = {'GSM7088429': (460835, 511327)}
+# Input, depth/TSS eligible, excluded doublets, retained and singlet checksum.
+UPDATED_PASSES = {
+    'GSM8539203': (20007, 1548, 14, 1534, '38540fba4beb3304e42af1580cf62964bb75fc4560f84a9af1425a0539f6d564'),
+    'GSM5696149': (8618, 8611, 1171, 7440, 'a8555f92337dd20092950589884e11ae5495b670bc30c4c1a578fcc641663874'),
+    'GSM8539201': (9858, 2697, 95, 2602, '28db61f2e19725bd6925a930257660fffdca090e4467f6f829a81a92521c3e69'),
+}
+
+
+def archived(root):
     held, core = [table(root, name) for name in PINS]
     if len(core) != 66 or len(held) != 27 or set(core).intersection(held):
         raise ValueError('Unexpected matrix roster')
@@ -66,7 +76,123 @@ def audit(root):
                 studies=len(studies),counts=dict(counts),records=labels)
 
 
+def file_sha256(path):
+    digest = hashlib.sha256()
+    with path.open('rb') as source:
+        for chunk in iter(lambda: source.read(1 << 20), b''):
+            digest.update(chunk)
+    return digest.hexdigest()
+
+
+AUTHOR_RECEIPTS = {
+    'sources.json': '1bbdde98501d6f2b8d47ec2fa361bbfcd236bebf1e2e19840220d38efef8faf1',
+    'comparison.json': 'f54acc0370fc8ef0e096e5096862fa764cbf62c5ade98591e95de2424504caab',
+    'strict_qc/fragment_qc_result.json': 'b355b7619ebe8dfea7cca649cf594a41a5c3df7b9b01d0faae17f541b551a1dd',
+    'strict_qc/singlets/GSE189210/GSM5696149/receipt.json': 'af4cde68122651f8c5dec4e163c34602dd189a95d53a227c8ba55d73a4ae8c3f',
+}
+
+
+def verify_author_files(work, source_sha):
+    """Check the pinned independent comparison and its deposited files in place."""
+    for name, expected in AUTHOR_RECEIPTS.items():
+        if file_sha256(work/name) != expected:
+            raise ValueError('Changed author receipt '+name)
+    sources = json.loads((work/'sources.json').read_bytes())
+    comparison = json.loads((work/'comparison.json').read_bytes())
+    qc = json.loads((work/'strict_qc/fragment_qc_result.json').read_bytes())
+    fragment = work/'fragments'/'GSM5696149.fragments.tsv.gz'
+    metrics = work/'strict_qc/GSEs/GSE189210/GSM5696149/fragment_QC_metrics.tsv.gz'
+    if (sources['source_matrix_sha256'] != source_sha or comparison['source_sha'] != AUTHOR_RECEIPTS['sources.json']
+            or comparison['strict_status'] != 'PASS' or sources['matched_author_axes'] is not True
+            or not (comparison['exact_record_counts'] == comparison['matched_rows'] == comparison['author_n'] == 8618)
+            or not (comparison['total_author_records'] == comparison['total_qc_records'] == 299275586)
+            or comparison['former_gap_records'] != 7702 or qc['fragment_input'] != str(fragment)
+            or qc['qc_table'] != str(metrics) or file_sha256(metrics) != comparison['qc_sha']
+            or file_sha256(Path(str(fragment)+'.tbi')) != sources['index_sha256']):
+        raise ValueError('Author files and strict QC disagree for GSM5696149')
+    for name, entry in sources['files'].items():
+        path = fragment if name == 'GSM5696149_fragments.tsv.gz' else work/name
+        if path.stat().st_size != entry['bytes'] or file_sha256(path) != entry['sha256']:
+            raise ValueError('Changed author file '+name)
+
+
+def followup(root, gsm, study, sample, original):
+    """Verify an independent recovery against the same pinned historical source."""
+    qc_root = root/FOLLOWUP/gsm/'strict_qc'
+    receipt = qc_root/'singlets'/study/sample/'receipt.json'
+    record = json.loads(receipt.read_bytes())
+    qc = json.loads((qc_root/'fragment_qc_result.json').read_bytes())
+    source = Path(original['source_object'])
+    build = 'hg38' if gsm in UPDATED_SHORT else 'mm10'
+    if (any((row['gse'],row['sample'])!=(study,sample) for row in (record,qc))
+            or qc['input_status']!='fragment_metrics_completed' or qc['reference_build']!=build
+            or qc['reference_status']!='verified_source_metadata' or Path(qc['path']).resolve()!=source.resolve()
+            or file_sha256(source)!=original['source_sha256']):
+        raise ValueError('Updated source or identity changed for '+gsm)
+    if gsm == 'GSM5696149':
+        if (study,sample) != ('GSE189210',gsm):
+            raise ValueError('Unexpected author recovery identity')
+        verify_author_files(qc_root.parent, original['source_sha256'])
+    found, total = qc['matched_barcodes'], qc['matrix_barcodes']
+    result = dict(matched=found,expected=total,recovery=FOLLOWUP)
+    if gsm in UPDATED_SHORT:
+        if record['status']!='HOLD' or found>=total or (found,total)!=UPDATED_SHORT[gsm]:
+            raise ValueError('Review updated shortfall for '+gsm)
+        return dict(result,scope='incomplete match')
+    before, eligible, removed, retained, pin = UPDATED_PASSES[gsm]
+    obj = Path(record['release_object'])
+    if (record['status']!='PASS' or found!=total or total!=before
+            or record['cells_before']!=before or record['cells_scored']!=eligible
+            or record['depth_tss_eligible_cells']!=eligible or record['doublets_removed']!=removed
+            or record['cells_after']!=retained or removed+retained!=eligible
+            or record['species']!='mouse' or record['assembly']!=build
+            or record['fragment_qc_table']!=qc['qc_table'] or record['source_object']!=qc['path']
+            or obj.parent.resolve()!=receipt.parent.resolve() or obj.stat().st_size!=record['bytes']
+            or record['sha256']!=pin or file_sha256(obj)!=pin):
+        raise ValueError('Review updated singlet receipt for '+gsm)
+    return dict(result,scope='verified supplement',retained=retained,matrix=pin)
+
+
+def audit(root, historical=False):
+    report = archived(root)
+    if historical:
+        return report
+    held = table(root,'unified_release_20261123_v6/held_objects.tsv')
+    expected = set(UPDATED_SHORT) | set(UPDATED_PASSES)
+    updated = set()
+    for (study,sample),original in held.items():
+        gsm = sample.split('_')[0]
+        if gsm not in expected:
+            continue
+        detail = report['records'][sample]
+        old = detail['scope']
+        if gsm == 'GSM5696149':
+            if old!='incomplete match' or (detail['matched'],detail['expected'])!=(8617,8618):
+                raise ValueError('Unexpected historical shortfall for '+gsm)
+        elif old!='no strict receipt':
+            raise ValueError('Review historical status for '+gsm)
+        if gsm in updated:
+            raise ValueError('Review historical status for '+gsm)
+        detail.update(historicalScope=old,**followup(root,gsm,study,sample,original))
+        updated.add(gsm)
+    if updated!=expected:
+        raise ValueError('Missing independent follow-up')
+    report['historicalCounts'] = report['counts']
+    report['counts'] = dict(Counter(row['scope'] for row in report['records'].values()))
+    core = table(root,'unified_release_20261123_v8/manifest.tsv')
+    studies = {study for study,_ in core}
+    studies.update(row['study'] for row in report['records'].values()
+                   if row['scope'] in ('archive supplement','verified supplement'))
+    report['studies'] = len(studies)
+    if report['counts']!={'archive supplement':7,'verified supplement':6,
+                         'incomplete match':8,'no strict receipt':6}:
+        raise ValueError('Review follow-up eligibility')
+    return report
+
+
 if __name__ == '__main__':
     cli = argparse.ArgumentParser(description=__doc__)
     cli.add_argument('root',type=Path)
-    print(json.dumps(audit(cli.parse_args().root.resolve()),indent=2))
+    cli.add_argument('--historical',action='store_true',help='Use the frozen recovery only')
+    args=cli.parse_args()
+    print(json.dumps(audit(args.root.resolve(),historical=args.historical),indent=2))
