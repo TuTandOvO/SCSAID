@@ -8,6 +8,7 @@ for (const name of ['scope-metadata', 'qc-metadata', 'scope', 'reference-data', 
 }
 require('../shared_web/assets/spatial-author-regions.js');
 require('../shared_web/assets/spatial-fractions-index.js');
+require('../shared_web/assets/spatial-tangram-data.js');
 const { STScopeData: samples, STQuality: quality, STScope: scope,
     STReferenceData: reference, STReference: check, STTissueIndex: tissue } = window;
 const context = require('../shared_web/assets/spatial-adjacent.js');
@@ -34,10 +35,31 @@ assert.deepEqual(Object.keys(byStudy).sort(), Object.keys(sources).sort());
 for (const [study, data] of Object.entries(byStudy)) {
     for (const id of Object.keys(data.sections)) assert.equal(samples[id]?.study, study, id);
 }
+// Figure 4 has its own selection of native spots. An author region, RNA fit or
+// cell-identity decision neither supplies nor removes a Tangram weight.
+const tangram = window.STTangramData;
+assert.deepEqual(Object.values(tangram).map(d => d.gsm).sort(), ['GSM6252914','GSM6252917','GSM6252934']);
+for (const [id, d] of Object.entries(tangram)) {
+    const row = byStudy.GSE206391.sections[id];
+    assert.equal(samples[id]?.study, 'GSE206391', id);
+    assert.equal(row?.gsm, d.gsm, id);
+    assert.equal(row.axis, d.axis, id);
+    assert.equal(samples[id].map, d.size, id);
+    assert.equal(d.version, 'st_scientific_review_20261202_01', id);
+    assert.ok(d.rows.length && new Set(d.rows.map(r => r[0])).size === d.rows.length, id);
+    for (const [i, barcode, x, y, count, ...weights] of d.rows) {
+        assert.ok(Number.isInteger(i) && i >= 0 && i < d.size && barcode && Number.isFinite(x) && Number.isFinite(y), id);
+        assert.ok(Number.isSafeInteger(count) && count > 0 && weights.length === 4, id);
+        assert.ok(weights.every(v => typeof v === 'string' && v.trim() && +v >= 0 && +v <= 1), id);
+        const total = weights.reduce((sum,v) => sum + Number(v), 0);
+        assert.ok(total > .995 && total <= 1, id);
+    }
+}
 function authorRegions(id, sample, param) {
     const data = byStudy[sample.study];
     const row = data?.sections[id];
     const fractions = window.STFractionIndex[id];
+    const model = tangram[id];
     assert.equal(Boolean(fractions),sample.study === 'GSE202011',id);
     const [source, url] = sources[sample.study] || [];
     let labeled = '', unassigned = '';
@@ -68,7 +90,20 @@ function authorRegions(id, sample, param) {
         'Spots with author RNA estimate': fractions ? fractions.n : '',
         'Spots without author RNA estimate': fractions ? sample.map - fractions.n : '',
         'Author RNA map': fractions ? base + 'details.html' + param + '&layer=authorFractions#spatial-map' : '',
-        'Author RNA source': fractions ? 'https://doi.org/10.5281/zenodo.7562864' : ''
+        'Author RNA source': fractions ? 'https://doi.org/10.5281/zenodo.7562864' : '',
+        'Tangram transcript': model?.gene ?? '',
+        'Spots with Tangram weights': model?.rows.length ?? '',
+        'Spots without Tangram weights': model ? sample.map - model.rows.length : '',
+        'Tangram transcript count': model ? model.rows.reduce((n,r) => n + r[4], 0) : '',
+        'Tangram weight count': model ? 4 * model.rows.length : '',
+        'Tangram source sheets': model ? '4' + model.locations + ', 4' + model.weights : '',
+        'Tangram source': model ? sources.GSE206391[1] : '',
+        'Tangram DOI': model ? 'https://doi.org/10.1038/s41467-022-35319-w' : '',
+        'Tangram map version': model?.version ?? '',
+        'Tangram map': model ? base + 'details.html' + param + '&layer=tangram-apc#spatial-map' : '',
+        'Tangram interpretation': model ? 'Schäbitz et al. (2022), CC BY 4.0. Four model weights per selected transcript-positive spot. ' +
+            'Blank means no published weight and gives no evidence about expression. ' +
+            'Weights do not establish cell identities, cell counts or RNA fractions.' : ''
     };
 }
 const rows = Object.keys(samples).sort().map(id => {
