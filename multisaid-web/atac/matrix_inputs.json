@@ -1,0 +1,62 @@
+{
+  "GSM7108146": {
+    "study": "GSE227783",
+    "assembly": "mm10",
+    "manifest_sha256": "8aca52c540d289c7b1dd6b07f7fca25ebf0205ef97a32e179c9942f187256a78",
+    "input_sha256": "9a30ea47d2fd77b31b0f67de67c5ef1dd8677b4a885a8ff93694c7c888a6574e",
+    "geo_sha256": {
+      "GSM7108146_12month_Ctrl_barcodes.tsv.gz": "90a1ff016901dbce4f6654bc6a3d70384d8ed69d0c394b2c7c75b3484d7fe4d4",
+      "GSM7108146_12month_Ctrl_matrix.mtx.gz": "b3031a703b93efe9aa982df46d197ca4b46326a6289c5235496e8f4aa0ffbc3b",
+      "GSM7108146_12month_Ctrl_peaks.bed.gz": "3c8d44dbd11f9588a751dea9891081193757fb7efb3087304a23c7517bdc2294"
+    },
+    "emptyRows": 0,
+    "entries": 51403677,
+    "max": 4840,
+    "min": 1,
+    "shape": [
+      9248,
+      172155
+    ],
+    "total": 125402462
+  },
+  "GSM7244925": {
+    "study": "GSE230842",
+    "assembly": "hg38",
+    "manifest_sha256": "16f260f42b0acb983412f92e671c9bc04d3966a73cc772bd67aaecc61c67c611",
+    "input_sha256": "aafa890b73eb18e1516e3edb950532a95e91ec4a7df03a0fe1f92d4f9b9a5bff",
+    "geo_sha256": {
+      "GSM7244925_ATAC_NORMAL_barcodes.tsv.gz": "5aad40aa5535d7d04a56794d0015cc41995583f633bf43d342b6fd5363f6e6be",
+      "GSM7244925_ATAC_NORMAL_matrix.mtx.gz": "87c6c2b2310aebaf764a25bd38defe79fb82661f130bae3dcb0b9fa81f95b3cb",
+      "GSM7244925_ATAC_NORMALl_peaks.bed.gz": "81769948adbbea9bc951664b9de16ba36fb2b56b41bb04edc2db1eb993cd619d"
+    },
+    "emptyRows": 0,
+    "entries": 19875080,
+    "max": 226,
+    "min": 1,
+    "shape": [
+      11480,
+      41134
+    ],
+    "total": 44306536
+  },
+  "GSM7244926": {
+    "study": "GSE230842",
+    "assembly": "hg38",
+    "manifest_sha256": "bcf8e6b84bb794bb75045ff6fb1ea4757bf9d46d7e2802dd42bdecb5b8d4cf8e",
+    "input_sha256": "f71709348583ef4888a2451268a5adcc6bde6a4867db601c519fce55ab802b0c",
+    "geo_sha256": {
+      "GSM7244926_ATAC_PSORIASIS_barcodes.tsv.gz": "539c6e2264f1c6811a222f276123da57536e814f37690d378b92992a80098a06",
+      "GSM7244926_ATAC_PSORIASIS_matrix.mtx.gz": "99c207448c4f34a789ad8aa252260efc21713a9c9344419af05019c5ba09b35b",
+      "GSM7244926_ATAC_PSORIASIS_peaks.bed.gz": "12a0197ad1a2f88e346500473e50fa3230c4894fadf6fb082b223de5916d5340"
+    },
+    "emptyRows": 0,
+    "entries": 21385817,
+    "max": 42,
+    "min": 1,
+    "shape": [
+      20054,
+      103354
+    ],
+    "total": 44808386
+  }
+}

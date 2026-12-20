@@ -41,6 +41,20 @@ These three libraries lack a completed strict singlet receipt. Their original fa
 | [GSM7108146](https://www.ncbi.nlm.nih.gov/geo/query/acc.cgi?acc=GSM7108146) | Mouse GRCm38 | Job 470071 reached its run-time limit. | Complete alignment of SRR23924621. |
 | [GSM7244925 and GSM7244926](https://www.ncbi.nlm.nih.gov/geo/query/acc.cgi?acc=GSE230842) | Human GRCh38 | Jobs 470163 and 470146 reached their run-time limits. | Complete alignment of SRR24332472 and SRR24332471 respectively. |
 
+### Input checks for the three time-limited runs
+
+The [nine original files](matrix_inputs.json) matched the corresponding GEO downloads by SHA-256. In all three pre-QC objects every barcode and interval matched in order. All 92,664,574 nonzero entries matched by position and value after transposing the deposited peak-by-cell matrices. No input row was empty.
+
+| GEO sample | Input barcodes | Peaks | Nonzero entries | Total counts |
+| --- | ---: | ---: | ---: | ---: |
+| [GSM7108146](https://ftp.ncbi.nlm.nih.gov/geo/samples/GSM7108nnn/GSM7108146/suppl/) | 9,248 | 172,155 | 51,403,677 | 125,402,462 |
+| [GSM7244925](https://ftp.ncbi.nlm.nih.gov/geo/samples/GSM7244nnn/GSM7244925/suppl/) | 11,480 | 41,134 | 19,875,080 | 44,306,536 |
+| [GSM7244926](https://ftp.ncbi.nlm.nih.gov/geo/samples/GSM7244nnn/GSM7244926/suppl/) | 20,054 | 103,354 | 21,385,817 | 44,808,386 |
+
+The deposited GSM7244925 peak file uses the spelling `ATAC_NORMALl_peaks.bed.gz`. The barcode and matrix names use `ATAC_NORMAL_`. The verifier uses the exact file names in the source record.
+
+Run `python3 -B verify_matrix_inputs.py "$ATAC_ROOT"` in the ATAC code directory with h5py, NumPy, SciPy and threadpoolctl. The [regression test](test_matrix_inputs.py) exercises the ordered axes, an empty row, a duplicate coordinate and permutations that preserve counts. These checks establish input fidelity only. All three libraries still require complete fragment coverage and passing singlet evidence for inclusion.
+
 ### Three pooled matrices
 
 The [GSE232908 series](https://www.ncbi.nlm.nih.gov/geo/query/acc.cgi?acc=GSE232908) and [published methods](https://pmc.ncbi.nlm.nih.gov/articles/PMC10794558/) identify mouse GRCm38 (mm10). [GSM7391740](https://www.ncbi.nlm.nih.gov/geo/query/acc.cgi?acc=GSM7391740) lists both AN and TE. [GSM7391741](https://www.ncbi.nlm.nih.gov/geo/query/acc.cgi?acc=GSM7391741) and [GSM7391742](https://www.ncbi.nlm.nih.gov/geo/query/acc.cgi?acc=GSM7391742) both list UV from the same technical replicate group. All three matrices share the same 315,694 intervals of 500 bp each.
