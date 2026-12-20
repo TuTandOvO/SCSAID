@@ -60,6 +60,21 @@
         return a;
     }
 
+    function reviewedPeak(fields) {
+        // narrowPeak stores a separate caller score and a summit offset from start0.
+        // An empty field or the unavailable sentinel must never turn into a zero.
+        const value = raw => {
+            if (raw == null || !raw.trim() || ['.', 'NA', '-1'].includes(raw)) return null;
+            const n = Number(raw);
+            if (!Number.isFinite(n) || n < 0) throw Error('Invalid reviewed peak measurement.');
+            return n;
+        };
+        const start0 = value(fields[1]), end0 = value(fields[2]), offset = value(fields[9]);
+        return {start0, end0, name:fields[3], caller_score:value(fields[4]), signal_value:value(fields[6]),
+            minus_log10_p:value(fields[7]), minus_log10_q:value(fields[8]),
+            summit0:offset == null ? null : start0 + offset};
+    }
+
     function table(caption, headers, rows) {
         const wrap = el('div', null, 'chip-table-wrap');
         wrap.tabIndex = 0;
@@ -302,17 +317,42 @@
         }
         original.addEventListener('click',refreshComparison);
         function displayPeaks(rows, offset, page) {
-            const items = rows.map(row => [row.name, metric(row.start0), metric(row.end0), metric(row.summit0), metric(row.signal_value),
-                metric(row.minus_log10_p), metric(row.minus_log10_q)]);
+            const values = rows.map(row => {
+                const {name,start0,end0,summit0,caller_score:score}=row;
+                if (!name || !Number.isSafeInteger(start0) || !Number.isSafeInteger(end0) || start0<0 ||
+                    end0<=start0 || end0<=locus.start || start0>=locus.end ||
+                    (score!=null && (!Number.isSafeInteger(score) || score<0)) ||
+                    (summit0!=null && (!Number.isSafeInteger(summit0) || summit0<start0 || summit0>=end0)))
+                    throw Error('Invalid peak interval, caller score or summit.');
+                return [name,start0,end0,summit0,row.signal_value,row.minus_log10_p,row.minus_log10_q,score];
+            });
+            const items = values.map(([name,...fields])=>[name,...fields.map(metric)]);
             const prev = button('Previous peaks', () => loadPeaks(Math.max(0, offset-page.page_size)));
             const next = button('Next peaks', () => loadPeaks(page.next_offset));
             prev.disabled = !offset;
             next.disabled = page.next_offset == null;
             const pager = el('div', null, 'chip-actions');
             pager.append(prev, next);
-            pagePane.replaceChildren(note(exp.assembly+' · '+locusName(locus)+' · '+exp.peak_type),
-                items.length ? table(corrected?'Reviewed peak calls':'Native peak calls',['Peak','Start','End','Summit','Signal','−log₁₀ P','−log₁₀ q'],items)
+            const type=corrected?'narrowPeak':exp.peak_type;
+            if (values.length) {
+                const fields=['peak','start0','end0','summit0','signal_value','minus_log10_p','minus_log10_q','caller_score',
+                    'chrom','assembly','experiment','source_libraries','study','species','assay','target','peak_type',
+                    'peak_set','release','QC','window_start0','window_end0','page_offset'];
+                // Peak calls belong to the experiment even when the signal library or peer changes.
+                const source=[locus.chrom,exp.assembly,exp.id,corrected?gsm:exp.replicates.join(','),exp.study,
+                    exp.species,exp.assay,ctx.conflict?.label || exp.target,type,corrected?'reviewed_MACS2':'archive',
+                    corrected?'paper-review-20261202':ctx.catalog?.archive,ctx.catalog?.summary?.public_status,
+                    locus.start,locus.end,offset];
+                const cell=x=>String(x??'NA').replace(/[\t\n\r]/g,' ');
+                const tsv=[fields,...values.map(row=>row.concat(source))].map(row=>row.map(cell).join('\t')).join('\n')+'\n';
+                const download=link('Download this page (TSV)','data:text/tab-separated-values;charset=utf-8,'+encodeURIComponent(tsv));
+                download.download=(corrected?gsm:exp.id)+'-'+locus.chrom+'-'+locus.start+'-'+locus.end+'-offset-'+offset+'.tsv';
+                pager.append(download);
+            }
+            pagePane.replaceChildren(note(exp.assembly+' · '+locusName(locus)+' · '+type),
+                items.length ? table(corrected?'Reviewed peak calls':'Native peak calls',['Peak','Start','End','Summit','Signal','−log₁₀ P','−log₁₀ q','Caller score'],items)
                     : note('No peaks in this set overlap the displayed interval.'), pager);
+            if (values.length) pagePane.append(note('Peak intervals are 0-based and half-open. Summits are 0-based positions. Missing values appear as — here and NA in the TSV.'));
         }
         async function loadPeaks(offset) {
             const finishLoading = window.MultiSAIDLoading?.start("Loading chromatin peaks…");
@@ -330,8 +370,7 @@
                         const hits=lines.filter(p=>p[0]===locus.chrom && Number(p[1])<locus.end && Number(p[2])>locus.start);
                         const limit=50, slice=hits.slice(offset,offset+limit);
                         if (kind==='narrowPeak') {
-                            const rows=slice.map(p=>({start0:+p[1],end0:+p[2],name:p[3],summit0:+p[9]>=0 ? +p[1]+Number(p[9]) : null,
-                                signal_value:+p[6],minus_log10_p:+p[7],minus_log10_q:+p[8]}));
+                            const rows=slice.map(reviewedPeak);
                             displayPeaks(rows,offset,{page_size:limit,next_offset:offset+limit<hits.length ? offset+limit : null});
                         } else {
                             const prev=button('Previous intervals',()=>loadPeaks(offset-limit)),next=button('Next intervals',()=>loadPeaks(offset+limit));
@@ -347,6 +386,7 @@
                     const page = await res.json();
                     if (req.signal.aborted) return;
                     if (page.experiment!==exp.id || page.assembly!==exp.assembly || page.chrom!==locus.chrom ||
+                        page.peak_type!==exp.peak_type || (page.peak_set && page.peak_set!=='archive') ||
                         page.start0!==locus.start || page.end0!==locus.end || page.offset!==offset || !Array.isArray(page.rows)) {
                         throw new Error('The archived peaks did not match the selected interval.');
                     }

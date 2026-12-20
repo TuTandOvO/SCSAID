@@ -71,3 +71,9 @@
   .cp-cell,.cp-sample { padding:10px; }
   .cp-dialog { padding:0 12px 14px; }
 }
+.cp-area-score { padding:8px 10px; margin:8px 0; background:#f3f7fa; color:#25435f; border-radius:4px; }
+.cp-cell .cp-select input[type=search] { flex:1; min-width:0; background:white; color:inherit; border:1px solid #bdcad5; padding:5px 8px; border-radius:4px; font:inherit; }
+.cp-cell .cp-area-score ~ div .cp-readout { overflow-wrap:anywhere; color:#245a81; margin:8px 0; }
+.cp-cell .cp-bars.cp-table-wrap { margin:6px 0 12px; scrollbar-gutter:stable; }
+.cp-cell .cp-bars.cp-table-wrap button { grid-template-columns:minmax(0,1.5fr) 1fr 78px; min-height:36px; }
+.cp-bars.cp-table-wrap button:focus-visible { outline:2px solid #337ab7; outline-offset:-2px; }

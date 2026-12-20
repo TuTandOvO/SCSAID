@@ -73,7 +73,18 @@ async function verify() {
                 const peaks=page.getByRole('heading',{name:'Reviewed peaks in the displayed interval'}).locator('..');
                 await peaks.scrollIntoViewIfNeeded();
                 await peaks.getByText(gsm+' · '+expected+' overlapping intervals · Reviewed MACS2 peaks',{exact:true}).waitFor();
-                if (expected) assert.equal(await peaks.getByRole('table',{name:'Reviewed peak calls'}).locator('tbody tr').count(),1);
+                if (expected) {
+                    const row=peaks.getByRole('table',{name:'Reviewed peak calls'}).locator('tbody tr');
+                    assert.equal(await row.count(),1);
+                    // Reviewed narrowPeak stores score in column five and summit as an offset of 412.
+                    assert.deepEqual(await row.locator('td').allTextContents(),
+                        ['GSM7074769_peak_4086','153,390,605','153,391,095','153,391,017','2.93035','8.42535','6.19142','61']);
+                    const [file]=await Promise.all([page.waitForEvent('download'),peaks.getByText('Download this page (TSV)').click()]);
+                    const [columns,values]=fs.readFileSync(await file.path(),'utf8').trimEnd().split('\n').map(r=>r.split('\t'));
+                    const record=Object.fromEntries(columns.map((k,i)=>[k,values[i]]));
+                    assert.deepEqual([record.source_libraries,record.peak_set,record.peak,record.signal_value,record.caller_score,record.summit0],
+                        [gsm,'reviewed_MACS2','GSM7074769_peak_4086','2.93035','61','153391017']);
+                }
                 if (gsm==='GSM7074767') {
                     await peaks.getByLabel('Peak set').selectOption('other-project-intervals');
                     await peaks.getByRole('table',{name:'Original intervals by support'}).waitFor();

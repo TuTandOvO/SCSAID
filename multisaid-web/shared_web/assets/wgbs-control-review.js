@@ -27,7 +27,23 @@ window.wgbsControlReview={
     "GSM8800284": {
       "ambiguous": 0,
       "discarded": 1,
-      "excluded": 0
+      "excluded": 0,
+      "full": {
+        "after": [
+          6019793,
+          6034969
+        ],
+        "before": [
+          9292825,
+          9316517
+        ],
+        "discarded": 473,
+        "input": 440201694,
+        "retained": 118683,
+        "scientificUse": "HOLD",
+        "specific": 176914,
+        "status": "PARTIAL"
+      }
     },
     "GSM8800285": {
       "ambiguous": 0,

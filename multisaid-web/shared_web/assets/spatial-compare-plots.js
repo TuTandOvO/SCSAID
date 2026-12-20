@@ -156,7 +156,19 @@
       panel.values = () => ({state: card.dataset.state, reason: message});
     };
     panel.context = ctx => {
-      const method = ctx.meta.features.find(f => f.feature === feature);
+      let method = ctx.meta.features.find(f => f.feature === feature);
+      if (feature === 'Cross-study Comparison') {
+        provenance.review_status = ctx.meta.review_status;
+        provenance.caveat = 'Separate sample scales. Area IDs do not supply point coordinates.';
+        provenance.source_table = feature;
+        if (method) method = {
+          feature: title, observation_unit: method.observation_unit, feature_version:method.feature_version,
+          status:method.status, has_usable_result:method.has_usable_result,
+          analysis_denominator:method.analysis_denominator,
+          method:'Match the full target name in this sample. Check each reporter separately against its area count and total.',
+          limitations:'Pooled areas can share a donor. A measurement describes the whole area. Each sample has its own scale.',
+        };
+      }
       const scope = [sample.species, sample.platform, method?.observation_unit, method?.feature_version, method?.method];
       if (scope.every(Boolean)) panel.scaleGroup = JSON.stringify(scope);
       Object.assign(provenance, {version: ctx.meta.version, attribution: ctx.meta.attribution, method});
@@ -612,10 +624,131 @@
     return () => current;
   }
 
+  async function areaExpression(panel, ctx) {
+    const {body, signal, sample, options} = panel;
+    const info = await window.STAreaExpression.summary(ctx, options.gene);
+    signal.throwIfAborted();
+    const open = () => {
+      add(body, 'a', 'cp-roi', 'Open Region Explorer').href = link(sample, options.samples, options.gene, 'regions', 'roi-selection');
+    };
+    if (!info.reporters.length) {
+      panel.empty('No matching measured target for ' + options.gene + ' in this area panel. Expression is unavailable.');
+      open();
+      return;
+    }
+    const {unit, metric, reporters} = info;
+    div(body, 'cp-caption', reporters[0].target + ' · ' + count(info.areas) + ' areas');
+    const hold = ctx.meta.review_status;
+    note(body, 'Areas have IDs without point coordinates. ' + info.note + (hold ? ' Review status · ' + hold + '.' : ''));
+    let current, rows, selected, request;
+    if (reporters.length > 1) select(body, 'Reporter', reporters, choose, item => item.reporter);
+    const caption = div(body, 'cp-area-score');
+    const controls = div(body, 'cp-head');
+    const load = button(controls, 'Show area values', read);
+    load.setAttribute('aria-expanded', 'false');
+    const status = div(body, 'cp-note');
+    status.setAttribute('role', 'status');
+    const output = div(body);
+    open();
+    function choose(item) {
+      request?.abort();
+      request = null;
+      rows = selected = null;
+      current = item;
+      caption.textContent = metric + ' · ' + item.score.toLocaleString('en-US', {maximumSignificantDigits:7}) +
+        (info.scale === 'counts' ? ' · ' + item.positive_areas + ' of ' + info.areas + ' above zero' : '');
+      output.replaceChildren();
+      status.textContent = '';
+      load.textContent = 'Show area values';
+      load.setAttribute('aria-expanded', 'false');
+    }
+    function show() {
+      const peak = Math.max(...rows.map(r => r.value));
+      // Drop just the repeated beginning. Keep IDs intact for search,
+      // accessible names, the selected row and the JSON download.
+      let shared = rows[0].area;
+      for (const row of rows) {
+        while (shared && !row.area.startsWith(shared)) shared = shared.slice(0, -1);
+      }
+      const prefix = Math.max(0, shared.length - 2);
+      const label = add(output, 'label', 'cp-select', 'Area ID');
+      const search = add(label, 'input');
+      search.type = 'search';
+      search.placeholder = 'Filter by ID';
+      const readout = div(output, 'cp-readout');
+      readout.setAttribute('aria-live', 'polite');
+      const bars = div(output, 'cp-bars cp-table-wrap');
+      function inspect(row, el) {
+        selected = row;
+        for (const b of bars.children) b.setAttribute('aria-pressed', String(b === el));
+        readout.textContent = row ? row.area + ' · ' + row.value + ' ' + unit : 'No matching area IDs.';
+      }
+      search.oninput = () => {
+        const term = search.value.trim().toLowerCase();
+        const filtered = rows.filter(r => r.area.toLowerCase().includes(term));
+        status.textContent = count(filtered.length) + ' of ' + count(rows.length) + ' areas · ' + unit +
+          ' · scale 0 to ' + peak + '. JSON includes all areas for this reporter.';
+        bars.replaceChildren();
+        for (const row of filtered) {
+          const b = button(bars, '', () => inspect(row, b));
+          b.setAttribute('aria-label', row.area + ' · ' + row.value + ' ' + unit);
+          b.title = row.area;
+          add(b, 'span', 'cp-name', (row.source_obs_row + 1) + ' · ' + row.area.slice(prefix));
+          const bar = add(add(b, 'span', 'cp-track'), 'i');
+          bar.style.left = '0';
+          bar.style.width = (peak ? row.value / peak * 100 : 0) + '%';
+          add(b, 'span', '', row.value);
+        }
+        inspect(filtered[0] || null, bars.firstElementChild);
+        bars.scrollTop = 0;
+      };
+      search.oninput();
+    }
+    async function read() {
+      if (request) { request.abort(); return; }
+      if (rows) { choose(current); return; }
+      const ctrl = request = new AbortController();
+      const cancel = () => ctrl.abort();
+      signal.addEventListener('abort', cancel, {once:true});
+      const finish = window.MultiSAIDLoading?.start('Loading area measurements…', {signal:ctrl.signal});
+      load.textContent = 'Cancel';
+      status.textContent = 'Checking the area IDs and the selected reporter…';
+      try {
+        const local = window.STSpatialViews.context(ctx.meta, ctrl.signal);
+        const result = await window.STAreaExpression.values(local, info, current);
+        ctrl.signal.throwIfAborted();
+        rows = result;
+        show();
+      } catch {
+        if (request === ctrl) status.textContent = ctrl.signal.aborted ? 'Area lookup cancelled.' :
+          'Area values are unavailable or incomplete. Only the summary is shown. The lookup checks up to 5,000 matches.';
+      } finally {
+        finish?.();
+        signal.removeEventListener('abort', cancel);
+        if (request === ctrl) {
+          request = null;
+          load.textContent = rows ? 'Hide area values' : 'Show area values';
+          load.setAttribute('aria-expanded', String(!!rows));
+        }
+      }
+    }
+    panel.cancel = () => request?.abort();
+    choose(reporters[0]);
+    return () => ({analysis:'GeoMx area expression', observation_unit:'ROI/AOI', review_status:hold,
+      caveat:info.note, unit, metric, reporters, selected_reporter:current.reporter, area_count:info.areas,
+      values:rows, selected_area:selected?.area, area_method:ctx.meta.features.find(f => f.feature === 'Region Comparison')});
+  }
+
   async function fill(panel, ctx, update) {
     const {key, feature, body, sample, options} = panel;
     const method = panel.context(ctx);
     body.replaceChildren();
+    if (key === 'expression' && /GeoMx/i.test(sample.platform) && options.gene) {
+      if (!method || method.has_usable_result !== '1') return panel.empty('No area measurements for this sample.');
+      const result = await areaExpression(panel, ctx);
+      if (result) panel.done(result, method);
+      return;
+    }
     if (/GeoMx/i.test(sample.platform) && !ctx.meta.options.some(o => o.feature === feature)) {
       panel.empty('This assay records areas by ID without point coordinates.');
       add(body, 'a', '', 'Open Region Explorer').href = link(sample, options.samples, options.gene, 'regions', 'roi-selection');
@@ -655,7 +788,9 @@
       warnings.push('Bars share a scale only for matching species, platform, unit, method and metric.');
     if (topic === 'microenvironment' || topic === 'interactions')
       warnings.push('Where scSAID names differ, source labels follow in parentheses. Each estimate retains its original group.');
-    note(intro, [...warnings, cautions[topic], 'Descriptive only.'].join(' '));
+    const caution = topic === 'expression' && samples.some(s => /GeoMx/i.test(s.platform)) ?
+      'GeoMx reports areas by ID. Each sample has its own units and scale. Compare patterns within each sample.' : cautions[topic];
+    note(intro, [...warnings, caution, 'Descriptive only.'].join(' '));
     const all = [];
     const save = button(intro, 'Export visible results', () => download(topic + '-comparison', all.map(p => p.export())));
     save.disabled = true;
@@ -687,7 +822,8 @@
       add(heading, 'span', '', row[1] + (row[0] === 'gradient' || row[0] === 'expression' ? ' · ' + (gene || 'Select a gene') : ''));
       const peers = [];
       for (const column of columns) {
-        const p = panelFor(grid, row, column.sample, options);
+        const area = row[0] === 'expression' && /GeoMx/i.test(column.sample.platform);
+        const p = panelFor(grid, area ? ['expression','GeoMx area expression','Cross-study Comparison'] : row, column.sample, options);
         p.peers = peers;
         peers.push(p);
         column.panels.push(p);
@@ -729,7 +865,10 @@
     await Promise.all([worker(), worker()]);
     if (signal.aborted) return;
     save.disabled = false;
-    if (all.some(p => p.card.dataset.state === 'error')) button(intro, 'Retry', () => render(container, options));
+    if (all.some(p => p.card.dataset.state === 'error')) button(intro, 'Retry', () => {
+      all.forEach(p => p.cancel?.());
+      render(container, options);
+    });
   }
 
   window.SpatialComparePlots = Object.freeze({render});

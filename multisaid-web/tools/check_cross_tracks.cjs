@@ -19,7 +19,9 @@ const download=async p=>{
     await p.locator('#co-download').click();
     const d=await wait;
     assert.equal(d.suggestedFilename(),'GRCh38-tracks.tsv');
-    const [header,...rows]=fs.readFileSync(await d.path(),'utf8').trimEnd().split('\n').map(x=>x.split('\t'));
+    const [header,...rows]=fs.readFileSync(await d.path(),'utf8').replace(/\n$/,'').split('\n').map(x=>x.split('\t'));
+    assert.deepEqual(header.slice(-4),['ccre_insertions_denominator','per_million_ccre_insertions','caller_score','summit0']);
+    assert.ok(rows.every(row=>row.length===header.length));
     return rows.map(row=>Object.fromEntries(header.map((name,i)=>[name,row[i]])));
 };
 function verify(records,source){
@@ -34,6 +36,8 @@ function verify(records,source){
         assert.equal(exported.length,raw.length);
         exported.forEach((x,i)=>{
             const row=raw[i];
+            assert.deepEqual([x.caller_score,x.summit0],track==='chip'?
+                [String(row.caller_score??''),String(row.summit0??'')]:['','']);
             assert.deepEqual([x.assembly,x.chrom,+x.start0,+x.end0,x.window,x.partial,x.missing_tracks],
                 ['GRCh38','chr17',row.start0,row.end0,range,'false','']);
             const q=new URL(x.reproduce).searchParams;
@@ -45,7 +49,7 @@ function verify(records,source){
                 assert.equal(+x.ccre_insertions_denominator,30002288);
                 assert.equal(+x.per_million_ccre_insertions,row.per_million_ccre_insertions[0]);
             }else if(track==='chip'){
-                assert.equal(+x.value,row.signal_value);
+                assert.equal(x.value,String(row.signal_value??''));
                 assert.equal(x.annotation,row.name);
             }else{
                 assert.deepEqual([+x.methylated,+x.unmethylated,+x.depth,+x.min_depth],[row.m,row.u,row.depth,5]);
@@ -97,7 +101,7 @@ async function check(browser,width){
                 return r.fulfill({json:doc});
             }
         }
-        if(fault==='windows'){
+        if(fault==='windows'||fault==='scores'){
             const locus=u.searchParams.get('locus');
             if(locus){
                 const [start,end]=locus.split(':')[1].split('-').map(Number);
@@ -108,7 +112,14 @@ async function check(browser,width){
             if(u.pathname.endsWith('/interval')){
                 const fields={assembly:'GRCh38',chrom:'chr1',start0:0,end0:500000,offset:0,next_offset:null,page_size:80,rows:[]};
                 if(u.pathname.includes('atac'))fields.libraries=[{accession:'GSM9338143',ccre_insertions:30002288,study:'GSE312129',nuclei:5299}];
-                else fields.experiment=u.searchParams.get('experiment');
+                else {
+                    fields.experiment=u.searchParams.get('experiment');
+                    if(fault==='scores')fields.rows=[
+                        {name:'peak_0000001',start0:0,end0:3,signal_value:0,caller_score:0,summit0:0},
+                        {name:'peak_0000002',start0:10,end0:20,signal_value:null,caller_score:null,summit0:null},
+                        {name:'peak_0000003',start0:25,end0:30,signal_value:2.08,caller_score:1620}
+                    ];
+                }
                 return r.fulfill({json:fields});
             }
         }
@@ -159,6 +170,16 @@ async function check(browser,width){
         await p.keyboard.press('Home');await focused(points.first());
         await p.keyboard.press('Tab');
         assert.ok((await p.evaluate(()=>document.activeElement.getAttribute('aria-label'))).startsWith('Histone peaks'));
+        const firstPeak='peak_0127005 · Signal 3.41775 · Caller score 93 · Summit (0-based) 41540451';
+        assert.ok((await el('reading').textContent()).includes(firstPeak));
+        await p.keyboard.press('ArrowRight');
+        assert.match(await el('reading').textContent(),/peak_0127006 .*Caller score 295 · Summit \(0-based\) 41547905/);
+        await p.keyboard.press('Home');
+        assert.ok((await el('reading').textContent()).includes(firstPeak));
+        if(width<600){
+            await el('tracks').locator('[aria-label^="Histone peaks ·"]').nth(1).tap();
+            assert.match(await el('reading').textContent(),/peak_0127006 .*Caller score 295 · Summit \(0-based\) 41547905/);
+        }
         assert.ok(await p.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+1));
         if(out){
             await el('locus').evaluate(n=>n.scrollIntoView({behavior:'instant',block:'start'}));
@@ -184,6 +205,17 @@ async function check(browser,width){
             assert.equal(await el('links').getByText(/WGBS/).count(),3);
             assert.ok(wide.filter(x=>x.track==='wgbs').every(x=>x.value==='0'));
             console.log('PASS',width,'rejected duplicate, 500 kb seams and measured zero');
+            fault='scores';
+            await el('locus').getByRole('button',{name:'Go',exact:true}).click();
+            await el('summary').getByText('3 peaks',{exact:true}).waitFor();await idle();
+            const chip=el('tracks').locator('[aria-label^="Histone peaks ·"]');
+            await chip.first().focus();
+            assert.match(await el('reading').textContent(),/Signal 0 · Caller score 0 · Summit \(0-based\) 0/);
+            await p.keyboard.press('ArrowRight');
+            assert.match(await el('reading').textContent(),/Signal — · Caller score — · Summit \(0-based\) —/);
+            assert.deepEqual((await download(p)).filter(x=>x.track==='chip').map(x=>[x.value,x.caller_score,x.summit0]),
+                [['0','0','0'],['','',''],['2.08','1620','']]);
+            console.log('PASS',width,'caller scores and summits retain zero, missing values and scores over 1000');
         }
         assert.deepEqual(errors,[]);
     }catch(e){

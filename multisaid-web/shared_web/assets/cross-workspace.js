@@ -248,7 +248,10 @@
           !Array.isArray(x.per_million_ccre_insertions)||x.per_million_ccre_insertions.length!==1||
           !Number.isFinite(x.per_million_ccre_insertions[0])||
           Math.abs(x.per_million_ccre_insertions[0]-1e6*x.insertions[0]/lib.ccre_insertions)>1e-6):
-          (x.signal_value!==null&&!Number.isFinite(x.signal_value)))throw Error('Invalid track measurement');
+          ((x.signal_value!==null&&!Number.isFinite(x.signal_value))||
+           (x.caller_score!=null&&(!Number.isSafeInteger(x.caller_score)||x.caller_score<0))||
+           (x.summit0!=null&&(!Number.isSafeInteger(x.summit0)||x.summit0<x.start0||x.summit0>=x.end0))))
+        throw Error('Invalid track measurement');
       last=x.start0;
       keys.add(key);
     }
@@ -567,7 +570,7 @@
       wgbs:w?.rows.map(x=>[x.start0,x.end0,x.beta,'Depth '+x.depth]),
       depth:w?.rows.map(x=>[x.start0,x.end0,x.depth,'CpG β '+number(x.beta)])
     };
-    latestTracks={r,rows,sites:w};
+    latestTracks={r,rows,sites:w,peaks:c?.rows};
     const inGene=selected&&r.chrom===selected.r.chrom&&selected.locus.left<r.end&&selected.locus.right>r.start;
     const q={assembly:'GRCh38',...r,library:choice.library,methylome:choice.dataset,
       experiment:choice.experiment,slide:source.slide,...(inGene?{gene:selected.symbol}:{})};
@@ -595,17 +598,20 @@
     $('download').disabled=!Object.values(rows).some(x=>x?.length);
     $('download').textContent=missing.length?'Export available tracks':'Export tracks';
     $('download').onclick=()=>save('GRCh38-tracks',[['track','source','window','chrom','start0','end0','value','annotation','partial','assembly','unit','visible','reproduce',
-      'missing_tracks','methylated','unmethylated','depth','min_depth','ccre_insertions_denominator','per_million_ccre_insertions'],
+      'missing_tracks','methylated','unmethylated','depth','min_depth','ccre_insertions_denominator','per_million_ccre_insertions',
+      'caller_score','summit0'],
       ...Object.entries(rows).flatMap(([k,v])=>(v||[]).map((x,i)=>{
         const site=k==='wgbs'||k==='depth'?w.rows[i]:null;
+        const peak=k==='chip'?c.rows[i]:null;
         return [k,choice[{atac:'library',chip:'experiment'}[k]||'dataset'],rangeText(r),r.chrom,...x,missing.length>0,
           'GRCh38',trackNames[k],enabled.has(k),location.href,unavailable,site?.m,site?.u,site?.depth,site?5:null,
-          k==='atac'?a.lib.ccre_insertions:null,k==='atac'?a.rows[i].per_million_ccre_insertions[0]:null];
+          k==='atac'?a.lib.ccre_insertions:null,k==='atac'?a.rows[i].per_million_ccre_insertions[0]:null,
+          peak?.caller_score,peak?.summit0];
       }))]);
     drawTracks();
   }
   function drawTracks() {
-    const {r,rows}=latestTracks, left=165,width=890;
+    const {r,rows,peaks}=latestTracks, left=165,width=890;
     if(!enabled.size){$('tracks').replaceChildren();$('reading').textContent='Choose a track to display.';return;}
     const map=x=>Math.max(left,Math.min(left+width,left+(x-r.start)*width/(r.end-r.start)));
     const height=72+enabled.size*87;
@@ -639,7 +645,9 @@
         const x=map(start),h=value==null?0:Math.max(0,60*value/max);
         const n=k==='wgbs'?svg(plot,'circle',{cx:x,cy:y+70-h,r:3,fill:colors[k]}):
           svg(plot,'rect',{x,y:y+70-Math.max(2,h),width:Math.max(1.8,map(end)-x),height:Math.max(2,h),fill:!h?'#bac6ce':colors[k]});
-        const desc=[trackNames[k],rangeText({chrom:r.chrom,start,end}),number(value),label].join(' · ');
+        const details=k==='chip'?[label,'Signal '+(value??'—'),'Caller score '+(peaks[index].caller_score??'—'),
+          'Summit (0-based) '+(peaks[index].summit0??'—')]:[number(value),label];
+        const desc=[trackNames[k],rangeText({chrom:r.chrom,start,end}),...details].join(' · ');
         points.push(n);
         const inspect=()=>{
           points[current].setAttribute('tabindex','-1');

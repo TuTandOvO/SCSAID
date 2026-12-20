@@ -2,6 +2,7 @@
 const assert = require('node:assert/strict');
 const {chromium} = require(process.env.PLAYWRIGHT_PATH || 'playwright-core');
 const path = require('node:path');
+const fs = require('node:fs');
 
 const experiment = 'EXP__human__CHIP__H3K27ac__GSE111009__GSE111009_H3K27ac_Skin_Fibroblas__f29fec1a8d';
 const fmt = new Intl.NumberFormat('en-US',{maximumFractionDigits:5});
@@ -19,11 +20,29 @@ async function verify() {
         const url = new URL('/assays/chromatin/',origin);
         url.searchParams.set('dataset',experiment);
         url.hash='genome';
+        const archive=page.waitForResponse(response=>{
+            const u=new URL(response.url());
+            return u.pathname==='/api/review/chromatin/interval' && u.searchParams.get('experiment')===experiment &&
+                u.searchParams.get('start')==='825683' && !u.searchParams.has('peak_set');
+        });
         await page.goto(url.href);
         const peaks = page.getByRole('table',{name:'Native peak calls',exact:true});
         await peaks.waitFor({timeout:30000});
         assert.deepEqual((await readRow(peaks.locator('tbody tr').first())).slice(0,5),
             ['peak_0000001','826,683','827,573','827,114','6.19777']);
+        const raw=await (await archive).json();
+        assert.equal(await peaks.locator('th').last().textContent(),'Caller score');
+        assert.equal(await peaks.locator('tbody tr').first().locator('td').last().textContent(),fmt.format(raw.rows[0].caller_score));
+        const [file]=await Promise.all([page.waitForEvent('download'),page.getByText('Download this page (TSV)',{exact:true}).click()]);
+        const [columns,...records]=fs.readFileSync(await file.path(),'utf8').trimEnd().split('\n').map(line=>line.split('\t'));
+        assert.equal(records.length,raw.rows.length);
+        for(const [i,row] of raw.rows.entries()){
+            const fields=Object.fromEntries(columns.map((k,j)=>[k,records[i][j]]));
+            assert.equal(fields.experiment,experiment);
+            assert.equal(fields.peak,row.name);
+            for(const key of ['start0','end0','summit0','signal_value','minus_log10_p','minus_log10_q','caller_score'])
+                assert.equal(fields[key],String(row[key]??'NA'));
+        }
         const binsLabel = page.getByText('Inspect signal bins',{exact:true});
         await binsLabel.click({timeout:90000});
         const track = page.getByRole('table',{name:'CPM signal bins',exact:true});

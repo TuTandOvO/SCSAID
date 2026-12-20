@@ -219,9 +219,16 @@
                 if(!extra.open||extra.dataset.loaded)return;
                 extra.dataset.loaded='1';
                 const cards=element('div',undefined,'pair');extra.append(cards);
-                const summaries=await Promise.allSettled(pair.map(r=>featureSummary(r,query,signal)));
+                const area = r => /^GeoMx/.test(r.platform);
+                const summaries=await Promise.allSettled(pair.map(r=>area(r) ? null : featureSummary(r,query,signal)));
                 if(signal.aborted)return;
-                pair.forEach((r,i)=>cards.append(nativeCard(r,summaries[i].value,query)));
+                pair.forEach((r,i)=>{
+                    if (!area(r)) return cards.append(nativeCard(r,summaries[i].value,query));
+                    const card = sampleCard(r);
+                    card.append(element('p','Use the reporter summary above to inspect pooled areas by ID. This panel has no point coordinates.', 'analysis-note'));
+                    cards.append(card);
+                });
+                if (pair.some(area)) return;
                 const paired=await compatiblePair(live,pair,pair.map(registeredRecord),query).catch(()=>null);
                 if(signal.aborted)return;
                 if(paired){
@@ -448,6 +455,10 @@
         };
 
         async function loadSuggestions(signal) {
+            if (picked.some(r => /^GeoMx/.test(r.platform))) {
+                shared.textContent = 'Enter the complete target name. Each sample is checked against its own panel.';
+                return;
+            }
             try {
                 const common = commonNames ?? await sharedGenes(picked, signal);
                 if (signal.aborted || common === null) return;

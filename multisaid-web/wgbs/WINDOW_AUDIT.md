@@ -88,18 +88,21 @@ All three comparisons preserve direction. These are descriptive summaries. [Cama
 
 ## Full-input control review
 
-The QC panel and library register separate sampled estimates from full-input checks. The follow-up compared the complete input counts, trimming and alignment reports, control extraction discards, duplicate removal and call totals. All four reports are **partial** because some control alignments were discarded during reference sequence extraction. All four had zero host extraction discards. No scientific decision changed.
+The QC panel and library register separate sampled estimates from full-input checks. The follow-up compared the complete input counts, trimming and alignment reports, control extraction discards, duplicate removal and call totals. All five reports are **partial** because control extraction discarded some alignments. Host extraction discarded none. Scientific use remains on hold for every library.
 
 | Library | Input | Control discards | Control-specific before duplicate removal | Retained | Observed conversion after duplicate removal |
 | --- | ---: | ---: | ---: | ---: | ---: |
 | [GSM1051162](https://www.ncbi.nlm.nih.gov/geo/query/acc.cgi?acc=GSM1051162) | 511,802,540 reads across 15 runs | 2,370 | 7,160,298 | 96,776 | 99.337% |
+| [GSM8800284](https://www.ncbi.nlm.nih.gov/geo/query/acc.cgi?acc=GSM8800284) | 440,201,694 pairs | 473 | 176,914 | 118,683 | 99.749% |
 | [GSM8800285](https://www.ncbi.nlm.nih.gov/geo/query/acc.cgi?acc=GSM8800285) | 331,190,657 pairs | 399 | 154,533 | 111,052 | 99.743% |
 | [GSM8800286](https://www.ncbi.nlm.nih.gov/geo/query/acc.cgi?acc=GSM8800286) | 388,933,009 pairs | 433 | 179,935 | 126,976 | 99.742% |
 | [GSM8800287](https://www.ncbi.nlm.nih.gov/geo/query/acc.cgi?acc=GSM8800287) | 421,595,657 pairs | 606 | 204,951 | 155,988 | 99.820% |
 
-The first of the 15 single-end runs contributed 3.91% of the input and 85.54% of the retained control reads. Review sensitivity to duplicate selection and the extraction losses before interpreting any estimate. Seven further paired libraries need full-input checks.
+The first of the 15 single-end runs contributed 3.91% of the input and 85.54% of the retained control reads. Review sensitivity to duplicate selection and the extraction losses before interpreting any estimate. Six paired libraries, GSM8800288 through GSM8800293, still need full-input reports.
 
-The 291 alignment logs report 3,202 discarded reads or pairs across the first three inputs. The subsequent GSM8800287 report separately accounts for all 106 chunks. It recorded 10,020,713 control calls before duplicate removal and 7,452,707 afterward. The following boundary review covers only the first three inputs. Every recorded position admits a synthetic reference-boundary failure within the assumed read-length limit. The two warnings at position 3 are compatible with a stricter left-boundary check for the first mate. The warnings omit the strand, alignment operations and mate identity, so they cannot establish the individual causes. These observations leave the measured rates and scientific holds unchanged.
+The GSM8800284 report covers all 111 chunks. It recorded 9,316,517 control calls before duplicate removal and 6,034,969 afterward. The GSM8800287 report covers 106 chunks, with 10,020,713 control calls before duplicate removal and 7,452,707 afterward.
+
+The boundary review covers only GSM1051162, GSM8800285 and GSM8800286. Their 291 alignment logs record 3,202 discarded reads or pairs. Every recorded position admits a synthetic reference-boundary failure within the assumed read-length limit. The two warnings at position 3 are compatible with a stricter left-boundary check for the first mate. The warnings omit the strand, alignment operations and mate identity, so they cannot establish the individual causes. These observations leave the measured rates and scientific holds unchanged.
 
 For all 12 dorsal libraries in [GSE231658](https://www.ncbi.nlm.nih.gov/geo/query/acc.cgi?acc=GSE231658), the authors’ post-deduplication counts in Table EV1 match the archived paired spots and ENA counts by library, totaling 1,485,389,832 pairs. The earlier reported total of 2,822,240,624 pairs needs independent confirmation. The difference spans several processing stages. Counts alone cannot prove read identity or provide missing conversion controls.
 
@@ -142,4 +145,4 @@ We independently recalculated the current corrected comparison tables from the 2
 
 Direct Pearson correlations, root mean square differences, site means and a singular value decomposition of the centred windows reproduced all 309 displayed statistics. We aligned the sign of each component across the entire cohort. At ten significant digits, one dorsal RMS difference and four tail PC2 scores rounded differently. The largest absolute difference among those five was below 5.014 × 10⁻¹⁰. The TSVs preserve the archived numbers. Pair exports give each library its own study and identify the page separately. All scientific decisions remain on hold.
 
-The [control supplement builder](build_control_review.py) takes the archived review directory, a verified batch snapshot and its SHA-256 digest. It skips incomplete jobs. The December 20 supplement uses snapshot v25 with digest `46319a4dcc5fa8af44d0106d1779b40e603ae823f956da660af54a0ae9b41360`. Run `python3 -B -m unittest test_control_review` from this directory to check the browser data and its integrity tag.
+The [control supplement builder](build_control_review.py) takes the archived review directory, a verified batch snapshot and its SHA-256 digest. It skips incomplete jobs. The December 20 supplement uses snapshot v27 with digest `9cd62a4ed90b23172a9350c3de06a8bc5a4b899a5a25f64dbdbc493b335b48ad`. Run `python3 -B -m unittest test_control_review` from this directory to check the browser data and its integrity tag.

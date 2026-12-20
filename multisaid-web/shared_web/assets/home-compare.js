@@ -82,6 +82,13 @@
         const tissue = STTissueIndex?.[row.id];
         info.textContent = label(row.platform, row.condition, row.site || row.tissue);
         linkRegion(field);
+        if (/GeoMx/i.test(row.platform)) {
+            created('span', preview, STScopeData[row.id].map + ' areas');
+            created('small', preview, 'Compare by area ID');
+            roi.textContent = 'Select areas ↗';
+            return;
+        }
+        roi.textContent = 'Select a region ↗';
         if (!tissue) {
             created('span', preview, row.platform);
             created('small', preview, 'No registered image');

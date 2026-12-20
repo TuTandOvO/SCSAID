@@ -206,7 +206,28 @@
         const shown=points.filter(p=>p.value>0).length;
         verify(shown<=positive && positive<=all-points.length+shown);
     }
-    function plot(node,host,data,region) {
+    function peakSource(record,gene,meta,projection,data) {
+        // The matrix key can differ from the paired ATAC accession. A pooled series has no single GSM.
+        const library=projection?.library ?? data.library;
+        const recalled=projection?.scope==='recalled_exploratory';
+        const source=window.atacSources.info(record);
+        return {
+            library, atac_accession:source.atac ?? '', study:record.study, assembly:record.reference,
+            release:meta?.version ?? 'atac-recovered-v1',
+            source_sha256:projection?.sha256 ?? data.source_sha256,
+            peak_origin:recalled?'recalled':'native',
+            count_unit:recalled?'overlapping fragment records per nucleus':'native peak counts per nucleus',
+            qc_status:data.status ?? meta?.scientific_status ?? record.metrics?.['Public visualization'] ?? 'not_reported',
+            technical_status:meta?.status ?? 'verified_singlets',
+            gene_id:gene.id, gene_symbol:gene.name
+        };
+    }
+    function tsvField(value) {
+        if (typeof value==='number') return String(value);
+        const text=String(value ?? '').replace(/[\t\r\n]/g,' ');
+        return /^\s*[=+@-]/.test(text) && !Number.isFinite(Number(text)) ? "'"+text : text;
+    }
+    function plot(node,host,data,region,source) {
         const {points,total_cells:total,detected_cells:positive}=data;
         const colors=['#c5d2dc','#3679af','#58469c','#b53856'];
         const note=text=>node('p',text,'atac-note');
@@ -276,12 +297,22 @@
         const save=node('button','Download plotted nuclei');
         save.type='button';
         save.onclick=()=>{
-            const rows=[['Nucleus','UMAP1','UMAP2','Candidate label','Cluster',region.peak_id]];
-            for (const p of points) if (visible(p)) rows.push([p.cell_id,p.x,p.y,p.label,p.cluster,p.value]);
-            const tsv=rows.map(r=>r.join('\t')).join('\n');
+            const selected=points.filter(visible);
+            const context={...source,
+                filter_type:select.value ? (candidates?'candidate_label':'cluster') : 'all',
+                filter_value:select.value,
+                exported_nuclei:selected.length, plotted_nuclei:points.length, total_nuclei:total
+            };
+            const header=['Nucleus','UMAP1','UMAP2','Candidate label','Cluster',region.peak_id,...Object.keys(context)];
+            const suffix=Object.values(context).map(tsvField).join('\t');
+            const lines=[header.map(tsvField).join('\t')];
+            for (const p of selected) {
+                lines.push([p.cell_id,p.x,p.y,p.label,p.cluster,p.value].map(tsvField).join('\t')+'\t'+suffix);
+            }
             const a=node('a');
-            a.href=URL.createObjectURL(new Blob([tsv],{type:'text/tab-separated-values'}));
-            a.download='peak-'+region.peak_id.replace(':','-')+'.tsv';
+            a.href=URL.createObjectURL(new Blob([lines.join('\n')],{type:'text/tab-separated-values;charset=utf-8'}));
+            a.download=[source.library,source.assembly,source.peak_origin,'peak',region.peak_id,select.value || 'all']
+                .map(part=>part.replace(/[^a-zA-Z0-9_.-]+/g,'-')).join('-')+'.tsv';
             a.click();setTimeout(()=>URL.revokeObjectURL(a.href),2000);
         };
         const actions=node('div',null,'atac-controls'); actions.append(save);
@@ -353,7 +384,7 @@
                 active.throwIfAborted();
                 validatePoints(result);
                 activity.replaceChildren();
-                plot(node,activity,result,row);
+                plot(node,activity,result,row,peakSource(record,gene,meta,projection,result));
                 if (projection?.scope==='recalled_exploratory') {
                     activity.append(note('Re-called peak · one count for each overlapping fragment record. '+
                         'Every nucleus was checked against its archived peak depth. The native genome track uses a separate peak set.'));
