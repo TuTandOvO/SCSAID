@@ -147,4 +147,14 @@ We independently recalculated the current corrected comparison tables from the 2
 
 Direct Pearson correlations, root mean square differences, site means and a singular value decomposition of the centred windows reproduced all 309 displayed statistics. We aligned the sign of each component across the entire cohort. At ten significant digits, one dorsal RMS difference and four tail PC2 scores rounded differently. The largest absolute difference among those five was below 5.014 × 10⁻¹⁰. The TSVs preserve the archived numbers. Pair exports give each library its own study and identify the page separately. All scientific decisions remain on hold.
 
-The [control supplement builder](build_control_review.py) takes the archived review directory, a verified batch snapshot and its SHA-256 digest. It skips incomplete jobs. The December 20 supplement uses snapshot v27 with digest `9cd62a4ed90b23172a9350c3de06a8bc5a4b899a5a25f64dbdbc493b335b48ad`. Run `python3 -B -m unittest test_control_review` from this directory to check the browser data and its integrity tag.
+### Verify the control supplement
+
+Use the archived review directory and a snapshot from the verified aggregate replay. From this directory, check the December 20 release against v27 without writing files.
+
+```sh
+python3 -B build_control_review.py "$REVIEW" --batch "$SNAPSHOT" \
+  --sha256 9cd62a4ed90b23172a9350c3de06a8bc5a4b899a5a25f64dbdbc493b335b48ad --check
+python3 -B -m unittest test_control_review
+```
+
+For a new batch, use its verified digest. The [builder](build_control_review.py) checks all eight library identities and counts, separates retired attempts and omits unfinished results. It rejects missing or changed published reports. Omit `--check` to add new reports, then repeat the read-only check to verify the script and its integrity tag. All scientific holds remain in effect.
