@@ -20,8 +20,8 @@ else:
 
 WEB = Path(__file__).resolve().parents[1]
 SOURCE = '4b31f885c68bf5d3f826269e4edf9b96b43aab02936294b3ffdee53d8e2745cf'
-OUTPUT = '1ea98ae101958750a7a9386b5c9f090b3e6bda70fa0c7e1c2010b193c5159682'
-PATH = '/data/assay-supplement/release-manifest-20261220-v1.json'
+OUTPUT = '5bdfceabe39ae25074ddab286d36fb757f72d7fd5acd8e046ba39576696d97f9'
+PATH = '/assay-supplements-20261220-v1.json'
 HOST = 'https://skin-multisaid.com'
 
 
@@ -34,7 +34,7 @@ class SupplementRelease(unittest.TestCase):
         self.assertEqual(sha256(self.raw).hexdigest(), SOURCE)
         output = release.manifest()
         self.assertEqual(sha256(output).hexdigest(), OUTPUT)
-        self.assertEqual(len(output), 61032)
+        self.assertEqual(len(output), 65740)
         doc = json.loads(output)
         self.assertEqual(doc['schema_version'], '1')
         self.assertEqual(doc['release'], '20261220-assay-supplement-v1')
@@ -45,8 +45,8 @@ class SupplementRelease(unittest.TestCase):
         self.assertEqual(sum(r['bytes'] for r in doc['artifacts']), 44077052)
         self.assertEqual(len({r['id'] for r in doc['artifacts']}), 214)
         for old, new in zip(self.index['files'], doc['artifacts']):
-            path = old['path'].removeprefix('/data/assay-supplement/')
-            self.assertEqual(new, dict(old, path=path, id=path.removesuffix('.json')))
+            path = old['path'].removeprefix('/')
+            self.assertEqual(new, dict(old, path=path, id=path.removeprefix('data/assay-supplement/').removesuffix('.json')))
             self.assertEqual(urljoin(HOST + PATH, path), HOST + old['path'])
 
     def test_bad_headers(self):
@@ -111,7 +111,7 @@ class SupplementRelease(unittest.TestCase):
             with self.subTest(live=live), patch.object(verifier, 'check', return_value='ok') as mock:
                 with redirect_stdout(StringIO()):
                     verifier.verify(live)
-                expected = targets + ([(HOST + PATH, 61032, OUTPUT)] if live else [])
+                expected = targets + ([(HOST + PATH, 65740, OUTPUT)] if live else [])
                 self.assertCountEqual([c.args for c in mock.call_args_list], expected)
 
     def test_import_and_direct_cli(self):

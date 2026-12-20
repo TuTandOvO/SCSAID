@@ -12,7 +12,7 @@ const stage = process.env.SUPPLEMENT_STAGE && path.resolve(process.env.SUPPLEMEN
 const out = process.env.SUPPLEMENT_QA;
 const base = '/data/assay-supplement/';
 const browserPath = base + '20261215-v3/manifest.json';
-const packagePath = base + 'release-manifest-20261220-v1.json';
+const packagePath = '/assay-supplements-20261220-v1.json';
 const frozen = fs.readFileSync(path.join(__dirname, '../releases/assay-supplement-20261215-v3.json'));
 const files = JSON.parse(frozen).files;
 const sha = data => createHash('sha256').update(data).digest('hex');
@@ -49,7 +49,7 @@ async function downloads(p, width) {
   assert.equal(await p.locator('#release-manifest').getAttribute('href'),origin+packagePath);
   assert.deepEqual(await save(p,'#release-index'), frozen);
   const client = await save(p,'#release-manifest');
-  assert.equal(sha(client),'1ea98ae101958750a7a9386b5c9f090b3e6bda70fa0c7e1c2010b193c5159682');
+  assert.equal(sha(client),'5bdfceabe39ae25074ddab286d36fb757f72d7fd5acd8e046ba39576696d97f9');
   const rows = JSON.parse(client).artifacts;
   assert.equal(rows.length,files.length);
   const tsv = await save(p,'#release-export');
@@ -57,7 +57,7 @@ async function downloads(p, width) {
   assert.equal(lines.length,215);
   assert.equal(lines.shift(),'assay\tdescription\tstudy\tsample\tbytes\tsha256\turl\tartifact_id\tmanifest_url');
   for (const [i, file] of files.entries()) {
-    assert.deepEqual(rows[i], {...file,id:id(file),path:file.path.slice(base.length)});
+    assert.deepEqual(rows[i], {...file,id:id(file),path:file.path.slice(1)});
     assert.deepEqual(lines[i].split('\t'),[file.assay,file.description,file.study,file.sample,
       String(file.bytes),file.sha256,origin+file.path,id(file),origin+packagePath]);
   }

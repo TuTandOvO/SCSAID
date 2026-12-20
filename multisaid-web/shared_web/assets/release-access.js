@@ -4,7 +4,7 @@
   const index = el('index');
   const manifest = el('manifest');
   const indexFile = {bytes: 55857, sha256: '4b31f885c68bf5d3f826269e4edf9b96b43aab02936294b3ffdee53d8e2745cf'};
-  const packageFile = {bytes: 61032, sha256: '1ea98ae101958750a7a9386b5c9f090b3e6bda70fa0c7e1c2010b193c5159682'};
+  const packageFile = {bytes: 65740, sha256: '5bdfceabe39ae25074ddab286d36fb757f72d7fd5acd8e046ba39576696d97f9'};
   const pageSize = 8;
   const fmt = x => x.toLocaleString('en-US');
   const node = (tag, text) => {

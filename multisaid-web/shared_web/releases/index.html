@@ -118,7 +118,7 @@
                 <span id="release-status" role="status">Loading index…</span>
                 <button type="button" id="release-retry" hidden>Retry loading index</button>
                 <a id="release-index" href="/data/assay-supplement/20261215-v3/manifest.json" download>Full index (JSON)</a>
-                <a id="release-manifest" href="https://skin-multisaid.com/data/assay-supplement/release-manifest-20261220-v1.json" download>R &amp; Python manifest</a>
+                <a id="release-manifest" href="https://skin-multisaid.com/assay-supplements-20261220-v1.json" download>R &amp; Python manifest</a>
             </div>
             <div id="release-message" role="status"></div>
             <div id="release-list"></div>
@@ -131,13 +131,13 @@
         <div class="workflow" id="programmatic-access"><h2><svg class="concept-icon" width="20" height="20" aria-hidden="true" focusable="false"><use href="/assets/vellum-icons.svg#library-stack"></use></svg>Downloads</h2>
             <p>Install the <a href="/packages/multisaid-0.1.0-py3-none-any.whl">Python package (.whl)</a> or the <a href="/packages/multisaid_0.1.1.tar.gz">R package (.tar.gz)</a>. Both verify file size and SHA-256 before saving.</p>
             <h3>Assay supplements</h3>
-            <p>The <a href="https://skin-multisaid.com/data/assay-supplement/release-manifest-20261220-v1.json">R and Python manifest</a> lists 214 files across five assays. To download another file, use its ID from the <a href="#release-files">file list</a> or the <code>artifact_id</code> column in the TSV. Choose a new output filename each time.</p>
+            <p>The <a href="https://skin-multisaid.com/assay-supplements-20261220-v1.json">R and Python manifest</a> lists 214 files across five assays. To download another file, use its ID from the <a href="#release-files">file list</a> or the <code>artifact_id</code> column in the TSV. Choose a new output filename each time.</p>
             <details id="release-python"><summary>Python example</summary>
                 <p>Install in a terminal.</p><pre><code>python -m pip install "https://skin-multisaid.com/packages/multisaid-0.1.0-py3-none-any.whl"</code></pre>
                 <p>Download the WGBS summary in Python.</p>
                 <pre><code>from multisaid import list_artifacts, download
 
-manifest = "https://skin-multisaid.com/data/assay-supplement/release-manifest-20261220-v1.json"
+manifest = "https://skin-multisaid.com/assay-supplements-20261220-v1.json"
 files = list_artifacts(manifest)
 download(manifest, "20261215-v1/wgbs", "wgbs.json")</code></pre>
             </details>
@@ -146,7 +146,7 @@ download(manifest, "20261215-v1/wgbs", "wgbs.json")</code></pre>
 install.packages("https://skin-multisaid.com/packages/multisaid_0.1.1.tar.gz", repos = NULL, type = "source")
 library(multisaid)
 
-manifest &lt;- "https://skin-multisaid.com/data/assay-supplement/release-manifest-20261220-v1.json"
+manifest &lt;- "https://skin-multisaid.com/assay-supplements-20261220-v1.json"
 files &lt;- list_artifacts(manifest)
 download_artifact(manifest, "20261215-v1/wgbs", "wgbs.json")</code></pre>
             </details>

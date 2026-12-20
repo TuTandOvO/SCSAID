@@ -7,10 +7,10 @@ import re
 
 BROWSER = Path(__file__).with_name('assay-supplement-20261215-v3.json')
 PIN = '4b31f885c68bf5d3f826269e4edf9b96b43aab02936294b3ffdee53d8e2745cf'
-MANIFEST_PIN = '1ea98ae101958750a7a9386b5c9f090b3e6bda70fa0c7e1c2010b193c5159682'
+MANIFEST_PIN = '5bdfceabe39ae25074ddab286d36fb757f72d7fd5acd8e046ba39576696d97f9'
 ORIGIN = 'https://skin-multisaid.com'
 BASE = '/data/assay-supplement/'
-DEST = BASE + 'release-manifest-20261220-v1.json'
+DEST = '/assay-supplements-20261220-v1.json'
 RELEASE = '20261220-assay-supplement-v1'
 GROUPS = {'ATAC': 15, 'Histone': 1, 'ST': 196, 'WGBS': 1, 'microRNA': 1}
 COLUMNS = {'assay', 'description', 'study', 'sample', 'path', 'bytes', 'sha256'}
@@ -35,7 +35,7 @@ def convert(index):
                 or path in seen):
             raise ValueError('Unexpected or duplicate supplement path')
         seen.add(path)
-        artifacts.append({**item, 'path': path, 'id': path[:-5]})
+        artifacts.append({**item, 'path': item['path'][1:], 'id': path[:-5]})
     if Counter(item['assay'] for item in artifacts) != GROUPS:
         raise ValueError('Unexpected assay totals')
     return {'schema_version': '1', 'release': RELEASE, 'source_release': index['version'],

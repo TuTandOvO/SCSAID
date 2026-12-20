@@ -32,7 +32,7 @@ def verify(live):
 
     def validate(row):
         url = urljoin(ORIGIN+DEST, row['path'])
-        if url != ORIGIN+BASE+row['path']:
+        if url != ORIGIN+BASE+row['id']+'.json':
             raise ValueError('Unexpected target')
         return check(url, row['bytes'], row['sha256']), row['id']
 
