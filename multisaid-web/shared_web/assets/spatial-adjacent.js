@@ -5,11 +5,11 @@
 (() => {
   'use strict';
   const archive = 'https://ftp.ebi.ac.uk/biostudies/fire/S-BIAD/376/S-BIAD2376/Files/nsatlas/histology/';
-  // Original name, bytes, listed donors, optional reviewed thumbnail SHA-256.
+  // Original name, bytes, listed donors, reviewed thumbnail SHA-256, grouped scan flag.
   const slides = [
     ["D028.ndpi", 257173974, ["D028"], "494c2fdb6ec758931f3712c17eef883819938bf69772e65611e8701ed69eb238"],
-    ["D041-D043_mohs.ndpi", 324924026, ["D042"]],
-    ["D048-D142_panniculectomy.ndpi", 184400596, ["D048", "D084", "D086", "D119", "D141", "D142"]],
+    ["D041-D043_mohs.ndpi", 324924026, ["D042"], "4a0c787b6848ffb2eabf0cb549ba92a29c9d696b62e83c8f08df91b2648090cb", true],
+    ["D048-D142_panniculectomy.ndpi", 184400596, ["D048", "D084", "D086", "D119", "D141", "D142"], "5fbaf06f5af2092b8ddcfcff1ad2d5070c249b2924ec251f78ad900ec1534ec8", true],
     ["D077_1-5.ndpi", 394426411, ["D077"], "8326052e07202de4af82cb2da98bdcab8043ab9938659ce20ae309456f2cb1d2"],
     ["D077_6-12.ndpi", 315751410, ["D077"], "b3d1e4e2362813b48bafbe4a864197ea8a700076e61ed1e83ee959c593930466"],
     ["D082_1-7.ndpi", 320872670, ["D082"], "b430f2b9ac4b44dd554c4e0fb4d7f7ac9030eabcda23fbae317b63563d6719ec"],
@@ -17,7 +17,7 @@
     ["D083_1-6.ndpi", 151798397, ["D083"], "53269cca198cba30b9045792fafb9530d61d346ff3c2d6f5f3c8ce5650ebde89"],
     ["D107_1-6.ndpi", 310462251, ["D107"], "b506a64698bd9572c41948635f3edc0fa9bf54a61596925b351e8297b3887d0e"],
     ["D107_7-12.ndpi", 331551055, ["D107"], "a208a450dce9a1c45ad896767e9db8dfb492db8c2ecc512a2fff5eb5fe3d18ba"],
-    ["D134-D143-D173_mohs.ndpi", 267358412, ["D134", "D143", "D173"]],
+    ["D134-D143-D173_mohs.ndpi", 267358412, ["D134", "D143", "D173"], "19ec115c91c35a601990d629d17dbf85b8833d7ab2e9eec6e5202268de56a327", true],
     ["D145_1-6.ndpi", 281978504, ["D145"], "3c004a0ee6c4b066afc7cbf0c936fdb45e25f50f2707b878ed27ab6e94ca0ac3"],
     ["D145_7-12.ndpi", 249754153, ["D145"], "d894338ee194b47e9a65e42d2b1814016d4a53bf461904b05436470489b81f64"],
     ["D149_1-6.ndpi", 359636766, ["D149"], "51362a932c70fac0bdd6d4960f61a859d393bd0ffdd30671c262602e152880cf"],
@@ -56,18 +56,40 @@
 
   // Published panels. These references have no transform into the released coordinate system.
   const papers = {
+    GSE301280: {
+      credit:'© 2026 Durgin et al., JCI Insight', study:'https://doi.org/10.1172/jci.insight.198021',
+      source:'https://pmc-oa-opendata.s3.amazonaws.com/PMC12892907.1/jciinsight-11-198021-s115.pdf',
+      scope:'Overview and detail', rotated:true
+    },
+    GSE289263: {
+      credit:'Xue et al., Nature Communications (2025)', study:'https://doi.org/10.1038/s41467-025-62270-3',
+      scope:'Published figure link only', external:true
+    },
     GSE278431: {
       credit:'© 2025 Kirby et al.', study:'https://doi.org/10.1172/JCI172595',
       source:'https://pmc-oa-opendata.s3.amazonaws.com/PMC11910212.1/jci-135-172595-s008.pdf',
-      partial:false
+      scope:'Wound section'
     },
     GSE286129: {
       credit:'© 2026 Lee et al.', study:'https://doi.org/10.1038/s12276-026-01692-5',
       source:'https://pmc-oa-opendata.s3.amazonaws.com/PMC13144478.1/12276_2026_1692_MOESM1_ESM.pdf',
-      partial:true
+      scope:'Partial field', partial:true
     }
   };
   const paperPanels = new Map([
+    ['human:GSE301280:11629-JD-1_B3_Pustule', {gsm:'GSM9079620', figure:'S5A and S5B', page:7,
+      map:'fe41e6ca3cc56965bfcca03517788310fa0b76c99238538ae0222b28cf27131a',
+      views:[
+        {figure:'S5A', label:'Section overview', hash:'5a6d455a74099eb7fcd937140f8707c6a136804e11d4c4ebb20c7f045322469f'},
+        {figure:'S5B', label:'Magnified field', hash:'23a0d79f35f793157e5b0ee83068d24c16420673ea8c9d0d8643e71a4ddb0b12'}
+      ]}],
+    // Link to the originals. Figure labels alone do not establish a GEO accession.
+    ['mouse:GSE289263:GSM8788015_0024930_Region_3', {gsm:'GSM8788015', figure:'Supplementary Fig. 1A', page:1,
+      map:'76503eca970fdedadd7e07c4e4482e009f5edb428b907670cf343e01df658366',
+      field:'PI-14 expanded skin', source:'https://pmc-oa-opendata.s3.amazonaws.com/PMC12297709.1/41467_2025_62270_MOESM1_ESM.pdf'}],
+    ['mouse:GSE289263:GSM8788019_0025294_Region_1', {gsm:'GSM8788019', figure:'Fig. 5H (E-Yd1)', page:10,
+      map:'527f9e6d973fb9342aaa1c7ab59d3064ef958a2910a5f5758f6c7383214dc308',
+      field:'the E-Yd1 pair on the right', source:'https://pmc-oa-opendata.s3.amazonaws.com/PMC12297709.1/PMC12297709.1.pdf'}],
     ['mouse:GSE278431:RLKO1', {gsm:'GSM8546224', figure:'S14D row 1', page:14,
       hash:'ba38a63dfcd874fee210d3822aaaeecc48b75bf5ca0caaea4738a8a7199453f5'}],
     ['mouse:GSE278431:RLKO2', {gsm:'GSM8546225', figure:'S14D row 2', page:14, reflected:true,
@@ -145,32 +167,51 @@
   }
 
   function paperReference(panel, entry) {
-    const label = entry.partial ? 'Partial field' : 'Wound section';
-    add(panel, 'summary', 'H&E reference · ' + label);
-    const notes = [entry.partial
+    const url = entry.source + '#page=' + entry.page;
+    const geo = 'https://www.ncbi.nlm.nih.gov/geo/query/acc.cgi?acc=' + entry.gsm;
+    if (entry.external) {
+      add(panel, 'summary', 'H&E in the paper · Possible match');
+      add(panel, 'p', 'Look for ' + entry.field + ' in the original figure. The cell pattern suggests a match, ' +
+        'but the figure gives no sample accession. Use the DAPI map for region selection.');
+      link(panel, 'Open ' + entry.figure + ' (PDF) ↗', url);
+      const credit = add(panel, 'small');
+      credit.className = 'st-tissue-credit';
+      link(credit, entry.credit, entry.study);
+      credit.append(' · ');
+      link(credit, entry.gsm, geo);
+      return [];
+    }
+    add(panel, 'summary', 'H&E reference · ' + entry.scope);
+    const notes = [entry.rotated
+      ? 'The overview and magnified field show the same section. The published orientation is rotated about 180° relative to the map.'
+      : entry.partial
       ? 'This published field shows only part of the tissue.'
       : 'The authors highlighted the wound on this section after Xenium imaging.'];
     if (entry.reflected) notes.push('The figure is mirrored relative to the map.');
     if (entry.uncertainScale) notes.push('The printed scale differs from the map estimate. Avoid measuring from this figure.');
-    notes.push('This image is unregistered. Use the DAPI map to select regions of interest (ROIs).');
+    notes.push((entry.views ? 'These images are' : 'This image is') +
+      ' unregistered. Use the DAPI map to select regions of interest (ROIs).');
     add(panel, 'p', notes.join(' '));
     const list = add(panel, 'div');
     list.className = 'st-adjacent-slides';
-    const figure = add(list, 'figure');
-    const image = preview(figure, entry.hash, label + ' stained with H&E for ' + entry.gsm +
-      ', published figure ' + entry.figure + ', unregistered reference');
-    const caption = add(figure, 'figcaption');
-    link(caption, 'View figure ' + entry.figure + ' ↗', entry.source + '#page=' + entry.page);
-    add(caption, 'span', 'Supplement · PDF');
+    const images = (entry.views || [entry]).map(view => {
+      const figure = add(list, 'figure');
+      const image = preview(figure, view.hash, (view.label || entry.scope) + ' stained with H&E for ' +
+        entry.gsm + ', published figure ' + view.figure + ', unregistered reference');
+      const caption = add(figure, 'figcaption');
+      link(caption, 'View figure ' + view.figure + ' ↗', url);
+      add(caption, 'span', (view.label || 'Supplement') + ' · PDF');
+      return image;
+    });
     const credit = add(panel, 'small');
     credit.className = 'st-tissue-credit';
     link(credit, entry.credit, entry.study);
     credit.append(' · ');
     link(credit, 'CC BY 4.0', 'https://creativecommons.org/licenses/by/4.0/');
     credit.append(' · ');
-    link(credit, entry.gsm, 'https://www.ncbi.nlm.nih.gov/geo/query/acc.cgi?acc=' + entry.gsm);
+    link(credit, entry.gsm, geo);
     credit.append(' · Cropped from the published figure');
-    return [image];
+    return images;
   }
 
   function xeniumReference(panel, entry) {
@@ -203,24 +244,29 @@
   }
 
   function donorReferences(panel, donor, matching) {
-    add(panel, 'summary', 'Adjacent H&E sections · Donor ' + donor);
-    add(panel, 'p', 'The study stained adjacent sections separately from the MERFISH section. ' +
-      'These slides are linked by donor only. They cannot identify the mapped cells or a region of interest (ROI).');
+    const grouped = matching.some(row => row[4]);
+    add(panel, 'summary', (grouped ? 'Grouped H&E slide' : 'Adjacent H&E sections') + ' · Donor ' + donor);
+    const note = grouped
+      ? 'The archive links this slide by donor only. It shows several tissue pieces from separate sections. ' +
+        'Individual pieces are unlabeled. Use the DAPI map to select a region of interest (ROI).'
+      : 'The study stained adjacent sections separately from the MERFISH section. ' +
+        'These slides are linked by donor only. They cannot identify the mapped cells or a region of interest (ROI).';
+    add(panel, 'p', note);
     const list = add(panel, 'div');
     list.className = 'st-adjacent-slides';
     const previews = [];
-    for (const [name, bytes, donors, hash] of matching) {
+    for (const [name, bytes, donors, hash, group] of matching) {
       const slide = add(list, 'figure');
       if (hash) {
-        previews.push(preview(slide, hash, 'H&E tissue overview from ' + name + ' for donor reference only'));
+        previews.push(preview(slide, hash, group
+          ? 'Grouped H&E slide with unlabeled tissue pieces, shown for context only'
+          : 'H&E tissue overview from ' + name + ' for donor reference only'));
       }
       const caption = add(slide, 'figcaption');
       if (donors.length > 1) {
-        add(caption, 'p', 'This slide includes multiple donors (' + donors.join(', ') +
-          '). The archive does not identify individual tissue pieces by donor.');
-      } else if (name.includes('_mohs')) {
-        add(caption, 'p', 'The archive lists only ' + donor +
-          ' for this grouped slide. Its filename does not identify individual tissue pieces.');
+        add(caption, 'p', 'This slide includes multiple donors (' + donors.join(', ') + ').');
+      } else if (group) {
+        add(caption, 'p', 'The archive lists only ' + donor + ' for this grouped slide.');
       }
       link(caption, 'Download ' + name + ' ↗', archive + name);
       add(caption, 'span', 'NDPI · ' + (bytes / 1e6).toFixed(1) + ' MB');
@@ -240,7 +286,10 @@
   function render(id) {
     const {donor, matching, xenium, paper} = context(id);
     const reference = window.STTissueIndex?.[id];
-    if (paper && (reference?.gsm !== paper.gsm || reference.stain !== 'DAPI')) return;
+    const specimen = paper || xenium;
+    if (specimen && (reference?.gsm !== specimen.gsm || reference.stain !== 'DAPI' ||
+        (specimen.map && reference.file !== specimen.map))) return;
+    if (matching.some(row => row[4]) && reference?.stain !== 'DAPI') return;
     if ((!matching.length && !xenium && !paper) || !reference || document.getElementById('st-adjacent')) return;
     const panel = add(host, 'details');
     panel.className = 'ov-extra';

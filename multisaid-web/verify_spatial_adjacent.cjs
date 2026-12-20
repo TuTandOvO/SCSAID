@@ -123,7 +123,8 @@ async function check(browser, width) {
   assert.equal(geometry.columns,width<600?1:2);
   if (process.env.SCREENSHOTS) await panel.screenshot({path:path.join(root,'adjacent-'+width+'.png')});
   const before = requests;
-  let count=0, withImages=0;
+  let count=0, withImages=0, groups=0;
+  const groupedSlides = new Map();
   for (const id of datasets) {
     await select(id);
     const donor = id.split(':').pop().split('_')[0];
@@ -139,18 +140,41 @@ async function check(browser, width) {
     assert.ok(matches.every(row=>body.includes((row.Size/1e6).toFixed(1)+' MB')));
     if (matches.some(r=>r.DonorIDs.includes(','))) assert.match(body,/multiple donors/);
     if (matches.some(r=>r.Name.includes('_mohs') || r.Name.includes('panniculectomy'))) {
-      assert.equal(await panel.locator('.st-adjacent-preview').count(),0);
-    } else {
-      assert.equal(await panel.locator('.st-adjacent-preview').count(),matches.length);
-      ++withImages;
-    }
+      ++groups;
+      assert.equal(matches.length,1);
+      assert.match(await summary.textContent(),/Grouped H&E slide/);
+      assert.match(body,/Individual pieces are unlabeled/);
+      if (donor==='D042') assert.match(body,/lists only D042/);
+      const [[name, size, donors, hash, group]] = context(id).matching;
+      assert.equal(group,true);
+      assert.equal(size,Number(matches[0].Size));
+      assert.deepEqual(donors,matches[0].DonorIDs.replaceAll('"','').split(','));
+      assert.match(hash,/^[a-f0-9]{64}$/);
+      groupedSlides.set(name,{id,hash});
+    } else assert.doesNotMatch(body,/Grouped H&E/);
+    assert.equal(await panel.locator('.st-adjacent-preview').count(),matches.length);
+    ++withImages;
   }
   for (const id of ['human:GSE312932:SSc1','human:S-BIAD2376:D082_SKIN_NS_S99_R01']) {
     await select(id);
     assert.equal(await panel.count(),0);
   }
   assert.equal(requests,before);
-  assert.deepEqual([count,withImages],[110,99]);
+  assert.deepEqual([count,withImages,groups,groupedSlides.size],[110,110,11,3]);
+  for (const {id,hash} of groupedSlides.values()) {
+    await select(id);
+    await summary.press('Enter');
+    const img=panel.locator('img');
+    await img.waitFor();
+    await spinner.waitFor({state:'hidden'});
+    assert.equal(await img.getAttribute('src'),'/assets/st-adjacent/'+hash+'.webp');
+    assert.match(await img.getAttribute('alt'),/unlabeled/);
+    assert.ok(await img.evaluate(im=>Math.max(im.naturalWidth,im.naturalHeight)===720));
+    assert.equal(await panel.locator('canvas,button,input').count(),0);
+    assert.ok(await summary.evaluate(node=>document.activeElement===node));
+    assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+1));
+    if (process.env.SCREENSHOTS) await panel.screenshot({path:path.join(root,'grouped-'+id.split(':')[2].slice(0,4)+'-'+width+'.png')});
+  }
   const cohort = await page.evaluate(() => Object.keys(STTissueIndex).filter(id=>id.startsWith('human:GSE306130:')));
   assert.equal(cohort.length,12);
   assert.deepEqual(cohort.filter(id=>context(id).xenium).sort(), xeniumCases.map(([key])=>canonical(key)).sort());
@@ -247,7 +271,60 @@ async function check(browser, width) {
     await select(id);
     assert.equal(await panel.count(),0);
   }
-  console.log(width,paperCases.length,'unregistered publication references verified');
+  const pustule='human:GSE301280:11629-JD-1_B3_Pustule';
+  const sources=[
+    ['mouse:GSE289263:GSM8788015_0024930_Region_3','Supplementary Fig. 1A','41467_2025_62270_MOESM1_ESM.pdf#page=1'],
+    ['mouse:GSE289263:GSM8788019_0025294_Region_1','Fig. 5H (E-Yd1)','PMC12297709.1.pdf#page=10']
+  ];
+  const all=await page.evaluate(()=>Object.keys(STTissueIndex));
+  assert.deepEqual(all.filter(id=>context(id).paper).sort(),
+    [...paperCases.map(r=>r[0]),pustule,...sources.map(r=>r[0])].sort());
+  for (const [id,figure,source] of sources) {
+    await select(id);
+    const before=requests;
+    await summary.press('Enter');
+    assert.match(await summary.textContent(),/Possible match/);
+    assert.match(await panel.innerText(),/no sample accession/);
+    assert.ok((await panel.innerText()).includes(figure));
+    assert.equal(await panel.locator('img,canvas,button,input,figure,.st-adjacent-preview').count(),0);
+    assert.equal(await panel.locator('a').first().getAttribute('href'),
+      'https://pmc-oa-opendata.s3.amazonaws.com/PMC12297709.1/'+source);
+    assert.ok(await summary.evaluate(el=>el===document.activeElement));
+    await summary.press('Tab');
+    assert.ok(await panel.locator('a').first().evaluate(el=>el===document.activeElement));
+    assert.equal(await spinner.count(),0);
+    assert.equal(requests,before);
+    assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+1));
+    if (process.env.SCREENSHOTS) await panel.screenshot({path:path.join(root,'link-'+context(id).paper.gsm+'-'+width+'.png')});
+  }
+  await select(pustule);
+  const views=context(pustule).paper.views;
+  assert.deepEqual(views.map(row=>row.figure),['S5A','S5B']);
+  assert.match(await summary.textContent(),/Overview and detail/);
+  await summary.press('Enter');
+  await panel.locator('img').nth(1).waitFor();
+  await spinner.waitFor({state:'hidden'});
+  assert.deepEqual(await panel.locator('img').evaluateAll(els=>els.map(el=>[el.naturalWidth,el.naturalHeight])),
+    [[1930,1717],[2717,1717]]);
+  for (const [i,view] of views.entries()) {
+    const img=panel.locator('img').nth(i);
+    assert.equal(await img.getAttribute('src'),'/assets/st-adjacent/'+view.hash+'.webp');
+    assert.ok((await img.getAttribute('alt')).includes(view.figure));
+    assert.equal(await panel.locator('figure a').nth(i).getAttribute('href'),
+      'https://pmc-oa-opendata.s3.amazonaws.com/PMC12892907.1/jciinsight-11-198021-s115.pdf#page=7');
+  }
+  assert.ok(await summary.evaluate(el=>el===document.activeElement));
+  assert.match(await panel.innerText(),/180°/);
+  assert.match(await panel.innerText(),/GSM9079620/);
+  assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+1));
+  if (process.env.SCREENSHOTS) await panel.screenshot({path:path.join(root,'published-GSM9079620-'+width+'.png')});
+  for (const id of [pustule,...sources.map(r=>r[0])]) {
+    const file=await page.evaluate(id=>{const r=STTissueIndex[id];const prior=r.file;r.file='changed';return prior},id);
+    await select(id);
+    assert.equal(await panel.count(),0,'unexpected reference after map replacement');
+    await page.evaluate(([id,file])=>{STTissueIndex[id].file=file},[id,file]);
+  }
+  console.log(width,paperCases.length+2,'publication panels and',sources.length,'links verified');
   // Opening the exact link from the review register must wait for asynchronous catalog resolution.
   for (const [key,gsm] of xeniumCases) {
     await page.goto('https://local.invalid/?dataset='+encodeURIComponent(canonical(key))+'#st-adjacent');

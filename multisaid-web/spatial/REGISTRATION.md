@@ -118,12 +118,12 @@ python3 tools/build_spatial_xenium_references.py "$TIFFS" "$REVIEW"
 
 ## Published H&E panels
 
-The release candidate adds eight independent Xenium references. Open **H&E reference** below the spatial map. Selecting a region still uses the verified DAPI coordinates. The original figure orientation, annotations and scale bars are preserved. Use each excerpt for visual context only.
+The release candidate adds ten published panels for nine Xenium samples. Open **H&E reference** below the spatial map. Selecting a region still uses the verified DAPI coordinates. The original figure orientation, annotations and scale bars are preserved. Use each excerpt for visual context only.
 
 - [Kirby et al., 2025](https://doi.org/10.1172/JCI172595) supplied the post-Xenium wound images in [Supplementary Figure S14D and F](https://pmc-oa-opendata.s3.amazonaws.com/PMC11910212.1/jci-135-172595-s008.pdf#page=14). The authors highlighted the wound area. RLKO2 and WT2 are mirrored relative to the public maps. The WT2 scale bar also disagrees with the approximate DAPI geometry.
 - [Lee et al., 2026](https://doi.org/10.1038/s12276-026-01692-5) supplied [S8a](https://pmc-oa-opendata.s3.amazonaws.com/PMC13144478.1/12276_2026_1692_MOESM1_ESM.pdf#page=9) and [S9d](https://pmc-oa-opendata.s3.amazonaws.com/PMC13144478.1/12276_2026_1692_MOESM1_ESM.pdf#page=10). Each covers a small part of the published map.
 
-Both papers use [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/). We extracted only the indicated figure panels and encoded their rendered pixels as lossless WebPs. Each specimen ranked first in two independent comparisons against the other specimens in the study. One compared the H&E image with DAPI. The other compared the authors’ accompanying plot with the released cell centers. All 177,803 public positions matched their source identifiers within 0.0005 µm on each axis. The percentages below estimate the fraction of released centers within a panel’s approximate rectangular footprint. They cannot establish the accuracy of local alignment.
+The two mouse studies use [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/). We extracted only the indicated figure panels and encoded their rendered pixels as lossless WebPs. Each specimen ranked first in two independent comparisons against the other specimens in the study. One compared the H&E image with DAPI. The other compared the authors’ accompanying plot with the released cell centers. All 177,803 public positions matched their source identifiers within 0.0005 µm on each axis. The percentages below estimate the fraction of released centers within a panel’s approximate rectangular footprint. They cannot establish the accuracy of local alignment.
 
 | Specimen | GEO | Figure | Estimated frame coverage | Caution |
 | --- | --- | --- | ---: | --- |
@@ -136,22 +136,30 @@ Both papers use [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/). We ex
 | [E18_reseg](https://skin-multisaid.com/assays/spatial/details.html?dataset=mouse%3AGSE286129%3AE18_reseg#st-adjacent) | [GSM8718496](https://www.ncbi.nlm.nih.gov/geo/query/acc.cgi?acc=GSM8718496) | S8a | 11.45% | Partial field |
 | [PD2_reseg](https://skin-multisaid.com/assays/spatial/details.html?dataset=mouse%3AGSE286129%3APD2_reseg#st-adjacent) | [GSM8718497](https://www.ncbi.nlm.nih.gov/geo/query/acc.cgi?acc=GSM8718497) | S9d | 29.42% | Partial field |
 
+### Human overview and detail
+
+[Durgin et al.](https://doi.org/10.1172/jci.insight.198021) show an H&E overview and a magnified field in [Supplemental Figure S5A and B](https://pmc-oa-opendata.s3.amazonaws.com/PMC12892907.1/jciinsight-11-198021-s115.pdf#page=7). The caption, Table S1 and [GEO record](https://www.ncbi.nlm.nih.gov/geo/query/acc.cgi?acc=GSM9079620) identify [B3 Pustule](https://skin-multisaid.com/assays/spatial/details.html?dataset=human%3AGSE301280%3A11629-JD-1_B3_Pustule#st-adjacent). This section ranked first against all 23 DAPI images and all 24 point maps. Its 40,995 centers fall within the overview frame. About 9.8% fall within the detail. The [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/) excerpts retain the printed scale bars, inset rectangle and original orientation, rotated about 180° from DAPI.
+
+### Possible matches linked to the original
+
+[Xue et al.](https://doi.org/10.1038/s41467-025-62270-3) show H&E fields with cell overlays. The cell patterns suggest a match between [Supplementary Fig. 1A](https://pmc-oa-opendata.s3.amazonaws.com/PMC12297709.1/41467_2025_62270_MOESM1_ESM.pdf#page=1) and GSM8788015, and between [Fig. 5H, E-Yd1](https://pmc-oa-opendata.s3.amazonaws.com/PMC12297709.1/PMC12297709.1.pdf#page=10) and GSM8788019. Each candidate led across all five released maps and eight orientations. The figures omit sample accessions. Link to the originals only, label both matches as possible, and withhold the references if the underlying DAPI image changes.
+
 ### Rebuild and verify
 
-Download the two linked PDFs and preserve their original names. The builder checks their hashes, page dimensions, panel bounds, and the decoded pixels of each WebP. Use Poppler 26.02.0 and libwebp 1.5.0 to reproduce the reviewed bytes.
+Download the three linked supplement PDFs and preserve their original names. The builder checks their hashes, page dimensions, panel bounds, and the decoded pixels of each WebP. Use Poppler 26.02.0 and libwebp 1.5.0 to reproduce the reviewed bytes.
 
 ```sh
 python3 -B tools/build_spatial_paper_references.py "$PDF_DIR" "$OUTPUT"
 python3 -B tools/build_spatial_paper_references.py "$PDF_DIR" "$OUTPUT" --verify
 ```
 
-Compare the eight dataset IDs, accessions, figures and hashes in `references.json` with `paperPanels` in `shared_web/assets/spatial-adjacent.js`. Only the eight WebPs belong in `assets/st-adjacent/`. Keep these excerpts outside the registered stain index and ROI exports.
+Compare the nine dataset IDs, accessions and ten figure hashes in `references.json` with `paperPanels` in `shared_web/assets/spatial-adjacent.js`. Only the ten WebPs belong in `assets/st-adjacent/`. Keep these excerpts outside the registered stain index and ROI exports.
 
 ## Adjacent MERFISH histology
 
 Open [D077 S01 R01](https://skin-multisaid.com/assays/spatial/details.html?dataset=human%3AS-BIAD2376%3AD077_SKIN_NS_S01_R01#spatial-map) and expand **Adjacent H&E sections** below the map. [The study methods](https://pmc.ncbi.nlm.nih.gov/articles/PMC13083264/) describe separate sections. A shared donor provides tissue context only. Adjacent H&E cannot identify the same cells, set a coordinate transform or transfer a drawn region.
 
-[Paula Restrepo and Andrew L. Ji, BioImage Archive S-BIAD2376](https://doi.org/10.6019/S-BIAD2376) provide the slides under [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/). Match only the archive's explicit donor list. Of 114 samples, 99 have one or two downsampled tissue previews, 11 have only grouped slide links and four have no donor match. The 16 reviewed WebPs contain tissue views from the reduced image pyramid. Exclude label and macro images, strip metadata and never infer donor IDs from numeric ranges. These previews do not change the count of registered H&E maps.
+[Paula Restrepo and Andrew L. Ji, BioImage Archive S-BIAD2376](https://doi.org/10.6019/S-BIAD2376) provide the slides under [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/). Match only the archive's explicit donor list. Of 114 samples, 99 have one or two donor previews, 11 have a grouped slide preview and four have no donor match. The grouped slides contain multiple unlabeled pieces. The archive lists only D042 for `D041-D043_mohs.ndpi`. Do not assign any one piece to D042. The 19 reviewed WebPs contain tissue views from the reduced image pyramid. Exclude label and macro images, strip metadata and never infer donor IDs from numeric ranges. These previews do not change the count of registered H&E maps.
 
 [Supplementary Table 1](https://static-content.springer.com/esm/art%3A10.1038%2Fs41588-026-02552-8/MediaObjects/41588_2026_2552_MOESM3_ESM.xlsx) confirms all 114 sample barcodes, donors, runs and regions. The four unmatched samples in rows 3–6 belong to D004, D011 and D018, who are absent from all 19 H&E donor lists. The two D018 regions belong to distinct imaging runs. Neither the sample names nor donor links establish that a particular H&E scan depicts the same section.
 

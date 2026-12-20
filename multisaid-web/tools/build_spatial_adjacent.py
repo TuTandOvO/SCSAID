@@ -26,6 +26,14 @@ from PIL import Image
 BASE = '/biostudies/fire/S-BIAD/376/S-BIAD2376/Files/nsatlas/histology/'
 SINGLE = re.compile(r'(D\d{3})(?:_\d+-\d+)?\.ndpi')
 
+# A grouped scan can list one donor and still contain several tissue pieces.
+# Approve the archive tuple as a whole. Never assign pieces by file name.
+GROUPED = {
+    'D041-D043_mohs.ndpi': (['D042'], 324924026),
+    'D048-D142_panniculectomy.ndpi': (['D048', 'D084', 'D086', 'D119', 'D141', 'D142'], 184400596),
+    'D134-D143-D173_mohs.ndpi': (['D134', 'D143', 'D173'], 267358412),
+}
+
 
 def require(ok, field):
     if not ok:
@@ -47,8 +55,11 @@ def slides(metadata):
                 len(set(donors)) == len(donors), 'donor list')
         if match := SINGLE.fullmatch(name):
             require([match[1]] == donors, 'donor identity')
+        else:
+            require(GROUPED.get(name) == (donors, int(row['Size'])), 'grouped slide identity')
         items[name] = (donors, int(row['Size']))
     require(len(items) == 19, 'incomplete histology manifest')
+    require(set(GROUPED) <= items.keys(), 'incomplete group list')
     return items
 
 
@@ -125,7 +136,7 @@ def main(args):
     verified = set()
     for name, (donors, size) in records.items():
         entry = [name, size, donors]
-        if SINGLE.fullmatch(name):
+        if SINGLE.fullmatch(name) or name in GROUPED:
             try:
                 output = Slide(name, size, args.root, client).thumbnail()
                 sha = hashlib.sha256(output).hexdigest()

@@ -24,6 +24,11 @@ const rows = Object.keys(samples).sort().map(id => {
     const fit = window.STMatrixEvidence[id];
     const {matching: adjacent, xenium, paper} = context(id);
     const previews = adjacent.filter(row => row[3]);
+    if (paper) {
+        assert.equal(paper.gsm, image.gsm, id);
+        assert.equal(image.stain, 'DAPI', id);
+        if (paper.map) assert.equal(image.file, paper.map, id);
+    }
     const area = q.method === 'area';
     assert.equal(area, !image, id);
     assert.equal(area, r.status === 'area', id);
@@ -50,7 +55,8 @@ const rows = Object.keys(samples).sort().map(id => {
             : image.stain === 'Histology' ? 'Stain unspecified'
             : s.study === 'S-BIAD2376' ? 'Donor histology lacks a verified section transform'
             : 'No verified registered H&E',
-        'Adjacent H&E context': previews.length ? 'Donor previews only' : adjacent.length ? 'Grouped slide links only'
+        'Adjacent H&E context': previews.some(row => row[4]) ? 'Grouped slide overview only'
+            : previews.length ? 'Donor previews only' : adjacent.length ? 'Grouped slide links only'
             : s.study === 'S-BIAD2376' ? 'No matching donor' : '',
         'Donor slide filenames': adjacent.map(row => row[0]).join(', '),
         'Donor slide archive': adjacent.length ? 'https://doi.org/10.6019/S-BIAD2376' : '',
@@ -61,8 +67,9 @@ const rows = Object.keys(samples).sort().map(id => {
         'Xenium H&E original': xenium?.download || '',
         'Xenium H&E reference': xenium ? base + 'details.html' + param + '#st-adjacent' : '',
         'Published H&E panel': paper?.figure || '',
-        'Published H&E scope': paper ? (paper.partial ? 'Partial field' : 'Wound section') : '',
-        'Published H&E notes': paper ? ['Unregistered', paper.reflected && 'Mirrored', paper.uncertainScale && 'Scale uncertain'].filter(Boolean).join(' · ') : '',
+        'Published H&E scope': paper?.scope || '',
+        'Published H&E notes': paper ? ['Unregistered', paper.external && 'Possible match by cell pattern',
+            paper.rotated && 'Rotated approximately 180°', paper.reflected && 'Mirrored', paper.uncertainScale && 'Scale uncertain'].filter(Boolean).join(' · ') : '',
         'Published H&E accession': paper?.gsm || '',
         'Published H&E study': paper?.study || '',
         'Published H&E source': paper ? paper.source + '#page=' + paper.page : '',

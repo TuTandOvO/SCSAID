@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Extract eight published H&E panels as lossless reference figures, offline.
+"""Extract ten published H&E panels as lossless reference figures, offline.
 
 Run "python3 build_spatial_paper_references.py PDF_DIR OUTPUT" to build and
 append "--verify" to check the manifest, WebPs and decoded pixels against the
@@ -27,6 +27,7 @@ class Paper:
     digest: str
     width: int
     height: int
+    species: str = "mouse"
 
     @property
     def url(self):
@@ -53,13 +54,25 @@ EMT = Paper(
     4200,
 )
 
-# 4x the 940 px and 1050 px page previews. Each clip is [x0,y0,x1,y1),
+ACNE = Paper(
+    "GSE301280",
+    "PMC12892907",
+    "jciinsight-11-198021-s115.pdf",
+    9061162,
+    "bf9d2e769221c943534bf7d9167a6dcca2cd6a9d6fcb650f731e51d465348f47",
+    4981,
+    5000,
+    "human",
+)
+
+# 4x the 940 px, 1050 px and 1250 px page previews. Each clip is [x0,y0,x1,y1),
 # measured from the top left of the entire rendered page. S14 D and F share
 # a boundary with black cluster plots. Column 1499 can blend with the left
 # plot, so the first pure H&E column is 1500. The row breaks follow the
 # visible pixel seams of the stacked rasters, without duplicating a row.
 # S8a and S9d are bounded by white gutters except the S9d/S9e seam at 1486.
-# Keep all markings within each panel. The S9e scale bar belongs to S9e.
+# Keep all markings within each panel. The faint S9d scale bar remains in place.
+# S5A and S5B retain the panel letters, rectangle and both original bars.
 PANELS = [
     (JCI, 14, "RLKO1", "GSM8546224", "S14D row 1", (1500, 1072, 2603, 1410)),
     (JCI, 14, "RLKO2", "GSM8546225", "S14D row 2", (1500, 1410, 2603, 1749)),
@@ -69,6 +82,8 @@ PANELS = [
     (JCI, 14, "WT3", "GSM8546229", "S14F row 3", (1500, 2869, 2603, 3209)),
     (EMT, 9, "E18_reseg", "GSM8718496", "S8a", (376, 441, 1481, 1109)),
     (EMT, 10, "PD2_reseg", "GSM8718497", "S9d", (384, 1299, 1486, 1967)),
+    (ACNE, 7, "11629-JD-1_B3_Pustule", "GSM9079620", "S5A", (45, 70, 1975, 1787)),
+    (ACNE, 7, "11629-JD-1_B3_Pustule", "GSM9079620", "S5B", (2068, 70, 4785, 1787)),
 ]
 
 
@@ -77,12 +92,12 @@ def require(ok, reason):
         raise ValueError(reason)
 
 
-def verify_sources(source):
+def verify_sources(source, panels):
     receipts = source / "receipts.json"
     records = (
         json.loads(receipts.read_text(encoding="utf-8")) if receipts.is_file() else None
     )
-    for paper in (JCI, EMT):
+    for paper in dict.fromkeys(p[0] for p in panels):
         path = source / paper.filename
         require(
             path.stat().st_size == paper.size
@@ -131,14 +146,16 @@ def check_pixels(image, raster, stride, clip, scratch):
     return sha256(rgb).hexdigest()
 
 
-def run(source, output, verify):
-    verify_sources(source)
+def run(source, output, verify, study=None):
+    panels = [p for p in PANELS if study is None or p[0].accession == study]
+    require(panels, "No matching study")
+    verify_sources(source, panels)
     manifest = output / "references.json"
     if verify:
         known = json.loads(manifest.read_text(encoding="utf-8"))
         require(
-            isinstance(known, list) and len(known) == len(PANELS),
-            "Expected eight references",
+            isinstance(known, list) and len(known) == len(panels),
+            f"Expected {len(panels)} references",
         )
     else:
         output.mkdir(parents=True, exist_ok=True)
@@ -146,7 +163,7 @@ def run(source, output, verify):
     previous = None
     with tempfile.TemporaryDirectory(dir=output.parent) as work:
         scratch = Path(work)
-        for idx, (paper, page, name, gsm, figure, clip) in enumerate(PANELS):
+        for idx, (paper, page, name, gsm, figure, clip) in enumerate(panels):
             x0, y0, x1, y1 = clip
             require(
                 0 <= x0 < x1 <= paper.width and 0 <= y0 < y1 <= paper.height,
@@ -193,7 +210,7 @@ def run(source, output, verify):
                     ],
                     check=True,
                 )
-                image = scratch / f"{name}.webp"
+                image = scratch / f"panel-{idx}.webp"
                 subprocess.run(
                     [
                         "cwebp",
@@ -217,7 +234,7 @@ def run(source, output, verify):
             pixels = check_pixels(image, raster, paper.width, clip, scratch)
             rows.append(
                 dict(
-                    dataset=f"mouse:{paper.accession}:{name}",
+                    dataset=f"{paper.species}:{paper.accession}:{name}",
                     gsm=gsm,
                     figure=figure,
                     pmc=paper.pmc,
@@ -234,17 +251,18 @@ def run(source, output, verify):
                 )
             )
             print(f"{name} {figure} {width}x{height} {digest}", flush=True)
-        require(len({r["file"] for r in rows}) == len(PANELS), "Duplicate panel")
+        require(len({r["file"] for r in rows}) == len(panels), "Duplicate panel")
         if verify:
             require(rows == known, "Manifest differs from checked source and output")
         else:
-            for row in rows:
-                name = row["dataset"].split(":")[-1]
-                (scratch / (name + ".webp")).replace(output / (row["file"] + ".webp"))
+            for idx, row in enumerate(rows):
+                (scratch / f"panel-{idx}.webp").replace(
+                    output / (row["file"] + ".webp")
+                )
             result = scratch / manifest.name
             result.write_text(json.dumps(rows, indent=2) + "\n", encoding="utf-8")
             result.replace(manifest)
-    print("Verified all eight published panel crops against the PDF page pixels.")
+    print(f"Verified {len(panels)} published panel crops against the PDF page pixels.")
 
 
 if __name__ == "__main__":
@@ -254,5 +272,10 @@ if __name__ == "__main__":
     parser.add_argument(
         "--verify", action="store_true", help="Check a previously built export"
     )
+    parser.add_argument(
+        "--study",
+        choices=sorted(set(p[0].accession for p in PANELS)),
+        help="Build or verify this study only",
+    )
     args = parser.parse_args()
-    run(args.source.resolve(), args.output.resolve(), args.verify)
+    run(args.source.resolve(), args.output.resolve(), args.verify, args.study)
