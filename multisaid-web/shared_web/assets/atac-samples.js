@@ -39,6 +39,7 @@
     const api = '/api/inventory/atac/';
     let sources;
     const number = new Intl.NumberFormat('en-US', {maximumSignificantDigits: 5});
+    const integer = new Intl.NumberFormat('en-US');
     function node(tag, text, cls) {
         const result = document.createElement(tag);
         if (text != null) result.textContent = text;
@@ -604,18 +605,18 @@
         const [m,info]=await Promise.all([window.atacRegions.manifest(record,signal),studyInfo()]);
         const visible=sections.filter(([id])=>id==='overview' || id==='gene-regions');
         const nav=sectionNav(visible),content=node('div',null,'mi-content');
-        const study=record.deposit?.study ?? info?.studies?.[record.study];
+        const study=record.deposit?.study ?? info?.studies?.[record.study] ?? window.atacCandidates?.study?.(record.study);
         const hero=window.makeEpigenomicsOverview({
             nav,id:record.sample,accession:record.study,study,species:record.species,
             technology:record.platform,condition:record.condition,tissue:record.tissue,sampleTitle:record.label,
-            facts:[['Retained nuclei',number.format(m.cells)],['Native peaks',number.format(m.peaks)],['Assembly',record.reference]]
+            facts:[['Retained nuclei',integer.format(m.cells)],['Native peaks',integer.format(m.peaks)],['Assembly',record.reference]]
         });
         window.appendEpigenomicsStudy(content,{study,accession:record.study,sample:record.sample});
         const panels=analysisPanels(content,visible);
         const qc=node('section',null,'mi-qc');
         qc.append(node('h2','Metadata & QC'),factList([
-            ['Input nuclei',number.format(m.cellsBefore)],['Depth and TSS eligible',number.format(m.eligible)],
-            ['Doublets removed',number.format(m.doublets)],['UMAP nuclei',number.format(m.projected)]
+            ['Input nuclei',integer.format(m.cellsBefore)],['Depth and TSS eligible',integer.format(m.eligible)],
+            ['Doublets removed',integer.format(m.doublets)],['UMAP nuclei',integer.format(m.projected)]
         ],'mi-facts'));
         const provenance=node('details');
         provenance.append(node('summary','Source checks and embedding method'),
@@ -625,7 +626,7 @@
         for (const [file,sha] of Object.entries(m.originals)) provenance.append(node('p',file),node('code',sha));
         if (record.deposit) {
             provenance.append(node('p','Quality control used the fragment file deposited by the authors. '+
-                'Fragment counts for all '+number.format(m.cellsBefore)+' input barcodes agreed with the authors’ cell table before filtering.'));
+                'Fragment counts for all '+integer.format(m.cellsBefore)+' input barcodes agreed with the authors’ cell table before filtering.'));
             for (const [file,sha] of Object.entries(record.deposit.checks)) {
                 provenance.append(node('p',file),node('code',sha));
             }

@@ -7,7 +7,7 @@
         GSE227783:{build:'mm10',ids:['GSM7108145','GSM7761852'],
             species:'Mouse',samples:['P28 control','24-month control'],
             study:{title:'Single cell analysis of transcriptome and open chromatin reveals the dynamics of hair follicle stem cell aging [scATAC-Seq]',
-                design:'The source series sampled mouse skin at postnatal day 28, 12 months and 24 months. This supplementary view includes day 28 and 24-month controls. GSM7108146 lacks a verified strict-QC single-nucleus result.',pmids:['37465120']},
+                design:'The source series sampled mouse skin at postnatal day 28, 12 months and 24 months. The archive includes day 28 and 24-month controls. The 12-month control is available separately in the Gene & Region Explorer.',pmids:['37465120']},
             reason:'Each included mouse age has one control library. An age effect cannot be estimated independently of library effects.'},
         GSE277165:{build:'hg38',ids:['GSM8515688','GSM8515689','GSM8515691','GSM8515692','GSM8515693'],
             species:'Human',samples:['pm1','pm2','pm4','pm5','pm6'],
@@ -414,5 +414,5 @@
         cluster.onchange=mode.onchange=()=>{offset=0;updateMarkers();};
         updateMarkers();
     }
-    window.atacCandidates={mount,sections,supports,metadata};
+    window.atacCandidates={mount,sections,supports,metadata,study:id=>cohorts[id]?.study};
 })();

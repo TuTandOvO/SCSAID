@@ -11,6 +11,8 @@ const cases = [
     ['GSM5397136','Col1a2','538 / 1,601',390],
     ['GSM5696149','Col1a2','3,218 / 7,440',320],
     ['mouse:GSE189210:GSM5696149','Krt14','291 / 7,440',1440],
+    ['GSM7108146','Col1a2','383 / 7,696',320],
+    ['mouse:GSE227783:GSM7108146','Krt14','1,250 / 7,696',1440],
     ['GSM8539201','Col1a2','120 / 2,602',320],
     ['mouse:GSE278069:GSM8539201','Krt14','653 / 2,602',1440],
     ['GSM8539202','Col1a2','107 / 3,002',320],
@@ -99,6 +101,16 @@ async function check(browser,[dataset,gene,expected,width]) {
         assert.equal(await page.locator('#downstream-pathway').count(),0);
         assert(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+1));
         assert.deepEqual(errors,[]);
+        if (dataset.endsWith('GSM7108146')) {
+            const hero=await page.locator('.mi-hero').innerText();
+            assert.match(hero,/12-month control/);
+            assert.match(hero,/172,155/);
+            assert.match(await page.locator('.mi-study').innerText(),/12-month control/);
+            const qc=page.locator('.mi-qc');
+            await qc.locator('summary').press('Enter');
+            assert.match(await qc.innerText(),/GSM7108146_12month_Ctrl_matrix.mtx.gz/);
+            assert.doesNotMatch(await qc.innerText(),/fragment file deposited by the authors/);
+        }
         if (dataset.endsWith('GSM5696149')) {
             assert.match(await page.locator('.mi-hero').innerText(),/Postnatal day 0 .*Trunk skin/);
             const study=page.locator('.mi-study');

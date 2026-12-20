@@ -29,6 +29,7 @@ FOLLOWUP = 'ai_minutes_recovery_20261219_01'
 UPDATED_SHORT = {'GSM7088429': (460835, 511327)}
 # Input, depth/TSS eligible, excluded doublets, retained and singlet checksum.
 UPDATED_PASSES = {
+    'GSM7108146': (9248, 8139, 443, 7696, '27c6f0165f70df79f2420fb7d36bc10705f45a6ea7110a6a40e61dc3a82d0a56'),
     'GSM8539203': (20007, 1548, 14, 1534, '38540fba4beb3304e42af1580cf62964bb75fc4560f84a9af1425a0539f6d564'),
     'GSM5696149': (8618, 8611, 1171, 7440, 'a8555f92337dd20092950589884e11ae5495b670bc30c4c1a578fcc641663874'),
     'GSM8539201': (9858, 2697, 95, 2602, '28db61f2e19725bd6925a930257660fffdca090e4467f6f829a81a92521c3e69'),
@@ -118,10 +119,24 @@ def verify_author_files(work, source_sha):
 
 def followup(root, gsm, study, sample, original):
     """Verify an independent recovery against the same pinned historical source."""
-    qc_root = root/FOLLOWUP/gsm/'strict_qc'
+    recovery = root/FOLLOWUP
+    if gsm == 'GSM7108146':
+        if (study, sample) != ('GSE227783', 'GSM7108146_12month_Ctrl_matrix.mtx_processed'):
+            raise ValueError('Unexpected GSE227783 recovery identity')
+        recovery = recovery/'long'
+    qc_root = recovery/gsm/'strict_qc'
     receipt = qc_root/'singlets'/study/sample/'receipt.json'
     record = json.loads(receipt.read_bytes())
     qc = json.loads((qc_root/'fragment_qc_result.json').read_bytes())
+    if gsm == 'GSM7108146':
+        checked = {
+            receipt: 'b4388bb422fb03e94799b7efa442b617455d5c40df66519a1d7af35697815ffb',
+            qc_root/'fragment_qc_result.json': '1cd1b07b13f1a0559e9637504ac78538aa448d2dad78033e4d59155a3b275a43',
+            receipt.parent/'doublet_scores.tsv.gz': '9d09eda994e890e99133720a3e8a126a2b838d0674da4e0eced2456eeda13326',
+            qc_root/'GSEs'/study/sample/'fragment_QC_metrics.tsv.gz': 'be9b7c47f390c7aef5e1f0248a35c2c080e3a82b5c5ede303eaaafbcf4e83f43',
+        }
+        if any(file_sha256(path) != expected for path, expected in checked.items()):
+            raise ValueError('Changed GSE227783 recovery checksums')
     source = Path(original['source_object'])
     build = 'hg38' if gsm in UPDATED_SHORT else 'mm10'
     if (any((row['gse'],row['sample'])!=(study,sample) for row in (record,qc))
@@ -184,8 +199,8 @@ def audit(root, historical=False):
     studies.update(row['study'] for row in report['records'].values()
                    if row['scope'] in ('archive supplement','verified supplement'))
     report['studies'] = len(studies)
-    if report['counts']!={'archive supplement':7,'verified supplement':6,
-                         'incomplete match':8,'no strict receipt':6}:
+    if report['counts']!={'archive supplement':7,'verified supplement':7,
+                         'incomplete match':8,'no strict receipt':5}:
         raise ValueError('Review follow-up eligibility')
     return report
 

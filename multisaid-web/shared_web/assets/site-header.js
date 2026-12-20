@@ -5,6 +5,7 @@
     const additionalAtac = [
         ['GSE178758','GSM5397136','Dorsal wound · Inner POD7'],
         ['GSE189210','GSM5696149','Trunk skin · Postnatal day 0 · Wild type'],
+        ['GSE227783','GSM7108146','Skin · 12-month control'],
         ['GSE278069','GSM8539201','Skin · Unwounded · Wild type'],
         ['GSE278069','GSM8539202','Skin · Day 12 · Wild type'],
         ['GSE278069','GSM8539203','Skin · Day 21 · Wild type'],

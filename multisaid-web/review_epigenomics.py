@@ -5,6 +5,7 @@ from pathlib import Path
 import sys
 
 from atac.eligibility import FAMILIES, LIMIT, PARENTS, POOLS, SCRATCH, SHORT, check
+from atac.verify_roster import UPDATED_PASSES
 from metadata.build import GSE226425_CONFLICTS, GSE226425_MARK_NOTE
 
 
@@ -19,12 +20,11 @@ def matrices():
                f'{found:,} of {total:,} barcodes matched',
                f"Reconcile {total-found:,} unmatched barcode{'s' if total-found > 1 else ''} and repeat fragment QC.", GEO+acc)
     repairs = {
-        'GSM7108146': 'Complete SRR23924621.',
         'GSM7244925': 'Complete SRR24332472.',
         'GSM7244926': 'Complete SRR24332471.',
         **{acc: 'Rebuild fragments from the source alignment with adequate temporary storage.' for acc in SCRATCH},
     }
-    check(set(repairs) == set(LIMIT) | set(SCRATCH), 'Fragment recovery roster')
+    check(set(repairs) == (LIMIT.keys() - UPDATED_PASSES.keys()) | set(SCRATCH), 'Fragment recovery roster')
     for acc, repair in repairs.items():
         yield ('scATAC', series[acc], acc, 'Excluded', 'Fragment recovery incomplete',
                repair+' Verify barcodes and repeat singlet QC.', GEO+acc)
@@ -89,7 +89,7 @@ def libraries():
 
 if __name__ == '__main__':
     atac, epi = list(matrices()), list(libraries())
-    check(len(atac) == 14 and len(epi) == 34 and len({r[2] for r in atac+epi}) == 48, 'Review counts')
+    check(len(atac) == 13 and len(epi) == 34 and len({r[2] for r in atac+epi}) == 47, 'Review counts')
     out = csv.writer(sys.stdout)
     out.writerow(['Assay', 'Study', 'Library or matrix', 'Status', 'Evidence', 'Disposition', 'Source'])
     out.writerows(sorted(atac+epi))

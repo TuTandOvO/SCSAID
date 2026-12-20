@@ -32,7 +32,7 @@ async function atacSamples(page,origin) {
 
 async function verifyAtacArchiveLibraries(page,origin) {
     const list=page.locator('[data-atac-browser] .assay-demo-catalog');
-    for(const [study,count] of [['GSE227783',2],['GSE277165',5]]) {
+    for(const [study,count] of [['GSE227783',3],['GSE277165',5]]) {
         const url=new URL(atacRoute,origin);
         url.search=new URLSearchParams({analysis:'downstream',study,tab:'motif'});
         await page.goto(url.href);

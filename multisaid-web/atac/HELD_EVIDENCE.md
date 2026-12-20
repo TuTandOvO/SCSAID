@@ -1,6 +1,6 @@
 # ATAC barcode evidence
 
-**Fourteen source matrices remain excluded** from the [region browser](REGION_BROWSER.md). Eight have incomplete barcode matches, three lack completed strict QC and three use pooled identifiers with unresolved assignments. A separate check of the deposited author files resolved the historical shortfall for GSM5696149.
+**Thirteen source matrices remain excluded** from the [region browser](REGION_BROWSER.md). Eight have incomplete barcode matches, two lack completed strict QC and three use pooled identifiers with unresolved assignments. A separate check of the deposited author files resolved the historical shortfall for GSM5696149. [GSM7108146](REGION_BROWSER.md#seven-additional-mouse-libraries) passed after alignment resumed. Its original run had timed out before barcode coverage could be measured, so it appears in none of the shortfall tables below.
 
 ## Historical and current comparisons
 

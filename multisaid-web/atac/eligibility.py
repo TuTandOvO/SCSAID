@@ -158,7 +158,7 @@ def processing(root, historical=False):
              if d['scope']=='incomplete match'}
     check(short==SHORT,'current shortfalls')
     print('Follow-up', FOLLOWUP, 'verified', len(UPDATED_PASSES), 'new passes,',
-          len(SHORT), 'shortfalls,', len(LIMIT)+len(SCRATCH), 'incomplete and', len(POOLS), 'pooled matrices.')
+          len(SHORT), 'shortfalls,', len(LIMIT.keys() - UPDATED_PASSES.keys()) + len(SCRATCH), 'incomplete and', len(POOLS), 'pooled matrices.')
 
 
 if __name__ == '__main__':
