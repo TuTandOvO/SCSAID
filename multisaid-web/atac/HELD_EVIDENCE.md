@@ -83,7 +83,25 @@ Of 3,211,760 rows, 2,923,314 had matching fragments. The four middle columns cla
 | GSM7088429 | 50,492 | 32,233 | 13,733 | 3,686 | 840 | 306 |
 | Current | 288,446 | 209,197 | 63,405 | 13,646 | 2,198 | 349 |
 
-In these six libraries, 286,248 unmatched rows have fewer than ten entries (99.24%). None reach 500 entries. These descriptive cutoffs do not establish eligibility. Removing all unmatched rows would discard 79,249 rows with recorded peaks. Trace each gap to the archived reads, barcode corrections and fragment filters before issuing a new QC receipt.
+In these six libraries, 286,248 unmatched rows have fewer than ten entries (99.24%). None reach 500 entries. These descriptive cutoffs do not establish eligibility. Removing all unmatched rows would discard 79,249 rows with recorded peaks. The archive checks below identify where an exact index exists. The original correction and fragment records are still needed for QC.
+
+### Archived index evidence for the six larger gaps
+
+We compared the [GSE226926](https://www.ncbi.nlm.nih.gov/geo/query/acc.cgi?acc=GSE226926) and [GSE293399](https://www.ncbi.nlm.nih.gov/geo/query/acc.cgi?acc=GSE293399) matrix identifiers against the archived indexes within each library. The 16 run totals matched the processing logs, including the three later Palm logs. We used the same index orientation recorded in each library’s original processing. A row counts once across its runs. The two columns on the right count only unmatched rows with recorded peaks, split by the same index categories.
+
+| Library | Runs | Archived pairs | No exact index | Exact index without retained fragments | With peaks, no exact index | With peaks, exact index |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: |
+| GSM7088428 | 4 | 244,706,304 | 25,923 | 16,513 | 9,382 | 6,215 |
+| GSM7088429 | 4 | 288,648,140 | 28,655 | 21,837 | 11,154 | 7,105 |
+| GSM8881628 | 2 | 444,312,769 | 31,502 | 19,854 | 9,891 | 6,057 |
+| GSM8881629 | 2 | 424,934,029 | 20,782 | 15,393 | 2,775 | 2,190 |
+| GSM8881630 | 2 | 280,563,737 | 33,362 | 18,267 | 8,639 | 4,559 |
+| GSM8881631 | 2 | 179,264,256 | 36,194 | 20,164 | 7,319 | 3,963 |
+| All six | 16 | 1,862,429,235 | 176,418 | 112,028 | 49,160 | 30,089 |
+
+Of the 79,249 unmatched rows with peaks, 49,160 have no exact observation in the archived index. The remaining 30,089 have at least one exact observation without a retained fragment. An exact observation alone cannot reconstruct a corrected barcode or establish why a fragment was lost. Keep all six libraries excluded pending the original assignments and strict QC.
+
+[Aggregate results by run and sample](index_scans.json) contain counts and checksums only. The verifier checks these against the independent matrix summaries and the public run totals. It does not rerun raw processing.
 
 ## Three pooled matrices
 

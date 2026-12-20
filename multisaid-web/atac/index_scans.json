@@ -1,0 +1,398 @@
+{
+  "GSM7088428": {
+    "by_row": {
+      "has_fragments": {
+        "empty": 181853,
+        "exact_ge_1000": 51459,
+        "exact_spots": 234235598,
+        "max_entries": 22433,
+        "max_spots": 377351,
+        "one": 134365,
+        "peak_entries": 36825451,
+        "rows": 453152,
+        "ten_or_more": 74075,
+        "two_to_nine": 62859
+      },
+      "index_without_fragments": {
+        "empty": 10298,
+        "exact_ge_1000": 0,
+        "exact_spots": 22471,
+        "max_entries": 216,
+        "max_spots": 8,
+        "one": 5469,
+        "peak_entries": 11373,
+        "rows": 16513,
+        "ten_or_more": 113,
+        "two_to_nine": 633
+      },
+      "no_exact_index": {
+        "empty": 16541,
+        "exact_ge_1000": 0,
+        "exact_spots": 0,
+        "max_entries": 283,
+        "max_spots": 0,
+        "one": 6940,
+        "peak_entries": 32095,
+        "rows": 25923,
+        "ten_or_more": 561,
+        "two_to_nine": 1881
+      }
+    },
+    "runs": [
+      {
+        "ambiguous": 346150,
+        "checksum": "40b2e0ab41ad38aa85d3b1f51d46573d97b6577e127efe8a04c70e5f5622ed2f",
+        "gate": 2508,
+        "hit": 55518586,
+        "run": "SRR23747726",
+        "seen": 291791,
+        "spots": 58043956
+      },
+      {
+        "ambiguous": 395493,
+        "checksum": "f89ac00aa770574f417d63507c5d7b885408def7a9c6ea635528779dd307e35e",
+        "gate": 2395,
+        "hit": 63742720,
+        "run": "SRR23747727",
+        "seen": 305522,
+        "spots": 66481070
+      },
+      {
+        "ambiguous": 311991,
+        "checksum": "3397a24966b8d178847183887e7af6d3274c51e74ad302304c86b0c485d696ad",
+        "gate": 2589,
+        "hit": 50105654,
+        "run": "SRR23747728",
+        "seen": 275660,
+        "spots": 52300680
+      },
+      {
+        "ambiguous": 404467,
+        "checksum": "b0ac4516c556932abee4cd42bd255b987db51376208800c8cbb6a4d1dd9329c7",
+        "gate": 2344,
+        "hit": 64891109,
+        "run": "SRR23747729",
+        "seen": 309515,
+        "spots": 67880598
+      }
+    ]
+  },
+  "GSM7088429": {
+    "by_row": {
+      "has_fragments": {
+        "empty": 184894,
+        "exact_ge_1000": 56362,
+        "exact_spots": 276182257,
+        "max_entries": 27592,
+        "max_spots": 222279,
+        "one": 131887,
+        "peak_entries": 45873489,
+        "rows": 460835,
+        "ten_or_more": 78091,
+        "two_to_nine": 65963
+      },
+      "index_without_fragments": {
+        "empty": 14732,
+        "exact_ge_1000": 0,
+        "exact_spots": 30640,
+        "max_entries": 306,
+        "max_spots": 9,
+        "one": 5903,
+        "peak_entries": 14785,
+        "rows": 21837,
+        "ten_or_more": 173,
+        "two_to_nine": 1029
+      },
+      "no_exact_index": {
+        "empty": 17501,
+        "exact_ge_1000": 0,
+        "exact_spots": 0,
+        "max_entries": 230,
+        "max_spots": 0,
+        "one": 7830,
+        "peak_entries": 39054,
+        "rows": 28655,
+        "ten_or_more": 667,
+        "two_to_nine": 2657
+      }
+    },
+    "runs": [
+      {
+        "ambiguous": 462934,
+        "checksum": "2a78b0242ab65e6ce7fb3e78f784d18786e63bd462905a30ba01a2092568c07b",
+        "gate": 2356,
+        "hit": 74282618,
+        "run": "SRR23747722",
+        "seen": 315672,
+        "spots": 77675666
+      },
+      {
+        "ambiguous": 363295,
+        "checksum": "158313dd8dda757feea9640c1e63cbf6a8387b5b84915ffdaea8ae96555eb13c",
+        "gate": 2623,
+        "hit": 58508680,
+        "run": "SRR23747723",
+        "seen": 285396,
+        "spots": 61051907
+      },
+      {
+        "ambiguous": 481596,
+        "checksum": "645f0fc36c69406cea4956975c6a62f52af72f9b8176ffec2a94b6fb76399df1",
+        "gate": 2335,
+        "hit": 77526877,
+        "run": "SRR23747724",
+        "seen": 316787,
+        "spots": 80797657
+      },
+      {
+        "ambiguous": 411834,
+        "checksum": "4ff79770296fc774640229b1bd79dadc2d2b7b6dcfc2e3f52815c02909bb4123",
+        "gate": 2471,
+        "hit": 65894722,
+        "run": "SRR23747725",
+        "seen": 306024,
+        "spots": 69122910
+      }
+    ]
+  },
+  "GSM8881628": {
+    "by_row": {
+      "has_fragments": {
+        "empty": 242578,
+        "exact_ge_1000": 77760,
+        "exact_spots": 415532320,
+        "max_entries": 25798,
+        "max_spots": 189006,
+        "one": 144935,
+        "peak_entries": 47178985,
+        "rows": 551040,
+        "ten_or_more": 95789,
+        "two_to_nine": 67738
+      },
+      "index_without_fragments": {
+        "empty": 13797,
+        "exact_ge_1000": 0,
+        "exact_spots": 41795,
+        "max_entries": 208,
+        "max_spots": 39,
+        "one": 4855,
+        "peak_entries": 10916,
+        "rows": 19854,
+        "ten_or_more": 110,
+        "two_to_nine": 1092
+      },
+      "no_exact_index": {
+        "empty": 21611,
+        "exact_ge_1000": 0,
+        "exact_spots": 0,
+        "max_entries": 349,
+        "max_spots": 0,
+        "one": 7608,
+        "peak_entries": 19701,
+        "rows": 31502,
+        "ten_or_more": 247,
+        "two_to_nine": 2036
+      }
+    },
+    "runs": [
+      {
+        "ambiguous": 515752,
+        "checksum": "edc8a1c08fc9620a1d2f30d86ab97f7738c50058b85239b816eef3afae4a6239",
+        "gate": 3068,
+        "hit": 199490003,
+        "run": "SRR32924719",
+        "seen": 447348,
+        "spots": 214315708
+      },
+      {
+        "ambiguous": 230724,
+        "checksum": "b4aaef850cd0305b74968d12ae8652cb6eed295afb6d588dbdab2b0cb2254133",
+        "gate": 3128,
+        "hit": 216084112,
+        "run": "SRR32924720",
+        "seen": 463228,
+        "spots": 229997061
+      }
+    ]
+  },
+  "GSM8881629": {
+    "by_row": {
+      "has_fragments": {
+        "empty": 369206,
+        "exact_ge_1000": 54317,
+        "exact_spots": 398633812,
+        "max_entries": 10735,
+        "max_spots": 184771,
+        "one": 104244,
+        "peak_entries": 15228043,
+        "rows": 596961,
+        "ten_or_more": 66193,
+        "two_to_nine": 57318
+      },
+      "index_without_fragments": {
+        "empty": 13203,
+        "exact_ge_1000": 0,
+        "exact_spots": 30948,
+        "max_entries": 44,
+        "max_spots": 30,
+        "one": 1943,
+        "peak_entries": 2749,
+        "rows": 15393,
+        "ten_or_more": 9,
+        "two_to_nine": 238
+      },
+      "no_exact_index": {
+        "empty": 18007,
+        "exact_ge_1000": 0,
+        "exact_spots": 0,
+        "max_entries": 56,
+        "max_spots": 0,
+        "one": 2321,
+        "peak_entries": 4168,
+        "rows": 20782,
+        "ten_or_more": 28,
+        "two_to_nine": 426
+      }
+    },
+    "runs": [
+      {
+        "ambiguous": 493113,
+        "checksum": "dbd7fec8ed7128fd16fbb55d5d328706a524759cdc35e9a01ed481e0c1bd5b41",
+        "gate": 3280,
+        "hit": 191574712,
+        "run": "SRR32924717",
+        "seen": 509453,
+        "spots": 205113854
+      },
+      {
+        "ambiguous": 220332,
+        "checksum": "a0a95b7481556d9b8b8f6b5fbc90492db40e875a50b3df24001de62857d1917f",
+        "gate": 3199,
+        "hit": 207090048,
+        "run": "SRR32924718",
+        "seen": 523057,
+        "spots": 219820175
+      }
+    ]
+  },
+  "GSM8881630": {
+    "by_row": {
+      "has_fragments": {
+        "empty": 269178,
+        "exact_ge_1000": 36822,
+        "exact_spots": 261949101,
+        "max_entries": 12466,
+        "max_spots": 62225,
+        "one": 108630,
+        "peak_entries": 21745140,
+        "rows": 480243,
+        "ten_or_more": 46544,
+        "two_to_nine": 55891
+      },
+      "index_without_fragments": {
+        "empty": 13708,
+        "exact_ge_1000": 0,
+        "exact_spots": 37514,
+        "max_entries": 72,
+        "max_spots": 32,
+        "one": 3966,
+        "peak_entries": 6186,
+        "rows": 18267,
+        "ten_or_more": 31,
+        "two_to_nine": 562
+      },
+      "no_exact_index": {
+        "empty": 24723,
+        "exact_ge_1000": 0,
+        "exact_spots": 0,
+        "max_entries": 79,
+        "max_spots": 0,
+        "one": 6960,
+        "peak_entries": 13994,
+        "rows": 33362,
+        "ten_or_more": 140,
+        "two_to_nine": 1539
+      }
+    },
+    "runs": [
+      {
+        "ambiguous": 325154,
+        "checksum": "a1a55fdb3eaf8b013d52ab18d33d176311b094febe94ded69b34ef2320a36c83",
+        "gate": 3203,
+        "hit": 125737253,
+        "run": "SRR32924715",
+        "seen": 377352,
+        "spots": 135302354
+      },
+      {
+        "ambiguous": 145725,
+        "checksum": "8988299d02ae9ed583dfba6b8b15519517f72265750445629b9d3e6eebb38673",
+        "gate": 3184,
+        "hit": 136249362,
+        "run": "SRR32924716",
+        "seen": 393613,
+        "spots": 145261383
+      }
+    ]
+  },
+  "GSM8881631": {
+    "by_row": {
+      "has_fragments": {
+        "empty": 246925,
+        "exact_ge_1000": 39533,
+        "exact_spots": 166975712,
+        "max_entries": 12177,
+        "max_spots": 81653,
+        "one": 72838,
+        "peak_entries": 10809139,
+        "rows": 381083,
+        "ten_or_more": 42614,
+        "two_to_nine": 18706
+      },
+      "index_without_fragments": {
+        "empty": 16201,
+        "exact_ge_1000": 0,
+        "exact_spots": 39751,
+        "max_entries": 65,
+        "max_spots": 145,
+        "one": 3584,
+        "peak_entries": 5002,
+        "rows": 20164,
+        "ten_or_more": 21,
+        "two_to_nine": 358
+      },
+      "no_exact_index": {
+        "empty": 28875,
+        "exact_ge_1000": 0,
+        "exact_spots": 0,
+        "max_entries": 175,
+        "max_spots": 0,
+        "one": 6026,
+        "peak_entries": 11800,
+        "rows": 36194,
+        "ten_or_more": 98,
+        "two_to_nine": 1195
+      }
+    },
+    "runs": [
+      {
+        "ambiguous": 207213,
+        "checksum": "8fe87b252ed0e20082a69869a4d65b67ff18c5ea860705f00dd4bc96dbe70cff",
+        "gate": 3162,
+        "hit": 80512870,
+        "run": "SRR32924713",
+        "seen": 283866,
+        "spots": 86845580
+      },
+      {
+        "ambiguous": 91493,
+        "checksum": "d68fb534578f3a216477990f2635fb6d76a2a7aabede323d69aae29aacecf1d1",
+        "gate": 3113,
+        "hit": 86502593,
+        "run": "SRR32924714",
+        "seen": 300261,
+        "spots": 92418676
+      }
+    ]
+  }
+}

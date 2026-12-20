@@ -9,6 +9,7 @@ from array import array
 from collections import Counter, defaultdict
 import csv
 import gzip
+from hashlib import sha256
 from itertools import combinations
 import json
 import math
@@ -110,7 +111,67 @@ def compare(line, summary):
     print(line)
 
 
+def verify_index_counts(record, matrix, sample, expected):
+    """Check run totals and the partition of matrix rows, without accepting new barcode assignments."""
+    runs = record['runs']
+    require({r['run'] for r in runs} == set(expected) and len(runs) == len(expected), sample)
+    for r in runs:
+        require(r['spots'] == expected[r['run']] and re.fullmatch(r'[a-f0-9]{64}', r['checksum']), sample)
+        require(0 <= r['ambiguous'] <= r['spots'] - r['hit']
+                and 5 <= r['gate'] <= r['seen'] <= min(matrix['total'], r['hit']), sample)
+    groups = record['by_row']
+    require(set(groups) == {'has_fragments', 'no_exact_index', 'index_without_fragments'}, sample)
+    matched, absent, present = (groups[k] for k in ('has_fragments', 'no_exact_index', 'index_without_fragments'))
+    for group in groups.values():
+        require(all(type(v) is int and v >= 0 for v in group.values()), sample)
+        require(sum(group[k] for k in ('empty', 'one', 'two_to_nine', 'ten_or_more')) == group['rows'], sample)
+        require(group['exact_spots'] <= group['rows'] * group['max_spots'], sample)
+        require(group['peak_entries'] >= group['one'] + 2 * group['two_to_nine'] + 10 * group['ten_or_more'], sample)
+    require(matched['rows'] == matrix['matched'] and matched['empty'] == matrix['matched_empty']
+            and matched['exact_spots'] >= matched['rows'], sample)
+    require(absent['exact_spots'] == absent['max_spots'] == 0 and present['exact_spots'] >= present['rows'], sample)
+    require(matched['exact_spots'] + present['exact_spots'] == sum(r['hit'] for r in runs), sample)
+    gaps = (absent, present)
+    require(sum(g['rows'] for g in gaps) == matrix['unmatched']
+            and sum(g['empty'] for g in gaps) == matrix['missing_empty']
+            and sum(g['one'] for g in gaps) == matrix['missing_1_entry']
+            and sum(g['ten_or_more'] for g in gaps) == matrix['unmatched'] - matrix['missing_under_10']
+            and max(g['max_entries'] for g in gaps) == matrix['missing_entries'][-1], sample)
+    return (len(runs), sum(expected.values()), absent['rows'], present['rows'],
+            absent['rows'] - absent['empty'], present['rows'] - present['empty'])
+
+
+def index_scans(matrices, summary):
+    # The SRA run counts are fixed independently of the scan summaries.
+    runs = {
+        'GSM7088428': {'SRR23747726': 58043956, 'SRR23747727': 66481070,
+                       'SRR23747728': 52300680, 'SRR23747729': 67880598},
+        'GSM7088429': {'SRR23747722': 77675666, 'SRR23747723': 61051907,
+                       'SRR23747724': 80797657, 'SRR23747725': 69122910},
+        'GSM8881628': {'SRR32924719': 214315708, 'SRR32924720': 229997061},
+        'GSM8881629': {'SRR32924717': 205113854, 'SRR32924718': 219820175},
+        'GSM8881630': {'SRR32924715': 135302354, 'SRR32924716': 145261383},
+        'GSM8881631': {'SRR32924713': 86845580, 'SRR32924714': 92418676},
+    }
+    payload = Path(__file__).with_name('index_scans.json').read_bytes()
+    digest = 'a55885c71574a13a8e325c05d50c423ae94f50bc175678c05cea9dcb8bbb16ff'
+    require(sha256(payload).hexdigest() == digest, 'archived index scans')
+    scans = json.loads(payload)
+    require(set(scans) == set(runs) == set(matrices), 'six scanned libraries')
+    values = []
+    for sample, record in scans.items():
+        numbers = verify_index_counts(record, matrices[sample], sample, runs[sample])
+        compare(row(sample, *numbers), summary)
+        values.append(numbers)
+    totals = tuple(map(sum, zip(*values)))
+    compare(row('All six', *totals), summary)
+    require(totals[:2] == (16, 1862429235) and sum(totals[2:4]) == 288446 and sum(totals[4:]) == 79249,
+            'archived index totals')
+    print('Verified 16 index scans across six libraries. All remain excluded.')
+
+
 def shortfalls(args, summary):
+    matrices = {}
     large = Counter()
     totals = Counter()
     max_entries = 0
@@ -143,6 +204,7 @@ def shortfalls(args, summary):
             compare(row(gsm, total, found, high), summary)
         else:
             require(low == median == 0 and high < 500 and d['missing_ge_500'] == 0, gsm)
+            matrices[gsm] = d
             bins = (empty, one, small - empty - one, missing - small)
             require(sum(bins) == missing and min(bins) >= 0, gsm)
             compare(row(gsm, missing, *bins, high), summary)
@@ -191,6 +253,8 @@ def shortfalls(args, summary):
         ),
         summary,
     )
+    if not (args.historical or args.pre_author):
+        index_scans(matrices, summary)
     print(len(roster), 'matrices', dict(totals))
 
 
