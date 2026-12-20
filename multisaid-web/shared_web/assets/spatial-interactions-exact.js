@@ -336,18 +336,21 @@
   }
   function exportRegions() {
     const includeMatrix = selections.some(r => r.matrixMode);
+    const includeAuthors = selections.some(r => r.authorSample);
     const lines = [[
       'ROI', 'Sample', 'Field', 'Observation', 'x', 'y', 'Coordinate unit', 'Domain',
       'Cell type', 'Feature', 'Source value', 'scSAID marker check', 'Marker evidence',
       'Source cell label', 'Annotation method', 'Annotation status',
-      ...(includeMatrix ? ['scSAID matrix check', 'Matrix evidence'] : []), 'Polygon',
+      ...(includeMatrix ? ['scSAID matrix check', 'Matrix evidence'] : []),
+      ...(includeAuthors ? ['Author sample', 'Author region', 'Region source'] : []), 'Polygon',
     ]];
     selections.forEach((r, j) => {
       const polygon = JSON.stringify(r.poly);
       for (const p of r.rows) {
-        const [id, x, y, unit, domain, cell, value, marker, raw, status, matrix] = p;
+        const [id, x, y, unit, domain, cell, value, marker, raw, status, matrix, region] = p;
         lines.push([j + 1, r.dataset, r.fov, id, x, y, unit, domain, cell, r.gene, value, r.checkMode, marker,
-          raw, r.annotationMethod, status, ...(includeMatrix ? [r.matrixMode || 'Unavailable', matrix] : []), polygon]);
+          raw, r.annotationMethod, status, ...(includeMatrix ? [r.matrixMode || 'Unavailable', matrix] : []),
+          ...(includeAuthors ? [r.authorSample, region, r.regionSource] : []), polygon]);
       }
     });
     save('spatial-regions.csv', lines);
@@ -1128,6 +1131,9 @@
             'This feature has no matching expression vector. Select a measured gene. Coordinates remain available.';
         }
         if (n !== turn || state!==c || c.ctrl.signal.aborted) return;
+        const regions = await once(c, 'authorRegions', async () => window.STAuthorLabels?.layer(c.ds, m));
+        if (n !== turn || state !== c || c.ctrl.signal.aborted) return;
+        const region = i => regions?.labels[regions.codes[i]] || '';
         const expressionScale = window.STMeasure.scale(vals);
         const reference = window.STReference?.layer(c.ds, m);
         const checkMode = reference?.layers.cell.title || 'Unavailable';
@@ -1150,13 +1156,16 @@
           title: 'Expression map',
           scale: message ? null : expressionScale,
           color: (i) => expressionScale.color(vals[i]),
-          note: (i) => [gene + ' ' + fmt(vals[i]), label(m, i), reference && checkMode + ' · ' + evidence(i),
+          note: (i) => [gene + ' ' + fmt(vals[i]), label(m, i), region(i) && 'Author region · ' + region(i),
+            reference && checkMode + ' · ' + evidence(i),
             matrix && 'scSAID RNA fit · ' + fitEvidence(i)].filter(Boolean).join(' · '),
           legend:
             (message ||
             esc(gene) +
               ' expression · ' + E(m.notes?.gene || 'Source units') + '. Gray indicates missing expression.') +
-            (cellNotice ? '<span>' + cellNotice + '</span>' : ''),
+            (cellNotice ? '<span>' + cellNotice + '</span>' : '') +
+            (regions ? '<span>Author regions appear in spot details and the CSV. ' +
+              E(regions.info.description) + '</span>' : ''),
           onPick: (ids, poly, fov) => {
             // Snapshot both names on this sample's native axis. Never look
             // up a stored observation against a later sample or a pooled grid.
@@ -1167,7 +1176,7 @@
                 : !raw ? 'Unassigned' : cell === 'Unmapped' ? 'Unmapped'
                 : /^(unknown|unresolved)$/i.test(cell) ? 'Unresolved' : 'Recorded';
               return [m.ids[i], m.x[i], m.y[i], m.unit, label(m, i, 'domain'), cell, vals[i],
-                evidence(i), raw, status, fitEvidence(i)];
+                evidence(i), raw, status, fitEvidence(i), region(i)];
             });
             const measured = ids.map((i) => num(vals[i])).filter((v) => v != null),
               counts = new Map();
@@ -1183,6 +1192,8 @@
             selections.push({
               checkMode,
               matrixMode: matrix?.layers.cell.title,
+              authorSample: regions?.sample,
+              regionSource: regions && regions.gsm + ' · ' + regions.info.source,
               annotationMethod,
               check: [reference ? support(checkMode, 7) : window.STReference?.status(c.ds) || checkMode,
                 matrix && support(matrix.layers.cell.title, 10)].filter(Boolean).join(' / '),

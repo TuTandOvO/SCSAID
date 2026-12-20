@@ -21,40 +21,19 @@
         fov: spots.map(() => ''), layers: {}, markers: {}, notes: {}, unit: 'registered image pixels'
     });
 
-    // Author clusters describe tissue in the study's own sections. Never use
-    // them to infer cell identity, transfer a label or change the source map.
-    async function authorRegions(dataset, source) {
-        const data = window.STAuthorRegionData;
-        const row = data?.sections?.[dataset];
-        if (!row || !globalThis.crypto?.subtle || source.dataset !== dataset ||
-            source.kind !== 'points' || source.access !== 'public' || source.public_admission !== 'public' ||
-            row.axis !== source.axis_key || row.codes.length !== source.ids?.length ||
-            source.x?.length !== row.codes.length || source.y?.length !== row.codes.length) return null;
-        // Bind the published assignments to the exact ordered identifiers and
-        // full-resolution pixel positions, including every unlabeled spot.
-        const text = JSON.stringify([dataset, source.ids, source.x, source.y,
-            row.gsm, row.sample, data.labels, row.codes]);
-        const digest = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(text));
-        const key = Array.from(new Uint8Array(digest), b => b.toString(16).padStart(2,'0')).join('');
-        if (key !== row.check) return null;
-        const codes = Array.from(row.codes, letter => letter === '.' ? -1 : letter.charCodeAt(0) - 65);
-        if (codes.some(code => code < -1 || code >= data.labels.length)) return null;
-        return {
-            title:'Author regions', codes, labels:data.labels, sample:row.sample, gsm:row.gsm,
-            note:'The authors grouped spots across study sections by gene expression. ' +
-                'Cluster numbers and names follow Data File S3 for ' + row.sample + ' (' + row.gsm + ').'
-        };
-    }
-
     function regionActions(parent, layer, source) {
-        const paper = node('a', 'Data File S3');
-        paper.href = 'https://www.ebi.ac.uk/biostudies/files/S-EPMC10502701/NIHMS1915255-supplement-data_file_S3.xlsx';
+        const paper = node('a', layer.info.source);
+        paper.href = layer.info.url;
         paper.target = '_blank';
         paper.rel = 'noopener noreferrer';
         const download = node('a', 'Download spot labels (TSV)');
         const rows = [['dataset','geo_sample','author_sample','spot','pixel_x','pixel_y','author_cluster','author_region']];
-        layer.codes.forEach((code,i) => rows.push([source.dataset,layer.gsm,layer.sample,source.ids[i],
-            source.x[i],source.y[i],code < 0 ? '' : code,code < 0 ? '' : layer.labels[code].replace(/^\d+ /,'')]));
+        layer.codes.forEach((code,i) => {
+            const label = layer.labels[code] || '';
+            const cluster = layer.info.numbered && code >= 0 ? code : '';
+            rows.push([source.dataset,layer.gsm,layer.sample,source.ids[i],source.x[i],source.y[i],
+                cluster, layer.info.numbered ? label.replace(/^\d+ /,'') : label]);
+        });
         download.download = layer.gsm + '-author-regions.tsv';
         download.href = 'data:text/tab-separated-values;charset=utf-8,' +
             encodeURIComponent(rows.map(row => row.join('\t')).join('\n') + '\n');
@@ -120,10 +99,8 @@
         };
         const matrix = window.STReference?.matrix(dataset, source);
         if (matrix) layers.matrix = {...matrix.layers.cell, note:matrix.notes.cell};
-        if (window.STAuthorRegionData?.sections?.[dataset]) {
-            const regions = await authorRegions(dataset,source).catch(() => null);
-            if (regions) layers.authorRegions = regions;
-        }
+        const regions = await window.STAuthorLabels?.layer(dataset,source);
+        if (regions) layers.authorRegions = regions;
         const unit = window.STMeasure.unit(record.platform);
         if (unit === 'Spot' && layers.cell && !source.composition) layers.cell = {...layers.cell,title:'Dominant cell-type label'};
         const hd = /visium hd/i.test(record.platform);
@@ -325,7 +302,7 @@
             $('ov-note').textContent=axisNote+coverage+' '+reference+' Drag to pan. Scroll to zoom. Select a point to inspect it.';
             if (mode.value === 'authorRegions') {
                 const summary = $('ov-note');
-                summary.textContent='Each region groups spots with similar expression. A spot may contain several cell types. Grey spots have no published region. ';
+                summary.textContent=layer.info.description + ' Grey spots have no published region. ';
                 regionActions(summary,layer,source);
             }
             $('ov-method').textContent=note;

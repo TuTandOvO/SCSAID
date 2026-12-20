@@ -184,6 +184,22 @@ async function test(browser, width) {
   const first = rows.filter((r) => r[1] === dataset), second = rows.filter((r) => r[1] === compare);
   assert.equal(first.length, 737);
   assert.equal(second.length, 816);
+  // This sample has 189 RNA pools. Its author tissue labels belong to the
+  // native 816 spots and must remain separate from that cell annotation.
+  const author = header.indexOf('Author sample');
+  assert.ok(author > 0);
+  assert.deepEqual(header.slice(author, author + 3), ['Author sample', 'Author region', 'Region source']);
+  assert.ok(first.every(r => !r[author] && !r[author+1] && !r[author+2]));
+  assert.ok(second.every(r => r[author] === 'P15509_1001' &&
+    r[author+2] === 'GSM6252911 · Supplementary Fig. 3A'));
+  assert.equal(second.filter(r => r[author+1]).length, 22);
+  const tissue = require('./author_sections_GSE206391.json');
+  const ordered = tissue.sections[compare].codes;
+  assert.equal(ordered.length, second.length);
+  const axis = require('node:crypto').createHash('sha256').update(JSON.stringify(second.map(r => r[3]))).digest('hex');
+  assert.equal(axis, tissue.sections[compare].axis);
+  second.forEach((r,i) => assert.equal(r[author+1], ordered[i] === '.' ? '' :
+    tissue.labels[ordered.charCodeAt(i)-65]));
   assert.equal(first.filter((r) => r[raw] === aliases[0] && r[8] === aliases[1]).length, 60);
   assert.equal(first.filter((r) => r[raw] === 'unresolved' && r[status] === 'Unresolved').length, 458);
   assert.ok(first.every((r) => r[method].includes('cell2location')));
