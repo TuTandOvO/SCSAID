@@ -915,7 +915,31 @@
         item('In MultiSAID', scope);
     }
 
-    function renderDetail(record, catalog, metadata) {
+    // The initial details shell can be too short to reach the requested map.
+    // Wait for the map layout. A visitor who has started navigating takes priority.
+    function mapArrival() {
+        if (current.hash !== '#spatial-map' ||
+            performance.getEntriesByType('navigation')[0]?.type === 'back_forward') return null;
+        const controller = new AbortController();
+        const cancel = () => controller.abort();
+        for (const type of ['wheel','pointerdown','touchstart','keydown','hashchange','pagehide']) {
+            window.addEventListener(type, cancel, {signal:controller.signal, passive:true, capture:true});
+        }
+        let scheduled = false;
+        function ready() {
+            if (scheduled || controller.signal.aborted) return;
+            scheduled = true;
+            document.fonts.ready.then(() => requestAnimationFrame(() => {
+                if (!controller.signal.aborted && location.hash === '#spatial-map') {
+                    byId('spatial-map')?.scrollIntoView({block:'start',behavior:'instant'});
+                }
+                cancel();
+            }));
+        }
+        return {ready,cancel};
+    }
+
+    function renderDetail(record, catalog, metadata, arrival) {
         const state = returnState();
         const slide = reviewSlide(catalog, record);
         const sample = recordFields(record, slide, metadata.get(record.id));
@@ -1058,7 +1082,7 @@
             : available ? 'This sample has a reviewed map in native coordinates.'
             : reviewed?.map?.kind === 'areas' ? 'This sample has area identifiers without point coordinates.'
             : 'Feature summaries are available. Map availability could not be confirmed.';
-        window.SpatialOverview.open({record, slide, read, address, scope}).catch(() => {
+        const map = window.SpatialOverview.open({record, slide, read, address, scope, onMapReady:arrival?.ready}).catch(() => {
             byId('st-sample-map-status').textContent = 'The spatial map could not be loaded. Metadata and available feature summaries remain accessible.';
         });
         for (const tool of record.tools ?? []) {
@@ -1066,13 +1090,16 @@
         }
         byId('st-sample-status').hidden = true;
         byId('detailSections').hidden = false;
-        if (location.hash && location.hash !== '#sample-overview') {
+        // Also handle area-only records or an unavailable map.
+        if (arrival) map.then(arrival.ready);
+        if (location.hash && location.hash !== '#sample-overview' && location.hash !== '#spatial-map') {
             const section = byId(location.hash.slice(1));
             section?.scrollIntoView();
         }
     }
 
     async function details() {
+        const arrival = mapArrival();
         const finishLoading = window.MultiSAIDLoading?.start("Loading the spatial dataset…");
         try {
             const status = byId('st-sample-status');
@@ -1101,11 +1128,12 @@
                     if (error.status !== 404 || !slide) throw error;
                     return inventory('detail', {dataset: `${slide.species}:${slide.study}:${slide.sample}`});
                 });
-                renderDetail(record, await reviewPromise, await metadataPromise);
+                renderDetail(record, await reviewPromise, await metadataPromise, arrival);
             } catch (error) {
                 status.textContent = error.message;
             }
         } finally {
+            if (byId('detailSections').hidden) arrival?.cancel();
             finishLoading?.();
         }
     }

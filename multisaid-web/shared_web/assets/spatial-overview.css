@@ -73,6 +73,11 @@
 #spatial-map :is(#ov-note,#regionLegend p,#st-sample-map-status,.ov-caption,#ov-point,#ov-scope,#ov-method) {
     margin:0; color:#666; font:400 .82rem/1.5 var(--font); overflow-wrap:anywhere;
 }
+@media (max-width:1199px) {
+    #main-content[data-st-shell="details"] #spatial-map {
+        scroll-margin-top:calc(var(--header,50px) + var(--dataset-mobile-index,65px) + 10px);
+    }
+}
 #spatial-map #ov-note:has(> a) { margin-bottom:.5rem; }
 #spatial-map #ov-note > a {
     color:#337ab7; text-decoration:underline; text-underline-offset:.16em;

@@ -61,7 +61,7 @@
         parent.append(' ',paper,' · ',download);
     }
 
-    async function open({record, slide, read, address, scope}) {
+    async function open({record, slide, read, address, scope, onMapReady}) {
         const dataset = record.id;
         const status = $('st-sample-map-status');
         const api = async (view, params = {}, signal) => {
@@ -590,6 +590,7 @@
         refresh(true);
         const requested = url.searchParams.get('layer');
         if (requested && Object.hasOwn(layers,requested)) { mode.value=requested; refresh(); }
+        onMapReady?.();
         if (matched || dataset.startsWith('mouse:GSE289263:') || url.searchParams.has('gene') || ['gene','raw','normalized'].includes(requested)) {
             await expression(requested ? ['gene','raw','normalized'].includes(requested) : url.searchParams.has('gene') || !layers.domain);
             if (requested==='normalized' && layers.normalized && mode.value==='gene') {mode.value='normalized';refresh();rememberLayer();}
