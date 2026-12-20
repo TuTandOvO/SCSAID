@@ -106,6 +106,9 @@
         if (matrix) layers.matrix = {...matrix.layers.cell, note:matrix.notes.cell};
         const regions = await window.STAuthorLabels?.layer(dataset,source);
         if (regions) layers.authorRegions = regions;
+        const tangram = window.STTangram?.section(source,regions);
+        const isWeight = key => Boolean(tangram && Object.hasOwn(tangram.layers,key));
+        const weights = tangram && window.STTangram.controls(tangram,$('ov-tangram-spot'),$('ov-note'),$('ov-weights'),chooseSpot);
         const loadFractions = window.STAuthorFractions?.section(source,regions);
         const fraction = $('ov-fraction');
         let fractions, pendingMap, displayed;
@@ -154,6 +157,15 @@
             reference:corroborated?.referenceMode === 'signature' ? 'Marker signal' : 'Marker match'};
         Object.entries(layers).forEach(([k,v]) => addLayer(k,checks[k] || v.title));
         if (loadFractions) addLayer('authorFractions','RNA fractions');
+        if (tangram) {
+            const group = document.createElement('optgroup');
+            group.label = 'Tangram weights';
+            for (const [key,layer] of Object.entries(tangram.layers)) {
+                layers[key] = layer;
+                group.append(new Option(layer.title,key));
+            }
+            mode.append(group);
+        }
         status.textContent = registration ? registration.method + '.'
             : window.STHistology.unavailable(dataset,source);
         $('ov-tools').hidden = false;
@@ -183,15 +195,22 @@
             ctx.globalAlpha = +$('ov-opacity').value/100;
             const r = radius(), layer = layers[mode.value];
             if (!layer) return;
-            const swatches = series(layer);
+            const swatches = series(layer), scored = isWeight(mode.value);
+            const opacity = ctx.globalAlpha;
             for (const i of shown) {
                 const [x,y] = pointAt(i);
                 if (x < -r || y < -r || x > width+r || y > height+r) continue;
                 const v = layer.values?.[i];
+                if (scored) ctx.globalAlpha = v == null ? opacity * .65 : opacity;
                 ctx.fillStyle = layer.codes ? (annotationToggle.checked ? colors(layer.codes[i],swatches) : '#a4afb9') : v == null ? missing :
                     scale.color(v);
                 if (r <= 1.3) ctx.fillRect(x-r,y-r,2*r,2*r);
                 else { ctx.beginPath(); ctx.arc(x,y,r,0,Math.PI*2); ctx.fill(); if (r>=3 && layer.codes) {ctx.strokeStyle='#fff';ctx.lineWidth=.5;ctx.stroke();} }
+                if (scored && v != null) {
+                    ctx.beginPath();
+                    ctx.arc(x,y,Math.max(2,r),0,Math.PI*2);
+                    ctx.strokeStyle = '#243e56'; ctx.lineWidth = 1.25; ctx.stroke();
+                }
             }
             if (selected >= 0) {
                 const [x,y] = pointAt(selected);
@@ -222,6 +241,7 @@
         }
         function pointValue(layer, i) {
             if (layer === layers.authorFractions) return layer.values[i] == null ? 'No estimate' : fmt(layer.values[i]) + '%';
+            if (isWeight(mode.value)) return layer.values[i] == null ? 'No published weight' : String(Number(layer.values[i].toPrecision(6)));
             if (!layer.codes) return fmt(layer.values[i]);
             const value = layer.labels[layer.codes[i]] || 'Unassigned';
             if (layer === layers.fine && sameCellAxis)
@@ -235,10 +255,12 @@
         function inspect(i) {
             selected=i;
             const detail=$('ov-point'), layer=layers[mode.value];
+            const extra = isWeight(mode.value) ? weights.inspect(i,layer.group) : '';
             if (i < 0) detail.textContent='';
             else {
                 const value=pointValue(layer,i);
                 detail.textContent=`${active.ids[i]}\n${layer.title}: ${value}\nx ${fmt(geometry.x[i])} · y ${fmt(geometry.y[i])}`;
+                detail.textContent+=extra;
                 if (active===source && source.layers.domain)
                     detail.textContent+='\nDomain: '+(source.layers.domain.labels[source.layers.domain.codes[i]] || 'Unassigned');
             }
@@ -247,6 +269,9 @@
         function legend() {
             const layer=layers[mode.value], box=$('regionLegend');
             shown=selectedLabel === null ? rows : rows.filter(i => layer.codes[i] === selectedLabel);
+            // Draw sparse scores on top of the grey background, even on narrow screens.
+            if (isWeight(mode.value)) shown = rows.filter(i => layer.values[i] == null)
+                .concat(rows.filter(i => layer.values[i] != null));
             const units=layer.axis && source.composition?.scale==='connected_visium_pool' ? 'adjacent spot pools' : hd ? (layer.axis ? '32 µm grid locations' : '8 µm bins') : unit.toLowerCase()+'s';
             const caption=(n, verb)=>count(n)+' of '+count(rows.length)+' '+units+' '+verb+(field.value ? ' in this field' : '');
             $('ov-title').textContent=layer.title;
@@ -278,17 +303,21 @@
                 if (layer.labels.length>series(layer).length) box.append(node('small','Colors repeat. Select a label to isolate it.'));
             } else {
                 const n=rows.reduce((count,i)=>count+Number(layer.values[i]!=null),0);
-                $('ov-count').textContent=caption(n,mode.value==='authorFractions' ? 'estimated' : 'measured');
-                scale=window.STMeasure.scale(layer.values,rows);
+                const scored=isWeight(mode.value);
+                $('ov-count').textContent=caption(n,scored ? 'scored' : mode.value==='authorFractions' ? 'estimated' : 'measured');
+                scale=scored ? window.STMeasure.scale([0,1]) : window.STMeasure.scale(layer.values,rows);
                 scale.legend(box,value=>{setting=value;draw();},
+                    scored ? 'Tangram weight (0–1)' :
                     mode.value==='authorFractions' ? 'Estimated RNA share (%)' :
                     mode.value==='gene' ? matched ? 'log(1 + UMI per 10,000 panel UMIs)' : window.STReview.english(source.notes.gene || 'Source expression')
                     : mode.value==='raw' ? 'Raw UMI' : mode.value==='normalized' ? 'log1p (host counts per 10,000)' : '',setting);
+                if (scored) box.querySelector('.st-value-scale').title = 'All groups use the same weight scale from 0 to 1.';
                 if (n!==rows.length) box.append(node('small',count(rows.length-n)+' missing values shown in grey.'));
             }
         }
         function refresh(changeAxis=false) {
             const layer=layers[mode.value];
+            const saved = isWeight(mode.value) ? (isWeight(displayed) ? selected : tangram.data.rows[0][0]) : -1;
             displayed = mode.value;
             if (fraction) fraction.parentElement.hidden = displayed !== 'authorFractions';
             const previous=active;
@@ -322,13 +351,14 @@
                 regionActions(summary,layer,source);
             }
             if (mode.value === 'authorFractions') fractions.describe($('ov-note'));
+            weights?.show(isWeight(displayed));
             $('ov-method').textContent=note;
             $('ov-overlay-control').hidden = !layer.codes;
             $('ov-visibility-control').hidden = !registeredAxis();
             $('ov-image-control').hidden = !imageAvailable();
             $('ov-fit-image').hidden = !imageAvailable();
             status.textContent='';
-            legend(); inspect(-1); resize();
+            legend(); resize(); chooseSpot(saved);
             if (changeAxis || previous!==active) reset();
         }
         function magnify(factor,x=width/2,y=height/2) {
@@ -424,6 +454,17 @@
             e.preventDefault(); const box=pane.getBoundingClientRect();
             magnify(Math.exp(-e.deltaY*.0015),e.clientX-box.left,e.clientY-box.top);
         },{passive:false});
+        function chooseSpot(i) {
+            if (i >= 0) {
+                const [x,y] = pointAt(i);
+                const margin = radius()+4;
+                if (x < margin || x > width-margin || y < margin || y > height-margin) {
+                    dx += width/2-x;
+                    dy += height/2-y;
+                }
+            }
+            inspect(i);
+        }
         canvas.onkeydown=e=>{
             if (e.key==='+' || e.key==='=') magnify(1.4);
             else if (e.key==='-') magnify(1/1.4);
@@ -431,15 +472,10 @@
             else if (e.key==='Escape') inspect(-1);
             else if (e.key==='Enter') {
                 if (!shown.length || (imageAvailable() && !spotsToggle.checked)) return;
-                const index = selected < 0 ? (e.shiftKey ? 0 : -1) : shown.indexOf(selected);
-                const i = shown[(index + (e.shiftKey ? -1 : 1) + shown.length) % shown.length];
-                const [x,y] = pointAt(i);
-                const margin = radius()+4;
-                if (x < margin || x > width-margin || y < margin || y > height-margin) {
-                    dx += width/2-x;
-                    dy += height/2-y;
-                }
-                inspect(i);
+                const order = isWeight(mode.value) ? [...tangram.bySpot.keys()] : shown;
+                const index = order.indexOf(selected);
+                const next = e.shiftKey ? (index <= 0 ? order.length : index) - 1 : (index + 1) % order.length;
+                chooseSpot(order[next]);
             }
             else if (e.key.startsWith('Arrow')) {
                 dx+=e.key==='ArrowRight'?30:e.key==='ArrowLeft'?-30:0;
@@ -491,18 +527,20 @@
         $('ov-save').onclick=()=>{
             if (frame) { cancelAnimationFrame(frame); paint(); }
             const link=node('a','');
-            const name = mode.value === 'authorFractions' ? fraction.value : feature;
+            const scored = isWeight(mode.value);
+            const name = mode.value === 'authorFractions' ? fraction.value : scored ? tangram.data.gene : feature;
             link.download=('ST-'+(data?'reviewed-':'')+record.sample+'-'+mode.value+'-'+name+'.png').replace(/[^\w.-]/g,'_');
             const layer=layers[mode.value];
             if (!layer.codes) {
                 const exported=node('canvas',''), g=exported.getContext('2d');
                 const rna = mode.value === 'authorFractions';
-                const exportWidth = rna ? Math.max(canvas.width,Math.ceil(pixel*440)) : canvas.width;
+                const credited = rna || scored;
+                const exportWidth = credited ? Math.max(canvas.width,Math.ceil(pixel*440)) : canvas.width;
                 const innerWidth = exportWidth / pixel - 20;
-                const plotHeight = rna ? Math.round(exportWidth * height / width) : canvas.height;
-                exported.width=exportWidth; exported.height=plotHeight+Math.round(pixel*(rna ? 123 : 80));
+                const plotHeight = credited ? Math.round(exportWidth * height / width) : canvas.height;
+                exported.width=exportWidth; exported.height=plotHeight+Math.round(pixel*(credited ? 123 : 80));
                 g.fillStyle='#fff';g.fillRect(0,0,exported.width,exported.height);
-                if (rna) {
+                if (credited) {
                     // Repaint the points at export resolution on narrow displays.
                     g.save();
                     g.beginPath();g.rect(0,0,exportWidth,plotHeight);g.clip();
@@ -528,6 +566,9 @@
                 if (rna) {
                     g.fillText($('ov-count').textContent + ' · Grey indicates no estimate',10,82,innerWidth);
                     g.fillText('Sidhu & Prystupa (2023) · doi:10.5281/zenodo.7562864 · CC BY 4.0',10,105,innerWidth);
+                } else if (scored) {
+                    g.fillText([tangram.data.gsm,tangram.data.gene,$('ov-count').textContent,'Grey = no weight'].join(' · '),10,82,innerWidth);
+                    g.fillText('Schäbitz et al. (2022) · doi:10.1038/s41467-022-35319-w · CC BY 4.0',10,105,innerWidth);
                 }
                 link.href=exported.toDataURL('image/png');
             } else link.href=canvas.toDataURL('image/png');
@@ -676,11 +717,19 @@
             group.append(title,value);
             studySupplement.append(group);
         }
+        window.STTangram?.related(dataset,studySupplement);
         new ResizeObserver(resize).observe(canvas);
         refresh(true);
         const requested = url.searchParams.get('layer');
         if (requested && Object.hasOwn(layers,requested)) { mode.value=requested; refresh(); }
         onMapReady?.();
+        if (requested?.startsWith('tangram-')) {
+            if (!isWeight(requested)) {
+                rememberLayer();
+                status.textContent = 'The requested Tangram weights are unavailable for this section.';
+            }
+            return;
+        }
         if (requested === 'authorFractions') {
             if (loadFractions) await showFractions(url.searchParams.get('fraction'));
             else {

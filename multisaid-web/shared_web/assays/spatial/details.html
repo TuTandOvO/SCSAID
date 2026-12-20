@@ -28,12 +28,14 @@
     <script defer src="/assets/multisaid-loading-navigation.js?v=20261203-ux"></script>
     <script defer src="/assets/site-header.js?v=20261220-human19"></script>
     <script defer src="/assets/spatial-demo-layout.js?v=20261220-rna"></script>
-    <link rel="stylesheet" href="/assets/spatial-overview.css?v=20261220-rna">
+    <link rel="stylesheet" href="/assets/spatial-overview.css?v=20261220-weights">
     <script defer src="/assets/spatial-author-regions.js?v=20261220-layers"></script>
     <script defer src="/assets/spatial-author-labels.js?v=20261220-layers"></script>
     <script defer src="/assets/spatial-fractions-index.js?v=20261220-rna"></script>
     <script defer src="/assets/spatial-author-fractions.js?v=20261220-rna"></script>
-    <script defer src="/assets/spatial-overview.js?v=20261220-rna"></script>
+    <script defer src="/assets/spatial-tangram-data.js?v=20261220-weights" integrity="sha384-I4E6sY/SlSsj1owt1FhE5F4l0oeHzpFG7lHT9Hfpekk5YXSoXqf8W1GXxDKaAwt6"></script>
+    <script defer src="/assets/spatial-tangram.js?v=20261220-weights" integrity="sha384-HmtRwlrqdOzW367Ifyw0Zz8bxxidBZsCoXLKu1jDNWw6xpX/bZl6y4+N4MJHya1D"></script>
+    <script defer src="/assets/spatial-overview.js?v=20261220-weights"></script>
     <script defer src="/assets/spatial-overview-metadata.js?v=20261214-study2"></script>
     <script defer src="/assets/spatial-samples.js?v=20261220-rna"></script>
     <script defer src="/assets/spatial-adjacent.js?v=20261220-histology-sources"></script>
@@ -80,6 +82,7 @@
                                 <form id="ov-controls">
                                     <label>Map layer<select id="ov-layer"></select></label>
                                     <label hidden>Cell type<select id="ov-fraction"></select></label>
+                                    <label hidden>Scored spot<select id="ov-tangram-spot"></select></label>
                                     <label hidden>Field of view<select id="ov-field"></select></label>
                                     <label>Gene or feature ID<input type="search" id="ov-gene" list="ov-genes" maxlength="128" autocomplete="off"></label>
                                     <datalist id="ov-genes"></datalist>
@@ -94,6 +97,7 @@
                                 </div>
                             </div>
                             <p id="ov-note" class="analysis-note"></p>
+                            <dl id="ov-weights" hidden aria-label="Tangram weights for the selected spot"></dl>
                             <div class="ov-plot">
                                 <img id="st-sample-histology" alt="Registered tissue image" hidden>
                                 <canvas id="ov-canvas" tabindex="0" aria-label="Spatial map. Drag to pan. Use plus, minus or arrow keys to zoom or move. Press Enter or Shift+Enter to inspect the next or previous point. Escape clears selection."></canvas>

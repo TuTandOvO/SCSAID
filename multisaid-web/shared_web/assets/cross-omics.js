@@ -77,15 +77,21 @@
         setTimeout(() => URL.revokeObjectURL(url), 10000);
     }
 
-    function valuesFile(run, key, label, fields, rows) {
+    function valuesFile(run, key, label, fields, rows, region, metadata = {}) {
         const button = text("button", label);
         button.type = "button";
         button.className = "cross-save";
         button.onclick = () => {
             const ids = [run.gene.id, run.gene.symbol, ...sources[key].slice(0, 3)];
+            const context = {species: "human", ...metadata};
+            if (region) Object.assign(context, {
+                window_start0: region.start, window_end0_exclusive: region.end,
+                TSS_range_start0: run.gene.tss[1], TSS_range_end0_exclusive: run.gene.tss[2]
+            });
+            const extra = Object.values(context);
             save(run.gene.id + "-" + key, [
-                ["gene_id", "gene_symbol", "study", "GEO_accession", "catalog_key", ...fields],
-                ...rows.map(row => [...ids, ...row])
+                ["gene_id", "gene_symbol", "study", "GEO_accession", "catalog_key", ...fields, ...Object.keys(context)],
+                ...rows.map(row => [...ids, ...row, ...extra])
             ]);
         };
         (key === "spatial" ? sampleBox : el(key + "-result")).append(button);
@@ -116,23 +122,45 @@
 
     async function interval(path, params, signal) {
         const rows = [];
+        const seen = new Set();
+        let libraryInfo;
         for (let offset = 0; ; ) {
             const data = await json(address(path, {...params, offset}), signal);
             ensure(data?.assembly === "GRCh38" && data.chrom === params.chrom && data.start0 === params.start &&
-                data.end0 === params.end && data.offset === offset && Array.isArray(data.rows));
+                data.end0 === params.end && data.offset === offset && Array.isArray(data.rows) &&
+                data.page_size === 80 && data.rows.length <= data.page_size && (!offset || data.rows.length) &&
+                (data.next_offset === null || data.rows.length === data.page_size));
             if (params.library) {
-                ensure(data.libraries?.length === 1 && data.libraries[0].accession === params.library &&
-                    data.libraries[0].study === "GSE312129" && data.libraries[0].ccre_insertions > 0);
-            } else ensure(data.experiment === params.experiment);
+                const lib = data.libraries?.[0];
+                ensure(data.libraries?.length === 1 && lib.accession === params.library && lib.study === sources.atac[0] &&
+                    validCount(lib.ccre_insertions) && lib.ccre_insertions > 0 && validCount(lib.nuclei) && lib.nuclei > 0 &&
+                    (!libraryInfo || (lib.ccre_insertions === libraryInfo.ccre_insertions && lib.nuclei === libraryInfo.nuclei)));
+                libraryInfo = lib;
+            } else ensure(data.experiment === params.experiment && data.peak_type === "narrowPeak" &&
+                (data.peak_set == null || data.peak_set === params.peak_set));
             for (const row of data.rows) {
                 ensure(validCount(row.start0) && row.start0 < params.end && row.end0 > params.start &&
-                    row.start0 < row.end0 && validCount(row.end0));
-                if (params.library) ensure(validCount(row.insertions?.[0]) && Number.isFinite(row.per_million_ccre_insertions?.[0]));
+                    row.start0 < row.end0 && validCount(row.end0) && row.end0 <= chromosomeSize(params.chrom));
+                // Several narrowPeak records can share an interval and have distinct summits.
+                const id = params.library ? row.element : row.name;
+                const key = params.library ? id : [row.start0, row.end0, id].join("|");
+                ensure(typeof id === "string" && id && !seen.has(key));
+                seen.add(key);
+                if (params.library) {
+                    const total = libraryInfo.ccre_insertions;
+                    ensure(row.insertions?.length === 1 && validCount(row.insertions[0]) && row.insertions[0] <= total &&
+                        row.per_million_ccre_insertions?.length === 1 && Number.isFinite(row.per_million_ccre_insertions[0]) &&
+                        Math.abs(row.per_million_ccre_insertions[0] - row.insertions[0] * 1e6 / total) <= 1e-6);
+                } else {
+                    ensure([row.signal_value, row.minus_log10_p, row.minus_log10_q].every(v => v === null || Number.isFinite(v)) &&
+                        (row.caller_score === null || validCount(row.caller_score)) &&
+                        (row.summit0 === null || (validCount(row.summit0) && row.summit0 >= row.start0 && row.summit0 < row.end0)));
+                }
             }
             rows.push(...data.rows);
             if (data.next_offset === null) {
                 ensure(!(params.library && offset >= 20000 && data.rows.length === data.page_size));
-                return {rows, library: data.libraries?.[0]};
+                return {rows, library: libraryInfo, peakType: data.peak_type};
             }
             ensure(data.next_offset === rows.length && data.next_offset > offset && rows.length <= 20000);
             offset = data.next_offset;
@@ -151,7 +179,8 @@
             for (const r of data.rows) {
                 ensure(r.chrom === window.chrom && validCount(r.start0) && r.start0 >= window.start && r.start0 < window.end &&
                     r.end0 === r.start0 + 1 && (!sites.length || r.start0 > sites[sites.length - 1].start0) &&
-                    validCount(r.m) && validCount(r.u) && r.depth === r.m + r.u && r.depth >= 5);
+                    validCount(r.m) && validCount(r.u) && r.depth === r.m + r.u && r.depth >= 5 &&
+                    Number.isFinite(r.beta) && Math.abs(r.beta - r.m / r.depth) <= 1e-6);
                 sites.push(r);
             }
             ensure(sites.length <= total && (data.rows.length || sites.length === total));
@@ -290,7 +319,8 @@
         }, {signal});
         valuesFile(run, "spatial", "Download spots", ["spot_number", "barcode", "image_x", "image_y",
             "panel_UMIs", "gene_UMIs", "log1p_per_10000_panel_UMIs"], section.spots.map((s, i) => [
-                i + 1, s.barcode, s.x, s.y, s.panel_umi, raw.get(i) || 0, values.get(i) || 0]));
+                i + 1, s.barcode, s.x, s.y, s.panel_umi, raw.get(i) || 0, values.get(i) || 0]),
+            null, {platform: "Visium", panel: section.slide.panel});
         drawMap = () => {
             if (signal.aborted) return;
             context.setTransform(scale, 0, 0, scale, -left * scale, -top * scale);
@@ -390,9 +420,12 @@
         const overlap = rows.filter(r => r.start0 < right && r.end0 > left);
         const example = (overlap.length ? overlap : rows).reduce((best, r) => !best || r.insertions[0] > best.insertions[0] ? r : best, null);
         const values = [["cCREs with insertions", rows.length + " of " + data.rows.length],
-            ["Nuclei in this ATAC index", number.format(data.library.nuclei)]];
+            ["Nuclei in this ATAC index", number.format(data.library.nuclei)],
+            ["Library cCRE insertions", number.format(data.library.ccre_insertions)]];
         const note = "ATAC fragments from GSM9338144. Paired filtered matrix key GSM9338143.";
         addMetric(run, "atac", "indexed_nuclei", data.library.nuclei, "nuclei", null, note);
+        addMetric(run, "atac", "library_cCRE_insertions", data.library.ccre_insertions, "fragment endpoints", null,
+            "Denominator for insertions per million cCRE insertions");
         addMetric(run, "atac", "indexed_cCREs", data.rows.length, "elements", region);
         addMetric(run, "atac", "cCREs_with_insertions", rows.length, "elements", region);
         addMetric(run, "atac", "cCREs_with_insertions_overlapping_TSS_range", overlap.length, "elements", slice(region.chrom, left, right));
@@ -408,7 +441,8 @@
         if (data.rows.length) valuesFile(run, "atac", "Download cCREs", ["assembly", "chrom", "start0", "end0_exclusive", "element",
             "class", "insertions", "per_million_cCRE_insertions", "library_cCRE_insertions", "overlaps_TSS_range"],
             data.rows.map(r => ["GRCh38", region.chrom, r.start0, r.end0, r.element, r.classes, r.insertions[0],
-                r.per_million_ccre_insertions[0], data.library.ccre_insertions, r.start0 < right && r.end0 > left]));
+                r.per_million_ccre_insertions[0], data.library.ccre_insertions, r.start0 < right && r.end0 > left]),
+            region, {indexed_nuclei: data.library.nuclei});
         el("atac-status").textContent = !data.rows.length ? "No indexed cCREs overlap this window." :
             !rows.length ? "No insertions in the indexed cCREs overlapping this window." : "";
         if (!data.rows.length) run.states.atac = "no_indexed_elements";
@@ -442,7 +476,8 @@
         } else run.states.wgbs = "no_qualifying_CpGs";
         trackFacts("wgbs", values);
         if (sites.length) valuesFile(run, "wgbs", "Download CpGs", ["assembly", "chrom", "start0", "end0_exclusive", "m", "u", "depth", "beta"],
-            sites.map(r => ["GRCh38", r.chrom, r.start0, r.end0, r.m, r.u, r.depth, r.m/r.depth]));
+            sites.map(r => ["GRCh38", r.chrom, r.start0, r.end0, r.m, r.u, r.depth, r.m/r.depth]),
+            window, {min_depth: 5, counting_method: "corrected strand-collapsed reference C anchors"});
         const history = document.createElement("details");
         history.append(text("summary", "Historical 10 kb track"));
         const bin = historical.value?.rows?.find(r => r[0] === region.chrom && r[1] <= anchor && r[2] > anchor);
@@ -460,27 +495,61 @@
         el("wgbs-link").hash = "wg-private-sites";
     }
 
+    // The interval response carries the measurements. The catalog identifies the archive and review.
+    async function chipArchive(signal) {
+        const key = "chromatin-archive";
+        if (cache.has(key)) return cache.get(key);
+        const catalog = await json("/api/review/chromatin/catalog", signal).catch(() => null);
+        signal.throwIfAborted();
+        if (!catalog) return {release: "Unreported", QC: "Unreported"};
+        const entry = catalog.experiments?.find(row => row.id === experiment);
+        ensure(entry?.study === sources.chip[0] && entry.replicates?.length === 1 &&
+            entry.replicates[0] === sources.chip[1] && entry.species === "human" && entry.assembly === "GRCh38" &&
+            entry.assay === "CHIP" && entry.target === "H3K27ac" && entry.peak_type === "narrowPeak");
+        const archive = {release: catalog.archive || "Unreported", QC: catalog.summary?.public_status || "Unreported"};
+        cache.set(key, archive);
+        return archive;
+    }
+
     async function renderChip(locus, run) {
         const {signal} = run;
         const {left, right, region} = locus;
-        const data = await interval("/api/review/chromatin/interval", {...region, experiment, peak_set: "archive"}, signal);
+        const [data, archive] = await Promise.all([
+            interval("/api/review/chromatin/interval", {...region, experiment, peak_set: "archive"}, signal),
+            chipArchive(signal)
+        ]);
         if (signal.aborted) return;
         const overlap = data.rows.filter(r => r.start0 < right && r.end0 > left);
         const peak = (overlap.length ? overlap : data.rows).reduce((best, r) =>
             !best || (r.signal_value ?? -Infinity) > (best.signal_value ?? -Infinity) ? r : best, null);
+        const provenance = ["Archived " + data.peakType, "Release " + archive.release, "Review " + archive.QC].join(" · ");
         const values = [["Archived peak records", number.format(data.rows.length)], ["Overlapping the TSS range", number.format(overlap.length)]];
-        addMetric(run, "chip", "H3K27ac_peaks", data.rows.length, "peaks", region, "Archived peak set");
-        addMetric(run, "chip", "H3K27ac_peaks_overlapping_TSS_range", overlap.length, "peaks", slice(region.chrom, left, right));
+        addMetric(run, "chip", "H3K27ac_peaks", data.rows.length, "peaks", region, provenance);
+        addMetric(run, "chip", "H3K27ac_peaks_overlapping_TSS_range", overlap.length, "peaks", slice(region.chrom, left, right), provenance);
         if (peak) {
-            const label = peak.signal_value === null ? "Example peak " : "Highest signal ";
-            values.push([label + (overlap.length ? "overlapping TSS range" : "in window"), peak.name + " · " +
-                coordinates(region.chrom, peak.start0, peak.end0)], ["Native caller signal",
-                peak.signal_value === null ? "Unavailable" : decimal.format(peak.signal_value)]);
+            const label = (peak.signal_value === null ? "Example peak " : "Highest signal ") +
+                (overlap.length ? "overlapping TSS range" : "in window");
+            const where = slice(region.chrom, peak.start0, peak.end0);
+            values.push([label, peak.name + " · " + coordinates(where.chrom, where.start, where.end)]);
+            for (const [field, title, unit] of [
+                ["signal_value", "Native caller signal", "native signal"],
+                ["caller_score", "Caller score", "native score"],
+                ["summit0", "Summit (0-based)", "0-based genomic position"],
+                ["minus_log10_p", "−log₁₀ P", "−log10 P"],
+                ["minus_log10_q", "−log₁₀ Q", "−log10 Q"]
+            ]) {
+                values.push([title, peak[field] ?? "Unavailable"]);
+                addMetric(run, "chip", "H3K27ac_selected_" + field, peak[field], unit, where,
+                    [peak.name, label, provenance, peak[field] == null ? "Unavailable" : ""].filter(Boolean).join(" · "));
+            }
         }
         trackFacts("chip", values);
+        el("chip-result").append(text("p", provenance));
         if (data.rows.length) valuesFile(run, "chip", "Download peaks", ["assembly", "chrom", "start0", "end0_exclusive",
-            "peak_name", "native_caller_signal", "overlaps_TSS_range"], data.rows.map(r => ["GRCh38", region.chrom,
-                r.start0, r.end0, r.name, r.signal_value, r.start0 < right && r.end0 > left]));
+            "peak_name", "native_caller_signal", "overlaps_TSS_range", "caller_score", "summit0", "minus_log10_p", "minus_log10_q"],
+            data.rows.map(r => ["GRCh38", region.chrom, r.start0, r.end0, r.name, r.signal_value,
+                r.start0 < right && r.end0 > left, r.caller_score, r.summit0, r.minus_log10_p, r.minus_log10_q]),
+            region, {assay: "CHIP", target: "H3K27ac", peak_type: data.peakType, peak_set: "archive", ...archive});
         else run.states.chip = "no_archived_peaks";
         el("chip-status").textContent = peak ? "" : "No archived H3K27ac peak records in this window.";
         link(run, "chip", "/review/chromatin/", {dataset: experiment, peak_set: "archive", ...region});

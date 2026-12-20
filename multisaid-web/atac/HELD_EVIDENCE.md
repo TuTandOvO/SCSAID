@@ -25,6 +25,8 @@ For [GSM7244925](https://www.ncbi.nlm.nih.gov/geo/query/acc.cgi?acc=GSM7244925),
 
 The five rows contain 605 nonzero entries totaling 1,149 counts in the deposited matrix. The alignment for SRR24332472 yielded 40,110,366 distinct fragment records. Recounting all of them confirmed the same five gaps. The [GEO sample](https://www.ncbi.nlm.nih.gov/geo/query/acc.cgi?acc=GSM7244925) lists barcodes, a peak file and the count matrix. A matching fragment file or an alignment with the original barcode tags would allow an independent check.
 
+Use the original filename prefix `3_11_Nor_210323NA_S12_L003` when requesting the authors’ fragment assignments. For SRR24332472, [NCBI](https://eutils.ncbi.nlm.nih.gov/entrez/eutils/efetch.fcgi?db=sra&id=27538654,27538653&retmode=xml) reports 326 bases per spot across four reads. [ENA](https://www.ebi.ac.uk/ena/browser/api/xml/SRR24332472) reports 24 bases per spot. The recorded input size and MD5 checksum match NCBI’s full normalized archive. The difference in reported totals does not explain the five gaps.
+
 Strict QC stopped before doublet scoring. The entire library remains excluded pending verified fragment assignments and a repeat of strict QC. The independently verified psoriasis library GSM7244926 cannot supply a normal control.
 
 ### Single-row gaps

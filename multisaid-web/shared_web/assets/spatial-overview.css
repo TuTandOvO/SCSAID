@@ -55,6 +55,20 @@
 }
 #spatial-map #ov-controls label[hidden] { display:none; }
 #spatial-map #ov-fraction { width:155px; }
+#spatial-map #ov-layer:has(optgroup) { width:242px; }
+#spatial-map #ov-tangram-spot { width:202px; }
+#ov-weights:not([hidden]) {
+    display:grid; grid-template-columns:repeat(4,minmax(0,1fr));
+    gap:1px; margin:0 0 .7rem; background:#ddd; border:1px solid #ddd; border-radius:4px; overflow:hidden;
+}
+#ov-weights > div { display:flex; flex-direction:column; justify-content:space-between; background:#fafafa; padding:.5rem .65rem; overflow-wrap:anywhere; }
+#ov-weights > .ov-current-weight { background:#f2f8fd; box-shadow:inset 0 -3px #337ab7; }
+#ov-weights dt { font-size:.8rem; color:#555; }
+#ov-weights dd { margin:.2rem 0 0; font-size:.95rem; color:#333; font-variant-numeric:tabular-nums; }
+@media (max-width:760px) {
+    #ov-weights:not([hidden]) { grid-template-columns:repeat(2,minmax(0,1fr)); }
+    #spatial-map #ov-controls label:has(#ov-layer optgroup, #ov-tangram-spot) { flex-basis:100%; }
+}
 #spatial-map .btn {
     height:34px; padding:6px 12px; color:#333; font:400 .875rem/1.428 var(--font);
     background:#fff; border:1px solid #ccc; border-radius:4px;

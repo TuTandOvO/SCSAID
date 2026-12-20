@@ -59,6 +59,27 @@ The builder checks each source hash before streaming past the large count arrays
 2. Join by `obs/library_id` and the 16-base barcode in `obs/_index`. Verify each image position against `obsm/spatial`. Five sections outside the public maps account for 136 named spots.
 3. Preserve Supplementary Figure 3A at junctions. The main Figure 3b groups 217 public `DERdepth1` spots with epidermis under a [different convention](https://zenodo.org/records/7309851). No missing labels are inferred from that figure.
 
+## GSE206391 Tangram weights
+
+In **Map layer**, choose one of the four Tangram groups. **Scored spot** jumps to a source point and shows all four weights. Changing groups keeps the selected spot and the 0–1 scale. With the map focused, Enter and Shift+Enter cycle through scored spots. Select any grey spot to check its barcode. Escape clears the selection.
+
+| Transcript and section | GEO | Worksheets | Scored spots | Transcripts | Also labeled in 3A |
+| --- | --- | --- | ---: | ---: | ---: |
+| [IFNG · P16357_1020_20](https://skin-multisaid.com/assays/spatial/details.html?dataset=human%3AGSE206391%3AP16357_1020_20&layer=tangram-apc#spatial-map) | GSM6252934 | 4A, 4C | 31 of 979 | 49 | 29 |
+| [IL13 · P16357_1003_7](https://skin-multisaid.com/assays/spatial/details.html?dataset=human%3AGSE206391%3AP16357_1003_7&layer=tangram-apc#spatial-map) | GSM6252917 | 4D, 4F | 2 of 521 | 2 | 0 |
+| [IL17A · P15509_1004_4](https://skin-multisaid.com/assays/spatial/details.html?dataset=human%3AGSE206391%3AP15509_1004_4&layer=tangram-apc#spatial-map) | GSM6252914 | 4G, 4I | 27 of 752 | 35 | 17 |
+
+The [Source Data workbook](https://pmc.ncbi.nlm.nih.gov/articles/PMC9747967/#MOESM4) from [Schäbitz et al. (2022)](https://doi.org/10.1038/s41467-022-35319-w) is adapted under [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/). We joined each location to the section barcode and both native pixel coordinates, then matched its zero-based point number within the worksheet pair. The [authors’ analysis](https://zenodo.org/records/7309851) reorders points and columns. Reading by column name preserves the dermal and epidermal groups when their order changes.
+
+The worksheets contain weights for antigen-presenting cells, lymphoid and mast cells, dermal non-immune cells and epidermal non-immune cells. The printed panels 4C, 4F and 4I show finer lymphoid subgroups. We report only the four groups in the workbook. These model weights cannot establish individual cell identities, percentages, RNA shares, counts or confidence. They can sum to slightly less than one. We preserve all 240 original numeric strings without rescaling in **Download weights (TSV)**. The view rounds to six significant digits. The 2,192 unlisted spots retain blank point, count and weight fields. These blanks give no evidence about expression. Tissue-layer labels and cell-identity review remain separate.
+
+Use the complete Source Data workbook as `SOURCE_DATA` and the 61 public GSE206391 overview maps as described below. The Node test also runs with offline fixtures when invoked without a directory.
+
+```sh
+python3 -B spatial/build_tangram.py "$SOURCE_DATA" "$PUBLIC_MAPS" --check
+node spatial/test_tangram.cjs "$PUBLIC_MAPS"
+```
+
 ## GSE241124 spot annotations
 
 [Liu et al.](https://doi.org/10.1016/j.stem.2024.11.013) supplied 17 `AnnoType` categories. The [reviewed lookup](author_sections_GSE241124.json) preserves the source spelling. The four intact skin sections include 254 spots labeled `Wound_edges`, so this category alone cannot establish a wound boundary.
