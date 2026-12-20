@@ -7,6 +7,7 @@ for (const name of ['scope-metadata', 'qc-metadata', 'scope', 'reference-data', 
     require('../shared_web/assets/spatial-' + name + '.js');
 }
 require('../shared_web/assets/spatial-author-regions.js');
+require('../shared_web/assets/spatial-fractions-index.js');
 const { STScopeData: samples, STQuality: quality, STScope: scope,
     STReferenceData: reference, STReference: check, STTissueIndex: tissue } = window;
 const context = require('../shared_web/assets/spatial-adjacent.js');
@@ -36,6 +37,8 @@ for (const [study, data] of Object.entries(byStudy)) {
 function authorRegions(id, sample, param) {
     const data = byStudy[sample.study];
     const row = data?.sections[id];
+    const fractions = window.STFractionIndex[id];
+    assert.equal(Boolean(fractions),sample.study === 'GSE202011',id);
     const [source, url] = sources[sample.study] || [];
     let labeled = '', unassigned = '';
     if (data) {
@@ -49,6 +52,11 @@ function authorRegions(id, sample, param) {
         }
         unassigned = sample.map - labeled;
     }
+    if (fractions) {
+        assert.equal(fractions.gsm,row.gsm,id);
+        assert.equal(fractions.sample,row.sample,id);
+        assert.equal(fractions.n,labeled,id);
+    }
     return {
         'Author sample': row?.sample ?? '',
         'Author accession': row?.gsm ?? '',
@@ -56,7 +64,11 @@ function authorRegions(id, sample, param) {
         'Author region source link': url ?? '',
         'Spots with author region': labeled,
         'Spots without author region': unassigned,
-        'Author region map': row ? base + 'details.html' + param + '&layer=authorRegions#spatial-map' : ''
+        'Author region map': row ? base + 'details.html' + param + '&layer=authorRegions#spatial-map' : '',
+        'Spots with author RNA estimate': fractions ? fractions.n : '',
+        'Spots without author RNA estimate': fractions ? sample.map - fractions.n : '',
+        'Author RNA map': fractions ? base + 'details.html' + param + '&layer=authorFractions#spatial-map' : '',
+        'Author RNA source': fractions ? 'https://doi.org/10.5281/zenodo.7562864' : ''
     };
 }
 const rows = Object.keys(samples).sort().map(id => {

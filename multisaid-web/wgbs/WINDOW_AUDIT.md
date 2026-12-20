@@ -98,6 +98,8 @@ The release still reports the sampled checks separately. The follow-up compared 
 
 The first of the 15 single-end runs contributed 3.91% of the input and 85.54% of the retained control reads. Review sensitivity to duplicate selection and the extraction losses before interpreting any estimate. Eight further paired libraries need full-input checks.
 
+The 291 alignment logs report 3,202 discarded reads or pairs across the three completed inputs. Every recorded position admits a synthetic reference-boundary failure within the assumed read-length limit. The two warnings at position 3 are compatible with a stricter left-boundary check for the first mate. The warnings omit the strand, alignment operations and mate identity, so they cannot establish the individual causes. These observations leave the measured rates and scientific holds unchanged.
+
 For all 12 dorsal libraries in [GSE231658](https://www.ncbi.nlm.nih.gov/geo/query/acc.cgi?acc=GSE231658), the authors’ post-deduplication counts in Table EV1 match the archived paired spots and ENA counts by library, totaling 1,485,389,832 pairs. The earlier reported total of 2,822,240,624 pairs needs independent confirmation. The difference spans several processing stages. Counts alone cannot prove read identity or provide missing conversion controls.
 
 ## Scientific status

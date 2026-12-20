@@ -24,6 +24,33 @@ The second worksheet of [Data File S3](https://www.ebi.ac.uk/biostudies/files/S-
 - For ST_L_RP2 the [analysis script](https://github.com/IkjotSidhu/Spatial-HP-Skin/blob/d50f3aefba634d1ffaa2234832e20c62a43aa873/Final_Notebooks/PS_SAMPLES_PART_1_Final.Rmd#L651) says P6. The [deposited sample](https://www.ncbi.nlm.nih.gov/geo/query/acc.cgi?acc=GSM6086637), workbook and archive metadata support the S3 sample name PSA_LES_P5. All 641 labels match that section. No patient linkage is inferred.
 - The layer contains 14,892 labels. Cluster 0 comprises 3,765 spots and remains distinct from 4,892 unassigned positions. The two sections still under cell-label review have 473 of 684 and 330 of 705 spots labeled.
 
+## GSE202011 RNA fractions
+
+Open [ST_17_L](https://skin-multisaid.com/assays/spatial/details.html?dataset=human%3AGSE202011%3AST_17_L&layer=authorFractions&fraction=KC#spatial-map), choose **RNA fractions** and select a cell type. Keratinocytes are the default. Select a spot to inspect its estimated RNA percentage. Switching cell types keeps that spot selected. The link preserves the cell type. The color scale can show the 98th percentile or full range. The percentage and TSV values remain unchanged when colors rescale.
+
+| Source group | Maps | Public spots | Estimated | Blank | Cell types |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| Lesional | 14 | 11,122 | 8,753 | 2,369 | 13 |
+| Nonlesional | 7 | 4,749 | 3,399 | 1,350 | 13 |
+| Healthy | 4 | 3,913 | 2,740 | 1,173 | 11 |
+| **All** | **25** | **19,784** | **14,892** | **4,892** | |
+
+[Ikjot Sidhu and Aleksandr Prystupa (2023)](https://doi.org/10.5281/zenodo.7562864) archived these estimates under [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/). MultiSAID selects the public sections, reorders rows to the map, and displays percentages. The download retains the authors’ original fractions from 0 to 1 and their column names. Each row includes the spot ID, section, original pixels and source DOI. Match columns by name across samples. The healthy model omits `B` and `Sebocyte` and orders its columns differently.
+
+The [TED return fields](https://github.com/Danko-Lab/TED/blob/9526e1dc3631dfde18eaa6966a9756a4fd63078e/TED/man/run.Ted.Rd#L54-L66) distinguish the updated type estimates `res$final.gibbs.theta` from the initial estimates and subtype matrix. The [BayesPrism method](https://doi.org/10.1038/s43018-022-00356-3) estimates how much RNA each cell type contributes. Many cells can contribute to a spot. These estimates cannot establish individual cell counts, locations or independent agreement with scSAID. The reviews for ST_17_L and ST_18_L remain open.
+
+### Verify the fractions
+
+Extract `healthy_skin.st.ted.RDS`, `ps.lesional.ted.RDS` and `ps.non_lesional.ted.RDS` from the record’s `GITHUB-DATA.zip` into one directory. Supply it as `TED`, along with the S3 workbook and the 25 public map responses described below.
+
+```sh
+python3 -B spatial/build_author_fractions.py "$S3" "$PUBLIC_MAPS" "$TED" --check
+node spatial/test_author_fractions.cjs
+python3 -B spatial/test_review_status.py
+```
+
+The builder checks each source hash before streaming past the large count arrays. It joins all 16,424 model keys to S3 with merge suffixes preserved. Only the R capture separator changes from `.1` to `-1`. The verified sample and native barcode then identify the public spot. The same 1,532 off-map estimates are excluded as for author regions. A browser requests one section on demand, verifies its hash, ordered pixel positions and missing values, and keeps the previous layer available if verification fails.
+
 ## GSE206391 tissue layers
 
 [Schäbitz et al. (2022)](https://doi.org/10.1038/s41467-022-35319-w) report ten layers for a subset of spots expressing leukocyte markers. The [reviewed lookup](author_sections_GSE206391.json) adapts Supplementary Figure 3A under [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/). We matched rows to native spots, retained the public subset and encoded the layer names.
@@ -38,7 +65,7 @@ The second worksheet of [Data File S3](https://www.ebi.ac.uk/biostudies/files/S-
 
 Use the [GEO sample titles and matrix filenames](https://www.ncbi.nlm.nih.gov/geo/query/acc.cgi?acc=GSE241124) to link each section to `Sample_name` in the [annotation table](https://ftp.ncbi.nlm.nih.gov/geo/series/GSE241nnn/GSE241124/suppl/GSE241124_spatialseq_metadata_acutewound.txt.gz). Remove only the sample prefix from the barcode and retain `-1`. A barcode can recur in another section. All 22,915 sample and barcode pairs matched. P20063_106 has 1,317 labeled spots on its native 1,507-spot map. Its 360 RNA pools use a separate grid.
 
-The CC BY attribution above applies to the GSE206391 material. We did not identify a separate open license for the GSE202011 supplement or the GSE241124 table in the reviewed metadata.
+The cited CC BY licenses cover the GSE206391 material and the GSE202011 Zenodo estimates. We did not identify a separate open license for the GSE202011 S3 workbook or the GSE241124 table in the reviewed metadata.
 
 ## Reproduction
 

@@ -53,6 +53,8 @@
     color:#333; background:#fff; border:1px solid #ccc; border-radius:4px;
     height:34px; width:145px; max-width:100%; padding:6px 8px; font:400 .9rem var(--font);
 }
+#spatial-map #ov-controls label[hidden] { display:none; }
+#spatial-map #ov-fraction { width:155px; }
 #spatial-map .btn {
     height:34px; padding:6px 12px; color:#333; font:400 .875rem/1.428 var(--font);
     background:#fff; border:1px solid #ccc; border-radius:4px;
@@ -61,6 +63,10 @@
 #spatial-map .ov-plot { min-width:0; border:1px solid #ddd; background:#fafafa; }
 #ov-canvas { display:block; width:100%; height:auto; aspect-ratio:3; min-height:315px; max-height:640px; touch-action:none; cursor:crosshair; }
 #ov-canvas:active { cursor:grabbing; }
+#spatial-map .ov-key-help { display:none; }
+#spatial-map .ov-plot:has(#ov-canvas:focus-visible) + .ov-key-help {
+    display:block; margin-top:.5rem; font-size:.82rem; color:#555;
+}
 #spatial-map #regionLegend { display:flex; align-items:center; gap:.25rem 1rem; flex-wrap:wrap; margin:.5rem 0; max-height:185px; overflow:auto; }
 #spatial-map #regionLegend button {
     display:inline-flex; align-items:center; gap:.25rem; margin:0; padding:2px 0;

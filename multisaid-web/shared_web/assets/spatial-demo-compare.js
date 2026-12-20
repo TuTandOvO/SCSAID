@@ -22,6 +22,12 @@
         return response.json();
     }
 
+    function checkMapLayer(q) {
+        if (q.get('layer') === 'authorFractions' && !q.get('dataset')?.startsWith('human:GSE202011:'))
+            q.delete('layer');
+        if (q.get('layer') !== 'authorFractions') q.delete('fraction');
+    }
+
     // Keep the other member of the comparison when following either sample.
     function overviewLink(record, feature) {
         const target = new URL(comparisonPath, location.href);
@@ -34,6 +40,7 @@
             q.set('gene', feature);
             q.set('layer', 'gene');
         }
+        checkMapLayer(q);
         target.hash = feature ? 'spatial-map' : 'sample-overview';
         return target.href;
     }
@@ -385,6 +392,7 @@
             for (const key of ['id', 'dataset', 'sample', 'compare', 'columns']) q.delete(key);
             if (picked.length) q.set('dataset', picked[0].id);
             if (picked.length === 2) q.set('compare', picked[1].id);
+            checkMapLayer(q);
             if (page) q.set('columns', String(page + 1));
             q.set('topic', topic);
             q.set('gene', feature);

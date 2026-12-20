@@ -36,7 +36,8 @@ def install(output, *, private):
             continue
         rel = src.relative_to(SOURCE)
         panel_counts = rel == PANEL_COUNTS
-        if not src.is_file() or (src.suffix not in EXTENSIONS and not panel_counts) or src.stat().st_size > 8 * 1024**2:
+        fractions = re.fullmatch(r"assets/spatial-fractions-GSM[0-9]{7}-[0-9a-f]{12}\.txt", rel.as_posix())
+        if not src.is_file() or (src.suffix not in EXTENSIONS and not panel_counts and not fractions) or src.stat().st_size > 8 * 1024**2:
             raise ValueError(f"Unexpected UI asset {rel}")
         if private and panel_counts:
             continue

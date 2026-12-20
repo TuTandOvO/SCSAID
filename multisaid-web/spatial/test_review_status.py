@@ -55,6 +55,16 @@ class ReviewRegister(unittest.TestCase):
                                   'GSE241124': [16, 22915, 3054]})
         for dataset in rows.keys() - expected:
             self.assertTrue(all(rows[dataset][f] == '' for f in FIELDS), dataset)
+        rna = ('Spots with author RNA estimate', 'Spots without author RNA estimate',
+               'Author RNA map', 'Author RNA source')
+        for dataset, row in rows.items():
+            if row['Study'] != 'GSE202011':
+                self.assertTrue(all(row[field] == '' for field in rna), dataset)
+                continue
+            self.assertEqual(tuple(row[field] for field in rna),
+                             (row['Spots with author region'], row['Spots without author region'],
+                              row['Author region map'].replace('authorRegions', 'authorFractions'),
+                              'https://doi.org/10.5281/zenodo.7562864'))
         # No assignment can be inferred from author regions, even with many named spots.
         self.assertEqual(sum(rows[i]['Named direct label or agreement'] == 'No' for i in expected), 15)
         self.assertEqual(sum(rows[i]['Annotation units'] != rows[i]['Map positions or areas'] for i in expected), 4)

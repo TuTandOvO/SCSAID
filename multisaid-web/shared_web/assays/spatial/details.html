@@ -27,13 +27,15 @@
     <script defer src="/assets/multisaid-loading.js?v=20261203-ux"></script>
     <script defer src="/assets/multisaid-loading-navigation.js?v=20261203-ux"></script>
     <script defer src="/assets/site-header.js?v=20261220-human19"></script>
-    <script defer src="/assets/spatial-demo-layout.js?v=20261219-units"></script>
-    <link rel="stylesheet" href="/assets/spatial-overview.css?v=20261220-map-arrival">
+    <script defer src="/assets/spatial-demo-layout.js?v=20261220-rna"></script>
+    <link rel="stylesheet" href="/assets/spatial-overview.css?v=20261220-rna">
     <script defer src="/assets/spatial-author-regions.js?v=20261220-layers"></script>
     <script defer src="/assets/spatial-author-labels.js?v=20261220-layers"></script>
-    <script defer src="/assets/spatial-overview.js?v=20261220-layers"></script>
+    <script defer src="/assets/spatial-fractions-index.js?v=20261220-rna"></script>
+    <script defer src="/assets/spatial-author-fractions.js?v=20261220-rna"></script>
+    <script defer src="/assets/spatial-overview.js?v=20261220-rna"></script>
     <script defer src="/assets/spatial-overview-metadata.js?v=20261214-study2"></script>
-    <script defer src="/assets/spatial-samples.js?v=20261220-map-arrival"></script>
+    <script defer src="/assets/spatial-samples.js?v=20261220-rna"></script>
     <script defer src="/assets/spatial-adjacent.js?v=20261220-histology-sources"></script>
     <script defer src="/assets/spatial-results.js?v=20261219-flow"></script>
     <link rel="stylesheet" href="/assets/spatial-reference.css?v=20261219-evidence">
@@ -77,6 +79,7 @@
                             <div class="spatial-detail-toolbar ov-row">
                                 <form id="ov-controls">
                                     <label>Map layer<select id="ov-layer"></select></label>
+                                    <label hidden>Cell type<select id="ov-fraction"></select></label>
                                     <label hidden>Field of view<select id="ov-field"></select></label>
                                     <label>Gene or feature ID<input type="search" id="ov-gene" list="ov-genes" maxlength="128" autocomplete="off"></label>
                                     <datalist id="ov-genes"></datalist>
@@ -93,8 +96,9 @@
                             <p id="ov-note" class="analysis-note"></p>
                             <div class="ov-plot">
                                 <img id="st-sample-histology" alt="Registered tissue image" hidden>
-                                <canvas id="ov-canvas" tabindex="0" aria-label="Spatial map. Drag to pan. Use plus, minus or arrow keys to zoom or move. Select a point to inspect it."></canvas>
+                                <canvas id="ov-canvas" tabindex="0" aria-label="Spatial map. Drag to pan. Use plus, minus or arrow keys to zoom or move. Press Enter or Shift+Enter to inspect the next or previous point. Escape clears selection."></canvas>
                             </div>
+                            <small class="ov-key-help">Enter selects the next point. Shift+Enter goes back. Escape clears selection.</small>
                             <div class="ov-footer">
                             <div id="regionLegend" aria-label="Map legend"></div>
                             <div class="ov-caption"><span id="ov-title"></span> · <span id="ov-count"></span>

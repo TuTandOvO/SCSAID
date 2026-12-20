@@ -261,7 +261,7 @@ sub:'<path d="M5 4v8h14m-4-4 4 4-4 4"/>'
         if (symbol) params.set('gene', symbol);
         const layer = document.getElementById('ov-layer')?.value || input.get('layer');
         const mapTopic = layer === 'domain' ? 'architecture' :
-            ['cell','fine','niche','reference'].includes(layer) ? 'microenvironment' : 'expression';
+            ['cell','fine','niche','reference','authorFractions'].includes(layer) ? 'microenvironment' : 'expression';
         params.set('topic', section === 'spatial-map' ? mapTopic : topics[section] || input.get('topic') || 'expression');
         if (topics[section]) params.set('from', section);
         const cohort = new Set([sample, ...input.getAll('sample'), input.get('compare')].filter(Boolean));
@@ -281,6 +281,11 @@ sub:'<path d="M5 4v8h14m-4-4 4 4-4 4"/>'
         catalog.pathname=base+chapter[0]+'.html';
         location.replace(catalog.href);
         return;
+    }
+    function carryFraction(target, source) {
+        if (source.get('layer') === 'authorFractions' && source.has('fraction')) {
+            target.set('fraction',source.get('fraction'));
+        } else target.delete('fraction');
     }
     function updateLinks() {
         const url = new URL(location.href);
@@ -303,6 +308,7 @@ sub:'<path d="M5 4v8h14m-4-4 4 4-4 4"/>'
                 for (const key of ['gene','assembly','chrom','start','end','library','experiment','methylome','compare','slide','layer']) {
                     if (url.searchParams.has(key)) browser.searchParams.set(key,url.searchParams.get(key));
                 }
+                carryFraction(browser.searchParams,url.searchParams);
                 // A comparison may exceed the request-line limit. Its full
                 // ordered selection lives in the URL fragment in that case.
                 const ids=url.hash.startsWith('#cross-study-comparison?')
@@ -333,6 +339,7 @@ sub:'<path d="M5 4v8h14m-4-4 4 4-4 4"/>'
             for (const key of ['assembly','chrom','start','end','library','experiment','methylome','compare','slide','layer']) {
                 if (url.searchParams.has(key)) target.searchParams.set(key,url.searchParams.get(key));
             }
+            carryFraction(target.searchParams,url.searchParams);
             if (returnUrl) target.searchParams.set('return', returnUrl.pathname + returnUrl.search);
             if (destination === 'cross-study') {
                 carryComparison(target, url, currentDataset, url.hash.slice(1));

@@ -42,6 +42,11 @@
 
     async function open({record, slide, read, address, scope, onMapReady}) {
         const dataset = record.id;
+        const incoming = new URL(location.href);
+        if (incoming.searchParams.has('fraction') && incoming.searchParams.get('layer') !== 'authorFractions') {
+            incoming.searchParams.delete('fraction');
+            history.replaceState(history.state,'',incoming);
+        }
         const status = $('st-sample-map-status');
         const api = async (view, params = {}, signal) => {
             const result = await read(review, {view, dataset, ...params}, signal);
@@ -101,6 +106,9 @@
         if (matrix) layers.matrix = {...matrix.layers.cell, note:matrix.notes.cell};
         const regions = await window.STAuthorLabels?.layer(dataset,source);
         if (regions) layers.authorRegions = regions;
+        const loadFractions = window.STAuthorFractions?.section(source,regions);
+        const fraction = $('ov-fraction');
+        let fractions, pendingMap, displayed;
         const unit = window.STMeasure.unit(record.platform);
         if (unit === 'Spot' && layers.cell && !source.composition) layers.cell = {...layers.cell,title:'Dominant cell-type label'};
         const hd = /visium hd/i.test(record.platform);
@@ -119,7 +127,7 @@
             $('ov-image-control').lastChild.textContent = ' ' + registration.stain;
             $('ov-fit-image').textContent = 'All outlines';
         }
-        let fullImage = false, imageReady = false, feature = '', geneTicket = 0, suggest, searchTimer;
+        let fullImage = false, imageReady = false, feature = '', suggest, searchTimer;
         let active = source, geometry = source, rows = [], shown = [], selected = -1;
         let width = 1, height = 1, fit = 1, cx = 0, cy = 0, zoom = 1, dx = 0, dy = 0;
         let selectedLabel = null, scale, setting = "robust", pixel = 1, frame = 0;
@@ -145,6 +153,7 @@
         const checks = {matrix:'RNA match',
             reference:corroborated?.referenceMode === 'signature' ? 'Marker signal' : 'Marker match'};
         Object.entries(layers).forEach(([k,v]) => addLayer(k,checks[k] || v.title));
+        if (loadFractions) addLayer('authorFractions','RNA fractions');
         status.textContent = registration ? registration.method + '.'
             : window.STHistology.unavailable(dataset,source);
         $('ov-tools').hidden = false;
@@ -158,12 +167,15 @@
         }
         function paint() {
             frame = 0;
+            renderPlot(ctx, pixel);
+        }
+        function renderPlot(ctx, pixel) {
             ctx.setTransform(pixel,0,0,pixel,0,0);
             ctx.globalAlpha = 1;
             ctx.fillStyle = '#fafafa'; ctx.fillRect(0,0,width,height);
             if (imageAvailable()) {
                 const frame = registration.frame(width/2+dx-cx*fit*zoom,height/2+dy-cy*fit*zoom,fit*zoom);
-                tissueView.draw(...frame);
+                if (ctx.canvas === canvas) tissueView.draw(...frame);
                 const [x,y,sx,sy] = frame;
                 if (imageToggle.checked) ctx.drawImage(registration.img,x,y,registration.width*sx,registration.height*sy);
                 if (!spotsToggle.checked) return;
@@ -209,6 +221,7 @@
             draw();
         }
         function pointValue(layer, i) {
+            if (layer === layers.authorFractions) return layer.values[i] == null ? 'No estimate' : fmt(layer.values[i]) + '%';
             if (!layer.codes) return fmt(layer.values[i]);
             const value = layer.labels[layer.codes[i]] || 'Unassigned';
             if (layer === layers.fine && sameCellAxis)
@@ -265,9 +278,10 @@
                 if (layer.labels.length>series(layer).length) box.append(node('small','Colors repeat. Select a label to isolate it.'));
             } else {
                 const n=rows.reduce((count,i)=>count+Number(layer.values[i]!=null),0);
-                $('ov-count').textContent=caption(n,'measured');
+                $('ov-count').textContent=caption(n,mode.value==='authorFractions' ? 'estimated' : 'measured');
                 scale=window.STMeasure.scale(layer.values,rows);
                 scale.legend(box,value=>{setting=value;draw();},
+                    mode.value==='authorFractions' ? 'Estimated RNA share (%)' :
                     mode.value==='gene' ? matched ? 'log(1 + UMI per 10,000 panel UMIs)' : window.STReview.english(source.notes.gene || 'Source expression')
                     : mode.value==='raw' ? 'Raw UMI' : mode.value==='normalized' ? 'log1p (host counts per 10,000)' : '',setting);
                 if (n!==rows.length) box.append(node('small',count(rows.length-n)+' missing values shown in grey.'));
@@ -275,6 +289,8 @@
         }
         function refresh(changeAxis=false) {
             const layer=layers[mode.value];
+            displayed = mode.value;
+            if (fraction) fraction.parentElement.hidden = displayed !== 'authorFractions';
             const previous=active;
             active=layer.axis || source;
             geometry=active;
@@ -305,6 +321,7 @@
                 summary.textContent=layer.info.description + ' Grey spots have no published region. ';
                 regionActions(summary,layer,source);
             }
+            if (mode.value === 'authorFractions') fractions.describe($('ov-note'));
             $('ov-method').textContent=note;
             $('ov-overlay-control').hidden = !layer.codes;
             $('ov-visibility-control').hidden = !registeredAxis();
@@ -333,14 +350,72 @@
         function rememberLayer() {
             const next=new URL(location.href);
             next.searchParams.set('layer',mode.value);
+            if (mode.value==='authorFractions') next.searchParams.set('fraction',fraction.value);
+            else next.searchParams.delete('fraction');
             if (['gene','raw','normalized'].includes(mode.value) && feature) next.searchParams.set('gene',feature);
             history.replaceState(history.state,'',next);
+            for (const id of ['st-native-viewer','st-sample-map-viewer','st-sample-roi']) {
+                const link=$(id);
+                if (!link?.href) continue;
+                const target=new URL(link.href);
+                for (const key of ['layer','gene','fraction']) {
+                    if (next.searchParams.has(key)) target.searchParams.set(key,next.searchParams.get(key));
+                    else target.searchParams.delete(key);
+                }
+                link.href=target.href;
+            }
             document.dispatchEvent(new CustomEvent('multisaid:spatial-feature',{detail:{gene:next.searchParams.get('gene')}}));
         }
-        mode.onchange=()=>{
+        // Expression and fraction requests compete for the same map. A new
+        // selection cancels the old request and its spinner immediately.
+        function cancelMapRequest() {
+            clearTimeout(searchTimer);
+            suggest?.abort();
+            pendingMap?.abort();
+            pendingMap = null;
+        }
+        function selectFraction() {
+            const spot = displayed === 'authorFractions' ? selected : -1;
+            layers.authorFractions = fractions.layer(fraction.value);
+            mode.value = 'authorFractions';
+            refresh();
+            if (spot >= 0) inspect(spot);
             rememberLayer();
-            // A slow initial expression query must not override a manually chosen layer.
-            geneTicket++;
+        }
+        async function showFractions(type) {
+            // Keep the previous layer usable until the entire table has been verified.
+            mode.value = displayed;
+            cancelMapRequest();
+            const request = pendingMap = new AbortController();
+            const signal = request.signal;
+            const finish = window.MultiSAIDLoading?.start('Loading author RNA estimates…',{signal});
+            try {
+                const table = await loadFractions(signal);
+                if (signal.aborted) return;
+                fractions = table;
+                fraction.replaceChildren(...table.types.map(key => new Option(table.names[key],key)));
+                fraction.value = table.types.includes(type) ? type : 'KC';
+                selectFraction();
+                if (type && type !== fraction.value)
+                    status.textContent = 'The requested cell type is unavailable. Showing keratinocytes.';
+            } catch {
+                if (!signal.aborted) {
+                    rememberLayer();
+                    status.textContent = 'Could not verify the RNA estimates. Select RNA fractions to retry.';
+                }
+            } finally {
+                if (pendingMap === request) pendingMap = null;
+                finish?.();
+            }
+        }
+        if (loadFractions) fraction.onchange = () => {
+            cancelMapRequest();
+            selectFraction();
+        };
+        mode.onchange=()=>{
+            if (mode.value === 'authorFractions' && !fractions) return showFractions();
+            cancelMapRequest();
+            rememberLayer();
             status.textContent = registeredAxis() ? (outlines ? registration.stain + ' on the released cell grid.' : 'Registered tissue coordinates.') : 'Native coordinates from the reviewed sample.';
             refresh();
         };
@@ -353,6 +428,19 @@
             if (e.key==='+' || e.key==='=') magnify(1.4);
             else if (e.key==='-') magnify(1/1.4);
             else if (e.key==='0') reset();
+            else if (e.key==='Escape') inspect(-1);
+            else if (e.key==='Enter') {
+                if (!shown.length || (imageAvailable() && !spotsToggle.checked)) return;
+                const index = selected < 0 ? (e.shiftKey ? 0 : -1) : shown.indexOf(selected);
+                const i = shown[(index + (e.shiftKey ? -1 : 1) + shown.length) % shown.length];
+                const [x,y] = pointAt(i);
+                const margin = radius()+4;
+                if (x < margin || x > width-margin || y < margin || y > height-margin) {
+                    dx += width/2-x;
+                    dy += height/2-y;
+                }
+                inspect(i);
+            }
             else if (e.key.startsWith('Arrow')) {
                 dx+=e.key==='ArrowRight'?30:e.key==='ArrowLeft'?-30:0;
                 dy+=e.key==='ArrowDown'?30:e.key==='ArrowUp'?-30:0; draw();
@@ -403,26 +491,44 @@
         $('ov-save').onclick=()=>{
             if (frame) { cancelAnimationFrame(frame); paint(); }
             const link=node('a','');
-            link.download=('ST-'+(data?'reviewed-':'')+record.sample+'-'+mode.value+'-'+feature+'.png').replace(/[^\w.-]/g,'_');
+            const name = mode.value === 'authorFractions' ? fraction.value : feature;
+            link.download=('ST-'+(data?'reviewed-':'')+record.sample+'-'+mode.value+'-'+name+'.png').replace(/[^\w.-]/g,'_');
             const layer=layers[mode.value];
             if (!layer.codes) {
                 const exported=node('canvas',''), g=exported.getContext('2d');
-                exported.width=canvas.width; exported.height=canvas.height+Math.round(pixel*80);
+                const rna = mode.value === 'authorFractions';
+                const exportWidth = rna ? Math.max(canvas.width,Math.ceil(pixel*440)) : canvas.width;
+                const innerWidth = exportWidth / pixel - 20;
+                const plotHeight = rna ? Math.round(exportWidth * height / width) : canvas.height;
+                exported.width=exportWidth; exported.height=plotHeight+Math.round(pixel*(rna ? 123 : 80));
                 g.fillStyle='#fff';g.fillRect(0,0,exported.width,exported.height);
-                g.drawImage(canvas,0,0);g.scale(pixel,pixel);
-                g.fillStyle='#243e56';g.font='13px sans-serif';
+                if (rna) {
+                    // Repaint the points at export resolution on narrow displays.
+                    g.save();
+                    g.beginPath();g.rect(0,0,exportWidth,plotHeight);g.clip();
+                    renderPlot(g,exportWidth/width);
+                    g.restore();
+                } else g.drawImage(canvas,0,0);
+                g.setTransform(pixel,0,0,pixel,0,plotHeight);
+                g.fillStyle='#243e56';
+                g.font='300 13px "Inter Variable", Helvetica, Arial, system-ui, sans-serif';
                 const unit=$('regionLegend').querySelector('.st-scale-title')?.textContent;
-                g.fillText([record.sample,layer.title,unit].filter(Boolean).join(' · '),10,height+20,width-20);
+                const caption = rna ? [record.sample,layer.title + ' (%)'] : [record.sample,layer.title,unit];
+                g.fillText(caption.filter(Boolean).join(' · '),10,20,innerWidth);
                 const ticks=[...$('regionLegend').querySelectorAll('.st-ticks span')];
                 const note=$('regionLegend').querySelector('.st-scale-note');
                 if (ticks.length) {
                     const a=+ticks[0].textContent, b=+ticks.at(-1).textContent;
                     for (let x=0;x<150;x++) {
-                        g.fillStyle=scale.color(a+(b-a)*x/149);g.fillRect(10+x,height+31,1,11);
+                        g.fillStyle=scale.color(a+(b-a)*x/149);g.fillRect(10+x,31,1,11);
                     }
-                    g.fillStyle='#243e56';g.fillText(ticks.map(e=>e.textContent).join('  →  '),10,height+61,160);
-                    g.fillText(note.textContent,176,height+42,Math.max(1,width-186));
-                } else g.fillText($('regionLegend').innerText,10,height+48,width-20);
+                    g.fillStyle='#243e56';g.fillText(ticks.map(e=>e.textContent).join('  →  '),10,61,160);
+                    g.fillText(note.textContent,176,42,Math.max(1,innerWidth-166));
+                } else g.fillText($('regionLegend').innerText,10,48,innerWidth);
+                if (rna) {
+                    g.fillText($('ov-count').textContent + ' · Grey indicates no estimate',10,82,innerWidth);
+                    g.fillText('Sidhu & Prystupa (2023) · doi:10.5281/zenodo.7562864 · CC BY 4.0',10,105,innerWidth);
+                }
                 link.href=exported.toDataURL('image/png');
             } else link.href=canvas.toDataURL('image/png');
             link.click();
@@ -431,39 +537,43 @@
         // matrix. Never normalize an API vector or attach it to another cell axis.
         const supplement='/data/assay-supplement/20261214-v1/';
         let normalizedCache, normalizedIndex;
-        async function archive(file) {
-            const res=await fetch(supplement+file);
+        async function archive(file,signal) {
+            const res=await fetch(supplement+file,{signal});
             if(!res.ok) throw Error('Missing archive');
             return res.json();
         }
-        async function normalized(target) {
+        async function normalized(target,signal) {
             if(!dataset.startsWith('mouse:GSE289263:')) return;
-            normalizedIndex ||= (await archive('spatial.json')).normalized;
+            normalizedIndex ||= (await archive('spatial.json',signal)).normalized;
             const entry=normalizedIndex.find(a=>a.dataset===dataset);
             const symbol=entry?.genes.find(g=>g.toLowerCase()===target.toLowerCase());
             if(!symbol) return;
             if(!/^spatial\/[a-f0-9]{20}\.json$/.test(entry.file) || entry.axis_key!==source.axis_key) throw Error();
-            normalizedCache ||= await archive(entry.file);
+            normalizedCache ||= await archive(entry.file,signal);
             const d=normalizedCache, values=d.values[symbol];
             if(d.axis_key!==source.axis_key || d.dataset!==dataset || d.n!==source.ids.length ||
                values?.length!==source.ids.length || !values.every(Number.isFinite)) throw Error();
             return {title:symbol+' · log1p CP10K',values,
                 note:'Archived ln(1 + 10,000 × host count / host library size). Targeted 100-gene host panel.'};
         }
-        const queryPublic=async q=>(await read(tissue+'search',{slide:slide.sample,q})).matches.filter(m=>m.targeted);
+        const queryPublic=async (q,signal)=>(await read(tissue+'search',{slide:slide.sample,q},signal)).matches.filter(m=>m.targeted);
         async function expression(activate=true) {
-            const ticket=++geneTicket, target=gene.value.trim();
+            cancelMapRequest();
+            const target=gene.value.trim();
             if (!target) {status.textContent='Enter a measured gene or feature ID.';return;}
+            const request = pendingMap = new AbortController();
+            const signal = request.signal;
+            const finish = window.MultiSAIDLoading?.start('Loading measured expression…',{signal});
             status.textContent='Reading measured expression…';
             try {
                 let layer;
                 if (matched) {
-                    const hits=await queryPublic(target);
+                    const hits=await queryPublic(target,signal);
                     const exact=hits.filter(m=>[m.id,m.symbol].some(s=>s?.toLowerCase()===target.toLowerCase()));
                     if (exact.length!==1) throw Error();
                     const match=exact[0];
-                    const result=await read(tissue+'expression',{slide:slide.sample,gene:match.id});
-                    if (ticket!==geneTicket) return;
+                    const result=await read(tissue+'expression',{slide:slide.sample,gene:match.id},signal);
+                    if (signal.aborted) return;
                     if (result.total_spots!==registered.spots.length || result.targeted!==true) throw Error();
                     const values=Array(result.total_spots).fill(0), raw=values.slice();
                     for (const [i,n,v] of result.values) { values[i]=v; raw[i]=n; }
@@ -472,13 +582,13 @@
                     layers.raw={title:feature+' · raw UMI',values:spotOrder.map(i=>raw[i])};
                     addLayer('raw',layers.raw.title);
                 } else {
-                    const result=await api('overview-gene',{target});
-                    if (ticket!==geneTicket) return;
+                    const result=await api('overview-gene',{target},signal);
+                    if (signal.aborted) return;
                     if (result.axis_key!==source.axis_key || result.values.length!==source.ids.length) throw Error();
                     let norm, failed=false;
                     if(dataset.startsWith('mouse:GSE289263:')){
-                        try {norm=await normalized(target);} catch {failed=true;}
-                        if(ticket!==geneTicket)return;
+                        try {norm=await normalized(target,signal);} catch {failed=true;}
+                        if(signal.aborted)return;
                         delete layers.normalized;
                         mode.querySelector('option[value="normalized"]')?.remove();
                         if(norm) {layers.normalized=norm;addLayer('normalized',norm.title);}
@@ -491,12 +601,12 @@
                 if (!activate) {status.textContent='';return;}
                 mode.value='gene'; refresh(); rememberLayer();
                 status.textContent=layer.message || (layers.normalized?'Use Map layer to switch between host counts and stored log1p CP10K.':'');
-                for (const id of ['st-native-viewer','st-sample-map-viewer','st-sample-roi']) {
-                    const link=$(id); if (!link.href) continue;
-                    const next=new URL(link.href); next.searchParams.set('gene',feature); link.href=next.href;
-                }
+                return true;
             } catch {
-                if (ticket===geneTicket) status.textContent='No unique measurement could be loaded. Check the gene or feature ID. The displayed layer is unchanged.';
+                if (!signal.aborted) status.textContent='No unique measurement could be loaded. Check the gene or feature ID. The displayed layer is unchanged.';
+            } finally {
+                if (pendingMap === request) pendingMap = null;
+                finish?.();
             }
         }
         $('ov-controls').onsubmit=e=>{e.preventDefault();expression();};
@@ -506,11 +616,13 @@
             $('ov-genes').replaceChildren();
             if (target.length<2) return;
             searchTimer=setTimeout(async()=>{
+                const finish = window.MultiSAIDLoading?.start('Finding features…',{signal});
                 try {
-                    const options=matched ? (await queryPublic(target)).map(m=>[m.symbol,m.id]) :
+                    const options=matched ? (await queryPublic(target,signal)).map(m=>[m.symbol,m.id]) :
                         (await api('overview-search',{target},signal)).matches;
                     if (!signal.aborted) $('ov-genes').replaceChildren(...options.map(([name,id])=>new Option(id||name,name||id)));
                 } catch { /* An exact feature query can still be submitted. */ }
+                finally { finish?.(); }
             },240);
         };
         if (Object.keys(source.markers).length) {
@@ -533,6 +645,7 @@
                     next.searchParams.set('dataset',dataset);
                     next.searchParams.set('gene',symbol);
                     next.searchParams.delete('layer');
+                    next.searchParams.delete('fraction');
                     next.hash='svg-go';
                     a.href=next.href;
                     if (cell.childNodes.length) cell.append(' · ');
@@ -568,8 +681,18 @@
         const requested = url.searchParams.get('layer');
         if (requested && Object.hasOwn(layers,requested)) { mode.value=requested; refresh(); }
         onMapReady?.();
+        if (requested === 'authorFractions') {
+            if (loadFractions) await showFractions(url.searchParams.get('fraction'));
+            else {
+                rememberLayer();
+                if (url.searchParams.get('gene')) await expression();
+                else status.textContent = 'No verified author RNA estimates are available for this section.';
+            }
+            return;
+        }
         if (matched || dataset.startsWith('mouse:GSE289263:') || url.searchParams.has('gene') || ['gene','raw','normalized'].includes(requested)) {
-            await expression(requested ? ['gene','raw','normalized'].includes(requested) : url.searchParams.has('gene') || !layers.domain);
+            const activated = await expression(requested ? ['gene','raw','normalized'].includes(requested) : url.searchParams.has('gene') || !layers.domain);
+            if (!activated) return;
             if (requested==='normalized' && layers.normalized && mode.value==='gene') {mode.value='normalized';refresh();rememberLayer();}
             if (requested==='raw' && layers.raw && mode.value==='gene') {mode.value='raw';refresh();rememberLayer();}
         }

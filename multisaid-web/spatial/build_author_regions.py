@@ -35,7 +35,7 @@ def fingerprint(values):
     return sha256(encode(values).encode()).hexdigest()
 
 
-def regions(workbook):
+def regions(workbook, *, merged_keys=False):
     require(sha256(workbook.read_bytes()).hexdigest() == SOURCE, 'Check Data File S3')
     clusters = {}
     spots = defaultdict(dict)
@@ -64,7 +64,7 @@ def regions(workbook):
             code = int(cluster)
             require(name.startswith(str(code) + ' ') and clusters.setdefault(code, name) == name,
                     'Inconsistent region name')
-            spots[sample][match[1]] = code
+            spots[sample][match[1]] = key if merged_keys else code
     require(len(spots) == 30 and sum(map(len, spots.values())) == 16424, 'Incomplete study')
     require(set(clusters) == set(range(17)), 'Changed region codes')
     return spots, [clusters[i] for i in range(17)]

@@ -9,7 +9,7 @@
     const byId = id => document.getElementById(id);
     const number = new Intl.NumberFormat('en-US', {maximumFractionDigits: 8});
     const collator = new Intl.Collator('en', {numeric: true, sensitivity: 'base'});
-    const contextKeys = ['gene','assembly','chrom','start','end','library','experiment','methylome','compare','slide','layer'];
+    const contextKeys = ['gene','assembly','chrom','start','end','library','experiment','methylome','compare','slide','layer','fraction'];
     const browserKeys = [...contextKeys, 'q', 'species', 'condition', 'tissue', 'study', 'platform', 'viewer', 'annotation', 'sort', 'order', 'page', 'offset'];
     const unknown = '__unavailable__';
 
@@ -55,6 +55,9 @@
             if (value) parameters.set(key, value);
         }
         for (const sample of current.searchParams.getAll('sample')) parameters.append('sample',sample);
+        if (parameters.get('layer') === 'authorFractions' && !dataset.startsWith('human:GSE202011:'))
+            parameters.delete('layer');
+        if (parameters.get('layer') !== 'authorFractions') parameters.delete('fraction');
         if (state.size) parameters.set('return', address(folder, state));
         if (state.get('viewer') === 'matrix' && window.STMatrixEvidence?.[dataset]?.agreed && !parameters.has('layer')) {
             parameters.set('layer','matrix');
