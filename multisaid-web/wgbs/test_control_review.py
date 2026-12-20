@@ -90,17 +90,27 @@ class Review(unittest.TestCase):
                 self.assertEqual(html.read_text(), stale)
                 audit.sync(self.report)
                 self.assertEqual(html.read_text(), page)
-                # A later valid release may have more results than the frozen baseline.
-                updated = deepcopy(self.report)
-                updated['samples']['GSM8800288']['full'] = audit.completed(example('GSM8800288', True))
-                audit.validate(updated, self.qc)
-                with self.assertRaisesRegex(ValueError, 'stale review asset'):
-                    audit.sync(updated, check_only=True)
-                audit.sync(updated)
-                previous = (asset.read_bytes(), html.read_bytes())
-                with self.assertRaisesRegex(ValueError, 'GSM8800288'):
-                    audit.sync(self.report)
-                self.assertEqual(previous, (asset.read_bytes(), html.read_bytes()))
+                # Replay five through eleven results irrespective of the current release.
+                current = deepcopy(self.report)
+                remaining = sorted(current['samples'].keys() - audit.BASELINE)
+                for gsm in remaining:
+                    current['samples'][gsm].pop('full', None)
+                asset.write_bytes(audit.serialize(current))
+                audit.sync(current)
+                for gsm in remaining:
+                    with self.subTest(added=gsm):
+                        updated = deepcopy(current)
+                        updated['samples'][gsm]['full'] = audit.completed(example(gsm, True))
+                        audit.validate(updated, self.qc)
+                        with self.assertRaisesRegex(ValueError, 'stale review asset'):
+                            audit.sync(updated, check_only=True)
+                        audit.sync(updated)
+                        audit.sync(updated, check_only=True)
+                        previous = (asset.read_bytes(), html.read_bytes())
+                        with self.assertRaisesRegex(ValueError, gsm):
+                            audit.sync(current)
+                        self.assertEqual(previous, (asset.read_bytes(), html.read_bytes()))
+                        current = updated
 
 
 def example(gsm, done=False):
