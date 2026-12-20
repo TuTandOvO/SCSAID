@@ -26,6 +26,7 @@ window.MultiSAIDLoading = {
 const assertClose = (a, b) => assert.ok(Math.abs(a - b) < 1e-6, a + ' vs ' + b);
 const images = new Map();
 const xenium = require('./xenium_affines.json');
+const stereo = require('./stereo_ssdna.json');
 function verifyImage(id, hash, r) {
   assert.match(hash, digest);
   const file = '/assets/st-histology/' + hash + '.webp';
@@ -33,7 +34,7 @@ function verifyImage(id, hash, r) {
     const bytes = fs.readFileSync(path.join(assets, path.basename(file)));
     assert.equal(createHash('sha256').update(bytes).digest('hex'), hash, id);
     assert.equal(bytes.toString('ascii', 8, 12), 'WEBP');
-    if (r.dapi) {
+    if (r.dapi || hash === r.ssDNA) {
       const codec = bytes.toString('ascii', 12, 16);
       assert.ok(['VP8 ', 'VP8L'].includes(codec), codec);
       if (hash === r.lossless) assert.equal(codec, 'VP8L');
@@ -50,7 +51,7 @@ let covered = 0, missing = 0;
 for (const [id, r] of Object.entries(registry)) {
   assert.ok(scope[id] && !/GeoMx/.test(scope[id].platform), id);
   verifyImage(id, r.file, r);
-  assert.deepEqual(viewer.stains(id), r.dapi ? ['H&E','DAPI'] : [r.stain]);
+  assert.deepEqual(viewer.stains(id), r.dapi ? ['H&E','DAPI'] : id === stereo.dataset ? ['Cell outlines','ssDNA'] : [r.stain]);
   if (r.dapi) {
     const review = xenium[id];
     assert.equal(r.file, review.preview, id);
@@ -65,7 +66,22 @@ for (const [id, r] of Object.entries(registry)) {
     missing += r.missingHE;
   }
   assert.ok(r.axes.length > 0 && r.axes.every((k) => digest.test(k)) && r.axes.length === new Set(r.axes).size, id);
-  if (['Cell outlines', 'Nuclear outlines'].includes(r.stain)) assert.match(r.method, /no microscopy/);
+  if (id === stereo.dataset) {
+    assert.equal(r.stain, 'Cell outlines');
+    assert.equal(r.file, stereo.outlines);
+    assert.equal(r.ssDNA, stereo.preview);
+    assert.deepEqual(r.axes, [stereo.axis]);
+    for (const key of ['width','height','offsetX','offsetY','scale']) assert.equal(r[key], stereo[key]);
+    assert.equal(r.ssError95, stereo.error95);
+    assert.ok(stereo.error95 > 0 && stereo.error95 < stereo.displayPitch);
+    assert.equal(stereo.count, 68159);
+    assert.equal(stereo.patchCount, 260);
+    assert.equal(stereo.testCenters, 22720);
+    verifyImage(id, r.ssDNA, r);
+  } else {
+    assert.equal(r.ssDNA, undefined);
+    if (['Cell outlines', 'Nuclear outlines'].includes(r.stain)) assert.match(r.method, /no microscopy/);
+  }
   if (r.microns) {
     assert.equal(r.stain, 'DAPI');
     assert.equal(scope[id].platform, 'MERFISH');
@@ -86,9 +102,28 @@ assert.equal(createHash('sha256').update(JSON.stringify(exclude) + '\n').digest(
 for (const [section, missingHE] of [[2, 7], [3, 7], [6, 1], [7, 1]]) {
   assert.equal(registry['human:GSE312932:SSc' + section].missingHE, missingHE);
 }
-assert.equal(images.size, 414);
+assert.equal(images.size, 415);
 assert.equal(counts['H&E'], 212);
 assert.equal(counts.DAPI, 178);
+// Changing the reviewed chip, original image, dimensions or pixel transform
+// must never expose the old ssDNA reference on a different frame.
+const chip = registry[stereo.dataset];
+const alterations = {
+  gsm: 'GSM0000000', axes: ['0'.repeat(64)], file: '0'.repeat(64),
+  width: chip.width+1, height: chip.height+1, scale: chip.scale * 2, scaleY: chip.scale * 2,
+  offsetX: chip.offsetX+1, offsetY: chip.offsetY-1, ssDNA: 'wrong', ssError95: NaN
+};
+for (const [field, replacement] of Object.entries(alterations)) {
+  const original = Object.getOwnPropertyDescriptor(chip, field);
+  try {
+    chip[field] = replacement;
+    assert.deepEqual(viewer.stains(stereo.dataset), ['Cell outlines'], field);
+  } finally {
+    if (original) Object.defineProperty(chip, field, original);
+    else delete chip[field];
+  }
+}
+assert.deepEqual(viewer.stains(stereo.dataset), ['Cell outlines','ssDNA']);
 assert.deepEqual(viewer.stains('absent'), []);
 global.Image = class {
   async decode() {

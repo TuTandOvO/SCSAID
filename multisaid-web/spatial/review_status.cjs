@@ -46,7 +46,7 @@ const rows = Object.keys(samples).sort().map(id => {
     return {
         Dataset: id, Study: s.study, Species: id.split(':')[0], Platform: s.platform,
         'Visual reference': image?.stain || 'Area IDs',
-        'Alternate image': image?.dapi ? 'DAPI' : '',
+        'Alternate image': image?.dapi ? 'DAPI' : image?.ssDNA ? 'ssDNA' : '',
         'Lossless H&E link': image?.lossless ? 'https://skin-multisaid.com/assets/st-histology/' + image.lossless + '.webp' : '',
         'H&E uncovered centers': image?.missingHE ?? '',
         'H&E patch discrepancy p95 (µm)': image?.error95 ?? '',

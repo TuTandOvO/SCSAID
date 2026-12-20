@@ -7,10 +7,10 @@ All 398 public point maps have a registered visual reference. The 398 samples ha
 | [H&E](https://skin-multisaid.com/assays/spatial/?viewer=stain-H%26E) | 212 | 201 Visium or Visium HD sections, one Stereo-seq section and ten Xenium sections |
 | Histology | 2 | A deposited registered section with no verified stain specification |
 | [DAPI](https://skin-multisaid.com/assays/spatial/?viewer=stain-DAPI) | 188 | 76 Xenium focus planes or projections and 112 MERFISH thumbnail views |
-| ssDNA | 1 | A registered Stereo-seq nuclear stain |
+| [ssDNA](https://skin-multisaid.com/assays/spatial/?viewer=stain-ssDNA) | 2 | One primary nuclear image and one optional estimated alignment to the adjusted cell-bin frame |
 | Cell outlines | 5 | Deposited cell or adjusted cell-bin polygons |
 
-Ten Xenium maps have two stains. The 398 point maps use 404 distinct preview files including alternate views. The ten matched Xenium sections also have lossless H&E downloads.
+Ten Xenium maps have two stains. One Stereo-seq map has both outlines and nuclear microscopy. The 398 point maps use 405 distinct preview files including alternate views. The ten matched Xenium sections also have lossless H&E downloads.
 
 ## Selection and limits
 
@@ -18,8 +18,18 @@ A region in either pane selects the same measured centers. The exports retain or
 
 - **Histology.** The image scale comes from the source registration. [Study protocols](../tools/spatial_tissue_sources.py) identify stained capture sections. [The keloid study](https://www.sciencedirect.com/science/article/pii/S0022202X22000859) confirms the stain on GSM5494440. GSM8541071 and GSM8541072 keep the generic Histology label because the [Visium methods](https://pmc.ncbi.nlm.nih.gov/articles/PMC12373384/) do not identify the capture slide stain. [GSM9765777](https://www.ncbi.nlm.nih.gov/geo/query/acc.cgi?acc=GSM9765777) and [GSM9765778](https://www.ncbi.nlm.nih.gov/geo/query/acc.cgi?acc=GSM9765778) have separate registered H&E and ssDNA scans. Each uses its own adjusted cell-bin frame.
 - **MERFISH.** [Paula Restrepo and Andrew L. Ji, A single-cell spatial census of human skin anatomy](https://doi.org/10.6019/S-BIAD2376), [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/). Each thumbnail samples native scan lines, averages horizontal detector values and rescales contrast. Use it for orientation. It does not support quantitative stain intensity or nuclear counting. The acquisition and region must match the submitted transform. Donor-level histology lacks an exact section transform. D077 S07 R02 and S11 R01 have matching Baysor polygons only. One of 11,212 centers lies outside its polygon, which is omitted.
-- **Other segmentation.** [GSE314158](https://www.ncbi.nlm.nih.gov/geo/query/acc.cgi?acc=GSE314158) supports 42,499 outlines for 42,581 released CosMx cells across 116 fields. [GSM9079629](https://www.ncbi.nlm.nih.gov/geo/query/acc.cgi?acc=GSM9079629) has unusable microscopy metadata and tiles. Its segmentation supports 10,121 outlines for 10,126 cells. The separate [GSM9256713](https://www.ncbi.nlm.nih.gov/geo/query/acc.cgi?acc=GSM9256713) scan lacks verified registration. Its adjusted GEF provides 68,156 supported outlines for 68,159 bins. Every native observation remains selectable even when its outline is omitted.
+- **Other segmentation.** [GSE314158](https://www.ncbi.nlm.nih.gov/geo/query/acc.cgi?acc=GSE314158) supports 42,499 outlines for 42,581 released CosMx cells across 116 fields. [GSM9079629](https://www.ncbi.nlm.nih.gov/geo/query/acc.cgi?acc=GSM9079629) has unusable microscopy metadata and tiles. Its segmentation supports 10,121 outlines for 10,126 cells. The adjusted GEF for [GSM9256713](https://www.ncbi.nlm.nih.gov/geo/query/acc.cgi?acc=GSM9256713) provides 68,156 supported outlines for 68,159 bins. Every native observation remains selectable even when its outline is omitted.
 - **Mouse Xenium.** All six mouse sections in [GSE320484](https://www.ncbi.nlm.nih.gov/geo/query/acc.cgi?acc=GSE320484) and [GSE295061](https://www.ncbi.nlm.nih.gov/geo/query/acc.cgi?acc=GSE295061) have validated DAPI previews. Check the OME metadata, source image and map coordinates before updating a preview.
+
+## Stereo-seq nuclear reference
+
+Open [GSM9256713](https://skin-multisaid.com/assays/spatial/regions.html?dataset=mouse%3AGSE308952%3AGSM9256713#roi-selection). **Cell outlines** remains the default. Choose **ssDNA** to view nuclear microscopy next to the expression map. Both selections use the original cell-bin centers. The left pane, zoom, pan, drawn regions and exported identifiers stay fixed.
+
+The [GEO deposit](https://www.ncbi.nlm.nih.gov/geo/query/acc.cgi?acc=GSM9256713) identifies the scan as a workflow input. MultiSAID estimated the [single global transform](stereo_ssdna.json) for chip A03388F1. Use it for tissue orientation only. It cannot establish cell identity, recover missing labels or replace H&E. The chip uses 0.5 µm per step. The original 22,204 × 22,225 scan records 0.507502 µm per pixel. The preview uses the existing outline frame at 1.5625 µm per pixel.
+
+- The matrix takes native chip coordinates to zero-based source pixel centers. Only the reviewed chip, image, cell and boundary tables, outline frame and public axis are eligible. Every third bin was reserved for testing. The estimate used the remaining 45,439 adjusted bin centers, a search over axis orientations at the recorded scale, and coarse-to-fine refinement against nuclear intensity. The fitted horizontal reflection and rotation preserved the source scale to within 0.5%. No local warping was used.
+- At the 22,720 held-out centers, mean ssDNA intensity was 74.82 versus 34.48 at 12-pixel offsets. A separate boundary test found a prominent peak in 21,024 of 22,719 valid held-out outlines (92.54%), versus 54.97% across translated controls.
+- The preview averages nine source samples per pixel and applies a square-root contrast adjustment. In the decoded WebP, 260 tiles contained at least 15 held-out positions each, covering 22,446 test centers. The median of the tile offsets was 0.26 µm and the 95th percentile was 0.79 µm. These are local signal offsets on one chip. Individual cells can differ, particularly where adjacent nuclei share a boundary.
 
 ## Matched Xenium sections
 
@@ -69,7 +79,13 @@ python3 tools/register_xenium_he.py build --rgb "$RGB" --public "$PUBLIC_AXES" \
   --dest "$REVIEW" --refit
 ```
 
-4. Copy both sets of images to the verified preview directory. Run the checks below from the web directory. The first two run offline. The public checks use playwright-core and an isolated Chromium binary specified with `CHROME_PATH`.
+4. For A03388F1, export the original `cellBin/cell` and `cellBin/cellBorder` arrays as NumPy files without casting or changing order. Use the [original compressed scan](https://ftp.ncbi.nlm.nih.gov/geo/samples/GSM9256nnn/GSM9256713/suppl/GSM9256713_A03388F1_ssDNA.tif.gz) and the compressed public overview JSON. The [builder](../tools/register_stereo_ssdna.py) checks the source, the frozen transform, the output pixels and the displayed patch offsets before writing the updated index.
+
+```sh
+python3 -B tools/register_stereo_ssdna.py "$SCAN_GZ" cell.npy cellBorder.npy "$OVERVIEW_GZ" "$REVIEW/spatial-histology-index.js" "$STEREO_REVIEW"
+```
+
+5. Use the updated Stereo-seq index and copy the reviewed WebPs to the verified preview directory. Run the checks below from the web directory. The first two run offline. The public checks use playwright-core and an isolated Chromium binary specified with `CHROME_PATH`.
 
 ```sh
 node spatial/test_registration.cjs "$VERIFIED_WEBP_DIR"

@@ -1,0 +1,41 @@
+{
+  "dataset": "mouse:GSE308952:GSM9256713",
+  "axis": "23895bdbb4ffc47178410533fa1e30b395355efe89d2e8480cdc7750342e1f68",
+  "count": 68159,
+  "width": 3746,
+  "height": 4036,
+  "scale": 0.32,
+  "offsetX": -1386,
+  "offsetY": -2346,
+  "original": "acaf83d283ea26e4a6a7575bc778c5fcb5930b01701b9bd90ae08dd6ae4c7bb2",
+  "tiff": "1850b1763baf19a4f370eb1d794dd9534fe24dfed19e6e5c5caf59991f16af6c",
+  "outlines": "c1874e034318472e59ebfad8c8ebdbc85ed59624480fe45f12dd14d3df8b811e",
+  "matrix": [
+    [
+      -0.9816620742918847,
+      -0.01659686037860854,
+      20844.55321702373
+    ],
+    [
+      -0.016603281108473044,
+      0.9812643086612903,
+      -1904.2800109951168
+    ]
+  ],
+  "method": "Estimated ssDNA alignment to adjusted cell-bin outlines",
+  "source": "GSM9256713_A03388F1_ssDNA.tif.gz",
+  "chip": "A03388F1",
+  "pitch": 0.507502,
+  "sourceWidth": 22204,
+  "sourceHeight": 22225,
+  "preview": "760089ce99c11a8ca5c1a4c87a5a97f9291dd23c0c15e194fbe45c4b71da7970",
+  "pixels": "4bc245d32576b35e4c031865e12987792532ae2a2599e3f103232f9321db81c9",
+  "testCenters": 22720,
+  "patchCenters": 22446,
+  "patchCount": 260,
+  "error95": 0.79,
+  "errorMax": 1.26,
+  "displayPitch": 1.5625,
+  "sourceURL": "https://ftp.ncbi.nlm.nih.gov/geo/samples/GSM9256nnn/GSM9256713/suppl/GSM9256713_A03388F1_ssDNA.tif.gz",
+  "basis": "Adjusted Stereo-seq cell-bin boundaries"
+}

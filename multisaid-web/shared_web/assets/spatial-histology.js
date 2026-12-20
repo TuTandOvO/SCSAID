@@ -5,10 +5,28 @@
   const registry = window.STTissueIndex || {};
   const preview = file => '/assets/st-histology/' + file + '.webp';
   const hasDapi = r => r.stain === 'H&E' && /^[a-f0-9]{64}$/.test(r.dapi);
+  // The ssDNA preview was fitted to one reviewed cell-bin frame. A different
+  // outline export, axis revision or transform needs a new validation.
+  function hasSsDNA(id, r) {
+    return id === 'mouse:GSE308952:GSM9256713' && r.gsm === 'GSM9256713' &&
+      r.stain === 'Cell outlines' && Array.isArray(r.axes) && r.axes.length === 1 &&
+      r.axes[0] === '23895bdbb4ffc47178410533fa1e30b395355efe89d2e8480cdc7750342e1f68' &&
+      r.file === 'c1874e034318472e59ebfad8c8ebdbc85ed59624480fe45f12dd14d3df8b811e' &&
+      r.width === 3746 && r.height === 4036 && r.scale === 0.32 &&
+      (r.scaleY === undefined || r.scaleY === r.scale) && r.offsetX === -1386 && r.offsetY === -2346 &&
+      typeof r.ssDNA === 'string' && /^[a-f0-9]{64}$/.test(r.ssDNA) && r.ssDNA !== r.file &&
+      (r.ssError95 === undefined || (Number.isFinite(r.ssError95) && r.ssError95 >= 0));
+  }
+  function alternateReference(id, r) {
+    if (hasDapi(r)) return {name:'DAPI', file:r.dapi, title:'DAPI nuclear microscopy'};
+    if (hasSsDNA(id, r)) return {name:'ssDNA', file:r.ssDNA, title:'ssDNA microscopy (approximate alignment)'};
+    return null;
+  }
   function stains(id) {
     const r = registry[id];
     if (!r) return [];
-    return hasDapi(r) ? [r.stain, 'DAPI'] : [r.stain];
+    const other = alternateReference(id, r);
+    return other ? [r.stain, other.name] : [r.stain];
   }
   function unavailable(id, axis) {
     if (axis && registry[id]) return 'This layer uses coordinates without a verified image transform.';
@@ -24,7 +42,7 @@
     if (id === 'human:GSE301280:11629-JD-1_C1')
       return 'The deposited DAPI image has unreadable tiles and lacks a verified image scale.';
     if (study === 'GSE308952')
-      return 'The deposited ssDNA scan does not align with these cell bins. No registered scan was supplied.';
+      return 'No verified ssDNA alignment is available for this view.';
     if (['GSE295061','GSE320484','GSE301280','GSE306130'].includes(study))
       return 'A source DAPI stack is listed, but the complete image and cell alignment have not been verified.';
     if (study === 'GSE333479')
@@ -69,6 +87,18 @@
       link.rel = 'noopener noreferrer';
       return note;
     }
+    if (hasSsDNA(id, r)) {
+      const note = element(parent,'small','st-tissue-credit',
+        'Cell-bin outlines cover 68,156 of 68,159 adjusted bins. ' +
+        'MultiSAID estimated the ssDNA alignment across this chip for tissue-scale orientation only. ');
+      if (Number.isFinite(r.ssError95))
+        note.append('The 95th percentile of patch offsets in the preview is ' + r.ssError95 + ' µm. ');
+      const link = element(note,'a','st-ssdna-preview','Open ssDNA preview ↗');
+      link.href = preview(r.ssDNA);
+      link.target = '_blank';
+      link.rel = 'noopener noreferrer';
+      return note;
+    }
     const outlines = isOutline(r);
     if (!outlines && !r.microns) return null;
     const selection = r.stain === 'Nuclear outlines'
@@ -89,7 +119,7 @@
   }
   function axis(id, a, signal, parent) {
     const r = registry[id];
-    if (!r || signal?.aborted) return null;
+    if (!r || signal?.aborted || !Array.isArray(r.axes)) return null;
     // A supported subset (e.g. abundance) has no independent key. Verify
     // every observation and coordinate on the exact reviewed parent grid.
     if (!r.axes.includes(a.axis_key)) {
@@ -205,49 +235,50 @@
     return card;
   }
   // Keep the alternate image local to its own pane. Multiple charts can
-  // share one registration, and their expression overlays remain H&E.
-  function stainControl(box, reg, apply) {
+  // share one registration. Expression overlays keep the primary reference.
+  function stainControl(box, reg, other, apply) {
     const group = element(null,'span','st-stain-control');
     group.setAttribute('role', 'group');
     group.setAttribute('aria-label', 'Reference image for ' + reg.id.split(':').at(-1));
     box.prepend(group);
     element(group,'span','','Reference image');
-    const he = element(group,'button','','H&E');
-    const dapi = element(group,'button','','DAPI');
+    const primary = element(group,'button','',reg.stain);
+    const secondary = element(group,'button','',other.name);
     const status = element(group,'span','');
     status.setAttribute('role','status');
     let alternate, pending;
     function activate(image) {
-      he.setAttribute('aria-pressed', String(!image));
-      dapi.setAttribute('aria-pressed', String(!!image));
+      primary.setAttribute('aria-pressed', String(!image));
+      secondary.setAttribute('aria-pressed', String(!!image));
       status.textContent = '';
       apply(image);
     }
-    he.type = dapi.type = 'button';
-    he.disabled = dapi.disabled = true;
-    he.setAttribute('aria-pressed','true');
-    dapi.setAttribute('aria-pressed','false');
-    he.onclick = () => {
+    primary.type = secondary.type = 'button';
+    primary.disabled = secondary.disabled = true;
+    primary.setAttribute('aria-pressed','true');
+    secondary.setAttribute('aria-pressed','false');
+    primary.onclick = () => {
       pending?.abort();
       pending = null;
-      dapi.removeAttribute('aria-busy');
+      secondary.removeAttribute('aria-busy');
       activate(null);
     };
-    dapi.onclick = async () => {
-      if (alternate) return activate(alternate);
+    secondary.onclick = async () => {
       if (pending || reg.signal?.aborted) return;
+      if (alternate) return activate(alternate);
       const request = pending = new AbortController();
       const cancel = () => request.abort();
       reg.signal?.addEventListener('abort', cancel, {once:true});
       status.textContent = '';
-      dapi.setAttribute('aria-busy','true');
+      secondary.setAttribute('aria-busy','true');
       try {
-        const image = await readImage(reg, reg.dapi, request.signal);
+        const image = await readImage(reg, other.file, request.signal);
         if (request.signal.aborted || !box.isConnected) return;
         if (!image) {
+          const visible = reg.stain + (isOutline(reg) ? ' are' : ' is') + ' still visible.';
           status.textContent = image === null
-            ? 'DAPI dimensions do not match this map. H&E is still visible.'
-            : 'DAPI unavailable. H&E is still visible. Select DAPI to retry.';
+            ? other.name + ' dimensions do not match this map. ' + visible
+            : other.name + ' unavailable. ' + visible + ' Select ' + other.name + ' to retry.';
           return;
         }
         alternate = image;
@@ -256,12 +287,12 @@
         reg.signal?.removeEventListener('abort', cancel);
         if (request === pending) {
           pending = null;
-          dapi.removeAttribute('aria-busy');
+          secondary.removeAttribute('aria-busy');
         }
       }
     };
     reg.ready.then(() => {
-      if (reg.img) he.disabled = dapi.disabled = false;
+      if (reg.img) primary.disabled = secondary.disabled = false;
       else group.remove();
     });
     return group;
@@ -279,21 +310,26 @@
     link.target = '_blank';
     link.rel = 'noopener';
     caption.append(' · ');
-    attribution(caption, reg.id, reg);
+    const source = attribution(caption, reg.id, reg);
+    const other = alternateReference(reg.id, reg);
     const ref = element(side,'canvas','st-tissue-image');
     const byline = credit(box, reg, reg.id);
     let alternate;
     function describeImage(image) {
-      const title = image ? 'DAPI nuclear microscopy' : describe(reg);
-      link.textContent = (image ? 'DAPI' : reg.stain) + ' ↗';
-      link.href = preview(image ? reg.dapi : reg.file);
+      const title = image ? other.title : describe(reg);
+      link.textContent = (image ? other.name : reg.stain) + ' ↗';
+      link.href = preview(image ? other.file : reg.file);
       link.title = 'Open ' + title + ' preview' + (image ? '' : ' · ' + reg.method);
       link.setAttribute('aria-label',link.title);
-      ref.setAttribute('aria-label', 'Registered ' + title + ' for ' + reg.id.split(':').at(-1) +
-        '. View and selection match the adjacent map.');
+      if (other && isOutline(reg)) {
+        source.title = (image ? 'Microscopy' : 'Segmentation') + ' source · ' + reg.gsm;
+        source.setAttribute('aria-label',source.title);
+      }
+      ref.setAttribute('aria-label', (image && isOutline(reg) ? '' : 'Registered ') + title +
+        ' for ' + reg.id.split(':').at(-1) + '. View and selection match the adjacent map.');
     }
     describeImage();
-    const controls = hasDapi(reg) && stainControl(box, reg, image => {
+    const controls = other && stainControl(box, reg, other, image => {
       alternate = image;
       describeImage(image);
       redraw();
